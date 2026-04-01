@@ -1,0 +1,190 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+
+import {
+  getCurrentUser,
+  loginWithPassword,
+  logoutAuth,
+  requestPasswordReset,
+  resetPasswordWithToken,
+  signupWithPassword,
+  startOAuth,
+  type AuthResponse,
+  type AuthUser,
+} from "@/lib/api";
+import { createBrowserSupabaseClient } from "@/lib/supabase";
+import { getErrorMessage } from "@/lib/utils";
+
+function isAbortError(error: unknown): boolean {
+  return error instanceof DOMException && error.name === "AbortError";
+}
+
+function isUnauthenticatedMessage(message: string): boolean {
+  const token = message.toLowerCase();
+  return (
+    token.includes("missing authorization") ||
+    token.includes("invalid or expired token") ||
+    token.includes("401")
+  );
+}
+
+function toAuthUser(value: {
+  id: string;
+  email?: string | null;
+  name?: string | null;
+  user_metadata?: unknown;
+  app_metadata?: unknown;
+  roles?: unknown;
+  is_admin?: unknown;
+  is_seller?: unknown;
+}): AuthUser {
+  const metadata = typeof value.user_metadata === "object" && value.user_metadata ? value.user_metadata : {};
+  const appMetadata = typeof value.app_metadata === "object" && value.app_metadata ? value.app_metadata : {};
+  const explicitName = typeof value.name === "string" ? value.name : "";
+  const metadataName = typeof (metadata as Record<string, unknown>).name === "string" ? (metadata as Record<string, string>).name : "";
+  const name = explicitName || metadataName;
+  const metadataRoles: unknown[] = Array.isArray((metadata as Record<string, unknown>).roles)
+    ? ((metadata as Record<string, unknown>).roles as unknown[])
+    : [];
+  const appRoles: unknown[] = Array.isArray((appMetadata as Record<string, unknown>).roles)
+    ? ((appMetadata as Record<string, unknown>).roles as unknown[])
+    : [];
+  const directRoles: unknown[] = Array.isArray(value.roles) ? (value.roles as unknown[]) : [];
+  const roles = Array.from(
+    new Set(
+      [...directRoles, ...metadataRoles, ...appRoles, "buyer"]
+        .map((role) => String(role ?? "").trim().toLowerCase())
+        .filter(Boolean),
+    ),
+  ).sort();
+  const isAdmin = typeof value.is_admin === "boolean" ? value.is_admin : roles.includes("admin");
+  const isSeller = typeof value.is_seller === "boolean" ? value.is_seller : roles.includes("seller");
+  return {
+    id: String(value.id),
+    email: String(value.email ?? ""),
+    name: String(name ?? ""),
+    roles,
+    is_admin: isAdmin,
+    is_seller: isSeller,
+  };
+}
+
+export function useAuth() {
+  const [user, setUser] = useState<AuthUser | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const applyAuthResponse = useCallback((response: AuthResponse): AuthUser => {
+    const normalized = toAuthUser(response.user);
+    setUser(normalized);
+    setError(null);
+    return normalized;
+  }, []);
+
+  const refreshUser = useCallback(async (signal?: AbortSignal): Promise<AuthUser | null> => {
+    setIsLoading(true);
+    setError(null);
+    try {
+      const payload = await getCurrentUser(signal);
+      setUser(toAuthUser(payload.user));
+      setError(null);
+      return toAuthUser(payload.user);
+    } catch (cause) {
+      if (signal?.aborted || isAbortError(cause)) {
+        return null;
+      }
+      let message = getErrorMessage(cause, "Authentication failed.");
+      const supabase = createBrowserSupabaseClient();
+      if (supabase) {
+        try {
+          const { data, error: supabaseError } = await supabase.auth.getUser();
+          if (supabaseError) {
+            message = supabaseError.message || message;
+          } else if (data.user) {
+            const supabaseUser = toAuthUser(data.user);
+            setUser(supabaseUser);
+            setError(null);
+            return supabaseUser;
+          }
+        } catch (supabaseCause) {
+          message = getErrorMessage(supabaseCause, "Authentication failed.");
+        }
+      }
+
+      setUser(null);
+      setError(isUnauthenticatedMessage(message) ? null : message);
+      return null;
+    } finally {
+      if (!signal?.aborted) {
+        setIsLoading(false);
+      }
+    }
+  }, []);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void refreshUser(controller.signal);
+    return () => controller.abort();
+  }, [refreshUser]);
+
+  const signIn = useCallback(
+    async (email: string, password: string): Promise<AuthUser> => {
+      const payload = await loginWithPassword(email, password);
+      return applyAuthResponse(payload);
+    },
+    [applyAuthResponse],
+  );
+
+  const signUp = useCallback(
+    async (email: string, password: string, name = ""): Promise<AuthUser> => {
+      const payload = await signupWithPassword(email, password, name);
+      return applyAuthResponse(payload);
+    },
+    [applyAuthResponse],
+  );
+
+  const signInWithGoogle = useCallback(async (): Promise<AuthUser> => {
+    const payload = await startOAuth("google");
+    return applyAuthResponse(payload);
+  }, [applyAuthResponse]);
+
+  const signOut = useCallback(async (): Promise<void> => {
+    let failure: unknown = null;
+    try {
+      await logoutAuth();
+    } catch (cause) {
+      failure = cause;
+    } finally {
+      setUser(null);
+      setError(null);
+    }
+    if (failure) {
+      throw failure;
+    }
+  }, []);
+
+  const sendPasswordReset = useCallback(async (email: string) => {
+    return requestPasswordReset(email);
+  }, []);
+
+  const applyPasswordReset = useCallback(async (token: string, password: string) => {
+    return resetPasswordWithToken(token, password);
+  }, []);
+
+  return {
+    data: user,
+    user,
+    isAuthenticated: Boolean(user),
+    loading: isLoading,
+    isLoading,
+    error,
+    refreshUser,
+    signIn,
+    signUp,
+    signInWithGoogle,
+    signOut,
+    sendPasswordReset,
+    applyPasswordReset,
+  };
+}

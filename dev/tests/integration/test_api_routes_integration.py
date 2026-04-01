@@ -1,0 +1,235 @@
+from __future__ import annotations
+
+import uuid
+
+import pytest
+from fastapi.testclient import TestClient
+
+from dev.backend.main import app
+from system.settings.settings_registry import SettingsRegistry
+
+
+client = TestClient(app)
+
+
+@pytest.fixture(autouse=True)
+def clear_client_state(monkeypatch: pytest.MonkeyPatch) -> None:
+    client.cookies.clear()
+    monkeypatch.setenv("JULIA_AUTH_MODE", "mock")
+    monkeypatch.setenv("JULIA_PERSISTENCE_MODE", "memory")
+
+
+def _signup(prefix: str) -> str:
+    email = f"{prefix}-{uuid.uuid4().hex[:10]}@example.com"
+    response = client.post(
+        "/api/auth/signup",
+        json={"email": email, "password": "password123", "name": "Integration User"},
+    )
+    assert response.status_code == 200
+    token = str(response.json().get("access_token", "")).strip()
+    assert token
+    return token
+
+
+def _auth_headers(prefix: str) -> dict[str, str]:
+    return {"Authorization": f"Bearer {_signup(prefix)}"}
+
+
+def test_auth_flow_signup_me_refresh_logout() -> None:
+    token = _signup("integration-auth")
+    headers = {"Authorization": f"Bearer {token}"}
+    refresh_token = str(client.cookies.get("julia_refresh_token") or "")
+    client.cookies.clear()
+
+    me = client.get("/api/auth/me", headers=headers)
+    assert me.status_code == 200
+    assert isinstance(me.json().get("user"), dict)
+
+    refresh = client.post(
+        "/api/auth/refresh",
+        cookies={"julia_refresh_token": refresh_token},
+    )
+    assert refresh.status_code == 200
+    refreshed_token = str(refresh.json().get("access_token", "")).strip()
+    assert refreshed_token
+
+    logout = client.post("/api/auth/logout", headers=headers)
+    assert logout.status_code == 200
+    assert logout.json().get("logged_out") is True
+
+    after_logout = client.get("/api/auth/me", headers=headers)
+    assert after_logout.status_code == 401
+
+
+def test_auth_refresh_requires_refresh_cookie() -> None:
+    headers = _auth_headers("integration-refresh-cookie")
+    client.cookies.clear()
+
+    refresh = client.post("/api/auth/refresh", headers=headers)
+
+    assert refresh.status_code == 401
+
+
+def test_projects_crud_flow() -> None:
+    headers = _auth_headers("integration-project")
+
+    create_response = client.post(
+        "/api/projects",
+        headers=headers,
+        json={"name": "Integration Project"},
+    )
+    assert create_response.status_code == 200
+    project = create_response.json()["project"]
+    project_id = str(project["id"])
+    assert project["name"] == "Integration Project"
+
+    listing = client.get("/api/projects", headers=headers)
+    assert listing.status_code == 200
+    assert any(
+        item.get("id") == project_id for item in listing.json().get("projects", [])
+    )
+
+    fetched = client.get(f"/api/projects/{project_id}", headers=headers)
+    assert fetched.status_code == 200
+    assert fetched.json()["project"]["id"] == project_id
+
+    updated = client.patch(
+        f"/api/projects/{project_id}",
+        headers=headers,
+        json={"name": "Updated Integration Project"},
+    )
+    assert updated.status_code == 200
+    assert updated.json()["project"]["name"] == "Updated Integration Project"
+
+    deleted = client.delete(f"/api/projects/{project_id}", headers=headers)
+    assert deleted.status_code == 200
+    assert deleted.json().get("deleted") is True
+
+    missing = client.get(f"/api/projects/{project_id}", headers=headers)
+    assert missing.status_code == 404
+
+
+def test_settings_crud_flow() -> None:
+    headers = _auth_headers("integration-settings")
+
+    initial = client.get("/api/settings", headers=headers)
+    assert initial.status_code == 200
+    assert isinstance(initial.json().get("plugin"), dict)
+
+    patch_response = client.patch(
+        "/api/settings",
+        headers=headers,
+        json={"settings": {"plugin": {"tools": {"max_iterations": 7}}}},
+    )
+    assert patch_response.status_code == 200
+    assert patch_response.json()["plugin"]["tools"]["max_iterations"] == 7
+
+    fetched = client.get("/api/settings", headers=headers)
+    assert fetched.status_code == 200
+    assert fetched.json()["plugin"]["tools"]["max_iterations"] == 7
+
+    reset_response = client.post("/api/settings/reset", headers=headers)
+    assert reset_response.status_code == 200
+    assert (
+        reset_response.json()["plugin"]["tools"]["max_iterations"]
+        == SettingsRegistry.default_payload()["plugin"]["tools"]["max_iterations"]
+    )
+
+
+def test_plugin_lifecycle_flow() -> None:
+    headers = _auth_headers("integration-plugin")
+    plugin_id = f"integration-{uuid.uuid4().hex[:8]}"
+
+    upload = client.post(
+        "/api/packages/upload",
+        headers=headers,
+        json={
+            "id": plugin_id,
+            "name": "Integration Plugin",
+            "description": "Plugin for integration lifecycle testing",
+            "type": "tool",
+            "version": "0.1.0",
+            "entry": "main.py",
+        },
+    )
+    assert upload.status_code == 200
+    assert upload.json()["plugin"]["id"] == plugin_id
+    assert upload.json()["plugin"]["installed"] is False
+
+    installed = client.post(f"/api/packages/{plugin_id}/install", headers=headers)
+    assert installed.status_code == 200
+    assert installed.json()["id"] == plugin_id
+    assert installed.json()["installed"] is True
+
+    disabled = client.post(f"/api/packages/{plugin_id}/disable", headers=headers)
+    assert disabled.status_code == 200
+    assert disabled.json()["enabled"] is False
+
+    enabled = client.post(f"/api/packages/{plugin_id}/enable", headers=headers)
+    assert enabled.status_code == 200
+    assert enabled.json()["enabled"] is True
+
+    uninstalled = client.post(f"/api/packages/{plugin_id}/uninstall", headers=headers)
+    assert uninstalled.status_code == 200
+    assert uninstalled.json()["plugin_id"] == plugin_id
+    assert uninstalled.json()["uninstalled"] is True
+
+
+def test_tools_list_and_patch_flow() -> None:
+    headers = _auth_headers("integration-tools")
+
+    listing = client.get("/api/tools", headers=headers)
+    assert listing.status_code == 200
+    tools = listing.json().get("tools", [])
+    assert isinstance(tools, list)
+    assert any(item.get("id") == "read_file" for item in tools)
+
+    target = next(item for item in tools if item.get("id") == "read_file")
+    was_enabled = bool(target.get("enabled", True))
+
+    patched = client.patch(
+        "/api/tools/read_file",
+        headers=headers,
+        json={"enabled": not was_enabled},
+    )
+    assert patched.status_code == 200
+    assert patched.json()["tool"]["id"] == "read_file"
+    assert patched.json()["tool"]["enabled"] is (not was_enabled)
+
+    revert = client.patch(
+        "/api/tools/read_file",
+        headers=headers,
+        json={"enabled": was_enabled},
+    )
+    assert revert.status_code == 200
+    assert revert.json()["tool"]["enabled"] is was_enabled
+
+
+def test_phase1_tools_create_route() -> None:
+    headers = _auth_headers("integration-tools-create")
+    tool_name = f"integration_tool_{uuid.uuid4().hex[:8]}"
+    project_id = f"project-{uuid.uuid4().hex[:8]}"
+
+    created = client.post(
+        "/api/tools",
+        headers=headers,
+        params={"project_id": project_id},
+        json={
+            "name": tool_name,
+            "description": "Integration created tool",
+            "interaction_type": "configure",
+            "parameters": {"value": {"type": "integer", "required": True}},
+            "defaults": {"value": 2},
+        },
+    )
+    assert created.status_code == 200
+    assert created.json()["registered"] is True
+    assert created.json()["tool"]["name"] == tool_name
+
+    deleted = client.delete(
+        f"/api/tools/{tool_name}",
+        headers=headers,
+        params={"project_id": project_id},
+    )
+    assert deleted.status_code == 200
+    assert deleted.json()["deleted"] is True

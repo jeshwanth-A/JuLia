@@ -1,0 +1,30 @@
+{
+  "id": "base-models",
+  "name": "Models",
+  "version": "1.0.0",
+  "description": "Parametric model types for the workspace",
+  "author": "JuLia Team",
+  "type": "model",
+  "entry": "main.py",
+  "auto_install": true,
+  "removable": false,
+  "requires": [],
+  "python_requires": [],
+  "settings": {
+    "namespace": "models",
+    "schema": [
+      {
+        "key": "default",
+        "type": "choice",
+        "label": "Default model",
+        "description": "Model loaded when a new workspace opens",
+        "choices_from": "registered_models",
+        "default": "chair",
+        "group": "General"
+      }
+    ]
+  },
+  "hooks": {
+    "on_model_loaded": true
+  }
+}

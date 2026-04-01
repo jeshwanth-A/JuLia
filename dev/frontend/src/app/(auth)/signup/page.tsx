@@ -1,0 +1,156 @@
+"use client";
+
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useEffect, useState, type FormEvent } from "react";
+
+import { useAuth } from "@/hooks/useAuth";
+import { getErrorMessage } from "@/lib/utils";
+
+export default function SignupPage() {
+  const router = useRouter();
+  const { isLoading, signInWithGoogle, signUp, user } = useAuth();
+
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [busyAction, setBusyAction] = useState<"signup" | "google" | null>(null);
+
+  useEffect(() => {
+    if (!isLoading && user) {
+      router.replace("/workspace");
+    }
+  }, [isLoading, router, user]);
+
+  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (password !== confirmPassword) {
+      setError("Passwords do not match.");
+      return;
+    }
+    setBusyAction("signup");
+    setError(null);
+    try {
+      await signUp(email, password, name);
+      router.replace("/workspace");
+    } catch (cause) {
+      setError(getErrorMessage(cause, "Unable to create account."));
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const handleGoogle = async () => {
+    setBusyAction("google");
+    setError(null);
+    try {
+      await signInWithGoogle();
+      router.replace("/workspace");
+    } catch (cause) {
+      setError(getErrorMessage(cause, "Unable to create account."));
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  return (
+    <div className="auth-stack">
+      <header className="auth-header">
+        <Link className="auth-brand" href="/">
+          <span aria-hidden className="auth-brand-mark">
+            F
+          </span>
+          <span className="auth-brand-name">Forge</span>
+        </Link>
+        <h1 className="route-card-title" style={{ marginBottom: 4 }}>
+          Create your account
+        </h1>
+        <p className="route-empty">Create an account or continue with Google.</p>
+      </header>
+
+      {error && <p className="route-error">{error}</p>}
+
+      <form className="auth-stack" onSubmit={handleSubmit}>
+        <div className="auth-floating-field">
+          <input
+            autoComplete="name"
+            className="route-input auth-input"
+            id="signup-name"
+            onChange={(event) => setName(event.target.value)}
+            placeholder=" "
+            type="text"
+            value={name}
+          />
+          <label htmlFor="signup-name">Name</label>
+        </div>
+        <div className="auth-floating-field">
+          <input
+            autoComplete="email"
+            className="route-input auth-input"
+            id="signup-email"
+            onChange={(event) => setEmail(event.target.value)}
+            placeholder=" "
+            required
+            type="email"
+            value={email}
+          />
+          <label htmlFor="signup-email">Email</label>
+        </div>
+        <div className="auth-floating-field">
+          <input
+            autoComplete="new-password"
+            className="route-input auth-input"
+            id="signup-password"
+            minLength={8}
+            onChange={(event) => setPassword(event.target.value)}
+            placeholder=" "
+            required
+            type="password"
+            value={password}
+          />
+          <label htmlFor="signup-password">Password</label>
+        </div>
+        <div className="auth-floating-field">
+          <input
+            autoComplete="new-password"
+            className="route-input auth-input"
+            id="signup-confirm-password"
+            minLength={8}
+            onChange={(event) => setConfirmPassword(event.target.value)}
+            placeholder=" "
+            required
+            type="password"
+            value={confirmPassword}
+          />
+          <label htmlFor="signup-confirm-password">Confirm Password</label>
+        </div>
+        <button
+          className="route-btn route-btn--primary auth-submit-btn"
+          disabled={Boolean(busyAction)}
+          type="submit"
+        >
+          {busyAction === "signup" ? "Creating account..." : "Create account"}
+        </button>
+      </form>
+
+      <button
+        className="route-btn route-btn--secondary auth-social-btn"
+        disabled={Boolean(busyAction)}
+        onClick={() => void handleGoogle()}
+        type="button"
+      >
+        {busyAction === "google" ? "Signing in..." : "Continue with Google"}
+      </button>
+
+
+      <p className="route-empty">
+        Already have an account?{" "}
+        <Link className="route-text-link" href="/login">
+          Sign in
+        </Link>
+      </p>
+    </div>
+  );
+}

@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>JuLia Workspace</title>
+    <!-- Fonts: Space Grotesk (Stitch) + JetBrains Mono -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="styles.css">
+    <!-- Ionicons -->
+    <script type="module" src="https://unpkg.com/ionicons@7.1.0/dist/ionicons/ionicons.esm.js"></script>
+    <script nomodule src="https://unpkg.com/ionicons@7.1.0/dist/ionicons/ionicons.js"></script>
+</head>
+<body>
+    <div class="app-shell">
+        <!-- Header -->
+        <header class="app-header">
+            <div class="header-left">
+                <div class="app-logo">JuLia Workspace</div>
+                <div class="header-status">
+                    <div class="status-dot"></div>
+                    <span>Model: Gemini 1.5 Pro</span>
+                </div>
+            </div>
+            <div class="header-actions">
+                <button class="header-btn" title="Plugins">
+                    <ion-icon name="grid-outline"></ion-icon>
+                    Plugins
+                </button>
+                <button class="header-btn" title="Settings">
+                    <ion-icon name="settings-outline"></ion-icon>
+                    Settings
+                </button>
+            </div>
+        </header>
+
+        <!-- Main Workspace (2 Columns) -->
+        <div class="workspace-columns">
+
+            <!-- LEFT: Chat Panel (Main) -->
+            <aside class="workspace-side chat-panel">
+                <div class="chat-header">
+                    <ion-icon name="sparkles"></ion-icon>
+                    <span>Workspace Agent</span>
+                </div>
+
+                <div class="chat-body" id="chatBody">
+                    <!-- Messages -->
+                    <div class="chat-messages">
+                        <!-- User Message -->
+                        <div class="chat-msg chat-msg--user">
+                            <div class="chat-msg__body">
+                                <p>Analyze the performance of the rendering loop.</p>
+                            </div>
+                        </div>
+
+                        <!-- Assistant Message -->
+                        <div class="chat-msg chat-msg--assistant">
+                            <div class="chat-msg__body">
+                                <p>I've analyzed the <code>render_scene</code> function. The main bottleneck appears to be the unoptimized mesh grouping.</p>
+                            </div>
+                        </div>
+
+                        <!-- Tool Card: Code Preview -->
+                        <div class="tool-card">
+                            <div class="tool-header">
+                                <ion-icon name="code-slash-outline"></ion-icon>
+                                <span>Code Preview</span>
+                            </div>
+                            <div class="code-preview">
+<pre><code class="language-python"><span class="keyword">def</span> <span class="function">render_scene</span>(scene):
+    <span class="comment"># Optimized grouping</span>
+    <span class="keyword">for</span> <span class="variable">group</span> <span class="keyword">in</span> <span class="variable">scene</span>.groups:
+        <span class="function">batch_render</span>(<span class="variable">group</span>)
+</code></pre>
+                            </div>
+                            <div class="tool-actions">
+                                <button class="tool-btn primary">Apply</button>
+                                <button class="tool-btn">Re-run</button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Query Bar (Docked at bottom) -->
+                    <div class="chat-query-wrap">
+                        <div class="query-bar">
+                            <button class="attach-btn"><ion-icon name="add-circle-outline"></ion-icon></button>
+                            <input type="text" placeholder="Ask JuLia..." id="queryInput">
+                            <button class="mic-btn"><ion-icon name="mic-outline"></ion-icon></button>
+                            <button class="send-btn"><ion-icon name="arrow-up-outline"></ion-icon></button>
+                        </div>
+                    </div>
+                </div>
+            </aside>
+
+            <!-- RIGHT: Context Panel -->
+            <aside class="workspace-side context-panel">
+                <!-- Tabs / Sections -->
+                <div class="context-sections">
+                    <div class="context-section expanded">
+                        <div class="section-header">
+                            <span>Visions</span>
+                            <div class="header-controls">
+                                <ion-icon name="add-outline"></ion-icon>
+                            </div>
+                        </div>
+                        <div class="section-content grid-view">
+                            <!-- File Card: 3D Model -->
+                            <div class="file-card active">
+                                <div class="file-icon"><ion-icon name="cube-outline"></ion-icon></div>
+                                <div class="file-name">chair.glb</div>
+                                <div class="file-ext">GLB</div>
+                            </div>
+                            <!-- File Card: Image -->
+                            <div class="file-card">
+                                <div class="file-icon"><ion-icon name="image-outline"></ion-icon></div>
+                                <div class="file-name">ref_01.png</div>
+                                <div class="file-ext">PNG</div>
+                            </div>
+                            <div class="file-card">
+                                <div class="file-icon"><ion-icon name="cube-outline"></ion-icon></div>
+                                <div class="file-name">table.obj</div>
+                                <div class="file-ext">OBJ</div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="context-section expanded" style="flex: 1;">
+                        <div class="section-header">
+                            <span>Vagueness</span> <!-- Context Files -->
+                            <div class="header-controls">
+                                <ion-icon name="add-outline"></ion-icon>
+                            </div>
+                        </div>
+                        <div class="section-content list-view">
+                            <div class="file-row">
+                                <ion-icon name="document-text-outline"></ion-icon>
+                                <span>specs.md</span>
+                            </div>
+                            <div class="file-row">
+                                <ion-icon name="logo-python"></ion-icon>
+                                <span>main.py</span>
+                            </div>
+                            <div class="file-row">
+                                <ion-icon name="logo-javascript"></ion-icon>
+                                <span>utils.js</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </aside>
+
+        </div>
+    </div>
+    <script src="script.js"></script>
+</body>
+</html>

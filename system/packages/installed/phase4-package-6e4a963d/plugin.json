@@ -1,0 +1,42 @@
+{
+  "id": "phase4-package-6e4a963d",
+  "name": "Phase 4 Package",
+  "version": "0.1.0",
+  "description": "Phase 4 commerce test package",
+  "type": "tool",
+  "author": "a439bfa6-a46b-411a-85d2-293aa0db8970",
+  "entry": "main.py",
+  "auto_install": false,
+  "removable": true,
+  "requires": [],
+  "python_requires": [],
+  "settings": {},
+  "hooks": {},
+  "overrides": {},
+  "icon": "",
+  "price_cents": 1500,
+  "currency": "usd",
+  "download_url": "",
+  "marketplace": {
+    "price_cents": 1500,
+    "currency": "usd",
+    "download_url": "",
+    "uploaded_by": "a439bfa6-a46b-411a-85d2-293aa0db8970",
+    "uploaded_at": "2026-03-24T13:32:21+00:00",
+    "signature_sha256": "f378daadefb3c2a22575a4c91deb934f9d260637a02950368353e6cdef60bb44",
+    "compatibility": {},
+    "visibility": "private",
+    "approval_state": "draft",
+    "seller_user_id": "a439bfa6-a46b-411a-85d2-293aa0db8970",
+    "seller_display_name": "a439bfa6-a46b-411a-85d2-293aa0db8970",
+    "finance_state": {
+      "platform_fee_bps": 500,
+      "payout_state": "pending_review"
+    },
+    "moderation_state": {
+      "state": "draft",
+      "submitted_at": null,
+      "reviewed_at": null
+    }
+  }
+}

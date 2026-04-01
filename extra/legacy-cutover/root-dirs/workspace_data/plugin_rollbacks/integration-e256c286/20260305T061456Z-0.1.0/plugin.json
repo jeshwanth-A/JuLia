@@ -1,0 +1,29 @@
+{
+  "id": "integration-e256c286",
+  "name": "Integration Plugin",
+  "version": "0.1.0",
+  "description": "Plugin for integration lifecycle testing",
+  "type": "tool",
+  "author": "885efd45-95c8-4a58-8103-541be86aa840",
+  "entry": "main.py",
+  "auto_install": false,
+  "removable": true,
+  "requires": [],
+  "python_requires": [],
+  "settings": {},
+  "hooks": {},
+  "overrides": {},
+  "icon": "",
+  "price_cents": 0,
+  "currency": "usd",
+  "download_url": "",
+  "marketplace": {
+    "price_cents": 0,
+    "currency": "usd",
+    "download_url": "",
+    "uploaded_by": "885efd45-95c8-4a58-8103-541be86aa840",
+    "uploaded_at": "2026-03-05T06:14:56+00:00",
+    "signature_sha256": "f378daadefb3c2a22575a4c91deb934f9d260637a02950368353e6cdef60bb44",
+    "compatibility": {}
+  }
+}

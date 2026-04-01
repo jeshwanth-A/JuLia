@@ -1,0 +1,97 @@
+{
+  "core": {
+    "font_family": "Cascadia Mono",
+    "font_size": 15,
+    "accent_color": "#4e9ec7"
+  },
+  "plugins": {
+    "enabled": [
+      "base-tools",
+      "base-models",
+      "base-memory",
+      "base-router",
+      "base-cards",
+      "base-loop",
+      "base-providers",
+      "preset-default",
+      "preset-power-user",
+      "preset-beginner",
+      "preset-cost-saver",
+      "preset-quality"
+    ],
+    "disabled": [],
+    "active_preset": "preset-default"
+  },
+  "agent_settings": {
+    "entries": {}
+  },
+  "plugin": {
+    "tools": {
+      "tool_mode": "function_calling",
+      "max_iterations": 5,
+      "tool_confirmation": "tiered",
+      "auto_test_on_param_change": false,
+      "self_correct": true,
+      "include_viewport": true,
+      "summarize_memory": true,
+      "enabled_tools": [
+        "all"
+      ],
+      "session_budget_usd": 10.0,
+      "auto_approve_under_usd": 0.1,
+      "ask_user_over_usd": 5.0,
+      "sandbox_timeout_seconds": 30,
+      "sandbox_memory_mb": 512,
+      "sandbox_allow_network": false,
+      "store_root": ""
+    },
+    "memory": {
+      "strategy": "summarized",
+      "window_size": 20,
+      "cross_session": true
+    },
+    "router": {
+      "mode": "manual",
+      "active_model": "gpt-5.4",
+      "presets": {
+        "quick": "gpt-5.4",
+        "design": "gpt-5.4",
+        "tools": "gpt-5.4",
+        "reasoning": "gpt-5.4",
+        "codegen": "gpt-5.4"
+      }
+    },
+    "loop": {
+      "active": "react",
+      "show_thinking": false,
+      "thinking_display": "hidden",
+      "planning_for_complex": true
+    },
+    "providers": {
+      "active": [
+        "codex_lb"
+      ],
+      "codex_lb": {
+        "api_key": "PUT_YOUR_CODEX_LB_KEY_HERE",
+        "base_url": "http://127.0.0.1:2455/v1",
+        "reasoning_effort": "xhigh"
+      },
+      "nvidia_nim": {
+        "api_key": "YOUR_NVIDIA_NIM_API_KEY"
+      },
+      "netmind_nim": {
+        "api_key": "YOUR_NETMIND_API_KEY"
+      }
+    },
+    "cards": {
+      "enabled": [
+        "thought",
+        "tool_call",
+        "test_result",
+        "parameter_suggestion",
+        "code_preview",
+        "test_proposal"
+      ]
+    }
+  }
+}

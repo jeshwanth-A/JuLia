@@ -1,0 +1,70 @@
+{
+  "id": "drop_impact",
+  "name": "Drop Impact Test",
+  "version": "1.0.0",
+  "description": "Estimate impact force and damage risk from a drop.",
+  "category": "impact",
+  "tags": [
+    "drop",
+    "impact",
+    "safety"
+  ],
+  "model_data": "bbox",
+  "parameters": {
+    "drop_height_m": {
+      "type": "float",
+      "default": 0.3,
+      "min": 0.05,
+      "max": 3.0,
+      "unit": "m",
+      "description": "Drop height",
+      "step": 0.05
+    },
+    "mass_kg": {
+      "type": "float",
+      "default": 20,
+      "min": 0.5,
+      "max": 500,
+      "unit": "kg",
+      "description": "Equivalent object mass"
+    },
+    "surface": {
+      "type": "choice",
+      "default": "wood",
+      "options": [
+        "wood",
+        "concrete",
+        "rubber"
+      ],
+      "description": "Impact surface"
+    }
+  },
+  "compute": {
+    "prefer": "cpu",
+    "node": "small",
+    "estimated_seconds": 14
+  },
+  "outputs": [
+    {
+      "name": "impact_force_n",
+      "type": "float",
+      "unit": "N"
+    },
+    {
+      "name": "impact_stress_mpa",
+      "type": "float",
+      "unit": "MPa"
+    },
+    {
+      "name": "survival_margin",
+      "type": "float"
+    }
+  ],
+  "pass_criteria": [
+    {
+      "metric": "survival_margin",
+      "operator": ">=",
+      "threshold": 1.0
+    }
+  ]
+}

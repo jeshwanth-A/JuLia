@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html class="dark" lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>JuLia AI Split-View Editor</title>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;500;600;700&amp;family=Fira+Code:wght@400;500&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script id="tailwind-config">
+        tailwind.config = {
+            darkMode: "class",
+            theme: {
+                extend: {
+                    colors: {
+                        "primary": "#7f13ec",
+                        "zinc-950": "#09090b",
+                        "surface-dark": "#120b1a",
+                        "border-dark": "#2d1b3d",
+                        "diff-add": "rgba(37, 74, 58, 0.5)", 
+                        "diff-remove": "rgba(74, 37, 50, 0.5)",
+                        "diff-add-text": "#a7f3d0",
+                        "diff-remove-text": "#fecaca"
+                    },
+                    fontFamily: {
+                        "display": ["Space Grotesk", "sans-serif"],
+                        "mono": ["Fira Code", "monospace"]
+                    },
+                },
+            },
+        }
+    </script>
+<style type="text/tailwindcss">
+        @layer utilities {
+            .custom-scrollbar::-webkit-scrollbar {
+                width: 2px;
+                height: 2px;
+            }
+            .custom-scrollbar::-webkit-scrollbar-track {
+                background: transparent;
+            }
+            .custom-scrollbar::-webkit-scrollbar-thumb {
+                background: #2d1b3d;
+                border-radius: 10px;
+            }
+            .no-scrollbar::-webkit-scrollbar {
+                display: none;
+            }
+        }
+        .syntax-keyword { color: #c678dd; }
+        .syntax-func { color: #61afef; }
+        .syntax-string { color: #98c379; }
+        .syntax-comment { color: #5c6370; font-style: italic; }
+        .syntax-const { color: #d19a66; }
+        .code-line {
+            display: flex;
+            gap: 0.5rem;
+            padding: 0 0.5rem;
+            min-width: 0;
+        }
+    </style>
+<style>
+    body {
+      min-height: max(884px, 100dvh);
+    }
+  </style>
+  </head>
+<body class="bg-zinc-950 text-slate-100 font-display selection:bg-primary/30 selection:text-white overflow-hidden">
+<div class="relative flex h-screen w-full flex-col">
+<header class="flex items-center justify-between border-b border-border-dark bg-zinc-950/80 backdrop-blur-md px-4 h-14 shrink-0 z-20">
+<div class="flex items-center gap-3">
+<div class="size-8 rounded-lg bg-primary flex items-center justify-center shadow-lg shadow-primary/20">
+<span class="material-symbols-outlined text-white text-xl">terminal</span>
+</div>
+<div class="flex flex-col">
+<h1 class="text-sm font-bold leading-tight uppercase tracking-tight">JuLia AI</h1>
+<div class="flex items-center gap-1 text-[10px] text-slate-400 font-mono">
+<span>processor.py</span>
+<span class="text-primary font-bold">• Diff View</span>
+</div>
+</div>
+</div>
+<div class="flex items-center gap-2">
+<button class="flex items-center gap-1.5 bg-surface-dark border border-border-dark px-3 py-1 rounded-full">
+<span class="material-symbols-outlined text-primary text-sm font-fill">bolt</span>
+<span class="text-[10px] font-medium text-slate-300">Fast Mode</span>
+</button>
+</div>
+</header>
+<main class="flex-1 flex flex-col overflow-hidden relative">
+<div class="flex h-10 border-b border-border-dark bg-zinc-950/40 shrink-0">
+<div class="flex items-center px-4 border-r border-border-dark border-t-2 border-t-primary bg-zinc-950 shrink-0">
+<span class="text-[10px] font-medium text-slate-200">Side-by-Side</span>
+</div>
+</div>
+<div class="flex-1 flex overflow-hidden">
+<section class="flex-1 flex flex-col border-r border-border-dark overflow-hidden bg-zinc-950/50">
+<div class="bg-zinc-950/80 px-3 py-1 border-b border-border-dark flex justify-between items-center">
+<span class="text-[9px] uppercase tracking-widest text-slate-500 font-bold">Original</span>
+<span class="text-[9px] text-red-500/70 font-mono">-2 lines</span>
+</div>
+<div class="flex-1 overflow-auto font-mono text-[10px] leading-relaxed py-2 custom-scrollbar">
+<div class="flex flex-col min-w-max">
+<div class="code-line"><span class="text-slate-600 w-4 text-right">1</span><span class="syntax-keyword">import</span> pandas <span class="syntax-keyword">as</span> pd</div>
+<div class="code-line"><span class="text-slate-600 w-4 text-right">2</span><span class="syntax-keyword">from</span> julia_ai <span class="syntax-keyword">import</span> Assistant</div>
+<div class="code-line"><span class="text-slate-600 w-4 text-right">3</span></div>
+<div class="code-line"><span class="text-slate-600 w-4 text-right">4</span><span class="syntax-keyword">def</span> <span class="syntax-func">process_stream</span>(data):</div>
+<div class="code-line bg-diff-remove"><span class="text-red-400 w-4 text-right">5</span><span class="text-diff-remove-text">    engine = Assistant(model=...</span></div>
+<div class="code-line bg-diff-remove"><span class="text-red-400 w-4 text-right">6</span><span class="text-diff-remove-text">    df = pd.DataFrame(data)</span></div>
+<div class="code-line"><span class="text-slate-600 w-4 text-right">7</span><span class="syntax-keyword">try</span>:</div>
+<div class="code-line"><span class="text-slate-600 w-4 text-right">8</span>        results = engine.analyze(df)</div>
+</div>
+</div>
+</section>
+<section class="flex-1 flex flex-col overflow-hidden">
+<div class="bg-primary/5 px-3 py-1 border-b border-border-dark flex justify-between items-center">
+<span class="text-[9px] uppercase tracking-widest text-primary font-bold">JuLia Suggests</span>
+<span class="text-[9px] text-green-500/70 font-mono">+3 lines</span>
+</div>
+<div class="flex-1 overflow-auto font-mono text-[10px] leading-relaxed py-2 custom-scrollbar">
+<div class="flex flex-col min-w-max">
+<div class="code-line"><span class="text-slate-600 w-4 text-right">1</span><span class="syntax-keyword">import</span> pandas <span class="syntax-keyword">as</span> pd</div>
+<div class="code-line"><span class="text-slate-600 w-4 text-right">2</span><span class="syntax-keyword">from</span> julia_ai <span class="syntax-keyword">import</span> Assistant</div>
+<div class="code-line"><span class="text-slate-600 w-4 text-right">3</span></div>
+<div class="code-line"><span class="text-slate-600 w-4 text-right">4</span><span class="syntax-keyword">def</span> <span class="syntax-func">process_stream</span>(data):</div>
+<div class="code-line bg-diff-add"><span class="text-green-400 w-4 text-right">5</span><span class="text-diff-add-text"> <span class="syntax-comment"># Optimized session</span></span></div>
+<div class="code-line bg-diff-add"><span class="text-green-400 w-4 text-right">6</span><span class="text-diff-add-text">    engine = Assistant.get_cache()</span></div>
+<div class="code-line bg-diff-add"><span class="text-green-400 w-4 text-right">7</span><span class="text-diff-add-text">    df = pd.DataFrame(data).prep()</span></div>
+<div class="code-line"><span class="text-slate-600 w-4 text-right">8</span><span class="syntax-keyword">try</span>:</div>
+<div class="code-line"><span class="text-slate-600 w-4 text-right">9</span>        results = engine.analyze(df)</div>
+</div>
+</div>
+</section>
+</div>
+</main>
+<div class="absolute inset-x-0 bottom-0 z-40">
+<div class="w-full flex justify-center pb-2">
+<div class="w-12 h-1.5 bg-slate-700 rounded-full"></div>
+</div>
+<div class="bg-zinc-950 border-t border-border-dark rounded-t-[2.5rem] shadow-[0_-20px_50px_rgba(0,0,0,0.5)] flex flex-col">
+<div class="px-6 pt-6 pb-2 flex items-center justify-between">
+<div class="flex items-center gap-3">
+<div class="size-10 rounded-2xl bg-primary flex items-center justify-center ring-4 ring-primary/10">
+<span class="material-symbols-outlined text-white text-xl font-fill">auto_awesome</span>
+</div>
+<div>
+<h2 class="text-sm font-bold text-white">JuLia AI Assistant</h2>
+<p class="text-[10px] text-slate-400">Optimization Suggested</p>
+</div>
+</div>
+<button class="size-8 flex items-center justify-center rounded-full bg-zinc-900 border border-border-dark">
+<span class="material-symbols-outlined text-sm text-slate-400">keyboard_arrow_down</span>
+</button>
+</div>
+<div class="px-6 py-4">
+<div class="bg-primary/5 border border-primary/20 rounded-2xl p-4 mb-6">
+<p class="text-[11px] leading-relaxed text-slate-300">
+                            I've suggested a performance optimization for <code class="text-primary font-mono bg-primary/10 px-1.5 rounded">process_stream</code>. 
+                            By using <span class="text-white font-medium">cached sessions</span> and vectorizing the preprocessing, I've managed to reduce latency by approx. <span class="text-primary font-bold">4.2x</span>.
+                        </p>
+</div>
+<div class="flex gap-3 mb-4">
+<button class="flex-1 bg-primary text-white text-[11px] font-bold py-3.5 rounded-xl shadow-lg shadow-primary/25 active:scale-[0.98] transition-all">
+                            ACCEPT CHANGES
+                        </button>
+<button class="flex-[0.5] bg-zinc-900 border border-border-dark text-slate-300 text-[11px] font-bold py-3.5 rounded-xl active:scale-[0.98] transition-all">
+                            DISCARD
+                        </button>
+</div>
+<div class="flex items-center gap-3 bg-zinc-900 border border-border-dark pl-4 pr-2 py-2 rounded-2xl mb-8">
+<span class="text-[11px] text-slate-500 flex-1">Ask a follow up...</span>
+<div class="size-8 bg-zinc-800 rounded-xl flex items-center justify-center text-primary">
+<span class="material-symbols-outlined text-lg">send</span>
+</div>
+</div>
+</div>
+</div>
+</div>
+<nav class="flex border-t border-border-dark bg-zinc-950 px-2 pb-8 pt-2 shrink-0 z-50">
+<a class="flex flex-1 flex-col items-center justify-center gap-1 text-slate-500" href="#">
+<span class="material-symbols-outlined text-2xl">code_blocks</span>
+<span class="text-[9px] font-medium uppercase tracking-wider">Editor</span>
+</a>
+<a class="flex flex-1 flex-col items-center justify-center gap-1 text-primary" href="#">
+<span class="material-symbols-outlined text-2xl font-fill">auto_awesome</span>
+<span class="text-[9px] font-medium uppercase tracking-wider">Assistant</span>
+</a>
+<a class="flex flex-1 flex-col items-center justify-center gap-1 text-slate-500" href="#">
+<span class="material-symbols-outlined text-2xl">history</span>
+<span class="text-[9px] font-medium uppercase tracking-wider">Log</span>
+</a>
+<a class="flex flex-1 flex-col items-center justify-center gap-1 text-slate-500" href="#">
+<div class="size-6 rounded-lg overflow-hidden ring-1 ring-slate-800">
+<img alt="User avatar" class="w-full h-full object-cover opacity-80" src="https://lh3.googleusercontent.com/aida-public/AB6AXuCWnoGPeV8JhX7pDs-KVOdqtYnEJGTZxdw2nDwm9pwI8iFlho-sFVXXLnx_H2g1dbMqQy2mUC6kXdS3kWMUQGNzuRvb2NSUQj8peZVX8ngrzQWqMJA4IaTUW17P2Wbk6TXlYy0_y9pRBDFz545fMCjb3462x6DrdSAAxOq1p1Sn0H78h8nym_zYfPA5_ecXNL_1uBbNclhi_qw8GJ8ktD6dGUnUD1bRX5ZQSoody438nhl4TKlkea8kGl_Be8lnvE5BPaDm9F_qjv8"/>
+</div>
+<span class="text-[9px] font-medium uppercase tracking-wider">Profile</span>
+</a>
+</nav>
+</div>
+
+</body></html>

@@ -1,0 +1,801 @@
+"""Migration, normalization, and legacy conversion helpers for SettingsRegistry."""
+
+from __future__ import annotations
+
+import copy
+import os
+from typing import Any, Dict, List, Optional
+
+
+class SettingsRegistryTransformMixin:
+    def to_legacy(self, payload: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+        source = payload if payload is not None else self.load()
+        normalized = self._normalize(source)
+        return self._payload_to_legacy(normalized)
+
+    def merge_legacy(
+        self,
+        legacy: Dict[str, Any],
+        *,
+        base: Optional[Dict[str, Any]] = None,
+    ) -> Dict[str, Any]:
+        target = copy.deepcopy(
+            base if isinstance(base, dict) else self.default_payload()
+        )
+        if not isinstance(legacy, dict):
+            return self._normalize(target)
+
+        # Core UI settings
+        if "font_family" in legacy:
+            self.set_payload_value(
+                target, "core.font_family", str(legacy["font_family"])
+            )
+        if "font_size" in legacy:
+            self.set_payload_value(
+                target,
+                "core.font_size",
+                self._to_int(legacy["font_size"], fallback=12, minimum=8, maximum=30),
+            )
+        if "accent_color" in legacy:
+            self.set_payload_value(
+                target, "core.accent_color", str(legacy["accent_color"])
+            )
+        if "theme" in legacy:
+            self.set_payload_value(target, "core.theme", str(legacy["theme"]))
+
+        # Router + model
+        active_model = str(
+            legacy.get("agent_active_model", legacy.get("model", ""))
+        ).strip()
+        if active_model:
+            self.set_payload_value(target, "plugin.router.active_model", active_model)
+
+        if "agent_routing_mode" in legacy:
+            mode = str(legacy.get("agent_routing_mode", "manual")).strip().lower()
+            self.set_payload_value(
+                target,
+                "plugin.router.mode",
+                "automatic" if mode == "automatic" else "manual",
+            )
+
+        presets = legacy.get("agent_model_presets")
+        if isinstance(presets, dict):
+            merged = self.model_preset_defaults()
+            current = self.get_payload_value(target, "plugin.router.presets", {})
+            if isinstance(current, dict):
+                merged.update(
+                    {
+                        str(k).strip().lower(): str(v).strip()
+                        for k, v in current.items()
+                        if str(k).strip() and str(v).strip()
+                    }
+                )
+            for key, value in presets.items():
+                token = str(key).strip().lower()
+                model_id = str(value).strip()
+                if token in merged and model_id:
+                    merged[token] = model_id
+            self.set_payload_value(target, "plugin.router.presets", merged)
+
+        # Provider credentials
+        if "nvidia_api_key" in legacy:
+            self.set_payload_value(
+                target,
+                "plugin.providers.nvidia_nim.api_key",
+                str(legacy.get("nvidia_api_key", "")).strip(),
+            )
+        if "codex_lb_api_key" in legacy:
+            self.set_payload_value(
+                target,
+                "plugin.providers.codex_lb.api_key",
+                str(legacy.get("codex_lb_api_key", "")).strip(),
+            )
+        if "codex_lb_base_url" in legacy:
+            self.set_payload_value(
+                target,
+                "plugin.providers.codex_lb.base_url",
+                str(legacy.get("codex_lb_base_url", "")).strip(),
+            )
+        if "codex_lb_reasoning_effort" in legacy:
+            self.set_payload_value(
+                target,
+                "plugin.providers.codex_lb.reasoning_effort",
+                str(legacy.get("codex_lb_reasoning_effort", "")).strip().lower(),
+            )
+        if "nvidia_base_url" in legacy:
+            self.set_payload_value(
+                target,
+                "plugin.providers.nvidia_nim.base_url",
+                str(legacy.get("nvidia_base_url", "")).strip(),
+            )
+        if "netmind_api_key" in legacy:
+            self.set_payload_value(
+                target,
+                "plugin.providers.netmind_nim.api_key",
+                str(legacy.get("netmind_api_key", "")).strip(),
+            )
+        if "netmind_base_url" in legacy:
+            self.set_payload_value(
+                target,
+                "plugin.providers.netmind_nim.base_url",
+                str(legacy.get("netmind_base_url", "")).strip(),
+            )
+        if "openai_api_key" in legacy:
+            self.set_payload_value(
+                target,
+                "plugin.providers.openai.api_key",
+                str(legacy.get("openai_api_key", "")).strip(),
+            )
+        if "openai_base_url" in legacy:
+            self.set_payload_value(
+                target,
+                "plugin.providers.openai.base_url",
+                str(legacy.get("openai_base_url", "")).strip(),
+            )
+        if "anthropic_api_key" in legacy:
+            self.set_payload_value(
+                target,
+                "plugin.providers.anthropic.api_key",
+                str(legacy.get("anthropic_api_key", "")).strip(),
+            )
+        if "anthropic_base_url" in legacy:
+            self.set_payload_value(
+                target,
+                "plugin.providers.anthropic.base_url",
+                str(legacy.get("anthropic_base_url", "")).strip(),
+            )
+
+        # Tool/runtime behavior
+        tool_map = {
+            "agent_tool_mode": ("plugin.tools.tool_mode", str),
+            "agent_max_iterations": ("plugin.tools.max_iterations", self._to_int),
+            "agent_auto_test": ("plugin.tools.auto_test_on_param_change", bool),
+            "agent_self_correct": ("plugin.tools.self_correct", bool),
+            "agent_include_viewport": ("plugin.tools.include_viewport", bool),
+            "agent_summarize_memory": ("plugin.tools.summarize_memory", bool),
+            "agent_budget_limit": ("plugin.tools.session_budget_usd", self._to_float),
+            "agent_auto_approve_usd": (
+                "plugin.tools.auto_approve_under_usd",
+                self._to_float,
+            ),
+            "agent_ask_user_over_usd": (
+                "plugin.tools.ask_user_over_usd",
+                self._to_float,
+            ),
+            "agent_sandbox_timeout_seconds": (
+                "plugin.tools.sandbox_timeout_seconds",
+                self._to_int,
+            ),
+            "agent_sandbox_memory_mb": ("plugin.tools.sandbox_memory_mb", self._to_int),
+            "agent_sandbox_allow_network": ("plugin.tools.sandbox_allow_network", bool),
+        }
+        for source_key, (target_key, caster) in tool_map.items():
+            if source_key not in legacy:
+                continue
+            raw = legacy[source_key]
+            if caster is self._to_int:
+                value = caster(raw, fallback=0)
+            elif caster is self._to_float:
+                value = caster(raw, fallback=0.0)
+            else:
+                value = caster(raw)
+            self.set_payload_value(target, target_key, value)
+
+        enabled_tools = legacy.get("agent_enabled_tools")
+        if isinstance(enabled_tools, list) and enabled_tools:
+            normalized_tools = [
+                str(item).strip() for item in enabled_tools if str(item).strip()
+            ]
+            if normalized_tools:
+                self.set_payload_value(
+                    target, "plugin.tools.enabled_tools", normalized_tools
+                )
+
+        permissions = legacy.get("permission")
+        if isinstance(permissions, dict):
+            self.set_payload_value(
+                target,
+                "plugin.tools.permissions",
+                copy.deepcopy(permissions),
+            )
+
+        compaction = legacy.get("compaction")
+        if isinstance(compaction, dict):
+            self.set_payload_value(
+                target,
+                "plugin.tools.compaction",
+                copy.deepcopy(compaction),
+            )
+
+        mcp = legacy.get("mcp")
+        if isinstance(mcp, dict):
+            self.set_payload_value(
+                target,
+                "plugin.tools.mcp_servers",
+                copy.deepcopy(mcp),
+            )
+
+        agent_overrides = legacy.get("agent")
+        if isinstance(agent_overrides, dict):
+            normalized_overrides: Dict[str, str] = {}
+            for agent_name, config in agent_overrides.items():
+                if not isinstance(config, dict):
+                    continue
+                model_id = str(config.get("model", "")).strip()
+                agent_id = str(agent_name).strip()
+                if agent_id and model_id:
+                    normalized_overrides[agent_id] = model_id
+            if normalized_overrides:
+                self.set_payload_value(
+                    target,
+                    "plugin.tools.agent_model_overrides",
+                    normalized_overrides,
+                )
+
+        summarize = bool(
+            self.get_payload_value(target, "plugin.tools.summarize_memory", True)
+        )
+        self.set_payload_value(
+            target,
+            "plugin.memory.strategy",
+            "summarized" if summarize else "sliding_window",
+        )
+
+        # Existing structured settings should merge in without dropping unknown keys.
+        plugins_payload = legacy.get("plugins")
+        if isinstance(plugins_payload, dict):
+            for key in ("enabled", "disabled", "active_preset"):
+                if key in plugins_payload:
+                    self.set_payload_value(
+                        target,
+                        f"plugins.{key}",
+                        copy.deepcopy(plugins_payload[key]),
+                    )
+
+        return self._normalize(target)
+
+
+    def _migrate(self, payload: Dict[str, Any]) -> Dict[str, Any]:
+        migrated = copy.deepcopy(payload) if isinstance(payload, dict) else {}
+        if (
+            isinstance(migrated.get("core"), dict)
+            and isinstance(migrated.get("plugin"), dict)
+            and isinstance(migrated.get("plugins"), dict)
+        ):
+            legacy_attachments = migrated.pop("agent_attachments", None)
+            if isinstance(legacy_attachments, dict) and not isinstance(
+                migrated.get("agent_settings"),
+                dict,
+            ):
+                legacy_settings = legacy_attachments.get("settings")
+                migrated["agent_settings"] = {
+                    "entries": copy.deepcopy(legacy_settings)
+                    if isinstance(legacy_settings, dict)
+                    else {},
+                }
+            return migrated
+        return self.merge_legacy(migrated, base=self.default_payload())
+
+    def _normalize(self, payload: Dict[str, Any]) -> Dict[str, Any]:
+        target = copy.deepcopy(self.default_payload())
+
+        if not isinstance(payload, dict):
+            return target
+
+        for root_key in ("core", "plugins", "plugin"):
+            incoming = payload.get(root_key)
+            if isinstance(incoming, dict):
+                self._deep_merge(target[root_key], incoming)
+        incoming_caps = payload.get("agent_capabilities")
+        if isinstance(incoming_caps, dict):
+            self._deep_merge(target["agent_capabilities"], incoming_caps)
+        incoming_agent_settings = payload.get("agent_settings")
+        if isinstance(incoming_agent_settings, dict):
+            self._deep_merge(target["agent_settings"], incoming_agent_settings)
+        incoming_attachments = payload.get("agent_attachments")
+        if isinstance(incoming_attachments, dict):
+            legacy_settings = incoming_attachments.get("settings")
+            if isinstance(legacy_settings, dict):
+                self._deep_merge(target["agent_settings"]["entries"], legacy_settings)
+
+        # Plugins state
+        enabled = self._string_list(
+            self.get_payload_value(target, "plugins.enabled", [])
+        )
+        disabled = self._string_list(
+            self.get_payload_value(target, "plugins.disabled", [])
+        )
+        enabled = [item for item in enabled if item not in disabled]
+        if not enabled:
+            enabled = [item for item in self.BASE_PLUGIN_IDS if item not in disabled]
+        self.set_payload_value(target, "plugins.enabled", enabled)
+        self.set_payload_value(target, "plugins.disabled", disabled)
+        preset = str(
+            self.get_payload_value(target, "plugins.active_preset", "")
+        ).strip()
+        if not preset:
+            preset = "preset-default"
+        self.set_payload_value(target, "plugins.active_preset", preset)
+
+        # Agent capabilities
+        capability_payload = self.get_payload_value(target, "agent_capabilities", {})
+        normalized_capabilities = dict(self.AGENT_CAPABILITY_DEFAULTS)
+        if isinstance(capability_payload, dict):
+            for key in normalized_capabilities:
+                if key in capability_payload:
+                    normalized_capabilities[key] = bool(capability_payload[key])
+        target["agent_capabilities"] = normalized_capabilities
+
+        agent_settings_payload = self.get_payload_value(target, "agent_settings", {})
+        normalized_agent_settings = copy.deepcopy(self.AGENT_SETTINGS_DEFAULTS)
+        if isinstance(agent_settings_payload, dict):
+            entries = agent_settings_payload.get("entries")
+            normalized_agent_settings["entries"] = (
+                copy.deepcopy(entries) if isinstance(entries, dict) else {}
+            )
+        target["agent_settings"] = normalized_agent_settings
+
+        # Core defaults
+        font_family_default = str(self.CORE_DEFAULTS["font_family"])
+        font_size_default = int(self.CORE_DEFAULTS["font_size"])
+        accent_color_default = str(self.CORE_DEFAULTS["accent_color"])
+        theme_default = str(self.CORE_DEFAULTS["theme"])
+        self.set_payload_value(
+            target,
+            "core.font_family",
+            str(
+                self.get_payload_value(
+                    target,
+                    "core.font_family",
+                    font_family_default,
+                )
+            )
+            or font_family_default,
+        )
+        self.set_payload_value(
+            target,
+            "core.font_size",
+            self._to_int(
+                self.get_payload_value(target, "core.font_size", font_size_default),
+                fallback=font_size_default,
+                minimum=8,
+                maximum=30,
+            ),
+        )
+        self.set_payload_value(
+            target,
+            "core.accent_color",
+            str(
+                self.get_payload_value(
+                    target,
+                    "core.accent_color",
+                    accent_color_default,
+                )
+            )
+            or accent_color_default,
+        )
+        self.set_payload_value(
+            target,
+            "core.theme",
+            str(self.get_payload_value(target, "core.theme", theme_default)).strip()
+            or theme_default,
+        )
+
+        # Tool defaults
+        self.set_payload_value(
+            target,
+            "plugin.tools.tool_mode",
+            str(
+                self.get_payload_value(
+                    target, "plugin.tools.tool_mode", "function_calling"
+                )
+            ).strip()
+            or "function_calling",
+        )
+        self.set_payload_value(
+            target,
+            "plugin.tools.max_iterations",
+            self._to_int(
+                self.get_payload_value(target, "plugin.tools.max_iterations", 5),
+                fallback=5,
+                minimum=1,
+                maximum=20,
+            ),
+        )
+        enabled_tools = self._string_list(
+            self.get_payload_value(target, "plugin.tools.enabled_tools", ["all"])
+        )
+        self.set_payload_value(
+            target, "plugin.tools.enabled_tools", enabled_tools or ["all"]
+        )
+        permissions_payload = self.get_payload_value(
+            target, "plugin.tools.permissions", {}
+        )
+        normalized_permissions: Dict[str, str] = {}
+        if isinstance(permissions_payload, dict):
+            for key, value in permissions_payload.items():
+                tool_id = str(key).strip()
+                mode = str(value).strip().lower()
+                if not tool_id:
+                    continue
+                normalized_permissions[tool_id] = (
+                    mode if mode in {"allow", "ask", "deny"} else "ask"
+                )
+        self.set_payload_value(
+            target, "plugin.tools.permissions", normalized_permissions
+        )
+
+        self.set_payload_value(
+            target,
+            "plugin.tools.compaction.auto",
+            bool(self.get_payload_value(target, "plugin.tools.compaction.auto", True)),
+        )
+        self.set_payload_value(
+            target,
+            "plugin.tools.compaction.reserved",
+            self._to_int(
+                self.get_payload_value(
+                    target, "plugin.tools.compaction.reserved", 2048
+                ),
+                fallback=2048,
+                minimum=0,
+                maximum=200000,
+            ),
+        )
+
+        mcp_servers = self.get_payload_value(target, "plugin.tools.mcp_servers", {})
+        self.set_payload_value(
+            target,
+            "plugin.tools.mcp_servers",
+            copy.deepcopy(mcp_servers) if isinstance(mcp_servers, dict) else {},
+        )
+
+        overrides = self.get_payload_value(
+            target, "plugin.tools.agent_model_overrides", {}
+        )
+        normalized_overrides: Dict[str, str] = {}
+        if isinstance(overrides, dict):
+            for key, value in overrides.items():
+                agent_id = str(key).strip()
+                model_id = str(value).strip()
+                if agent_id and model_id:
+                    normalized_overrides[agent_id] = model_id
+        self.set_payload_value(
+            target,
+            "plugin.tools.agent_model_overrides",
+            normalized_overrides,
+        )
+
+        # Router defaults
+        mode = str(
+            self.get_payload_value(target, "plugin.router.mode", "manual")
+        ).strip()
+        mode = "automatic" if mode == "automatic" else "manual"
+        self.set_payload_value(target, "plugin.router.mode", mode)
+
+        active_model = str(
+            self.get_payload_value(target, "plugin.router.active_model", "gpt-5.4")
+        ).strip()
+        if not active_model:
+            active_model = "gpt-5.4"
+        self.set_payload_value(target, "plugin.router.active_model", active_model)
+
+        presets = self.get_payload_value(target, "plugin.router.presets", {})
+        merged_presets = self.model_preset_defaults()
+        if isinstance(presets, dict):
+            for key, value in presets.items():
+                token = str(key).strip().lower()
+                model_id = str(value).strip()
+                if token in merged_presets and model_id:
+                    merged_presets[token] = model_id
+        self.set_payload_value(target, "plugin.router.presets", merged_presets)
+
+        # Provider defaults
+        codex_lb_key = str(
+            self.get_payload_value(target, "plugin.providers.codex_lb.api_key", "")
+        ).strip()
+        self.set_payload_value(
+            target, "plugin.providers.codex_lb.api_key", codex_lb_key
+        )
+        codex_lb_base_url = str(
+            self.get_payload_value(
+                target,
+                "plugin.providers.codex_lb.base_url",
+                "http://127.0.0.1:2455/v1",
+            )
+        ).strip()
+        if not codex_lb_base_url:
+            codex_lb_base_url = "http://127.0.0.1:2455/v1"
+        self.set_payload_value(
+            target, "plugin.providers.codex_lb.base_url", codex_lb_base_url
+        )
+        codex_lb_reasoning_effort = (
+            str(
+                self.get_payload_value(
+                    target,
+                    "plugin.providers.codex_lb.reasoning_effort",
+                    "medium",
+                )
+            )
+            .strip()
+            .lower()
+        )
+        if codex_lb_reasoning_effort not in {"low", "medium", "high", "xhigh"}:
+            codex_lb_reasoning_effort = "medium"
+        self.set_payload_value(
+            target,
+            "plugin.providers.codex_lb.reasoning_effort",
+            codex_lb_reasoning_effort,
+        )
+
+        nvidia_key = str(
+            self.get_payload_value(target, "plugin.providers.nvidia_nim.api_key", "")
+        ).strip()
+        self.set_payload_value(
+            target, "plugin.providers.nvidia_nim.api_key", nvidia_key
+        )
+        nvidia_base_url = str(
+            self.get_payload_value(target, "plugin.providers.nvidia_nim.base_url", "")
+        ).strip()
+        self.set_payload_value(
+            target, "plugin.providers.nvidia_nim.base_url", nvidia_base_url
+        )
+        netmind_key = str(
+            self.get_payload_value(target, "plugin.providers.netmind_nim.api_key", "")
+        ).strip()
+        self.set_payload_value(
+            target, "plugin.providers.netmind_nim.api_key", netmind_key
+        )
+        netmind_base_url = str(
+            self.get_payload_value(target, "plugin.providers.netmind_nim.base_url", "")
+        ).strip()
+        self.set_payload_value(
+            target, "plugin.providers.netmind_nim.base_url", netmind_base_url
+        )
+        openai_key = str(
+            self.get_payload_value(target, "plugin.providers.openai.api_key", "")
+        ).strip()
+        self.set_payload_value(target, "plugin.providers.openai.api_key", openai_key)
+        openai_base_url = str(
+            self.get_payload_value(target, "plugin.providers.openai.base_url", "")
+        ).strip()
+        self.set_payload_value(
+            target, "plugin.providers.openai.base_url", openai_base_url
+        )
+        anthropic_key = str(
+            self.get_payload_value(target, "plugin.providers.anthropic.api_key", "")
+        ).strip()
+        self.set_payload_value(
+            target, "plugin.providers.anthropic.api_key", anthropic_key
+        )
+        anthropic_base_url = str(
+            self.get_payload_value(target, "plugin.providers.anthropic.base_url", "")
+        ).strip()
+        self.set_payload_value(
+            target, "plugin.providers.anthropic.base_url", anthropic_base_url
+        )
+
+        providers_payload = self.get_payload_value(target, "plugin.providers", {})
+        if isinstance(providers_payload, dict):
+            providers_payload.pop("antigravity", None)
+        else:
+            providers_payload = {}
+
+        active_providers = self._string_list(
+            self.get_payload_value(target, "plugin.providers.active", ["codex_lb"])
+        )
+        provider_ids = [
+            str(key).strip()
+            for key, value in providers_payload.items()
+            if str(key).strip() and key != "active" and isinstance(value, dict)
+        ]
+        active_providers = [item for item in active_providers if item in provider_ids]
+        if not active_providers:
+            active_providers = ["codex_lb"]
+        self.set_payload_value(target, "plugin.providers.active", active_providers)
+
+        return target
+
+    @classmethod
+    def _payload_to_legacy(cls, payload: Dict[str, Any]) -> Dict[str, Any]:
+        get = cls.get_payload_value
+        proxy_api_key = cls._first_env_value("JULIA_PROXY_API_KEY", "PROXY_API_KEY")
+        codex_lb_api_key = cls._first_env_value(
+            "CODEX_LB_API_KEY",
+            "JULIA_CODEX_LB_API_KEY",
+        ) or str(get(payload, "plugin.providers.codex_lb.api_key", ""))
+        codex_lb_reasoning_effort = (
+            (
+                cls._first_env_value(
+                    "CODEX_LB_REASONING_EFFORT",
+                    "JULIA_CODEX_LB_REASONING_EFFORT",
+                )
+                or str(
+                    get(payload, "plugin.providers.codex_lb.reasoning_effort", "medium")
+                )
+            )
+            .strip()
+            .lower()
+        )
+        if codex_lb_reasoning_effort not in {"low", "medium", "high", "xhigh"}:
+            codex_lb_reasoning_effort = "medium"
+        codex_lb_base_url = (
+            str(
+                get(
+                    payload,
+                    "plugin.providers.codex_lb.base_url",
+                    "http://127.0.0.1:2455/v1",
+                )
+            ).strip()
+            or "http://127.0.0.1:2455/v1"
+        )
+        nvidia_api_key = cls._first_env_value(
+            "NVIDIA_NIM_API_KEY",
+            "NVIDIA_API_KEY",
+            "JULIA_NVIDIA_API_KEY",
+        ) or str(get(payload, "plugin.providers.nvidia_nim.api_key", ""))
+        netmind_api_key = cls._first_env_value(
+            "NETMIND_API_KEY",
+            "JULIA_NETMIND_API_KEY",
+        ) or str(get(payload, "plugin.providers.netmind_nim.api_key", ""))
+        overrides_payload = get(payload, "plugin.tools.agent_model_overrides", {})
+        overrides_dict = (
+            dict(overrides_payload) if isinstance(overrides_payload, dict) else {}
+        )
+        legacy = {
+            "font_family": str(
+                get(payload, "core.font_family", cls.CORE_DEFAULTS["font_family"])
+            ),
+            "font_size": int(
+                cls._to_int(
+                    get(payload, "core.font_size", cls.CORE_DEFAULTS["font_size"]),
+                    fallback=int(cls.CORE_DEFAULTS["font_size"]),
+                )
+            ),
+            "accent_color": str(
+                get(payload, "core.accent_color", cls.CORE_DEFAULTS["accent_color"])
+            ),
+            "theme": str(get(payload, "core.theme", cls.CORE_DEFAULTS["theme"])),
+            "model": str(get(payload, "plugin.router.active_model", "gpt-5.4")),
+            "proxy_url": "",
+            "proxy_api_key": proxy_api_key,
+            "codex_lb_api_key": codex_lb_api_key,
+            "codex_lb_base_url": codex_lb_base_url,
+            "codex_lb_reasoning_effort": codex_lb_reasoning_effort,
+            "nvidia_api_key": nvidia_api_key,
+            "netmind_api_key": netmind_api_key,
+            "nvidia_base_url": str(
+                get(payload, "plugin.providers.nvidia_nim.base_url", "")
+            ),
+            "netmind_base_url": str(
+                get(payload, "plugin.providers.netmind_nim.base_url", "")
+            ),
+            "openai_api_key": str(get(payload, "plugin.providers.openai.api_key", "")),
+            "openai_base_url": str(
+                get(payload, "plugin.providers.openai.base_url", "")
+            ),
+            "anthropic_api_key": str(
+                get(payload, "plugin.providers.anthropic.api_key", "")
+            ),
+            "anthropic_base_url": str(
+                get(payload, "plugin.providers.anthropic.base_url", "")
+            ),
+            "agent_tool_mode": str(
+                get(payload, "plugin.tools.tool_mode", "function_calling")
+            ),
+            "agent_max_iterations": int(
+                cls._to_int(get(payload, "plugin.tools.max_iterations", 5), fallback=5)
+            ),
+            "agent_auto_test": bool(
+                get(payload, "plugin.tools.auto_test_on_param_change", False)
+            ),
+            "agent_self_correct": bool(get(payload, "plugin.tools.self_correct", True)),
+            "agent_include_viewport": bool(
+                get(payload, "plugin.tools.include_viewport", True)
+            ),
+            "agent_summarize_memory": bool(
+                get(payload, "plugin.tools.summarize_memory", True)
+            ),
+            "agent_budget_limit": float(
+                cls._to_float(
+                    get(payload, "plugin.tools.session_budget_usd", 10.0), 10.0
+                )
+            ),
+            "agent_auto_approve_usd": float(
+                cls._to_float(
+                    get(payload, "plugin.tools.auto_approve_under_usd", 0.10), 0.10
+                )
+            ),
+            "agent_ask_user_over_usd": float(
+                cls._to_float(get(payload, "plugin.tools.ask_user_over_usd", 5.0), 5.0)
+            ),
+            "agent_sandbox_timeout_seconds": int(
+                cls._to_int(
+                    get(payload, "plugin.tools.sandbox_timeout_seconds", 30), 30
+                )
+            ),
+            "agent_sandbox_memory_mb": int(
+                cls._to_int(get(payload, "plugin.tools.sandbox_memory_mb", 512), 512)
+            ),
+            "agent_sandbox_allow_network": bool(
+                get(payload, "plugin.tools.sandbox_allow_network", False)
+            ),
+            "agent_enabled_tools": cls._string_list(
+                get(payload, "plugin.tools.enabled_tools", ["all"])
+            )
+            or ["all"],
+            "agent_model_presets": dict(
+                get(payload, "plugin.router.presets", cls.model_preset_defaults())
+            ),
+            "agent_routing_mode": str(get(payload, "plugin.router.mode", "manual")),
+            "agent_active_model": str(
+                get(payload, "plugin.router.active_model", "gpt-5.4")
+            ),
+            "permission": copy.deepcopy(
+                get(payload, "plugin.tools.permissions", {})
+            ),
+            "compaction": copy.deepcopy(
+                get(
+                    payload, "plugin.tools.compaction", {"auto": True, "reserved": 2048}
+                )
+            ),
+            "mcp": copy.deepcopy(get(payload, "plugin.tools.mcp_servers", {})),
+            "agent": {
+                str(agent_id): {
+                    "model": str(model_id),
+                    "mode": "subagent",
+                }
+                for agent_id, model_id in overrides_dict.items()
+                if str(agent_id).strip() and str(model_id).strip()
+            },
+        }
+        return legacy
+
+    @classmethod
+    def _deep_merge(cls, target: Dict[str, Any], incoming: Dict[str, Any]) -> None:
+        for key, value in incoming.items():
+            if isinstance(value, dict) and isinstance(target.get(key), dict):
+                cls._deep_merge(target[key], value)
+            else:
+                target[key] = copy.deepcopy(value)
+
+    @staticmethod
+    def _string_list(value: Any) -> List[str]:
+        if not isinstance(value, list):
+            return []
+        return [str(item).strip() for item in value if str(item).strip()]
+
+    @staticmethod
+    def _first_env_value(*keys: str) -> str:
+        for key in keys:
+            value = os.getenv(str(key).strip())
+            if value is None:
+                continue
+            token = str(value).strip()
+            if token:
+                return token
+        return ""
+
+    @staticmethod
+    def _to_int(
+        value: Any,
+        fallback: int = 0,
+        minimum: Optional[int] = None,
+        maximum: Optional[int] = None,
+    ) -> int:
+        try:
+            result = int(float(value))
+        except Exception:
+            result = int(fallback)
+        if minimum is not None:
+            result = max(minimum, result)
+        if maximum is not None:
+            result = min(maximum, result)
+        return result
+
+    @staticmethod
+    def _to_float(value: Any, fallback: float = 0.0) -> float:
+        try:
+            return float(value)
+        except Exception:
+            return float(fallback)

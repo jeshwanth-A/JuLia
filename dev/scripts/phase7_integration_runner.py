@@ -1,0 +1,280 @@
+from __future__ import annotations
+
+import argparse
+from dataclasses import dataclass
+from datetime import datetime, timezone
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+from typing import Any
+
+
+ROOT = Path(__file__).resolve().parents[2]
+WEB_ROOT = ROOT / "dev" / "frontend"
+DEFAULT_MANUAL_TRANSCRIPTS_PATH = (
+    ROOT / "extra" / "reports" / "phase7-manual-transcripts.json"
+)
+DEFAULT_REPORT_PATH = ROOT / "extra" / "reports" / "phase7-integration-run-latest.md"
+DEFAULT_ROLLOUT_NOTES_PATH = ROOT / "extra" / "reports" / "phase7-rollout-notes.md"
+PHASE5_REPORT_PATH = ROOT / "extra" / "reports" / "phase5-behavior-run-latest.md"
+DEFAULT_FRONTEND_ENV = {
+    "NEXT_PUBLIC_API_BASE_URL": "http://localhost:8000",
+    "NEXT_PUBLIC_OPENCODE_URL": "http://localhost:4096",
+}
+DEFAULT_INTEGRATION_TARGETS = [
+    "dev/tests/test_phase7_integration_freeze.py",
+    "dev/tests/test_phase7_convergence.py",
+]
+DEFAULT_FRONTEND_TARGETS = [
+    "src/components/workspace/AgentChatPanel.test.tsx",
+    "src/components/workspace/ResponseInteractionView.test.tsx",
+]
+
+
+@dataclass(frozen=True)
+class CommandResult:
+    label: str
+    command: tuple[str, ...]
+    cwd: Path
+    returncode: int
+    stdout: str
+    stderr: str
+
+
+def _utc_now() -> str:
+    return datetime.now(timezone.utc).replace(microsecond=0).isoformat()
+
+
+def _relative_path(path: Path) -> str:
+    try:
+        return str(path.relative_to(ROOT))
+    except ValueError:
+        return str(path)
+
+
+def _resolve_npm_executable() -> str:
+    candidates = ["npm.cmd", "npm"] if os.name == "nt" else ["npm"]
+    for candidate in candidates:
+        resolved = shutil.which(candidate)
+        if resolved:
+            return resolved
+    raise RuntimeError("npm executable was not found on PATH.")
+
+
+def _load_json(path: Path) -> dict[str, Any]:
+    payload = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(payload, dict):
+        raise ValueError(f"{path} must contain a JSON object.")
+    return payload
+
+
+def _run_command(
+    *,
+    label: str,
+    command: tuple[str, ...],
+    cwd: Path,
+    extra_env: dict[str, str] | None = None,
+) -> CommandResult:
+    env = dict(os.environ)
+    env.setdefault("PYTEST_DISABLE_PLUGIN_AUTOLOAD", "1")
+    for key, value in dict(extra_env or {}).items():
+        env.setdefault(key, value)
+    completed = subprocess.run(
+        command,
+        cwd=str(cwd),
+        check=False,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        env=env,
+    )
+    return CommandResult(
+        label=label,
+        command=command,
+        cwd=cwd,
+        returncode=completed.returncode,
+        stdout=completed.stdout,
+        stderr=completed.stderr,
+    )
+
+
+def _render_output_block(label: str, content: str) -> str:
+    cleaned = str(content or "").strip()
+    if not cleaned:
+        cleaned = "(empty)"
+    return f"### {label}\n\n```text\n{cleaned}\n```\n"
+
+
+def _build_report(
+    *,
+    manual_transcripts: dict[str, Any],
+    rollout_notes_path: Path,
+    command_results: list[CommandResult],
+) -> str:
+    overall_passed = all(result.returncode == 0 for result in command_results)
+    lines: list[str] = [
+        "# Phase 7 Integration Run",
+        "",
+        f"- Generated: `{_utc_now()}`",
+        f"- Status: `{'passed' if overall_passed else 'failed'}`",
+        f"- Phase 5 report: `{_relative_path(PHASE5_REPORT_PATH)}`",
+        f"- Rollout notes: `{_relative_path(rollout_notes_path)}`",
+        "",
+        "## Commands",
+        "",
+        "| Step | Status | Command |",
+        "| --- | --- | --- |",
+    ]
+
+    for result in command_results:
+        lines.append(
+            "| "
+            + result.label.replace("|", "\\|")
+            + " | "
+            + ("passed" if result.returncode == 0 else "failed")
+            + " | `"
+            + " ".join(result.command).replace("`", "\\`")
+            + "` |"
+        )
+
+    lines.extend(
+        [
+            "",
+            "## Manual Transcript Coverage",
+            "",
+            "| Transcript | Category | Prompt | Expected shape | Checks |",
+            "| --- | --- | --- | --- | --- |",
+        ]
+    )
+
+    for transcript in list(manual_transcripts.get("transcripts") or []):
+        if not isinstance(transcript, dict):
+            continue
+        checks = (
+            "<br>".join(
+                str(item).strip()
+                for item in list(transcript.get("checks") or [])
+                if str(item).strip()
+            )
+            or "n/a"
+        )
+        lines.append(
+            "| "
+            + str(transcript.get("transcript_id", "")).strip().replace("|", "\\|")
+            + " | "
+            + str(transcript.get("category", "")).strip().replace("|", "\\|")
+            + " | "
+            + str(transcript.get("prompt", "")).strip().replace("|", "\\|")
+            + " | "
+            + str(transcript.get("expected_shape", "")).strip().replace("|", "\\|")
+            + " | "
+            + checks.replace("|", "\\|")
+            + " |"
+        )
+
+    lines.extend(
+        [
+            "",
+            "## Command Output",
+            "",
+        ]
+    )
+
+    for result in command_results:
+        lines.extend(
+            [
+                f"### {result.label}",
+                "",
+                f"- Cwd: `{_relative_path(result.cwd)}`",
+                f"- Exit code: `{result.returncode}`",
+                f"- Command: `{' '.join(result.command)}`",
+                "",
+                _render_output_block("stdout", result.stdout),
+                _render_output_block("stderr", result.stderr),
+            ]
+        )
+
+    return "\n".join(lines).rstrip() + "\n"
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        description="Run the Phase 7 sovereign-autonomy integration freeze lane."
+    )
+    parser.add_argument(
+        "--manual-transcripts",
+        default=str(DEFAULT_MANUAL_TRANSCRIPTS_PATH),
+        help="Path to the structured Phase 7 manual transcript inventory.",
+    )
+    parser.add_argument(
+        "--rollout-notes",
+        default=str(DEFAULT_ROLLOUT_NOTES_PATH),
+        help="Path to the rollout-notes markdown file.",
+    )
+    parser.add_argument(
+        "--report-path",
+        default=str(DEFAULT_REPORT_PATH),
+        help="Where to write the markdown Phase 7 run report.",
+    )
+    parser.add_argument(
+        "--no-write-report",
+        action="store_true",
+        help="Run the lane without writing the markdown report file.",
+    )
+    args = parser.parse_args(argv)
+
+    manual_transcripts = _load_json(Path(args.manual_transcripts).resolve())
+    rollout_notes_path = Path(args.rollout_notes).resolve()
+
+    npm_bin = _resolve_npm_executable()
+    command_results = [
+        _run_command(
+            label="Phase 5 sovereign-behavior lane",
+            command=(sys.executable, "dev/scripts/phase5_behavior_runner.py"),
+            cwd=ROOT,
+        ),
+        _run_command(
+            label="Phase 7 integration pytest pack",
+            command=(
+                sys.executable,
+                "-m",
+                "pytest",
+                "-q",
+                *DEFAULT_INTEGRATION_TARGETS,
+            ),
+            cwd=ROOT,
+        ),
+        _run_command(
+            label="Phase 7 frontend interaction pack",
+            command=(npm_bin, "run", "test", "--", *DEFAULT_FRONTEND_TARGETS),
+            cwd=WEB_ROOT,
+            extra_env=DEFAULT_FRONTEND_ENV,
+        ),
+    ]
+
+    report = _build_report(
+        manual_transcripts=manual_transcripts,
+        rollout_notes_path=rollout_notes_path,
+        command_results=command_results,
+    )
+    stdout_encoding = getattr(sys.stdout, "encoding", None) or "utf-8"
+    printable_report = report.encode(stdout_encoding, errors="replace").decode(
+        stdout_encoding,
+        errors="replace",
+    )
+    print(printable_report)
+
+    if not args.no_write_report:
+        report_path = Path(args.report_path).resolve()
+        report_path.parent.mkdir(parents=True, exist_ok=True)
+        report_path.write_text(report, encoding="utf-8")
+
+    return 0 if all(result.returncode == 0 for result in command_results) else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

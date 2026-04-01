@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+
+<html class="dark" lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>JuLia AI Mobile Home Screen</title>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;500;600;700&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script id="tailwind-config">
+        tailwind.config = {
+            darkMode: "class",
+            theme: {
+                extend: {
+                    colors: {
+                        "primary": "#7f13ec",
+                        "background-light": "#f7f6f8",
+                        "background-dark": "#0a0212",
+                    },
+                    fontFamily: {
+                        "display": ["Space Grotesk", "sans-serif"]
+                    },
+                    borderRadius: {
+                        "DEFAULT": "0.25rem",
+                        "lg": "0.5rem",
+                        "xl": "0.75rem",
+                        "2xl": "1.5rem",
+                        "full": "9999px"
+                    },
+                },
+            },
+        }
+    </script>
+<style>
+        body {
+            font-family: 'Space Grotesk', sans-serif;
+            -webkit-tap-highlight-color: transparent;
+        }
+        .glow-purple {
+            box-shadow: 0 0 15px rgba(127, 19, 236, 0.4);
+        }
+        .glass-nav {
+            background: rgba(25, 16, 34, 0.8);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+        }
+        .hide-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+        .hide-scrollbar {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+    </style>
+<style>
+    body {
+      min-height: max(884px, 100dvh);
+    }
+  </style>
+  </head>
+<body class="bg-background-light dark:bg-background-dark text-white min-h-screen flex flex-col max-w-md mx-auto overflow-x-hidden border-x border-primary/10">
+<!-- Header Section -->
+<header class="flex items-center justify-between px-6 pt-12 pb-6">
+<div class="flex flex-col">
+<span class="text-primary/70 text-sm font-medium tracking-wider uppercase">Assistant</span>
+<h1 class="text-2xl font-bold tracking-tight">Welcome back</h1>
+</div>
+<div class="relative">
+<div class="size-12 rounded-full border-2 border-primary/30 p-0.5">
+<img alt="User Profile" class="size-full rounded-full object-cover" data-alt="Close up portrait of a smiling woman" src="https://lh3.googleusercontent.com/aida-public/AB6AXuCw-bICoWpjl7OeC2ZUEOqiEuPQpv0Kzqf3cBAo63floJ20RnjOrDX3qysXjoVC0qe-zQyxGL0s9Cz0sFsc9SrgPD4A_uX4I5wIRlGg2jzPpAwCq1iHlo46nd1seY4C9HxGguNtUW0VCEn-4KytGmMbcnXUS_SgZ90E8aLkJpMkuBveQqi0-rHieKW1op38sddDDH-81ncmUmD5EZ5_eX3Ie3Mz0tVaoNyx3lTnwhwaI8NunNXTyearsv_v8dtpBIUc_1NYr0t6Ywo"/>
+</div>
+<span class="absolute bottom-0 right-0 size-3 bg-green-500 border-2 border-background-dark rounded-full"></span>
+</div>
+</header>
+<!-- Search Section -->
+<section class="px-6 py-4">
+<div class="relative group">
+<div class="absolute -inset-0.5 bg-primary/20 rounded-2xl blur opacity-30 group-focus-within:opacity-100 transition duration-500"></div>
+<label class="relative flex items-center bg-white/5 border border-white/10 rounded-2xl px-4 py-4 glow-purple">
+<span class="material-symbols-outlined text-primary mr-3">search</span>
+<input class="bg-transparent border-none focus:ring-0 text-white placeholder:text-white/40 w-full text-lg font-light" placeholder="Ask JuLia anything..." type="text"/>
+<button class="material-symbols-outlined text-white/40 hover:text-primary transition-colors">mic</button>
+</label>
+</div>
+</section>
+<!-- Main Grid Cards -->
+<main class="px-6 py-6 grid grid-cols-2 gap-4">
+<!-- New Project - Large Span -->
+<div class="col-span-2 relative overflow-hidden rounded-2xl aspect-[2/1] bg-gradient-to-br from-primary to-[#5a0bb1] p-6 flex flex-col justify-between group cursor-pointer active:scale-95 transition-transform">
+<div class="flex justify-between items-start">
+<div class="bg-white/20 p-3 rounded-xl backdrop-blur-md">
+<span class="material-symbols-outlined text-white text-3xl">add_circle</span>
+</div>
+<span class="material-symbols-outlined text-white/50 group-hover:text-white transition-colors">arrow_outward</span>
+</div>
+<div>
+<h3 class="text-xl font-bold">New Project</h3>
+<p class="text-white/80 text-sm font-light">Start a fresh AI workspace</p>
+</div>
+<!-- Decorative circle -->
+<div class="absolute -right-8 -bottom-8 size-32 bg-white/10 rounded-full blur-2xl"></div>
+</div>
+<!-- Recent Chats -->
+<div class="aspect-square rounded-2xl bg-[#1d142b] border border-white/5 p-5 flex flex-col justify-between group cursor-pointer active:scale-95 transition-transform">
+<div class="bg-primary/20 size-12 rounded-xl flex items-center justify-center">
+<span class="material-symbols-outlined text-primary">forum</span>
+</div>
+<div>
+<h3 class="font-bold text-base">Recent Chats</h3>
+<p class="text-white/40 text-xs">Continue talking</p>
+</div>
+</div>
+<!-- AI Tools -->
+<div class="aspect-square rounded-2xl bg-[#1d142b] border border-white/5 p-5 flex flex-col justify-between group cursor-pointer active:scale-95 transition-transform">
+<div class="bg-primary/20 size-12 rounded-xl flex items-center justify-center">
+<span class="material-symbols-outlined text-primary">auto_awesome</span>
+</div>
+<div>
+<h3 class="font-bold text-base">AI Tools</h3>
+<p class="text-white/40 text-xs">Specialized modules</p>
+</div>
+</div>
+</main>
+<!-- Quick Actions Scroll -->
+<section class="py-4">
+<h3 class="px-6 text-sm font-semibold text-white/40 uppercase tracking-widest mb-4">Quick Actions</h3>
+<div class="flex gap-4 px-6 overflow-x-auto hide-scrollbar pb-2">
+<!-- Scan Code -->
+<button class="flex-shrink-0 flex flex-col items-center gap-2 group">
+<div class="size-16 rounded-2xl bg-white/5 border border-white/10 flex items-center justify-center group-active:bg-primary/20 transition-colors">
+<span class="material-symbols-outlined text-white/80 group-hover:text-primary">qr_code_scanner</span>
+</div>
+<span class="text-xs text-white/60 font-medium">Scan Code</span>
+</button>
+<!-- Voice Assistant -->
+<button class="flex-shrink-0 flex flex-col items-center gap-2 group">
+<div class="size-16 rounded-2xl bg-white/5 border border-white/10 flex items-center justify-center group-active:bg-primary/20 transition-colors">
+<span class="material-symbols-outlined text-white/80 group-hover:text-primary">graphic_eq</span>
+</div>
+<span class="text-xs text-white/60 font-medium">Voice</span>
+</button>
+<!-- History -->
+<button class="flex-shrink-0 flex flex-col items-center gap-2 group">
+<div class="size-16 rounded-2xl bg-white/5 border border-white/10 flex items-center justify-center group-active:bg-primary/20 transition-colors">
+<span class="material-symbols-outlined text-white/80 group-hover:text-primary">history</span>
+</div>
+<span class="text-xs text-white/60 font-medium">History</span>
+</button>
+<!-- Settings -->
+<button class="flex-shrink-0 flex flex-col items-center gap-2 group">
+<div class="size-16 rounded-2xl bg-white/5 border border-white/10 flex items-center justify-center group-active:bg-primary/20 transition-colors">
+<span class="material-symbols-outlined text-white/80 group-hover:text-primary">settings</span>
+</div>
+<span class="text-xs text-white/60 font-medium">Settings</span>
+</button>
+</div>
+</section>
+<!-- Spacer for content -->
+<div class="h-24"></div>
+<!-- Bottom Navigation Bar -->
+<nav class="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-md glass-nav border-t border-white/5 px-8 pb-8 pt-4 flex justify-between items-center z-50">
+<a class="flex flex-col items-center gap-1 text-primary" href="#">
+<span class="material-symbols-outlined" style="font-variation-settings: 'FILL' 1">home</span>
+<span class="text-[10px] font-bold uppercase tracking-tighter">Home</span>
+</a>
+<a class="flex flex-col items-center gap-1 text-white/40 hover:text-primary transition-colors" href="#">
+<span class="material-symbols-outlined">explore</span>
+<span class="text-[10px] font-bold uppercase tracking-tighter">Discover</span>
+</a>
+<a class="flex flex-col items-center gap-1 text-white/40 hover:text-primary transition-colors" href="#">
+<span class="material-symbols-outlined">bookmark</span>
+<span class="text-[10px] font-bold uppercase tracking-tighter">Saved</span>
+</a>
+<a class="flex flex-col items-center gap-1 text-white/40 hover:text-primary transition-colors" href="#">
+<span class="material-symbols-outlined">person</span>
+<span class="text-[10px] font-bold uppercase tracking-tighter">Profile</span>
+</a>
+</nav>
+</body></html>

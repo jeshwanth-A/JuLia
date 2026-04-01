@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html class="dark" lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>Neon AI Analytics Dashboard</title>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script id="tailwind-config">
+        tailwind.config = {
+            darkMode: "class",
+            theme: {
+                extend: {
+                    colors: {
+                        "matte-black": "#000000",
+                        "neon-purple": "#a855f7",
+                        "deep-purple": "#1a0b2e",
+                        "charcoal": "#111827",
+                    },
+                    fontFamily: {
+                        "sans": ["Inter", "sans-serif"]
+                    },
+                    boxShadow: {
+                        'neon-soft': '0 0 10px rgba(168, 85, 247, 0.3)',
+                        'neon-glow': '0 0 20px rgba(168, 85, 247, 0.5)',
+                        'neon-border': 'inset 0 0 8px rgba(168, 85, 247, 0.4), 0 0 8px rgba(168, 85, 247, 0.4)',
+                    }
+                },
+            },
+        }
+    </script>
+<style type="text/tailwindcss">
+        @layer base {
+            body {
+                @apply bg-matte-black text-white antialiased;
+                font-family: 'Inter', sans-serif;
+            }
+        }
+        .stats-card {
+            @apply bg-charcoal/40 border border-neon-purple/40 rounded-xl p-6 transition-all duration-300;
+            box-shadow: 0 0 15px rgba(168, 85, 247, 0.1);
+        }
+        .stats-card:hover {
+            @apply border-neon-purple/80;
+            box-shadow: 0 0 20px rgba(168, 85, 247, 0.3);
+        }
+        .chart-container {
+            @apply bg-charcoal/20 border border-white/5 rounded-2xl p-8;
+        }
+        .sidebar-item {
+            @apply flex items-center gap-3 px-4 py-3 rounded-lg text-white/50 hover:text-neon-purple hover:bg-neon-purple/5 transition-all;
+        }
+        .sidebar-item.active {
+            @apply text-neon-purple bg-neon-purple/10 border-r-2 border-neon-purple rounded-r-none;
+        }
+        .neon-text-glow {
+            text-shadow: 0 0 10px rgba(168, 85, 247, 0.5);
+        }
+        .grid-bg {
+            background-image: radial-gradient(circle at 2px 2px, rgba(168, 85, 247, 0.05) 1px, transparent 0);
+            background-size: 40px 40px;
+        }
+    </style>
+</head>
+<body class="bg-matte-black min-h-screen flex overflow-hidden grid-bg">
+<aside class="w-64 border-r border-white/5 flex flex-col bg-matte-black/80 backdrop-blur-xl">
+<div class="p-8">
+<div class="flex items-center gap-3">
+<div class="size-3 rounded-full bg-neon-purple shadow-neon-glow"></div>
+<h2 class="text-xl font-semibold tracking-tighter neon-text-glow">NEON AI</h2>
+</div>
+</div>
+<nav class="flex-1 px-4 space-y-2">
+<a class="sidebar-item" href="#">
+<span class="material-symbols-outlined">chat_bubble</span>
+<span class="text-sm font-medium">Conversations</span>
+</a>
+<a class="sidebar-item active" href="#">
+<span class="material-symbols-outlined">insights</span>
+<span class="text-sm font-medium">Analytics</span>
+</a>
+<a class="sidebar-item" href="#">
+<span class="material-symbols-outlined">smart_toy</span>
+<span class="text-sm font-medium">Model Hub</span>
+</a>
+<a class="sidebar-item" href="#">
+<span class="material-symbols-outlined">group</span>
+<span class="text-sm font-medium">Users</span>
+</a>
+</nav>
+<div class="p-6 border-t border-white/5">
+<div class="sidebar-item mb-2">
+<span class="material-symbols-outlined">settings</span>
+<span class="text-sm font-medium">Settings</span>
+</div>
+<div class="flex items-center gap-3 px-4 py-2 mt-4 bg-charcoal rounded-xl border border-white/5">
+<div class="size-8 rounded-full bg-deep-purple border border-neon-purple/50 flex items-center justify-center text-[10px]">AD</div>
+<div class="flex-1 overflow-hidden">
+<p class="text-xs font-medium truncate">Admin Console</p>
+<p class="text-[10px] text-white/40 truncate">v2.4.0-stable</p>
+</div>
+</div>
+</div>
+</aside>
+<main class="flex-1 flex flex-col h-screen overflow-y-auto">
+<header class="flex items-center justify-between px-10 py-8">
+<div>
+<h1 class="text-2xl font-light text-white/90">System <span class="font-bold text-white">Analytics</span></h1>
+<p class="text-white/40 text-sm mt-1">Real-time performance metrics for your AI infrastructure.</p>
+</div>
+<div class="flex items-center gap-4">
+<div class="flex bg-charcoal rounded-lg p-1 border border-white/5">
+<button class="px-4 py-1.5 text-xs font-medium bg-neon-purple/20 text-neon-purple rounded-md">30 Days</button>
+<button class="px-4 py-1.5 text-xs font-medium text-white/40 hover:text-white">7 Days</button>
+<button class="px-4 py-1.5 text-xs font-medium text-white/40 hover:text-white">24 Hours</button>
+</div>
+<button class="material-symbols-outlined text-white/50 hover:text-white p-2">notifications</button>
+</div>
+</header>
+<div class="px-10 pb-10 space-y-8">
+<div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+<div class="stats-card">
+<p class="text-white/40 text-xs font-medium uppercase tracking-wider">Total Queries</p>
+<div class="flex items-end justify-between mt-2">
+<h3 class="text-3xl font-bold neon-text-glow">1,284,502</h3>
+<span class="text-emerald-400 text-xs flex items-center">+12% <span class="material-symbols-outlined text-sm">trending_up</span></span>
+</div>
+</div>
+<div class="stats-card">
+<p class="text-white/40 text-xs font-medium uppercase tracking-wider">Response Accuracy</p>
+<div class="flex items-end justify-between mt-2">
+<h3 class="text-3xl font-bold neon-text-glow">98.4%</h3>
+<span class="text-emerald-400 text-xs flex items-center">+0.2% <span class="material-symbols-outlined text-sm">trending_up</span></span>
+</div>
+</div>
+<div class="stats-card">
+<p class="text-white/40 text-xs font-medium uppercase tracking-wider">Active Sessions</p>
+<div class="flex items-end justify-between mt-2">
+<h3 class="text-3xl font-bold neon-text-glow">14,209</h3>
+<span class="text-purple-400 text-xs flex items-center">Live <span class="ml-1 size-1.5 bg-neon-purple rounded-full animate-pulse"></span></span>
+</div>
+</div>
+<div class="stats-card">
+<p class="text-white/40 text-xs font-medium uppercase tracking-wider">Token Usage</p>
+<div class="flex items-end justify-between mt-2">
+<h3 class="text-3xl font-bold neon-text-glow">84.2M</h3>
+<span class="text-white/20 text-xs">This month</span>
+</div>
+</div>
+</div>
+<div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
+<div class="lg:col-span-2 chart-container relative overflow-hidden">
+<div class="flex items-center justify-between mb-8">
+<div>
+<h4 class="text-lg font-medium">User Engagement</h4>
+<p class="text-white/40 text-xs">Daily active user interactions</p>
+</div>
+<div class="flex items-center gap-4 text-xs">
+<div class="flex items-center gap-2">
+<span class="size-2 rounded-full bg-neon-purple shadow-neon-soft"></span>
+<span class="text-white/60">Current Period</span>
+</div>
+</div>
+</div>
+<div class="h-[300px] w-full relative">
+<svg class="w-full h-full overflow-visible" viewBox="0 0 800 300">
+<line stroke="rgba(255,255,255,0.05)" stroke-width="1" x1="0" x2="800" y1="0" y2="0"></line>
+<line stroke="rgba(255,255,255,0.05)" stroke-width="1" x1="0" x2="800" y1="100" y2="100"></line>
+<line stroke="rgba(255,255,255,0.05)" stroke-width="1" x1="0" x2="800" y1="200" y2="200"></line>
+<line stroke="rgba(255,255,255,0.05)" stroke-width="1" x1="0" x2="800" y1="300" y2="300"></line>
+<path d="M0,280 Q50,260 100,270 T200,180 T300,210 T400,120 T500,140 T600,60 T700,90 T800,40" fill="none" filter="drop-shadow(0 0 10px rgba(168,85,247,0.8))" stroke="#a855f7" stroke-linecap="round" stroke-width="4"></path>
+<path d="M0,280 Q50,260 100,270 T200,180 T300,210 T400,120 T500,140 T600,60 T700,90 T800,40 V300 H0 Z" fill="url(#neonGradient)" opacity="0.15"></path>
+<defs>
+<linearGradient id="neonGradient" x1="0" x2="0" y1="0" y2="1">
+<stop offset="0%" stop-color="#a855f7"></stop>
+<stop offset="100%" stop-color="transparent"></stop>
+</linearGradient>
+</defs>
+</svg>
+<div class="flex justify-between mt-4 px-2 text-[10px] text-white/30 font-medium">
+<span>01 MAY</span>
+<span>08 MAY</span>
+<span>15 MAY</span>
+<span>22 MAY</span>
+<span>30 MAY</span>
+</div>
+</div>
+</div>
+<div class="chart-container flex flex-col items-center">
+<div class="w-full mb-8">
+<h4 class="text-lg font-medium text-center">Model Distribution</h4>
+<p class="text-white/40 text-xs text-center">Usage by AI architecture</p>
+</div>
+<div class="relative flex items-center justify-center">
+<svg class="size-56 transform -rotate-90">
+<circle cx="112" cy="112" fill="transparent" r="85" stroke="rgba(255,255,255,0.05)" stroke-width="22"></circle>
+<circle class="drop-shadow-[0_0_8px_rgba(168,85,247,0.6)]" cx="112" cy="112" fill="transparent" r="85" stroke="#a855f7" stroke-dasharray="534" stroke-dashoffset="180" stroke-linecap="round" stroke-width="22"></circle>
+<circle cx="112" cy="112" fill="transparent" r="85" stroke="#6b21a8" stroke-dasharray="534" stroke-dashoffset="400" stroke-linecap="round" stroke-width="22"></circle>
+</svg>
+<div class="absolute flex flex-col items-center">
+<span class="text-4xl font-bold">100%</span>
+<span class="text-[10px] text-white/40 tracking-widest uppercase">Coverage</span>
+</div>
+</div>
+<div class="mt-8 w-full space-y-4">
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-2">
+<span class="size-2 rounded-full bg-neon-purple shadow-neon-soft"></span>
+<span class="text-sm text-white/70">GPT-Series</span>
+</div>
+<span class="text-sm font-semibold">68%</span>
+</div>
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-2">
+<span class="size-2 rounded-full bg-deep-purple"></span>
+<span class="text-sm text-white/70">Claude-Series</span>
+</div>
+<span class="text-sm font-semibold">24%</span>
+</div>
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-2">
+<span class="size-2 rounded-full bg-charcoal"></span>
+<span class="text-sm text-white/70">Custom Llama</span>
+</div>
+<span class="text-sm font-semibold">8%</span>
+</div>
+</div>
+</div>
+</div>
+<div class="flex items-center justify-between pt-4 border-t border-white/5">
+<div class="flex items-center gap-6">
+<div class="flex items-center gap-2">
+<span class="size-2 bg-emerald-500 rounded-full"></span>
+<span class="text-xs text-white/40 uppercase">System Status: Optimal</span>
+</div>
+<div class="flex items-center gap-2">
+<span class="material-symbols-outlined text-sm text-white/40">update</span>
+<span class="text-xs text-white/40 uppercase">Last updated: 2 mins ago</span>
+</div>
+</div>
+<button class="flex items-center gap-2 px-4 py-2 border border-neon-purple/20 rounded-lg text-xs font-medium hover:bg-neon-purple/5 transition-colors">
+<span class="material-symbols-outlined text-sm">download</span>
+                    EXPORT REPORT
+                </button>
+</div>
+</div>
+</main>
+
+</body></html>

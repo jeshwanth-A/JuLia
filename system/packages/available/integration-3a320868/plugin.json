@@ -1,0 +1,29 @@
+{
+  "id": "integration-3a320868",
+  "name": "Integration Plugin",
+  "version": "0.1.0",
+  "description": "Plugin for integration lifecycle testing",
+  "type": "tool",
+  "author": "7e38b3b9-4a4b-493e-a9a8-e2a15c99da5f",
+  "entry": "main.py",
+  "auto_install": false,
+  "removable": true,
+  "requires": [],
+  "python_requires": [],
+  "settings": {},
+  "hooks": {},
+  "overrides": {},
+  "icon": "",
+  "price_cents": 0,
+  "currency": "usd",
+  "download_url": "",
+  "marketplace": {
+    "price_cents": 0,
+    "currency": "usd",
+    "download_url": "",
+    "uploaded_by": "7e38b3b9-4a4b-493e-a9a8-e2a15c99da5f",
+    "uploaded_at": "2026-03-12T19:11:33+00:00",
+    "signature_sha256": "f378daadefb3c2a22575a4c91deb934f9d260637a02950368353e6cdef60bb44",
+    "compatibility": {}
+  }
+}

@@ -1,0 +1,57 @@
+# Python caches and virtual environments
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+.coverage.*
+htmlcov/
+.venv/
+venv/
+env/
+
+# Node and frontend build artifacts
+node_modules/
+.next/
+out/
+coverage/
+*.tsbuildinfo
+dev/frontend/lint_results.txt
+
+# Local environment files
+.env
+.env.*
+!.env.example
+!.env.*.example
+!dev/deploy/.env.production.example
+!dev/deploy/.env.server.example
+
+# Editor and OS noise
+.idea/
+.vs/
+.vscode/
+*.log
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# Nested local reference repositories
+extra/reference/
+extra/reference/**/.git/
+extra/reports/*-baseline/
+extra/tmp_*.py
+
+# Local JuLia runtime state
+user/active_profile.json
+user/profiles/local/cache/
+user/profiles/local/files/
+user/profiles/local/logs/
+user/profiles/local/projects/
+user/profiles/local/sessions/
+user/profiles/local/state/
+user/profiles/local/visions/
+user/profiles/local/settings/*
+!user/profiles/local/settings/settings.example.json

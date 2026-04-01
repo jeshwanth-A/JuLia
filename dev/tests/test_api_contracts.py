@@ -1,0 +1,464 @@
+from __future__ import annotations
+
+import os
+import uuid
+
+import pytest
+from fastapi.testclient import TestClient
+from starlette.websockets import WebSocketDisconnect
+
+from dev.backend.main import app
+from dev.backend.runtime import get_runtime
+from system import RUNTIME_SCHEMA_NAMES_V1
+
+
+client = TestClient(app)
+
+
+@pytest.fixture(autouse=True)
+def clear_client_cookies() -> None:
+    client.cookies.clear()
+
+
+def _auth_headers(prefix: str = "contract") -> dict[str, str]:
+    os.environ["JULIA_AUTH_MODE"] = "mock"
+    email = f"{prefix}-{uuid.uuid4().hex[:10]}@example.com"
+    signup = client.post(
+        "/api/auth/signup",
+        json={"email": email, "password": "password123", "name": "Contract User"},
+    )
+    assert signup.status_code == 200
+    token = str(signup.json().get("access_token", "")).strip()
+    assert token
+    return {"Authorization": f"Bearer {token}"}
+
+
+def _assert_error_schema(payload: dict, *, code: str) -> None:
+    assert isinstance(payload.get("detail"), str)
+    error = payload.get("error")
+    assert isinstance(error, dict)
+    assert error.get("code") == code
+    assert isinstance(error.get("retryable"), bool)
+
+
+def test_agent_query_validation_error_contract() -> None:
+    response = client.post(
+        "/api/agent/query",
+        headers=_auth_headers("agent-query"),
+        json={"text": "   ", "context": {}, "persist": False},
+    )
+    assert response.status_code == 400
+    _assert_error_schema(response.json(), code="http_400")
+
+
+def test_agent_tool_validation_error_contract() -> None:
+    response = client.post(
+        "/api/agent/tool",
+        headers=_auth_headers("agent-tool"),
+        json={"name": "", "args": {}},
+    )
+    assert response.status_code == 422
+    _assert_error_schema(response.json(), code="http_422")
+
+
+def test_projects_list_contract() -> None:
+    response = client.get("/api/projects", headers=_auth_headers("projects-list"))
+    assert response.status_code == 200
+    payload = response.json()
+    assert isinstance(payload.get("projects"), list)
+
+
+def test_packages_contracts() -> None:
+    headers = _auth_headers("packages")
+
+    listing = client.get("/api/packages", headers=headers)
+    assert listing.status_code == 200
+    assert isinstance(listing.json().get("packages"), list)
+
+    marketplace = client.get("/api/packages/marketplace", headers=headers)
+    assert marketplace.status_code == 200
+    body = marketplace.json()
+    assert isinstance(body.get("items"), list)
+    assert isinstance(body.get("total"), int)
+
+    legacy_listing = client.get("/api/plugins", headers=headers)
+    assert legacy_listing.status_code == 200
+    assert isinstance(legacy_listing.json().get("plugins"), list)
+
+
+def test_ws_agent_requires_auth_token() -> None:
+    with pytest.raises(WebSocketDisconnect) as exc:
+        with client.websocket_connect("/ws/agent"):
+            pass
+    assert exc.value.code == 4401
+
+
+def test_ws_agent_accepts_dev_bypass_outside_production(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("JULIA_ENV", raising=False)
+    monkeypatch.setenv("JULIA_DEV_MODE", "1")
+    monkeypatch.setenv("JULIA_AUTH_MODE", "supabase")
+    with client.websocket_connect("/ws/agent?protocol=1.1&dev_bypass=1") as websocket:
+        websocket.send_json({"type": "reset"})
+        first = websocket.receive_json()
+        second = websocket.receive_json()
+        assert first.get("protocol") == "1.1"
+        assert second.get("protocol") == "1.1"
+
+
+def test_ws_agent_rejects_unknown_protocol_version() -> None:
+    with pytest.raises(WebSocketDisconnect) as exc:
+        with client.websocket_connect("/ws/agent?protocol=9.9"):
+            pass
+    assert exc.value.code == 4400
+
+
+def test_ws_agent_emits_protocol_version() -> None:
+    headers = _auth_headers("ws-protocol")
+    token = headers["Authorization"].split(" ", 1)[1]
+    with client.websocket_connect(
+        "/ws/agent?protocol=1.1",
+        headers={"Authorization": f"Bearer {token}"},
+    ) as websocket:
+        websocket.send_json({"type": "reset"})
+        first = websocket.receive_json()
+        second = websocket.receive_json()
+        assert first.get("protocol") == "1.1"
+        assert second.get("protocol") == "1.1"
+
+
+def test_ws_agent_rejects_dev_bypass_when_dev_mode_disabled(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("JULIA_ENV", raising=False)
+    monkeypatch.delenv("JULIA_DEV_MODE", raising=False)
+    monkeypatch.setenv("JULIA_AUTH_MODE", "supabase")
+    with pytest.raises(WebSocketDisconnect) as exc:
+        with client.websocket_connect("/ws/agent?protocol=1.1&dev_bypass=1"):
+            pass
+    assert exc.value.code == 4401
+
+
+def test_runtime_backbone_contract_routes() -> None:
+    headers = _auth_headers("runtime-backbone")
+    runtime = get_runtime()
+    token = uuid.uuid4().hex[:8]
+    with runtime.lock:
+        file_path = runtime.workspace_root / f"api-file-{token}.txt"
+        file_path.write_text("api file payload", encoding="utf-8")
+        file_record = runtime.tool_manager.context_store.register_file(
+            file_path,
+            title="API file",
+            source="write_file",
+            source_tool_name="write_file",
+        )
+        vision = runtime.tool_manager.context_store.create_vision(
+            kind="image",
+            title="API vision",
+            source="upload",
+            location="visions/api.png",
+        )
+        work_item = runtime.tool_manager.context_store.create_work_item(
+            title="API work item",
+            kind="assistant_response",
+            content="API result",
+            related_vision_ids=[vision.id],
+        )
+        action = runtime.tool_manager.context_store.create_action_log(
+            tool_name="write_file",
+            output={"output_type": "file", "durable_write": True},
+        )
+
+    capability = client.get("/api/runtime/capability-matrix", headers=headers)
+    assert capability.status_code == 200
+    capability_payload = capability.json()
+    assert capability_payload["schema"] == RUNTIME_SCHEMA_NAMES_V1["capability_matrix"]
+    assert capability_payload["backend_api_exposure"]["files"] == "/api/runtime/files"
+    assert (
+        capability_payload["backend_api_exposure"]["view_state"]
+        == "/api/runtime/view-state"
+    )
+    assert (
+        capability_payload["backend_api_exposure"]["visions"] == "/api/runtime/visions"
+    )
+    assert capability_payload["backend_api_exposure"]["views"] == "/api/runtime/views"
+    assert (
+        capability_payload["contract_metadata"]["crud_matrix"]["agents"]["user_api"][
+            "update"
+        ]
+        == "/api/agent/{agent_id}"
+    )
+    assert (
+        capability_payload["contract_metadata"]["ownership_rules"]["platform_authority"]
+        == "JuLia"
+    )
+
+    confirmation = client.get("/api/runtime/confirmation-policy", headers=headers)
+    assert confirmation.status_code == 200
+    assert (
+        confirmation.json()["schema"] == RUNTIME_SCHEMA_NAMES_V1["confirmation_policy"]
+    )
+
+    view_state = client.get("/api/runtime/view-state", headers=headers)
+    assert view_state.status_code == 200
+    view_state_payload = view_state.json()
+    assert view_state_payload["active_view"]
+    assert "layout" in view_state_payload["persistent_state"]
+    assert "transient" not in view_state_payload["persistent_state"]
+    assert "panels" in view_state_payload["persistent_state"]
+    assert "settings_snapshot" in view_state_payload
+
+    work_items = client.get("/api/runtime/work-items", headers=headers)
+    assert work_items.status_code == 200
+    assert any(
+        item["work_item_id"] == work_item.work_item_id
+        for item in work_items.json()["work_items"]
+    )
+
+    action_logs = client.get("/api/runtime/action-logs", headers=headers)
+    assert action_logs.status_code == 200
+    assert any(
+        item["action_id"] == action.action_id
+        for item in action_logs.json()["action_logs"]
+    )
+
+    files_response = client.get("/api/runtime/files", headers=headers)
+    assert files_response.status_code == 200
+    assert any(
+        item["file_id"] == file_record.file_id
+        for item in files_response.json()["files"]
+    )
+    single_file = client.get(
+        f"/api/runtime/files/{file_record.file_id}",
+        headers=headers,
+    )
+    assert single_file.status_code == 200
+    assert single_file.json()["file_id"] == file_record.file_id
+
+    promoted = client.post(
+        f"/api/runtime/files/{file_record.file_id}/promote-to-vision",
+        headers=headers,
+        json={"title": "API promoted vision", "role": "reference"},
+    )
+    assert promoted.status_code == 200
+    promoted_payload = promoted.json()
+    assert promoted_payload["file_id"] == file_record.file_id
+    assert promoted_payload["source_file_id"] == file_record.file_id
+
+    vision_response = client.get(f"/api/runtime/visions/{vision.id}", headers=headers)
+    assert vision_response.status_code == 200
+    assert vision_response.json()["vision_id"] == vision.id
+
+    updated_vision = client.patch(
+        f"/api/runtime/visions/{promoted_payload['vision_id']}",
+        headers=headers,
+        json={"description": "updated through runtime API", "favorite": True},
+    )
+    assert updated_vision.status_code == 200
+    assert updated_vision.json()["favorite"] is True
+
+    saved_view = client.post(
+        "/api/runtime/views",
+        headers=headers,
+        json={
+            "name": f"API saved view {token}",
+            "description": "saved from runtime API",
+            "state": {
+                "name": f"API saved view {token}",
+                "layout": {"split_ratio": 0.37},
+                "panels": {"context": {"visible": False}},
+                "sidebar": {"active_tab": "settings"},
+                "render": {"show_edges": True},
+            },
+        },
+    )
+    assert saved_view.status_code == 200
+    saved_view_payload = saved_view.json()
+    assert saved_view_payload["name"] == f"API saved view {token}"
+    assert saved_view_payload["state"]["layout"]["split_ratio"] == 0.37
+    assert "persistent" in saved_view_payload["persistence_scope"]
+
+    saved_views = client.get("/api/runtime/views", headers=headers)
+    assert saved_views.status_code == 200
+    assert any(
+        item["view_id"] == saved_view_payload["view_id"]
+        for item in saved_views.json()["views"]
+    )
+
+    single_saved_view = client.get(
+        f"/api/runtime/views/{saved_view_payload['view_id']}",
+        headers=headers,
+    )
+    assert single_saved_view.status_code == 200
+    assert single_saved_view.json()["view_id"] == saved_view_payload["view_id"]
+
+    applied_saved_view = client.post(
+        f"/api/runtime/views/{saved_view_payload['view_id']}/apply",
+        headers=headers,
+    )
+    assert applied_saved_view.status_code == 200
+    applied_payload = applied_saved_view.json()
+    assert applied_payload["applied"] is True
+    assert (
+        applied_payload["view_state"]["view"]["panels"]["context"]["visible"] is False
+    )
+    assert applied_payload["view_state"]["view"]["sidebar"]["active_tab"] == "settings"
+
+    deleted_saved_view = client.delete(
+        f"/api/runtime/views/{saved_view_payload['view_id']}",
+        headers=headers,
+    )
+    assert deleted_saved_view.status_code == 200
+    assert deleted_saved_view.json()["deleted"] is True
+
+    # Cleanup: remove test artifacts from the shared store
+    with runtime.lock:
+        runtime.tool_manager.context_store.delete_vision(vision.id, delete_file=False)
+        runtime.tool_manager.context_store.delete_vision(
+            promoted_payload["vision_id"], delete_file=False
+        )
+        if file_path.exists():
+            file_path.unlink(missing_ok=True)
+
+
+def test_phase1_agent_manifest_and_update_routes() -> None:
+    headers = _auth_headers("phase1-agent")
+
+    adapters = client.get("/api/agent/adapters", headers=headers)
+    assert adapters.status_code == 200
+    payload = adapters.json()
+    adapter_ids = {item["adapter_id"] for item in payload["adapters"]}
+    react_manifest = next(
+        item for item in payload["adapters"] if item["adapter_id"] == "react"
+    )
+    fallback_manifest = next(
+        item for item in payload["adapters"] if item["adapter_id"] == "fallback"
+    )
+    reference_external_manifest = next(
+        item
+        for item in payload["adapters"]
+        if item["adapter_id"] == "reference_external"
+    )
+    codex_manifest = next(
+        item for item in payload["adapters"] if item["adapter_id"] == "codex"
+    )
+    assert react_manifest["label"] == "ReAct"
+    assert fallback_manifest["label"] == "Fallback"
+    assert fallback_manifest["mode"] == "fallback"
+    assert fallback_manifest["feature_flags"]["fallback_wrapper"] is True
+    assert fallback_manifest["metadata"]["backing_adapter"] == "react"
+    assert fallback_manifest["metadata"]["native_implementation"] is False
+    assert fallback_manifest["connection_state"] == "degraded"
+    assert reference_external_manifest["label"] == "Reference External"
+    assert reference_external_manifest["mode"] == "external"
+    assert (
+        reference_external_manifest["feature_flags"]["supports_connector_protocol"]
+        is True
+    )
+    assert reference_external_manifest["metadata"]["native_implementation"] is True
+    assert codex_manifest["label"] == "Codex"
+    assert codex_manifest["mode"] == "external"
+    assert codex_manifest["metadata"]["native_implementation"] is True
+    assert codex_manifest["feature_flags"]["supports_local_protocol_service"] is True
+    assert "opencode" not in adapter_ids
+
+    react_settings = client.get(
+        "/api/agent/adapters/react/settings-schema",
+        headers=headers,
+    )
+    assert react_settings.status_code == 200
+    assert react_settings.json()["adapter_id"] == "react"
+    assert "settings_schema" in react_settings.json()
+
+    fallback_settings = client.get(
+        "/api/agent/adapters/fallback/settings-schema",
+        headers=headers,
+    )
+    assert fallback_settings.status_code == 200
+    assert fallback_settings.json()["adapter_id"] == "fallback"
+    assert "settings_ref" in fallback_settings.json()["settings_schema"]["properties"]
+    assert fallback_settings.json()["secret_fields"] == []
+
+    reference_external_settings = client.get(
+        "/api/agent/adapters/reference_external/settings-schema",
+        headers=headers,
+    )
+    assert reference_external_settings.status_code == 200
+    reference_external_schema = reference_external_settings.json()
+    assert reference_external_schema["adapter_id"] == "reference_external"
+    assert reference_external_schema["secret_fields"] == ["api_key"]
+    assert (
+        reference_external_schema["settings_schema"]["properties"]["api_key"][
+            "x-secret"
+        ]
+        is True
+    )
+    assert (
+        "default"
+        not in reference_external_schema["settings_schema"]["properties"]["api_key"]
+    )
+
+    codex_settings = client.get(
+        "/api/agent/adapters/codex/settings-schema",
+        headers=headers,
+    )
+    assert codex_settings.status_code == 200
+    codex_schema = codex_settings.json()
+    assert codex_schema["adapter_id"] == "codex"
+    assert codex_schema["secret_fields"] == ["api_key"]
+    assert codex_schema["settings_schema"]["properties"]["model"]["default"] == "gpt-5.3-codex"
+
+    switched_react = client.post(
+        "/api/agent/switch",
+        headers=headers,
+        json={"agent_id": "agent.react"},
+    )
+    assert switched_react.status_code == 200
+    assert switched_react.json()["active_agent_id"] == "agent.react"
+
+    switched_fallback = client.post(
+        "/api/agent/switch",
+        headers=headers,
+        json={"agent_id": "agent.fallback"},
+    )
+    assert switched_fallback.status_code == 200
+    assert switched_fallback.json()["active_agent_id"] == "agent.fallback"
+    assert switched_fallback.json()["adapter"] == "fallback"
+
+    agent_id = f"agent.phase1.{uuid.uuid4().hex[:8]}"
+    created = client.post(
+        "/api/agent/register",
+        headers=headers,
+        json={
+            "agent_id": agent_id,
+            "adapter": "react",
+            "name": "Phase 1 Agent",
+            "profile": "local",
+            "settings_ref": "settings://agents/react/local",
+        },
+    )
+    assert created.status_code == 200
+    assert (
+        created.json()["agent"]["adapter_reference"]["settings_ref"]
+        == "settings://agents/react/local"
+    )
+
+    updated = client.patch(
+        f"/api/agent/{agent_id}",
+        headers=headers,
+        json={
+            "name": "Phase 1 Agent Updated",
+            "metadata": {"owner": "api-test"},
+            "enabled": True,
+        },
+    )
+    assert updated.status_code == 200
+    updated_payload = updated.json()["agent"]
+    assert updated_payload["name"] == "Phase 1 Agent Updated"
+    assert updated_payload["metadata"]["owner"] == "api-test"
+    assert updated_payload["adapter_id"] == "react"
+
+    deleted = client.delete(f"/api/agent/{agent_id}", headers=headers)
+    assert deleted.status_code == 200
+    assert deleted.json()["deleted"] is True

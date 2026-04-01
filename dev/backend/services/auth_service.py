@@ -1,0 +1,1156 @@
+"""Lightweight auth bridge for API scaffolding."""
+
+from __future__ import annotations
+
+import bcrypt
+import hashlib
+import json
+import os
+from pathlib import Path
+import secrets
+import time
+import uuid
+from threading import RLock
+from typing import Any, Dict
+
+from dev.backend.adapters.supabase_adapter import get_supabase_client
+from dev.backend.forge_config import FORGE_ADMIN_EMAIL
+from dev.backend.services.persistence_service import PersistenceService
+from JuLia.system.kernel.paths import USER_SETTINGS_ROOT, ensure_canonical_roots
+
+
+_USERS_BY_EMAIL: Dict[str, Dict[str, Any]] = {}
+_SESSIONS: Dict[str, Dict[str, Any]] = {}
+_REFRESH_SESSIONS: Dict[str, Dict[str, Any]] = {}
+_PASSWORD_RESET_TOKENS: Dict[str, Dict[str, Any]] = {}
+_SECURITY_SESSIONS: Dict[str, Dict[str, Any]] = {}
+_AUTH_LOCK = RLock()
+
+_DEV_USERS: Dict[str, Dict[str, Any]] = {
+    "developer": {
+        "id": "dev-local-user",
+        "email": "dev@julia.local",
+        "name": "Local Developer",
+        "roles": ["admin", "seller", "buyer"],
+        "is_admin": True,
+        "is_seller": True,
+    },
+    "buyer": {
+        "id": "buyer-local-user",
+        "email": "buyer@julia.local",
+        "name": "Local Buyer",
+        "roles": ["buyer"],
+        "is_admin": False,
+        "is_seller": False,
+    },
+}
+
+_HASH_VERSION_SHA256 = "sha256-v1"
+_HASH_VERSION_BCRYPT = "bcrypt-v1"
+
+
+def _auth_state_file() -> Path:
+    override = str(os.getenv("JULIA_AUTH_STATE_FILE", "")).strip()
+    if override:
+        return Path(override).expanduser().resolve()
+    ensure_canonical_roots()
+    return USER_SETTINGS_ROOT / "auth_state.json"
+
+
+def _load_auth_state() -> None:
+    state_file = _auth_state_file()
+    if not state_file.exists():
+        return
+    try:
+        payload = json.loads(state_file.read_text(encoding="utf-8"))
+    except Exception:
+        return
+    if not isinstance(payload, dict):
+        return
+
+    users = payload.get("users")
+    sessions = payload.get("sessions")
+    refresh_sessions = payload.get("refresh_sessions")
+    reset_tokens = payload.get("password_reset_tokens")
+    security_sessions = payload.get("security_sessions")
+    if isinstance(users, dict):
+        _USERS_BY_EMAIL.update(
+            {
+                str(key): value
+                for key, value in users.items()
+                if isinstance(key, str) and isinstance(value, dict)
+            }
+        )
+    if isinstance(sessions, dict):
+        _SESSIONS.update(
+            {
+                str(key): value
+                for key, value in sessions.items()
+                if isinstance(key, str) and isinstance(value, dict)
+            }
+        )
+    if isinstance(refresh_sessions, dict):
+        _REFRESH_SESSIONS.update(
+            {
+                str(key): value
+                for key, value in refresh_sessions.items()
+                if isinstance(key, str) and isinstance(value, dict)
+            }
+        )
+    if isinstance(reset_tokens, dict):
+        _PASSWORD_RESET_TOKENS.update(
+            {
+                str(key): value
+                for key, value in reset_tokens.items()
+                if isinstance(key, str) and isinstance(value, dict)
+            }
+        )
+    if isinstance(security_sessions, dict):
+        _SECURITY_SESSIONS.update(
+            {
+                str(key): value
+                for key, value in security_sessions.items()
+                if isinstance(key, str) and isinstance(value, dict)
+            }
+        )
+
+
+def _persist_auth_state() -> None:
+    state_file = _auth_state_file()
+    state_file.parent.mkdir(parents=True, exist_ok=True)
+    payload = {
+        "users": _USERS_BY_EMAIL,
+        "sessions": _SESSIONS,
+        "refresh_sessions": _REFRESH_SESSIONS,
+        "password_reset_tokens": _PASSWORD_RESET_TOKENS,
+        "security_sessions": _SECURITY_SESSIONS,
+    }
+    state_file.write_text(json.dumps(payload, indent=2), encoding="utf-8")
+
+
+def _is_dev_mode() -> bool:
+    """Return True when running in local dev mode (no auth required)."""
+    token = str(os.getenv("JULIA_DEV_MODE", "")).strip().lower()
+    return token in {"1", "true", "yes", "on"}
+
+
+def is_dev_mode_enabled() -> bool:
+    return _is_dev_mode()
+
+
+def _is_truthy_flag(value: str | None) -> bool:
+    token = str(value or "").strip().lower()
+    return token in {"1", "true", "yes", "on"}
+
+
+def _normalize_dev_bypass_persona(value: str | None) -> str | None:
+    token = str(value or "").strip().lower()
+    if not token:
+        return None
+    if token in {"buyer", "user", "customer"}:
+        return "buyer"
+    if token in {"developer", "dev", "admin", "seller"} or _is_truthy_flag(token):
+        return "developer"
+    return None
+
+
+def _auth_mode() -> str:
+    token = str(os.getenv("JULIA_AUTH_MODE", "")).strip().lower()
+    if token in {"mock", "supabase"}:
+        return token
+    return "mock"
+
+
+def _is_production_mode() -> bool:
+    token = (
+        str(
+            os.getenv("JULIA_ENV")
+            or os.getenv("APP_ENV")
+            or os.getenv("ENV")
+            or os.getenv("PYTHON_ENV")
+            or ""
+        )
+        .strip()
+        .lower()
+    )
+    return token in {"prod", "production"}
+
+
+def resolve_dev_bypass_user(flag: str | None) -> Dict[str, Any] | None:
+    dev_bypass_allowed = is_dev_mode_enabled() or (
+        not _is_production_mode() and _auth_mode() == "mock"
+    )
+    if _is_production_mode() or not dev_bypass_allowed:
+        return None
+    persona = _normalize_dev_bypass_persona(flag)
+    if persona is None:
+        return None
+    return dict(_DEV_USERS[persona])
+
+
+def _supabase_url() -> str:
+    return str(
+        os.getenv("SUPABASE_URL") or os.getenv("NEXT_PUBLIC_SUPABASE_URL") or ""
+    ).strip()
+
+
+def _supabase_service_key() -> str:
+    return str(
+        os.getenv("SUPABASE_SERVICE_ROLE_KEY")
+        or os.getenv("SUPABASE_SERVICE_KEY")
+        or ""
+    ).strip()
+
+
+def _supabase_public_key() -> str:
+    return str(
+        os.getenv("SUPABASE_ANON_KEY")
+        or os.getenv("NEXT_PUBLIC_SUPABASE_ANON_KEY")
+        or ""
+    ).strip()
+
+
+def _looks_like_jwt(value: str) -> bool:
+    token = str(value).strip()
+    if not token:
+        return False
+    parts = token.split(".")
+    return len(parts) >= 2 and all(part.strip() for part in parts[:2])
+
+
+def _supabase_key() -> str:
+    return _supabase_service_key() or _supabase_public_key()
+
+
+def validate_auth_guardrails() -> None:
+    """Reject unsafe auth configuration in production-like environments."""
+    if not _is_production_mode():
+        return
+    if _is_dev_mode():
+        raise RuntimeError("JULIA_DEV_MODE must be disabled in production.")
+    if _auth_mode() != "supabase":
+        raise RuntimeError("JULIA_AUTH_MODE must be set to 'supabase' in production.")
+    if not _supabase_url():
+        raise RuntimeError("SUPABASE_URL is required in production.")
+    if not _supabase_service_key():
+        raise RuntimeError(
+            "SUPABASE_SERVICE_ROLE_KEY or SUPABASE_SERVICE_KEY is required in production."
+        )
+
+
+def _revoke_user_sessions(user_id: str) -> bool:
+    token = str(user_id).strip()
+    if not token:
+        return False
+
+    cleared = False
+    stale_session_ids = [
+        session_id
+        for session_id, payload in _SECURITY_SESSIONS.items()
+        if str(payload.get("user_id", "")).strip() == token
+    ]
+    for session_id in stale_session_ids:
+        cleared = _clear_security_session(session_id) or cleared
+    for store in (_SESSIONS, _REFRESH_SESSIONS):
+        stale_tokens = [
+            session_token
+            for session_token, payload in store.items()
+            if str(payload.get("user_id", "")).strip() == token
+        ]
+        for session_token in stale_tokens:
+            store.pop(session_token, None)
+            cleared = True
+    return cleared
+
+
+def _normalize_email(email: str) -> str:
+    token = str(email).strip().lower()
+    if not token or "@" not in token:
+        raise ValueError("A valid email is required.")
+    return token
+
+
+def _validate_password(password: str) -> str:
+    raw = str(password)
+    if len(raw) < 8:
+        raise ValueError("Password must be at least 8 characters.")
+    return raw
+
+
+def _hash_password(password: str) -> str:
+    raw = _validate_password(password)
+    hashed = bcrypt.hashpw(raw.encode("utf-8"), bcrypt.gensalt())
+    return hashed.decode("utf-8")
+
+
+def _hash_password_sha256_legacy(password: str) -> str:
+    raw = _validate_password(password)
+    return hashlib.sha256(raw.encode("utf-8")).hexdigest()
+
+
+def _token_ttl_seconds(env_key: str, fallback: int) -> int:
+    raw_ttl = str(os.getenv(env_key, str(fallback))).strip()
+    try:
+        return max(0, int(raw_ttl))
+    except ValueError:
+        return fallback
+
+
+def _access_token_ttl_seconds() -> int:
+    return _token_ttl_seconds("JULIA_TOKEN_TTL_SECONDS", 86400)
+
+
+def _refresh_token_ttl_seconds() -> int:
+    return _token_ttl_seconds("JULIA_REFRESH_TOKEN_TTL_SECONDS", 2592000)
+
+
+def _utc_now() -> str:
+    return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+
+
+def _persistence() -> PersistenceService:
+    return PersistenceService()
+
+
+def _password_hash_version(user: Dict[str, Any]) -> str:
+    token = str(user.get("hash_version", "")).strip().lower()
+    if token in {_HASH_VERSION_BCRYPT, "bcrypt"}:
+        return _HASH_VERSION_BCRYPT
+    if token in {_HASH_VERSION_SHA256, "sha256"}:
+        return _HASH_VERSION_SHA256
+    stored_hash = str(user.get("password_hash", ""))
+    if stored_hash.startswith("$2"):
+        return _HASH_VERSION_BCRYPT
+    return _HASH_VERSION_SHA256
+
+
+def _verify_password_and_migrate(user: Dict[str, Any], password: str) -> bool:
+    raw = _validate_password(password)
+    stored_hash = str(user.get("password_hash", ""))
+    if not stored_hash:
+        return False
+
+    version = _password_hash_version(user)
+    if version == _HASH_VERSION_BCRYPT:
+        try:
+            return bcrypt.checkpw(raw.encode("utf-8"), stored_hash.encode("utf-8"))
+        except ValueError:
+            return False
+
+    expected = _hash_password_sha256_legacy(raw)
+    if not secrets.compare_digest(stored_hash, expected):
+        return False
+    user["password_hash"] = _hash_password(raw)
+    user["hash_version"] = _HASH_VERSION_BCRYPT
+    return True
+
+
+def _issue_session_token(
+    user_id: str,
+    session_store: Dict[str, Dict[str, Any]],
+    ttl_seconds: int,
+) -> str:
+    token = secrets.token_urlsafe(32)
+    now = time.time()
+    expires_at = now + ttl_seconds if ttl_seconds > 0 else now - 1
+    session_store[token] = {"user_id": user_id, "expires_at": float(expires_at)}
+    _persist_auth_state()
+    return token
+
+
+def _issue_access_token(user_id: str) -> str:
+    return _issue_session_token(user_id, _SESSIONS, _access_token_ttl_seconds())
+
+
+def _issue_refresh_token(user_id: str) -> str:
+    return _issue_session_token(
+        user_id,
+        _REFRESH_SESSIONS,
+        _refresh_token_ttl_seconds(),
+    )
+
+
+def _session_expiry(
+    token: str,
+    session_store: Dict[str, Dict[str, Any]],
+) -> int | None:
+    session = session_store.get(token)
+    if not isinstance(session, dict):
+        return None
+    expires_at = float(session.get("expires_at", 0.0))
+    if expires_at <= time.time():
+        session_store.pop(token, None)
+        _persist_auth_state()
+        return None
+    return int(expires_at)
+
+
+def _register_security_session(
+    user_id: str,
+    access_token: str,
+    refresh_token: str,
+    *,
+    provider: str | None = None,
+) -> str:
+    session_id = str(uuid.uuid4())
+    payload = {
+        "id": session_id,
+        "user_id": str(user_id).strip(),
+        "access_token": str(access_token).strip(),
+        "refresh_token": str(refresh_token).strip(),
+        "provider": str(provider or "").strip().lower(),
+        "created_at": _utc_now(),
+        "last_active_at": _utc_now(),
+        "revoked": False,
+    }
+    _SECURITY_SESSIONS[session_id] = payload
+    if access_token in _SESSIONS:
+        _SESSIONS[access_token]["session_id"] = session_id
+    if refresh_token in _REFRESH_SESSIONS:
+        _REFRESH_SESSIONS[refresh_token]["session_id"] = session_id
+    return session_id
+
+
+def _clear_security_session(session_id: str) -> bool:
+    token = str(session_id).strip()
+    if not token:
+        return False
+    session = _SECURITY_SESSIONS.pop(token, None)
+    if not isinstance(session, dict):
+        return False
+    access_token = str(session.get("access_token", "")).strip()
+    refresh_token = str(session.get("refresh_token", "")).strip()
+    if access_token:
+        _SESSIONS.pop(access_token, None)
+    if refresh_token:
+        _REFRESH_SESSIONS.pop(refresh_token, None)
+    return True
+
+
+def _reset_token_ttl_seconds() -> int:
+    raw_ttl = str(os.getenv("JULIA_RESET_TOKEN_TTL_SECONDS", "3600")).strip()
+    try:
+        return max(60, int(raw_ttl))
+    except ValueError:
+        return 3600
+
+
+def _find_user_by_id(user_id: str) -> Dict[str, Any] | None:
+    token = str(user_id).strip()
+    if not token:
+        return None
+    for user in _USERS_BY_EMAIL.values():
+        if str(user.get("id", "")).strip() == token:
+            return user
+    return None
+
+
+def grant_user_role(user_id: str, role: str) -> Dict[str, Any]:
+    token = str(user_id).strip()
+    role_token = str(role).strip().lower()
+    if not token:
+        raise ValueError("user_id is required.")
+    if not role_token:
+        raise ValueError("role is required.")
+
+    with _AUTH_LOCK:
+        user = _find_user_by_id(token)
+        if user is None:
+            raise KeyError(f"Unknown user '{token}'")
+        roles = [
+            str(item).strip().lower()
+            for item in user.get("roles", [])
+            if str(item).strip()
+        ]
+        if "buyer" not in roles:
+            roles.append("buyer")
+        if role_token not in roles:
+            roles.append(role_token)
+        user["roles"] = roles
+        user["is_admin"] = "admin" in roles
+        user["is_seller"] = "seller" in roles
+        try:
+            _persistence().ensure_account_identity(
+                token,
+                email=str(user.get("email", "")).strip().lower(),
+                display_name=str(user.get("name", "")).strip(),
+                roles=roles,
+            )
+        except Exception:
+            pass
+        _persist_auth_state()
+        return _public_user_payload(user)
+
+
+def _merged_roles(explicit_roles: list[str], identity_roles: Any) -> list[str]:
+    merged = {
+        str(role).strip().lower()
+        for role in explicit_roles
+        if str(role).strip()
+    }
+    merged.update(
+        {
+            str(role).strip().lower()
+            for role in (identity_roles if isinstance(identity_roles, list) else [])
+            if str(role).strip()
+        }
+    )
+    if "buyer" not in merged:
+        merged.add("buyer")
+    return sorted(merged)
+
+
+def _public_user_payload_from_fields(
+    *,
+    user_id: str,
+    email: str,
+    name: str,
+    roles: list[str] | None = None,
+    auth_provider: str | None = None,
+) -> Dict[str, Any]:
+    identity = _persistence().ensure_account_identity(
+        user_id,
+        email=str(email).strip().lower(),
+        display_name=str(name).strip(),
+        auth_provider=auth_provider,
+        roles=list(roles or []),
+    )
+    merged_roles = _merged_roles(list(roles or []), identity.get("roles"))
+    display_name = str(identity.get("display_name", "")).strip() or str(name).strip()
+    payload: Dict[str, Any] = {
+        "id": str(user_id).strip(),
+        "email": str(identity.get("email", email)).strip().lower(),
+        "name": display_name,
+        "roles": merged_roles,
+        "is_admin": "admin" in merged_roles,
+        "is_seller": "seller" in merged_roles,
+        "username": str(identity.get("username", "")).strip(),
+        "member_number": int(identity.get("member_number", 0) or 0),
+        "card_title": str(identity.get("card_title", "")).strip(),
+        "auth_provider_hints": list(identity.get("auth_provider_hints", []) or []),
+    }
+    if auth_provider and auth_provider not in payload["auth_provider_hints"]:
+        payload["auth_provider_hints"].append(auth_provider)
+    return payload
+
+
+def _public_user_payload(user: Dict[str, Any]) -> Dict[str, Any]:
+    roles = [
+        str(role).strip().lower()
+        for role in user.get("roles", [])
+        if str(role).strip()
+    ]
+    return _public_user_payload_from_fields(
+        user_id=str(user["id"]),
+        email=str(user.get("email", "")),
+        name=str(user.get("name", "")),
+        roles=roles,
+        auth_provider=str(user.get("auth_provider", "")).strip().lower() or None,
+    )
+
+
+def _parse_bearer_token(authorization: str | None) -> str:
+    if authorization is None:
+        raise PermissionError("Missing Authorization header.")
+    parts = authorization.strip().split(" ", 1)
+    if len(parts) != 2 or parts[0].lower() != "bearer":
+        raise PermissionError("Authorization header must be 'Bearer <token>'.")
+    token = parts[1].strip()
+    if not token:
+        raise PermissionError("Bearer token is empty.")
+    return token
+
+
+def _lookup_user_from_session_token(
+    token: str,
+    session_store: Dict[str, Dict[str, Any]],
+) -> Dict[str, Any]:
+    session = session_store.get(token)
+    if not isinstance(session, dict):
+        raise PermissionError("Invalid or expired token.")
+    expires_at = float(session.get("expires_at", 0.0))
+    if expires_at <= time.time():
+        session_store.pop(token, None)
+        _persist_auth_state()
+        raise PermissionError("Invalid or expired token.")
+    user_id = str(session.get("user_id", "")).strip()
+    if not user_id:
+        session_store.pop(token, None)
+        _persist_auth_state()
+        raise PermissionError("Invalid or expired token.")
+    user = _find_user_by_id(user_id)
+    if user is None:
+        session_store.pop(token, None)
+        _persist_auth_state()
+        raise PermissionError("Session user no longer exists.")
+    session_id = str(session.get("session_id", "")).strip()
+    if session_id and session_id in _SECURITY_SESSIONS:
+        _SECURITY_SESSIONS[session_id]["last_active_at"] = _utc_now()
+    return user
+
+
+def _lookup_user_from_token(token: str) -> Dict[str, Any]:
+    return _lookup_user_from_session_token(token, _SESSIONS)
+
+
+def _lookup_user_from_refresh_token(token: str) -> Dict[str, Any]:
+    return _lookup_user_from_session_token(token, _REFRESH_SESSIONS)
+
+
+def _auth_response_payload(
+    user: Dict[str, Any],
+    *,
+    provider: str | None = None,
+) -> Dict[str, Any]:
+    access_token = _issue_access_token(str(user["id"]))
+    refresh_token = _issue_refresh_token(str(user["id"]))
+    session_id = _register_security_session(
+        str(user["id"]),
+        access_token,
+        refresh_token,
+        provider=provider,
+    )
+    payload: Dict[str, Any] = {
+        "access_token": access_token,
+        "refresh_token": refresh_token,
+        "token_type": "bearer",
+        "expires_at": _session_expiry(access_token, _SESSIONS),
+        "refresh_expires_at": _session_expiry(refresh_token, _REFRESH_SESSIONS),
+        "user": _public_user_payload(user),
+        "session_id": session_id,
+    }
+    if provider:
+        payload["provider"] = provider
+    return payload
+
+
+def _supabase_auth_client() -> Any | None:
+    key = _supabase_auth_key()
+    if not _looks_like_jwt(key):
+        return None
+    return get_supabase_client(_supabase_url(), key)
+
+
+def _lookup_supabase_user(token: str) -> Dict[str, Any] | None:
+    client = _supabase_auth_client()
+    if client is None:
+        return None
+
+    try:
+        try:
+            response = client.auth.get_user(token)
+        except TypeError:
+            response = client.auth.get_user(jwt=token)
+    except Exception as exc:
+        raise PermissionError("Invalid or expired token.") from exc
+
+    user = getattr(response, "user", None)
+    if user is None:
+        raise PermissionError("Invalid or expired token.")
+
+    user_id = str(getattr(user, "id", "")).strip()
+    if not user_id:
+        raise PermissionError("Invalid or expired token.")
+
+    metadata = getattr(user, "user_metadata", {})
+    display_name = ""
+    if isinstance(metadata, dict):
+        display_name = str(metadata.get("name", "")).strip()
+
+    return {
+        "id": user_id,
+        "email": str(getattr(user, "email", "")).strip().lower(),
+        "name": display_name,
+    }
+
+
+def _supabase_auth_key() -> str:
+    return _supabase_public_key() or _supabase_service_key()
+
+
+def _supabase_user_payload(user: Any, *, fallback_provider: str | None = None) -> Dict[str, Any]:
+    user_id = str(getattr(user, "id", "")).strip()
+    if not user_id:
+        raise PermissionError("Supabase user id is missing.")
+    email = str(getattr(user, "email", "")).strip().lower()
+    user_metadata = getattr(user, "user_metadata", {}) or {}
+    app_metadata = getattr(user, "app_metadata", {}) or {}
+    display_name = ""
+    if isinstance(user_metadata, dict):
+        display_name = str(
+            user_metadata.get("name")
+            or user_metadata.get("full_name")
+            or user_metadata.get("display_name")
+            or ""
+        ).strip()
+    provider = str(fallback_provider or "").strip().lower()
+    providers: list[str] = []
+    if isinstance(app_metadata, dict):
+        raw_providers = app_metadata.get("providers")
+        if isinstance(raw_providers, list):
+            providers.extend(
+                [
+                    str(item).strip().lower()
+                    for item in raw_providers
+                    if str(item).strip()
+                ]
+            )
+        provider = provider or str(app_metadata.get("provider", "")).strip().lower()
+    if provider:
+        providers.append(provider)
+    if not providers:
+        providers.append("password")
+    return _public_user_payload_from_fields(
+        user_id=user_id,
+        email=email,
+        name=display_name,
+        roles=["admin"] if email == FORGE_ADMIN_EMAIL else ["buyer"],
+        auth_provider=providers[0],
+    )
+
+
+def _supabase_auth_response_payload(
+    response: Any,
+    *,
+    provider: str | None = None,
+) -> Dict[str, Any]:
+    user = getattr(response, "user", None)
+    if user is None:
+        raise PermissionError("Supabase did not return a user.")
+    session = getattr(response, "session", None)
+    user_payload = _supabase_user_payload(user, fallback_provider=provider)
+    payload: Dict[str, Any] = {
+        "token_type": "bearer",
+        "user": user_payload,
+    }
+    if provider:
+        payload["provider"] = provider
+    if session is None:
+        payload["access_token"] = ""
+        payload["refresh_token"] = ""
+        payload["pending_email_verification"] = True
+        return payload
+
+    access_token = str(getattr(session, "access_token", "")).strip()
+    refresh_token = str(getattr(session, "refresh_token", "")).strip()
+    if access_token:
+        payload["access_token"] = access_token
+    if refresh_token:
+        payload["refresh_token"] = refresh_token
+    payload["expires_at"] = getattr(session, "expires_at", None)
+    if access_token and refresh_token:
+        payload["session_id"] = _register_security_session(
+            user_payload["id"],
+            access_token,
+            refresh_token,
+            provider=provider
+            or (
+                user_payload.get("auth_provider_hints", [None])[0]
+                if isinstance(user_payload.get("auth_provider_hints"), list)
+                else None
+            ),
+        )
+    return payload
+
+
+_load_auth_state()
+
+
+def list_security_sessions(user_id: str) -> list[Dict[str, Any]]:
+    token = str(user_id).strip()
+    if not token:
+        raise ValueError("user_id is required.")
+    sessions = [
+        {
+            key: value
+            for key, value in payload.items()
+            if key not in {"access_token", "refresh_token"}
+        }
+        for payload in _SECURITY_SESSIONS.values()
+        if str(payload.get("user_id", "")).strip() == token
+        and not bool(payload.get("revoked"))
+    ]
+    sessions.sort(key=lambda row: str(row.get("last_active_at", "")), reverse=True)
+    return sessions
+
+
+def revoke_security_session(user_id: str, session_id: str) -> bool:
+    token = str(user_id).strip()
+    session_token = str(session_id).strip()
+    if not token or not session_token:
+        return False
+    session = _SECURITY_SESSIONS.get(session_token)
+    if not isinstance(session, dict):
+        return False
+    if str(session.get("user_id", "")).strip() != token:
+        return False
+    revoked = _clear_security_session(session_token)
+    if revoked:
+        _persist_auth_state()
+    return revoked
+
+
+class AuthService:
+    def signup(self, email: str, password: str, name: str = "") -> Dict[str, Any]:
+        normalized_email = _normalize_email(email)
+        display_name = str(name).strip()
+
+        if _auth_mode() != "mock":
+            client = _supabase_auth_client()
+            if client is None:
+                raise RuntimeError("Supabase authentication is not configured.")
+            try:
+                response = client.auth.sign_up(
+                    {
+                        "email": normalized_email,
+                        "password": _validate_password(password),
+                        "options": {"data": {"name": display_name}},
+                    }
+                )
+            except Exception as exc:
+                raise ValueError(str(exc)) from exc
+            payload = _supabase_auth_response_payload(response, provider="password")
+            payload["user"] = _public_user_payload_from_fields(
+                user_id=str(payload["user"]["id"]),
+                email=normalized_email,
+                name=display_name,
+                roles=payload["user"].get("roles", ["buyer"]),
+                auth_provider="password",
+            )
+            return payload
+
+        password_hash = _hash_password(password)
+
+        with _AUTH_LOCK:
+            if normalized_email in _USERS_BY_EMAIL:
+                raise ValueError("An account with this email already exists.")
+
+            user = {
+                "id": str(uuid.uuid4()),
+                "email": normalized_email,
+                "name": display_name,
+                "password_hash": password_hash,
+                "hash_version": _HASH_VERSION_BCRYPT,
+                "roles": ["admin", "buyer"] if normalized_email == FORGE_ADMIN_EMAIL else ["buyer"],
+                "auth_provider": "password",
+            }
+            _USERS_BY_EMAIL[normalized_email] = user
+            payload = _auth_response_payload(user)
+            _persist_auth_state()
+            return payload
+
+    def login(self, email: str, password: str) -> Dict[str, Any]:
+        normalized_email = _normalize_email(email)
+
+        if _auth_mode() != "mock":
+            client = _supabase_auth_client()
+            if client is None:
+                raise RuntimeError("Supabase authentication is not configured.")
+            try:
+                response = client.auth.sign_in_with_password(
+                    {
+                        "email": normalized_email,
+                        "password": _validate_password(password),
+                    }
+                )
+            except Exception as exc:
+                raise PermissionError(str(exc)) from exc
+            return _supabase_auth_response_payload(response, provider="password")
+
+        raw_password = _validate_password(password)
+
+        with _AUTH_LOCK:
+            user = _USERS_BY_EMAIL.get(normalized_email)
+            if user is None or not _verify_password_and_migrate(user, raw_password):
+                raise PermissionError("Invalid email or password.")
+            payload = _auth_response_payload(user)
+            _persist_auth_state()
+            return payload
+
+    def oauth(self, provider: str) -> Dict[str, Any]:
+        token = str(provider).strip().lower()
+        if token not in {"google", "github"}:
+            raise ValueError("provider must be one of: google, github")
+
+        if _auth_mode() != "mock":
+            if token != "google":
+                raise PermissionError("Only Google OAuth is supported in beta 0.1.")
+            client = _supabase_auth_client()
+            if client is None:
+                raise RuntimeError("Supabase authentication is not configured.")
+            redirect_to = str(
+                os.getenv("JULIA_AUTH_OAUTH_REDIRECT_URL")
+                or os.getenv("NEXT_PUBLIC_APP_URL")
+                or os.getenv("WEB_BASE_URL")
+                or ""
+            ).strip()
+            options: Dict[str, Any] = {}
+            if redirect_to:
+                options["redirect_to"] = redirect_to
+            try:
+                response = client.auth.sign_in_with_oauth(
+                    {"provider": token, "options": options}
+                )
+            except Exception as exc:
+                raise PermissionError(str(exc)) from exc
+            return {
+                "provider": token,
+                "url": str(getattr(response, "url", "")).strip(),
+                "token_type": "bearer",
+                "access_token": "",
+            }
+
+        synthetic_email = f"{token}.user@julia.local"
+        with _AUTH_LOCK:
+            user = _USERS_BY_EMAIL.get(synthetic_email)
+            if user is None:
+                user = {
+                    "id": str(uuid.uuid4()),
+                    "email": synthetic_email,
+                    "name": f"{token.title()} User",
+                    "password_hash": _hash_password(secrets.token_urlsafe(24)),
+                    "hash_version": _HASH_VERSION_BCRYPT,
+                    "roles": ["buyer"],
+                    "auth_provider": token,
+                }
+                _USERS_BY_EMAIL[synthetic_email] = user
+
+            payload = _auth_response_payload(user, provider=token)
+            _persist_auth_state()
+            return payload
+
+    def me(self, authorization: str | None) -> Dict[str, Any]:
+        with _AUTH_LOCK:
+            payload: Dict[str, Any] = {"user": self.current_user(authorization)}
+            if authorization and authorization.strip():
+                try:
+                    token = _parse_bearer_token(authorization)
+                except PermissionError:
+                    token = ""
+                if token:
+                    expires_at = _session_expiry(token, _SESSIONS)
+                    if expires_at is not None:
+                        payload["expires_at"] = expires_at
+            return payload
+
+    def current_user(self, authorization: str | None) -> Dict[str, Any]:
+        mode = _auth_mode()
+        if mode == "supabase":
+            token = _parse_bearer_token(authorization)
+            client = _supabase_auth_client()
+            if client is None:
+                raise PermissionError("Supabase authentication is not configured.")
+            try:
+                try:
+                    response = client.auth.get_user(token)
+                except TypeError:
+                    response = client.auth.get_user(jwt=token)
+            except Exception as exc:
+                raise PermissionError("Invalid or expired token.") from exc
+            user = getattr(response, "user", None)
+            if user is not None:
+                return _supabase_user_payload(user)
+            raise PermissionError("Invalid or expired token.")
+
+        token = _parse_bearer_token(authorization)
+        with _AUTH_LOCK:
+            try:
+                user = _lookup_user_from_token(token)
+                return _public_user_payload(user)
+            except PermissionError:
+                pass
+
+        supabase_user = _lookup_supabase_user(token)
+        if supabase_user is not None:
+            return _public_user_payload_from_fields(
+                user_id=str(supabase_user.get("id", "")),
+                email=str(supabase_user.get("email", "")),
+                name=str(supabase_user.get("name", "")),
+                roles=["admin"] if str(supabase_user.get("email", "")).strip().lower() == FORGE_ADMIN_EMAIL else ["buyer"],
+                auth_provider="password",
+            )
+        raise PermissionError("Invalid or expired token.")
+
+    def refresh(
+        self,
+        refresh_token: str | None,
+        authorization: str | None = None,
+    ) -> Dict[str, Any]:
+        refresh_token_value = str(refresh_token or "").strip()
+
+        if _auth_mode() != "mock":
+            client = _supabase_auth_client()
+            if client is None:
+                raise RuntimeError("Supabase authentication is not configured.")
+            if not refresh_token_value:
+                raise PermissionError("Missing refresh token.")
+            try:
+                response = client.auth.refresh_session(refresh_token_value)
+            except Exception as exc:
+                raise PermissionError(str(exc)) from exc
+            for session_id, payload in list(_SECURITY_SESSIONS.items()):
+                if str(payload.get("refresh_token", "")).strip() == refresh_token_value:
+                    _clear_security_session(session_id)
+            result = _supabase_auth_response_payload(response, provider="password")
+            _persist_auth_state()
+            return result
+
+        with _AUTH_LOCK:
+            if refresh_token_value:
+                user = _lookup_user_from_refresh_token(refresh_token_value)
+                session_id = str(
+                    _REFRESH_SESSIONS.get(refresh_token_value, {}).get("session_id", "")
+                ).strip()
+                if session_id:
+                    _clear_security_session(session_id)
+                _REFRESH_SESSIONS.pop(refresh_token_value, None)
+                payload = _auth_response_payload(user)
+                _persist_auth_state()
+                return payload
+            raise PermissionError("Missing refresh token.")
+
+    def logout(
+        self,
+        authorization: str | None,
+        refresh_token: str | None = None,
+    ) -> Dict[str, bool]:
+        if _auth_mode() != "mock":
+            client = _supabase_auth_client()
+            if client is None:
+                raise RuntimeError("Supabase authentication is not configured.")
+            access_token = None
+            if authorization and authorization.strip():
+                access_token = _parse_bearer_token(authorization)
+                self.current_user(authorization)
+            refresh_token_value = str(refresh_token or "").strip()
+            if access_token and refresh_token_value:
+                try:
+                    client.auth.set_session(access_token, refresh_token_value)
+                    client.auth.sign_out()
+                except Exception:
+                    pass
+            for session_id, payload in list(_SECURITY_SESSIONS.items()):
+                access_matches = access_token and str(payload.get("access_token", "")).strip() == access_token
+                refresh_matches = refresh_token_value and str(payload.get("refresh_token", "")).strip() == refresh_token_value
+                if access_matches or refresh_matches:
+                    _clear_security_session(session_id)
+            _persist_auth_state()
+            return {"logged_out": True}
+
+        with _AUTH_LOCK:
+            cleared = False
+            if authorization and authorization.strip():
+                token = _parse_bearer_token(authorization)
+                if token in _SESSIONS:
+                    session_id = str(_SESSIONS.get(token, {}).get("session_id", "")).strip()
+                    if session_id:
+                        _clear_security_session(session_id)
+                    _SESSIONS.pop(token, None)
+                    cleared = True
+                else:
+                    self.current_user(authorization)
+
+            refresh_token_value = str(refresh_token or "").strip()
+            if refresh_token_value:
+                if refresh_token_value not in _REFRESH_SESSIONS:
+                    raise PermissionError("Invalid or expired refresh token.")
+                session_id = str(
+                    _REFRESH_SESSIONS.get(refresh_token_value, {}).get("session_id", "")
+                ).strip()
+                if session_id:
+                    _clear_security_session(session_id)
+                _REFRESH_SESSIONS.pop(refresh_token_value, None)
+                cleared = True
+
+            if not cleared and not (authorization and authorization.strip()):
+                raise PermissionError("Missing Authorization header.")
+            if cleared:
+                _persist_auth_state()
+            return {"logged_out": True}
+
+    def request_password_reset(self, email: str) -> Dict[str, Any]:
+        normalized_email = _normalize_email(email)
+        ttl_seconds = _reset_token_ttl_seconds()
+
+        if _auth_mode() != "mock":
+            client = _supabase_auth_client()
+            if client is None:
+                raise RuntimeError("Supabase authentication is not configured.")
+            redirect_to = str(
+                os.getenv("JULIA_AUTH_RESET_PASSWORD_REDIRECT_URL")
+                or os.getenv("NEXT_PUBLIC_APP_URL")
+                or os.getenv("WEB_BASE_URL")
+                or ""
+            ).strip()
+            options: Dict[str, Any] = {}
+            if redirect_to:
+                options["redirect_to"] = redirect_to
+            try:
+                client.auth.reset_password_email(normalized_email, options)
+            except Exception as exc:
+                raise ValueError(str(exc)) from exc
+            return {"sent": True, "expires_in_seconds": ttl_seconds}
+
+        with _AUTH_LOCK:
+            user = _USERS_BY_EMAIL.get(normalized_email)
+            if user is None:
+                return {"sent": True, "expires_in_seconds": ttl_seconds}
+            token = secrets.token_urlsafe(36)
+            _PASSWORD_RESET_TOKENS[token] = {
+                "user_id": str(user["id"]),
+                "email": normalized_email,
+                "expires_at": time.time() + ttl_seconds,
+            }
+            _persist_auth_state()
+            return {
+                "sent": True,
+                "expires_in_seconds": ttl_seconds,
+            }
+
+    def reset_password(self, token: str, password: str) -> Dict[str, Any]:
+        reset_token = str(token).strip()
+        if not reset_token:
+            raise ValueError("Reset token is required.")
+
+        if _auth_mode() != "mock":
+            client = _supabase_auth_client()
+            if client is None:
+                raise RuntimeError("Supabase authentication is not configured.")
+            access_token = reset_token
+            refresh_token = reset_token
+            if ":" in reset_token:
+                access_token, _, refresh_token = reset_token.partition(":")
+            try:
+                client.auth.set_session(access_token, refresh_token)
+                client.auth.update_user({"password": _validate_password(password)})
+            except Exception as exc:
+                raise PermissionError(str(exc)) from exc
+            return {"updated": True}
+
+        hashed_password = _hash_password(password)
+        now = time.time()
+        with _AUTH_LOCK:
+            reset_state = _PASSWORD_RESET_TOKENS.get(reset_token)
+            if not isinstance(reset_state, dict):
+                raise PermissionError("Reset token is invalid or expired.")
+            expires_at = float(reset_state.get("expires_at", 0.0))
+            if expires_at <= now:
+                _PASSWORD_RESET_TOKENS.pop(reset_token, None)
+                raise PermissionError("Reset token is invalid or expired.")
+            user = _find_user_by_id(str(reset_state.get("user_id", "")))
+            if user is None:
+                _PASSWORD_RESET_TOKENS.pop(reset_token, None)
+                raise PermissionError("Reset token is invalid or expired.")
+            user["password_hash"] = hashed_password
+            user["hash_version"] = _HASH_VERSION_BCRYPT
+            _PASSWORD_RESET_TOKENS.pop(reset_token, None)
+            stale_tokens = [
+                key
+                for key, payload in _PASSWORD_RESET_TOKENS.items()
+                if str(payload.get("user_id", "")) == str(user["id"])
+            ]
+            for stale in stale_tokens:
+                _PASSWORD_RESET_TOKENS.pop(stale, None)
+            _revoke_user_sessions(str(user["id"]))
+            _persist_auth_state()
+            return {"updated": True}

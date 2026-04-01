@@ -1,0 +1,22 @@
+{
+  "id": "preset-cost-saver",
+  "name": "Cost Saver",
+  "version": "1.0.0",
+  "description": "Lower-cost routing defaults",
+  "author": "JuLia Team",
+  "type": "preset",
+  "icon": "cost",
+  "auto_install": true,
+  "removable": true,
+  "requires": [],
+  "python_requires": [],
+  "overrides": {
+    "plugin.tools.max_iterations": 3,
+    "plugin.tools.tool_confirmation": "tiered",
+    "plugin.memory.window_size": 14,
+    "plugin.router.mode": "automatic",
+    "plugin.router.presets.reasoning": "gpt-5.3-codex",
+    "plugin.router.presets.design": "gpt-5.3-codex"
+  }
+}
+

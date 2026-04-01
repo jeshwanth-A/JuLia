@@ -1,0 +1,118 @@
+{
+  "core": {
+    "font_family": "Cascadia Mono",
+    "font_size": 15,
+    "accent_color": "#4e9ec7",
+    "theme": "julia"
+  },
+  "plugins": {
+    "enabled": [
+      "base-tools",
+      "base-models",
+      "base-memory",
+      "base-router",
+      "base-loop",
+      "base-providers",
+      "preset-default",
+      "preset-power-user",
+      "preset-beginner",
+      "preset-cost-saver",
+      "preset-quality"
+    ],
+    "disabled": [],
+    "active_preset": "preset-default"
+  },
+  "agent_capabilities": {
+    "can_toggle_tools": true,
+    "can_change_settings": true,
+    "can_manage_plugins": true,
+    "can_manage_visions": true,
+    "can_manage_store": true,
+    "can_self_configure": true,
+    "can_register_tools": true,
+    "can_manage_agents": true,
+    "can_manage_files": true,
+    "can_manage_items": true,
+    "can_manage_views": true
+  },
+  "agent_settings": {
+    "entries": {}
+  },
+  "plugin": {
+    "tools": {
+      "tool_mode": "function_calling",
+      "max_iterations": 5,
+      "tool_confirmation": "tiered",
+      "auto_test_on_param_change": false,
+      "self_correct": true,
+      "include_viewport": true,
+      "summarize_memory": true,
+      "enabled_tools": [
+        "all"
+      ],
+      "session_budget_usd": 10.0,
+      "auto_approve_under_usd": 0.1,
+      "ask_user_over_usd": 5.0,
+      "sandbox_timeout_seconds": 30,
+      "sandbox_memory_mb": 512,
+      "sandbox_allow_network": false,
+      "permissions": {
+        "*": "ask"
+      },
+      "compaction": {
+        "auto": true,
+        "reserved": 2048
+      },
+      "mcp_servers": {},
+      "agent_model_overrides": {}
+    },
+    "memory": {
+      "strategy": "summarized",
+      "window_size": 20,
+      "cross_session": true
+    },
+    "router": {
+      "mode": "manual",
+      "active_model": "gpt-5.4",
+      "presets": {
+        "quick": "gpt-5.4",
+        "design": "gpt-5.4",
+        "tools": "gpt-5.4",
+        "reasoning": "gpt-5.4",
+        "codegen": "gpt-5.4"
+      }
+    },
+    "loop": {
+      "active": "react",
+      "show_thinking": true,
+      "thinking_display": "collapsible",
+      "planning_for_complex": true
+    },
+    "providers": {
+      "active": [
+        "codex_lb"
+      ],
+      "codex_lb": {
+        "api_key": "",
+        "base_url": "http://127.0.0.1:2455/v1",
+        "reasoning_effort": "medium"
+      },
+      "nvidia_nim": {
+        "api_key": "",
+        "base_url": ""
+      },
+      "netmind_nim": {
+        "api_key": "",
+        "base_url": ""
+      },
+      "openai": {
+        "api_key": "",
+        "base_url": ""
+      },
+      "anthropic": {
+        "api_key": "",
+        "base_url": ""
+      }
+    }
+  }
+}

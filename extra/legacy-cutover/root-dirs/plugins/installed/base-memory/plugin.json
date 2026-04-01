@@ -1,0 +1,48 @@
+{
+  "id": "base-memory",
+  "name": "Memory",
+  "version": "1.0.0",
+  "description": "Conversation memory and context retention",
+  "author": "JuLia Team",
+  "type": "memory",
+  "entry": "main.py",
+  "auto_install": true,
+  "removable": false,
+  "requires": [],
+  "python_requires": [],
+  "settings": {
+    "namespace": "memory",
+    "schema": [
+      {
+        "key": "strategy",
+        "type": "choice",
+        "label": "Strategy",
+        "description": "How conversation context is retained",
+        "choices_from": "registered_memories",
+        "default": "summarized",
+        "group": "General"
+      },
+      {
+        "key": "window_size",
+        "type": "int",
+        "label": "Window size",
+        "description": "Number of recent messages kept in context",
+        "default": 20,
+        "min": 6,
+        "max": 200,
+        "group": "General"
+      },
+      {
+        "key": "cross_session",
+        "type": "bool",
+        "label": "Persist across sessions",
+        "description": "Keep memory between sessions",
+        "default": true,
+        "group": "General"
+      }
+    ]
+  },
+  "hooks": {
+    "on_session_end": true
+  }
+}

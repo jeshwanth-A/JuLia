@@ -1,0 +1,141 @@
+from __future__ import annotations
+
+import uuid
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+
+from dev.backend.main import app
+from dev.backend.services import auth_service as auth_module
+from dev.backend.services.container import clear_service_container
+from dev.backend.services.persistence_service import clear_local_persistence_state
+
+
+client = TestClient(app)
+ROOT = Path(__file__).resolve().parents[1]
+
+
+@pytest.fixture(autouse=True)
+def reset_phase2_state(monkeypatch: pytest.MonkeyPatch) -> None:
+    client.cookies.clear()
+    monkeypatch.setenv("JULIA_AUTH_MODE", "mock")
+    monkeypatch.setenv("JULIA_PERSISTENCE_MODE", "memory")
+    clear_service_container()
+    clear_local_persistence_state()
+    auth_module._USERS_BY_EMAIL.clear()
+    auth_module._SESSIONS.clear()
+    auth_module._REFRESH_SESSIONS.clear()
+    auth_module._PASSWORD_RESET_TOKENS.clear()
+    auth_module._SECURITY_SESSIONS.clear()
+
+
+def test_phase2_identity_migration_exists() -> None:
+    migration_path = ROOT / "backend" / "sql" / "supabase_forge_phase2_identity.sql"
+    text = migration_path.read_text(encoding="utf-8")
+    assert "CREATE TABLE IF NOT EXISTS forge_account_identity" in text
+    assert "username_normalized TEXT NOT NULL UNIQUE" in text
+    assert "member_number BIGINT NOT NULL UNIQUE" in text
+
+
+def _signup(email: str, name: str = "Forge User") -> dict[str, str]:
+    response = client.post(
+        "/api/auth/signup",
+        json={"email": email, "password": "password123", "name": name},
+    )
+    assert response.status_code == 200, response.text
+    token = str(response.json()["access_token"]).strip()
+    assert token
+    return {"Authorization": f"Bearer {token}"}
+
+
+def test_founder_bootstrap_assigns_admin_username_and_member_zero() -> None:
+    headers = _signup("aiearngrok@gmail.com", name="Founder")
+
+    me = client.get("/api/auth/me", headers=headers)
+    assert me.status_code == 200
+    assert me.json()["user"]["is_admin"] is True
+    assert me.json()["user"]["username"] == "j"
+    assert me.json()["user"]["member_number"] == 0
+
+    profile = client.get("/api/account/profile", headers=headers)
+    assert profile.status_code == 200
+    body = profile.json()
+    assert body["username"] == "j"
+    assert body["member_number"] == 0
+    assert body["card_title"] == "Forge for j"
+    assert "admin" in body["roles"]
+
+
+def test_username_rules_are_case_insensitive_reserved_and_on_cooldown() -> None:
+    first_headers = _signup(f"first-{uuid.uuid4().hex[:8]}@example.com", name="First User")
+    second_headers = _signup(f"second-{uuid.uuid4().hex[:8]}@example.com", name="Second User")
+
+    first_change = client.patch(
+        "/api/account/profile",
+        headers=first_headers,
+        json={"username": "maker"},
+    )
+    assert first_change.status_code == 200, first_change.text
+    assert first_change.json()["username"] == "maker"
+
+    duplicate = client.patch(
+        "/api/account/profile",
+        headers=second_headers,
+        json={"username": "MAKER"},
+    )
+    assert duplicate.status_code == 400
+
+    reserved = client.patch(
+        "/api/account/profile",
+        headers=second_headers,
+        json={"username": "J"},
+    )
+    assert reserved.status_code == 403
+
+    cooldown = client.patch(
+        "/api/account/profile",
+        headers=first_headers,
+        json={"username": "builder"},
+    )
+    assert cooldown.status_code == 403
+
+
+def test_free_plan_project_quota_blocks_fourth_active_project() -> None:
+    headers = _signup(f"quota-{uuid.uuid4().hex[:8]}@example.com", name="Quota User")
+
+    for index in range(3):
+        create_response = client.post(
+            "/api/projects",
+            headers=headers,
+            json={"name": f"Project {index + 1}"},
+        )
+        assert create_response.status_code == 200, create_response.text
+
+    blocked = client.post(
+        "/api/projects",
+        headers=headers,
+        json={"name": "Project 4"},
+    )
+    assert blocked.status_code == 403
+
+    limits = client.get("/api/account/limits", headers=headers)
+    assert limits.status_code == 200
+    assert limits.json()["quota_policy"]["max_storage_bytes"] == 500 * 1024 * 1024
+
+
+def test_account_sessions_surface_and_revoke_current_session() -> None:
+    headers = _signup(f"sessions-{uuid.uuid4().hex[:8]}@example.com", name="Session User")
+
+    sessions = client.get("/api/account/sessions", headers=headers)
+    assert sessions.status_code == 200
+    assert sessions.json()["count"] >= 1
+    session_id = str(sessions.json()["sessions"][0]["id"]).strip()
+    assert session_id
+
+    revoked = client.delete(f"/api/account/sessions/{session_id}", headers=headers)
+    assert revoked.status_code == 200
+    assert revoked.json()["revoked"] is True
+
+    me_after_revoke = client.get("/api/auth/me", headers=headers)
+    assert me_after_revoke.status_code == 401

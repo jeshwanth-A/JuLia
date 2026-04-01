@@ -1,0 +1,273 @@
+# JuLia architecture contract (prod1 + Phase 6/7 + Phase 2 truth surfaces)
+
+This document defines the production filesystem/runtime contract for JuLia after
+the generic agent attachment cutover, the adapter/connector convergence pass, and
+the Phase 2 contract freeze for runtime truth surfaces.
+
+## Canonical runtime roots
+
+- `system/`: policy and execution authority (kernel, registries, storage, settings, packages).
+- `tools/`, `agents/`, `views/`: runtime extensions managed by `system`.
+- `dev/`: executable surfaces (`backend`, `frontend`, `engine`, `scripts`, `tests`, `deploy`).
+- `user/`: mutable profile data (`settings`, `sessions`, `visions`, `state`, `logs`, `cache`).
+- `extra/`: documentation, plans, demos, archives, and references.
+
+## Canonical package roots
+
+- Installed: `system/packages/installed/`
+- Marketplace available: `system/packages/available/`
+- Package manifests index: `system/packages/manifests/`
+
+## Canonical user profile roots
+
+- Active profile pointer: `user/active_profile.json`
+- Local profile root: `user/profiles/local/`
+- Settings: `user/profiles/local/settings/`
+- Sessions/context: `user/profiles/local/sessions/`
+- Files/durable outputs: `user/profiles/local/files/`
+- Visions/media library: `user/profiles/local/visions/`
+- Saved views: `user/profiles/local/state/views/`
+- Work items: `user/profiles/local/state/artifacts/`
+- Runtime state: `user/profiles/local/state/`
+- Action logs/cache: `user/profiles/local/logs/actions/`, `user/profiles/local/cache/`
+
+## Runtime vocabulary
+
+- Vision: primary JuLia content/data object.
+- Work item: agent-written workspace/chat object that can contain or reference visions, files, tools, actions, clarifications, or results.
+- View: workspace presentation/state layer, including layout, camera, panels, overlays, selection, and related frontend state.
+- File: path-backed object on disk.
+- Tool: executable capability or action surface.
+- Response / message: transport/envelope for delivery; the product object is usually a work item.
+- Preview: temporary display surface inside a view.
+- Legacy `asset` / `artifact` names are compatibility aliases only and are not the preferred JuLia nouns.
+
+## Frozen runtime schema names
+
+- `capability_matrix_v1`
+- `confirmation_policy_v1`
+- `file_record_v1`
+- `work_item_record_v1`
+- `vision_record_v1`
+- `action_log_v1`
+- `saved_view_v1`
+- `brain_status_v1` (Phase 2)
+- `action_truth_v1` (Phase 2)
+- `personalization_transparency_v1` (Phase 2)
+- `governed_resource_types_v1` (Phase 2)
+
+Compatibility aliases should stay shallow and temporary when unavoidable.
+
+## Governed resource types (Phase 2)
+
+The following five nouns are the canonical governed resource types.
+Frontend and backend must use these names; legacy aliases (`asset`, `artifact`)
+are compatibility-only and not preferred.
+
+| Resource type | User-facing meaning |
+| --- | --- |
+| `file` | Durable path-backed disk object with metadata |
+| `vision` | Curated reusable content/data object (user-facing alias: asset/library item) |
+| `work_item` | Agent-written workspace/chat deliverable referencing files, visions, tools, and actions |
+| `saved_view` | Persistent workspace presentation/state template |
+| `action_log` | Inspectable execution record for tool activity and output truth |
+
+Canonical constant: `GOVERNED_RESOURCE_TYPES_V1` in `system/contracts.py`.
+
+## Adapter modes (Phase 2)
+
+| Mode | Meaning |
+| --- | --- |
+| `embedded` | Brain runs inside the JuLia process |
+| `external` | Brain runs as a separate process or service, connected via adapter |
+| `fallback` | Honest wrapper that delegates to another brain when primary is unavailable |
+
+Canonical constant: `ADAPTER_MODES_V1` in `system/contracts.py`.
+
+## Runtime object boundaries
+
+| Object | Durable contract | Canonical storage root | Boundary |
+| --- | --- | --- | --- |
+| File | `file_record_v1` | `user/profiles/local/files/` | Path-backed disk object with metadata and optional related vision IDs. |
+| Vision | `vision_record_v1` | `user/profiles/local/visions/` | Durable media/content object; may reference a source file, but is not itself the file record. |
+| Work item | `work_item_record_v1` | `user/profiles/local/state/artifacts/` | Workspace/chat deliverable that references files, visions, tools, and actions by ID. |
+| Saved view | `saved_view_v1` | `user/profiles/local/state/views/` | Persistent workspace presentation template; only persistent view state is stored. |
+| Action log | `action_log_v1` | `user/profiles/local/logs/actions/` | Inspectable execution record for tool activity, confirmation context, and truth metadata. |
+| Tool exposure | `capability_matrix_v1` | API/runtime contract | Capability and UI exposure surface, not a user content object. |
+
+## Frozen brain-status surface (Phase 2)
+
+The `BrainStatusPayload` is the minimum truth surface for "which brain is active
+and how is it doing?"  Frontend must use only this payload for brain status display.
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `brain_id` | string | Adapter ID of the active brain |
+| `label` | string | User-facing display name |
+| `mode` | string | `embedded` / `external` / `fallback` |
+| `connection_state` | string | `connected` / `degraded` / `disconnected` / `misconfigured` / `unauthorized` |
+| `health_ok` | boolean | True if the brain is operational |
+| `health_details` | object | Freeform adapter-specific health info |
+| `fallback_target` | string? | If mode=fallback, which brain it delegates to |
+| `delegation_active` | boolean | True if currently delegating to another brain |
+
+Schema: `brain_status_v1`.  Canonical dataclass: `BrainStatusPayload` in `system/contracts.py`.
+
+## Frozen action-truth surface (Phase 2)
+
+The `ActionTruthPayload` is the minimum truth surface for a successful tool
+execution result.  It is attached as `_truth` metadata so the user and frontend
+can inspect what was created or changed.
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `action_id` | string | Unique action identifier |
+| `durable_write` | boolean | True if a durable file/record was written |
+| `durable_metadata_mutation` | boolean | True if metadata was mutated |
+| `object_type` | string | Governed resource type or output category |
+| `storage_ref` | string | Path/location of the durable output |
+| `action_log_ref` | string | Storage ref to the action log entry |
+| `action_log_id` | string | ID of the action log record |
+| `output_type` | string | Explicit output type label |
+| `record_refs` | list | Additional storage refs for related records |
+| `file_id` | string? | If a file was involved |
+| `vision_id` | string? | If a vision was involved |
+| `work_item_id` | string? | If a work item was involved |
+
+Canonical output types: `file`, `vision`, `work_item`, `saved_view`,
+`execution_result`, `model_3d`, `object`.
+
+Schema: `action_truth_v1`.  Canonical dataclass: `ActionTruthPayload` in `system/contracts.py`.
+
+## Frozen personalization transparency surface (Phase 2)
+
+The `PersonalizationTransparencyPayload` is the minimum truth surface for "what
+JuLia knows about how the user likes to work."  It is the single source for the
+frontend personalization settings/transparency panel.
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `user_profile_slice` | object | Effective user preferences (non-sensitive) |
+| `project_profile_slice` | object | Effective project preferences |
+| `collaboration_policy_slice` | object | Merged behavioral rules for this context |
+| `inferred_annotations` | list | Values inferred by JuLia (field, value, source, confidence) |
+| `confirmed_annotations` | list | Values explicitly confirmed by the user (field, value, confirmed_at) |
+| `merge_provenance` | object | Which merge layer contributed each field |
+
+Schema: `personalization_transparency_v1`.  Canonical dataclass:
+`PersonalizationTransparencyPayload` in `system/contracts.py`.
+
+Can be built from an existing `TurnInjectionPayload` via
+`PersonalizationTransparencyPayload.from_turn_injection()`.
+
+## Migration guarantees
+
+- Runtime defaults resolve only through canonical roots.
+- Legacy `workspace_data/` is migrated into `user/profiles/local/` through `migrate_workspace_data_once()`.
+- The sentinel file is `user/profiles/local/state/workspace-data-migration-v1.json`.
+- Startup may call the migration repeatedly; the sentinel must make this safe and idempotent.
+- Unknown legacy entries are preserved under `user/profiles/local/state/legacy/` instead of being silently dropped.
+- Invalid or incompatible sentinel payloads are treated as runtime errors rather than being ignored.
+
+## State sync and saved-view rules
+
+- View state is split into persistent state and transient state.
+- Persistent state includes camera, visible parts, layout, panels, sidebar, viewport, and render settings.
+- Transient state includes selection and temporary interaction flags; it must not be written into saved views.
+- Saved views persist the normalized persistent state together with the current settings snapshot and persistence scope.
+- Applying a saved view may restore layout/panels/sidebar state, but must not restore stale transient interaction state.
+
+## Output truth contract
+
+Every tool execution that claims success should provide or imply:
+
+1. a durable write or metadata commit,
+2. a machine-readable record,
+3. a storage reference,
+4. an explicit output type,
+5. an action-log entry.
+
+The capability matrix exposes this as `output_truth_contract`, and successful tool executions attach `_truth` and `_action_log` metadata for inspection.
+
+## Confirmation boundaries
+
+- Routine local actions can follow the configured tiered cost policy.
+- Destructive, external, plugin, network, or policy-gated actions stay behind explicit confirmation boundaries.
+- The runtime confirmation contract is exposed as `confirmation_policy_v1`.
+- Action logs should capture the confirmation policy schema, policy ID, and approval reason for each recorded tool execution.
+
+## Attachment contract
+
+- Files and visions support both `@` references and drag/drop into the workspace query/context surfaces.
+- Tools support `@` references and query-bar attachment references, but remain reference-only for drag/drop.
+- Frontend drag/drop flows should preserve section moves, queue uploads, sanitize oversized persisted files, and keep vision wording stable.
+
+## Agent attachment contract
+
+- Adapter registration is data-driven through `agents/runtime/adapter_registry.py`.
+- Canonical attached-agent fields live in `agents/contracts.py` and include:
+  - `adapter`
+  - `adapter_reference`
+  - `adapter_ref`
+  - `profile`
+  - `settings_ref`
+  - `status`
+  - `health`
+- Backend lifecycle and manifest routes live under `/api/agent/*`.
+- External runtimes attach through `/api/connectors/external/manifest`,
+  `/api/connectors/external/invoke`, and `/ws/connectors/external`.
+- Built-in adapter ids are `react` (embedded), `fallback` (honest wrapper over
+  `react`), `reference_external` (connector-driven external runtime), and
+  `codex` (native external Codex orchestration brain).
+- JuLia uses the embedded workspace engine under `dev/engine/` for
+  chat/model execution.
+- That engine is derived from OpenCode, while internal directory names and
+  compatibility wiring remain unchanged in this pass.
+- Connector-driven CRUD for agents, tools, views, and visions must remain
+  JuLia-controlled, capability-gated, and audit logged; external runtimes do
+  not bypass platform ownership.
+- External brains discover shared JuLia tool contracts through
+  `/api/agent/tools`; that bridge includes file and item CRUD alongside the
+  agent, tool, view, and vision surfaces.
+- Canonical adapter connection states exposed to the UI/backend are
+  (frozen in `ADAPTER_CONNECTION_STATES_V1` in `system/contracts.py`):
+  - `connected`
+  - `degraded`
+  - `disconnected`
+  - `misconfigured`
+  - `unauthorized`
+- Secret-bearing adapter settings stay referenced by `settings_ref` and are not
+  returned to the browser as raw values.
+
+## Agent capability flags
+
+`CapabilityEnvelope` currently defines these 11 built-in flags:
+
+- `can_toggle_tools`
+- `can_change_settings`
+- `can_manage_plugins`
+- `can_manage_visions`
+- `can_manage_store`
+- `can_self_configure`
+- `can_register_tools`
+- `can_manage_agents`
+- `can_manage_files`
+- `can_manage_items`
+- `can_manage_views`
+
+## Verification
+
+Run the focused attachment and connector convergence coverage:
+
+```bash
+cd JuLia
+PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 python -m pytest -q dev/tests/test_phase7_convergence.py dev/tests/test_phase6_external_connector.py dev/tests/test_phase9_real_external_brain.py
+python dev/scripts/export_openapi.py
+```
+
+Run the full repository gate:
+
+```bash
+cd JuLia
+python dev/scripts/verify.py
+```

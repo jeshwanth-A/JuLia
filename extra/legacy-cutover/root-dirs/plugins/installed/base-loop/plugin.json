@@ -1,0 +1,76 @@
+{
+  "id": "base-loop",
+  "name": "Agent",
+  "version": "1.0.0",
+  "description": "Agent display and appearance settings",
+  "author": "JuLia Team",
+  "type": "loop",
+  "entry": "main.py",
+  "auto_install": true,
+  "removable": false,
+  "requires": [],
+  "python_requires": [],
+  "settings": {
+    "namespace": "loop",
+    "schema": [
+      {
+        "key": "font_family",
+        "type": "string",
+        "label": "Font family",
+        "description": "Typeface used across the interface",
+        "default": "Cascadia Mono",
+        "path": "core.font_family",
+        "group": "Appearance"
+      },
+      {
+        "key": "font_size",
+        "type": "int",
+        "label": "Font size",
+        "description": "Base font size in pixels",
+        "default": 15,
+        "min": 8,
+        "max": 30,
+        "path": "core.font_size",
+        "group": "Appearance"
+      },
+      {
+        "key": "accent_color",
+        "type": "color",
+        "label": "Accent color",
+        "description": "Primary accent color for the interface",
+        "default": "#4e9ec7",
+        "path": "core.accent_color",
+        "group": "Appearance"
+      },
+      {
+        "key": "show_thinking",
+        "type": "bool",
+        "label": "Show thinking",
+        "description": "Display intermediate reasoning steps",
+        "default": true,
+        "group": "Display"
+      },
+      {
+        "key": "thinking_display",
+        "type": "choice",
+        "label": "Thinking display",
+        "description": "How reasoning trace should appear",
+        "choices": ["collapsible", "expanded", "hidden"],
+        "default": "collapsible",
+        "depends_on": { "key": "show_thinking", "value": true },
+        "group": "Display"
+      },
+      {
+        "key": "planning_for_complex",
+        "type": "bool",
+        "label": "Show planning for complex tasks",
+        "description": "Expose planning steps for complex prompts",
+        "default": true,
+        "group": "Display"
+      }
+    ]
+  },
+  "hooks": {
+    "on_query_submitted": true
+  }
+}

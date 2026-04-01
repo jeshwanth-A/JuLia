@@ -1,0 +1,277 @@
+"use client";
+
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+  type Dispatch,
+  type SetStateAction,
+} from "react";
+
+export const WORKSPACE_STATE_STORAGE_KEY = "julia-workspace-state-v1";
+const ACTIVE_PROJECT_STORAGE_KEY = "julia-active-project-id";
+const LEGACY_CONTEXT_TAB_STORAGE_KEY = "julia-context-active-tab-v1";
+export const DEFAULT_SPLIT_RATIO = 0.5;
+export const MIN_SIDEBAR_WIDTH = 200;
+export const MAX_SIDEBAR_WIDTH = 400;
+export const DEFAULT_SIDEBAR_WIDTH = 252;
+export const SAVED_WORKSPACE_VIEW_STORAGE_KEY = "julia-saved-workspace-view-v1";
+
+export type ContextPanelTab = "files" | "tools" | "settings" | "store" | "views";
+export type ResourceSubTab = "files" | "programs" | "tools" | "agent" | "views";
+export type SidebarTab = "projects" | "sessions" | "work-items";
+export type WorkspaceThemePreference = "system" | "light" | "dark";
+
+export interface SavedWorkspaceView {
+  version: 1;
+  saved_at: string;
+  theme_preference: WorkspaceThemePreference;
+  appearance: {
+    core_theme: string;
+    font_family: string;
+    font_size: number;
+    accent_color: string;
+  };
+  layout: {
+    split_ratio: number;
+    sidebar_open: boolean;
+    chat_open: boolean;
+    context_open: boolean;
+    sidebar_tab: SidebarTab;
+    resource_sub_tab: ResourceSubTab;
+    sidebar_width: number;
+  };
+}
+
+function isContextPanelTab(value: unknown): value is ContextPanelTab {
+  return value === "files" || value === "tools" || value === "settings" || value === "store" || value === "views";
+}
+
+function isSidebarTab(value: unknown): value is SidebarTab {
+  return value === "projects" || value === "sessions" || value === "work-items";
+}
+
+function isResourceSubTab(value: unknown): value is ResourceSubTab {
+  return value === "files" || value === "programs" || value === "tools" || value === "agent" || value === "views";
+}
+
+function normalizeLegacyContextTab(value: unknown): ContextPanelTab {
+  return isContextPanelTab(value) ? value : "files";
+}
+
+function normalizeLegacyResourceSubTab(value: unknown): ResourceSubTab {
+  if (value === "agent" || value === "agents") return "agent";
+  if (value === "settings" || value === "views") return "views";
+  if (value === "projects" || value === "store") return "files";
+  return isResourceSubTab(value) ? value : "files";
+}
+
+function normalizeSidebarWidth(value: unknown): number {
+  const parsed = Number(value);
+  if (!Number.isFinite(parsed)) {
+    return DEFAULT_SIDEBAR_WIDTH;
+  }
+  return Math.max(MIN_SIDEBAR_WIDTH, Math.min(MAX_SIDEBAR_WIDTH, parsed));
+}
+
+export interface DurableWorkspaceState {
+  splitRatio: number;
+  chatOpen: boolean;
+  contextOpen: boolean;
+  sidebarOpen: boolean;
+  sidebarTab: SidebarTab;
+  currentProjectId: string | null;
+  contextTab: ContextPanelTab;
+  resourceSubTab: ResourceSubTab;
+  sidebarWidth: number;
+}
+
+export interface WorkspaceState extends DurableWorkspaceState {
+  isLoading: boolean;
+  error: string | null;
+  settingsOverlayOpen: boolean;
+  storeOverlayOpen: boolean;
+  actionLogsOverlayOpen: boolean;
+}
+
+interface WorkspaceStateContextValue {
+  state: WorkspaceState;
+  setIsLoading: Dispatch<SetStateAction<boolean>>;
+  setError: Dispatch<SetStateAction<string | null>>;
+  setSplitRatio: Dispatch<SetStateAction<number>>;
+  setChatOpen: Dispatch<SetStateAction<boolean>>;
+  setContextOpen: Dispatch<SetStateAction<boolean>>;
+  setSidebarOpen: Dispatch<SetStateAction<boolean>>;
+  setSidebarTab: Dispatch<SetStateAction<SidebarTab>>;
+  setCurrentProjectId: Dispatch<SetStateAction<string | null>>;
+  setContextTab: Dispatch<SetStateAction<ContextPanelTab>>;
+  setResourceSubTab: Dispatch<SetStateAction<ResourceSubTab>>;
+  setSidebarWidth: Dispatch<SetStateAction<number>>;
+  setSettingsOverlayOpen: Dispatch<SetStateAction<boolean>>;
+  setStoreOverlayOpen: Dispatch<SetStateAction<boolean>>;
+  setActionLogsOverlayOpen: Dispatch<SetStateAction<boolean>>;
+  applyOptimistic: <T>(apply: () => Promise<T>, rollback: () => void) => Promise<T>;
+}
+
+const WorkspaceStateContext = createContext<WorkspaceStateContextValue | null>(null);
+
+export function WorkspaceStateProvider({ children }: { children: React.ReactNode }) {
+  const [isLoading, setIsLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [splitRatio, setSplitRatio] = useState(0.5);
+  const [chatOpen, setChatOpen] = useState(true);
+  const [contextOpen, setContextOpen] = useState(true);
+  const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [sidebarWidth, setSidebarWidth] = useState(DEFAULT_SIDEBAR_WIDTH);
+  const [sidebarTab, setSidebarTab] = useState<SidebarTab>("projects");
+  const [currentProjectId, setCurrentProjectId] = useState<string | null>(null);
+  const [contextTab, setContextTab] = useState<ContextPanelTab>("files");
+  const [resourceSubTab, setResourceSubTab] = useState<ResourceSubTab>("files");
+  const [settingsOverlayOpen, setSettingsOverlayOpen] = useState(false);
+  const [storeOverlayOpen, setStoreOverlayOpen] = useState(false);
+  const [actionLogsOverlayOpen, setActionLogsOverlayOpen] = useState(false);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const fallbackProjectId = window.localStorage.getItem(ACTIVE_PROJECT_STORAGE_KEY);
+    const legacyContextTab = window.localStorage.getItem(LEGACY_CONTEXT_TAB_STORAGE_KEY);
+    try {
+      const raw = window.localStorage.getItem(WORKSPACE_STATE_STORAGE_KEY);
+      if (!raw) {
+        setSplitRatio(DEFAULT_SPLIT_RATIO);
+        setChatOpen(true);
+        setContextOpen(true);
+        setSidebarOpen(true);
+        setSidebarWidth(DEFAULT_SIDEBAR_WIDTH);
+        setSidebarTab("projects");
+        setCurrentProjectId(fallbackProjectId && fallbackProjectId.trim() ? fallbackProjectId : null);
+        setContextTab(normalizeLegacyContextTab(legacyContextTab));
+        setResourceSubTab(normalizeLegacyResourceSubTab(legacyContextTab));
+        return;
+      }
+      const payload = JSON.parse(raw) as Partial<DurableWorkspaceState>;
+      setSplitRatio(
+        typeof payload.splitRatio === "number" && payload.splitRatio > 0 && payload.splitRatio < 1
+          ? payload.splitRatio
+          : DEFAULT_SPLIT_RATIO,
+      );
+      setChatOpen(payload.chatOpen !== false);
+      setContextOpen(payload.contextOpen !== false);
+      setSidebarOpen(payload.sidebarOpen !== false);
+      setSidebarWidth(normalizeSidebarWidth(payload.sidebarWidth));
+      setSidebarTab(isSidebarTab(payload.sidebarTab) ? payload.sidebarTab : "projects");
+      setCurrentProjectId(
+        typeof payload.currentProjectId === "string" && payload.currentProjectId.trim()
+          ? payload.currentProjectId
+          : fallbackProjectId && fallbackProjectId.trim()
+            ? fallbackProjectId
+            : null,
+      );
+      setContextTab(
+        isContextPanelTab(payload.contextTab)
+          ? payload.contextTab
+          : normalizeLegacyContextTab(legacyContextTab),
+      );
+      setResourceSubTab(normalizeLegacyResourceSubTab(payload.resourceSubTab ?? payload.contextTab ?? legacyContextTab));
+    } catch {
+      setSplitRatio(DEFAULT_SPLIT_RATIO);
+      setChatOpen(true);
+      setContextOpen(true);
+      setSidebarOpen(true);
+      setSidebarWidth(DEFAULT_SIDEBAR_WIDTH);
+      setSidebarTab("projects");
+      setCurrentProjectId(fallbackProjectId && fallbackProjectId.trim() ? fallbackProjectId : null);
+      setContextTab(normalizeLegacyContextTab(legacyContextTab));
+      setResourceSubTab(normalizeLegacyResourceSubTab(legacyContextTab));
+    }
+  }, []);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const payload: DurableWorkspaceState = {
+      splitRatio,
+      chatOpen,
+      contextOpen,
+      sidebarOpen,
+      sidebarTab,
+      currentProjectId,
+      contextTab,
+      resourceSubTab,
+      sidebarWidth,
+    };
+    window.localStorage.setItem(WORKSPACE_STATE_STORAGE_KEY, JSON.stringify(payload));
+    if (currentProjectId) {
+      window.localStorage.setItem(ACTIVE_PROJECT_STORAGE_KEY, currentProjectId);
+    } else {
+      window.localStorage.removeItem(ACTIVE_PROJECT_STORAGE_KEY);
+    }
+    window.localStorage.setItem(LEGACY_CONTEXT_TAB_STORAGE_KEY, contextTab);
+  }, [chatOpen, contextOpen, contextTab, currentProjectId, resourceSubTab, sidebarOpen, sidebarTab, sidebarWidth, splitRatio]);
+
+  const applyOptimistic = useCallback(
+    async <T,>(apply: () => Promise<T>, rollback: () => void) => {
+      try {
+        return await apply();
+      } catch (error) {
+        rollback();
+        throw error;
+      }
+    },
+    [],
+  );
+
+  const state = useMemo<WorkspaceState>(
+    () => ({
+      isLoading,
+      error,
+      splitRatio,
+      chatOpen,
+      contextOpen,
+      sidebarOpen,
+      sidebarWidth,
+      sidebarTab,
+      currentProjectId,
+      contextTab,
+      resourceSubTab,
+      settingsOverlayOpen,
+      storeOverlayOpen,
+      actionLogsOverlayOpen,
+    }),
+    [chatOpen, contextOpen, contextTab, currentProjectId, error, isLoading, resourceSubTab, settingsOverlayOpen, sidebarOpen, sidebarTab, sidebarWidth, splitRatio, storeOverlayOpen, actionLogsOverlayOpen],
+  );
+
+  const value = useMemo<WorkspaceStateContextValue>(
+    () => ({
+      state,
+      setIsLoading,
+      setError,
+      setSplitRatio,
+      setChatOpen,
+      setContextOpen,
+      setSidebarOpen,
+      setSidebarTab,
+      setCurrentProjectId,
+      setContextTab,
+      setResourceSubTab,
+      setSidebarWidth,
+      setSettingsOverlayOpen,
+      setStoreOverlayOpen,
+      setActionLogsOverlayOpen,
+      applyOptimistic,
+    }),
+    [applyOptimistic, state],
+  );
+
+  return <WorkspaceStateContext.Provider value={value}>{children}</WorkspaceStateContext.Provider>;
+}
+
+export function useWorkspaceState() {
+  const context = useContext(WorkspaceStateContext);
+  if (!context) {
+    throw new Error("useWorkspaceState must be used inside WorkspaceStateProvider.");
+  }
+  return context;
+}

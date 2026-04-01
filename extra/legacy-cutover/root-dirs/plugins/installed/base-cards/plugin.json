@@ -1,0 +1,30 @@
+{
+  "id": "base-cards",
+  "name": "Core Agent Cards",
+  "version": "1.0.0",
+  "description": "Default UI cards for thought/tool/test rendering",
+  "author": "JuLia Team",
+  "type": "card",
+  "entry": "main.py",
+  "auto_install": true,
+  "removable": false,
+  "requires": [],
+  "python_requires": [],
+  "settings": {
+    "namespace": "cards",
+    "schema": [
+      {
+        "key": "enabled",
+        "type": "multi_choice",
+        "label": "Enabled card renderers",
+        "description": "Card renderers available in the workspace",
+        "choices_from": "registered_cards",
+        "default": ["thought", "tool_call", "test_result", "parameter_suggestion"],
+        "group": "General"
+      }
+    ]
+  },
+  "hooks": {
+    "on_agent_response": true
+  }
+}

@@ -1,0 +1,364 @@
+:root {
+    /* Theme: Zinc 900 (Dark) */
+    --bg-app: #09090b;       /* Zinc 950 */
+    --bg-panel: #18181b;     /* Zinc 900 */
+    --bg-surface: #27272a;   /* Zinc 800 */
+
+    --border: #3f3f46;       /* Zinc 700 */
+    --border-subtle: #27272a;
+
+    --text-primary: #f4f4f5; /* Zinc 100 */
+    --text-secondary: #a1a1aa; /* Zinc 400 */
+
+    --accent: #8b5cf6;       /* Violet 500 */
+    --accent-hover: #7c3aed; /* Violet 600 */
+    --accent-dim: rgba(139, 92, 246, 0.1);
+
+    --font-ui: 'Inter', sans-serif;
+    --font-heading: 'Space Grotesk', sans-serif;
+    --font-code: 'JetBrains Mono', monospace;
+}
+
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+body {
+    background-color: var(--bg-app);
+    color: var(--text-primary);
+    font-family: var(--font-ui);
+    height: 100vh;
+    overflow: hidden;
+}
+
+.app-shell {
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+}
+
+/* --- Header --- */
+.app-header {
+    height: 50px;
+    background-color: var(--bg-app);
+    border-bottom: 1px solid var(--border-subtle);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 16px;
+    flex-shrink: 0;
+}
+
+.header-left { display: flex; align-items: center; gap: 16px; }
+
+.app-logo {
+    font-family: var(--font-heading);
+    font-weight: 600;
+    font-size: 15px;
+    color: var(--text-primary);
+}
+
+.header-status {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 12px;
+    color: var(--text-secondary);
+    background: var(--bg-surface);
+    padding: 4px 8px;
+    border-radius: 99px;
+}
+
+.status-dot {
+    width: 6px;
+    height: 6px;
+    background-color: #10b981; /* Green */
+    border-radius: 50%;
+}
+
+.header-actions { display: flex; gap: 8px; }
+
+.header-btn {
+    background: transparent;
+    border: none;
+    color: var(--text-secondary);
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 10px;
+    border-radius: 6px;
+    font-size: 13px;
+    font-family: var(--font-ui);
+    cursor: pointer;
+    transition: all 0.2s;
+}
+
+.header-btn:hover { background: var(--bg-surface); color: var(--text-primary); }
+
+
+/* --- Workspace Columns --- */
+.workspace-columns {
+    flex: 1;
+    display: flex;
+    overflow: hidden;
+}
+
+.workspace-side {
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+}
+
+/* Chat Panel (Main) */
+.chat-panel {
+    flex: 1; /* Takes majority of space */
+    border-right: 1px solid var(--border-subtle);
+    background: var(--bg-app);
+    min-width: 400px;
+}
+
+.chat-header {
+    height: 48px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 0 20px;
+    font-weight: 500;
+    color: var(--text-secondary);
+    border-bottom: 1px solid transparent; /* Placeholder */
+}
+.chat-header ion-icon { color: var(--accent); }
+
+.chat-body {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    position: relative;
+}
+
+.chat-messages {
+    flex: 1;
+    overflow-y: auto;
+    padding: 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
+    padding-bottom: 100px; /* Space for query bar */
+}
+
+.chat-msg { display: flex; max-width: 85%; }
+.chat-msg--user { align-self: flex-end; justify-content: flex-end; }
+.chat-msg--assistant { align-self: flex-start; }
+
+.chat-msg__body {
+    padding: 12px 16px;
+    border-radius: 12px;
+    font-size: 14px;
+    line-height: 1.5;
+}
+
+.chat-msg--user .chat-msg__body {
+    background: var(--bg-surface);
+    color: var(--text-primary);
+    border-bottom-right-radius: 2px;
+}
+
+.chat-msg--assistant .chat-msg__body {
+    background: transparent;
+    color: var(--text-secondary);
+    padding-left: 0;
+}
+
+/* Tool Card */
+.tool-card {
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--bg-panel);
+    overflow: hidden;
+    margin-top: 8px;
+    width: 600px; /* Fixed width for demo */
+}
+
+.tool-header {
+    padding: 8px 12px;
+    border-bottom: 1px solid var(--border-subtle);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--text-secondary);
+    background: rgba(255,255,255,0.02);
+}
+
+.code-preview {
+    padding: 12px;
+    font-family: var(--font-code);
+    font-size: 13px;
+    background: #0d0d10;
+    overflow-x: auto;
+}
+
+.keyword { color: #f472b6; }
+.function { color: #60a5fa; }
+.variable { color: #f4f4f5; }
+.comment { color: #52525b; font-style: italic; }
+
+.tool-actions {
+    padding: 8px;
+    display: flex;
+    gap: 8px;
+    justify-content: flex-end;
+}
+
+.tool-btn {
+    padding: 6px 12px;
+    border-radius: 6px;
+    border: 1px solid var(--border);
+    background: transparent;
+    color: var(--text-primary);
+    font-size: 12px;
+    cursor: pointer;
+}
+.tool-btn:hover { background: var(--bg-surface); }
+.tool-btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+
+/* Query Bar */
+.chat-query-wrap {
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    padding: 20px;
+    background: linear-gradient(to top, var(--bg-app) 80%, transparent);
+}
+
+.query-bar {
+    background: var(--bg-panel);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 8px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    box-shadow: 0 4px 20px rgba(0,0,0,0.3);
+}
+
+.query-bar input {
+    flex: 1;
+    background: transparent;
+    border: none;
+    color: var(--text-primary);
+    font-family: var(--font-ui);
+    font-size: 14px;
+    outline: none;
+    padding: 8px;
+}
+
+.attach-btn, .mic-btn {
+    background: transparent; /* Fix phantom buttons */
+    border: none;
+    color: var(--text-secondary);
+    padding: 8px;
+    border-radius: 8px;
+    cursor: pointer;
+    display: flex;
+}
+.attach-btn:hover, .mic-btn:hover { background: var(--bg-surface); color: var(--text-primary); }
+
+.send-btn {
+    background: var(--accent);
+    color: white;
+    border: none;
+    width: 32px;
+    height: 32px;
+    border-radius: 8px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+}
+.send-btn:hover { background: var(--accent-hover); }
+
+
+/* Context Panel (Right) */
+.context-panel {
+    width: 380px;
+    background: var(--bg-panel);
+    border-left: 1px solid var(--border-subtle);
+}
+
+.context-sections {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+}
+
+.context-section {
+    display: flex;
+    flex-direction: column;
+    border-bottom: 1px solid var(--border-subtle);
+    padding-bottom: 10px;
+}
+
+.section-header {
+    padding: 12px 16px;
+    font-size: 12px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    color: var(--text-secondary);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+}
+
+.header-controls ion-icon { cursor: pointer; font-size: 16px; }
+.header-controls ion-icon:hover { color: var(--text-primary); }
+
+.section-content { padding: 0 16px; overflow-y: auto; }
+
+/* Grid View (Visions) */
+.grid-view {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 12px;
+    padding-bottom: 12px;
+}
+
+.file-card {
+    background: var(--bg-surface);
+    border: 1px solid transparent;
+    border-radius: 8px;
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    cursor: pointer;
+    transition: all 0.2s;
+}
+
+.file-card:hover { background: #3f3f46; }
+.file-card.active { border-color: var(--accent); background: var(--accent-dim); }
+
+.file-icon { font-size: 24px; color: var(--text-secondary); }
+.file-card.active .file-icon { color: var(--accent); }
+
+.file-name { font-size: 12px; color: var(--text-primary); text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; width: 100%; }
+.file-ext { font-size: 10px; color: var(--text-secondary); font-weight: 600; }
+
+/* List View (Vagueness) */
+.list-view { display: flex; flex-direction: column; gap: 4px; }
+
+.file-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 10px;
+    border-radius: 6px;
+    font-size: 13px;
+    color: var(--text-secondary);
+    cursor: pointer;
+}
+
+.file-row:hover { background: var(--bg-surface); color: var(--text-primary); }
+.file-row ion-icon { font-size: 16px; }

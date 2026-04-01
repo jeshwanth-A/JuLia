@@ -1,0 +1,60 @@
+import React from "react";
+import { fireEvent, render, screen } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const workspaceStateMock = vi.hoisted(() => ({
+  state: {
+    sidebarTab: "projects",
+  },
+  setSidebarTab: vi.fn(),
+}));
+
+vi.mock("./WorkspaceStateContext", () => ({
+  useWorkspaceState: () => workspaceStateMock,
+}));
+
+vi.mock("@/components/workspace/sidebar/ProjectsPanel", () => ({
+  ProjectsPanel: () => <div>Projects body</div>,
+}));
+
+vi.mock("@/components/workspace/sidebar/SessionsPanel", () => ({
+  SessionsPanel: () => <div>Sessions body</div>,
+}));
+
+vi.mock("@/components/workspace/sidebar/WorkItemsPanel", () => ({
+  WorkItemsPanel: () => <div>Items body</div>,
+}));
+
+import { Sidebar } from "./Sidebar";
+
+describe("Sidebar", () => {
+  beforeEach(() => {
+    workspaceStateMock.state.sidebarTab = "projects";
+    workspaceStateMock.setSidebarTab.mockReset();
+  });
+
+  it("renders the three-part segmented nav without activity", () => {
+    render(<Sidebar />);
+
+    expect(screen.getByRole("tab", { name: "Projects" })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Sessions" })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Items" })).toBeInTheDocument();
+    expect(screen.queryByRole("tab", { name: "Activity" })).toBeNull();
+  });
+
+  it("switches to items tab", () => {
+    render(<Sidebar />);
+
+    fireEvent.click(screen.getByRole("tab", { name: "Items" }));
+    expect(workspaceStateMock.setSidebarTab).toHaveBeenCalledWith("work-items");
+  });
+
+  it("renders a collapse control when collapse is available", () => {
+    const onCollapse = vi.fn();
+
+    render(<Sidebar onCollapse={onCollapse} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Collapse workspace sidebar" }));
+    expect(onCollapse).toHaveBeenCalledTimes(1);
+  });
+});

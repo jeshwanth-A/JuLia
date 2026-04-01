@@ -1,0 +1,215 @@
+{
+  "id": "base-tools",
+  "name": "Tools",
+  "version": "1.0.0",
+  "description": "Agent tools for model manipulation, testing, and vision",
+  "author": "JuLia Team",
+  "type": "tool",
+  "entry": "main.py",
+  "auto_install": true,
+  "removable": false,
+  "requires": [],
+  "python_requires": [],
+  "settings": {
+    "namespace": "tools",
+    "schema": [
+      {
+        "key": "tool_mode",
+        "type": "choice",
+        "label": "Communication mode",
+        "description": "How tools are exchanged with the model",
+        "choices": ["text_parse", "function_calling", "mcp"],
+        "default": "function_calling",
+        "group": "Execution"
+      },
+      {
+        "key": "max_iterations",
+        "type": "int",
+        "label": "Max iterations",
+        "description": "Maximum Reason-Act-Observe cycles per turn",
+        "default": 5,
+        "min": 1,
+        "max": 20,
+        "group": "Execution"
+      },
+      {
+        "key": "self_correct",
+        "type": "bool",
+        "label": "Self-correct on failures",
+        "description": "Retry automatically after failed tool calls",
+        "default": true,
+        "group": "Execution"
+      },
+      {
+        "key": "auto_test_on_param_change",
+        "type": "bool",
+        "label": "Auto-run tests on changes",
+        "description": "Automatically execute tests after parameter edits",
+        "default": false,
+        "group": "Execution"
+      },
+      {
+        "key": "enabled_tools",
+        "type": "multi_choice",
+        "label": "Enabled tools",
+        "description": "Which tools can be called by the agent",
+        "choices_from": "registered_tools",
+        "default": ["all"],
+        "group": "Execution"
+      },
+      {
+        "key": "tool_confirmation",
+        "type": "choice",
+        "label": "Confirmation mode",
+        "description": "When should the agent ask before running a tool?",
+        "choices": ["always_ask", "destructive_only", "never_ask", "tiered"],
+        "default": "tiered",
+        "group": "Safety"
+      },
+      {
+        "key": "session_budget_usd",
+        "type": "float",
+        "label": "Session budget ($)",
+        "description": "Maximum estimated spend per session",
+        "default": 10.0,
+        "min": 0,
+        "max": 50000,
+        "group": "Safety"
+      },
+      {
+        "key": "auto_approve_under_usd",
+        "type": "float",
+        "label": "Auto-approve under ($)",
+        "description": "Tool calls below this estimate run without asking",
+        "default": 0.1,
+        "min": 0,
+        "max": 1000,
+        "group": "Safety"
+      },
+      {
+        "key": "ask_user_over_usd",
+        "type": "float",
+        "label": "Ask user above ($)",
+        "description": "Tool calls above this estimate need explicit approval",
+        "default": 5.0,
+        "min": 0,
+        "max": 10000,
+        "group": "Safety"
+      },
+      {
+        "key": "include_viewport",
+        "type": "bool",
+        "label": "Include viewport capture",
+        "description": "Attach viewport screenshot for multimodal turns",
+        "default": true,
+        "group": "Advanced"
+      },
+      {
+        "key": "summarize_memory",
+        "type": "bool",
+        "label": "Summarize old context",
+        "description": "Compact older turns into summary context",
+        "default": true,
+        "group": "Advanced"
+      },
+      {
+        "key": "sandbox_timeout_seconds",
+        "type": "int",
+        "label": "Sandbox timeout (s)",
+        "description": "Timeout for sandboxed tool execution",
+        "default": 30,
+        "min": 1,
+        "max": 600,
+        "group": "Advanced"
+      },
+      {
+        "key": "sandbox_memory_mb",
+        "type": "int",
+        "label": "Sandbox memory (MB)",
+        "description": "Memory limit for sandboxed execution",
+        "default": 512,
+        "min": 32,
+        "max": 8192,
+        "group": "Advanced"
+      },
+      {
+        "key": "sandbox_allow_network",
+        "type": "bool",
+        "label": "Allow sandbox network",
+        "description": "Allow outbound network in sandbox",
+        "default": false,
+        "group": "Advanced"
+      },
+      {
+        "key": "agent_model_overrides.plan",
+        "type": "choice",
+        "label": "Planner model override",
+        "description": "Optional model override for the planning agent",
+        "choices_from": "registered_provider_models",
+        "default": "",
+        "group": "AI"
+      },
+      {
+        "key": "agent_model_overrides.build",
+        "type": "choice",
+        "label": "Builder model override",
+        "description": "Optional model override for the build agent",
+        "choices_from": "registered_provider_models",
+        "default": "",
+        "group": "AI"
+      },
+      {
+        "key": "agent_model_overrides.general",
+        "type": "choice",
+        "label": "General model override",
+        "description": "Optional model override for the general agent",
+        "choices_from": "registered_provider_models",
+        "default": "",
+        "group": "AI"
+      },
+      {
+        "key": "permissions.*",
+        "type": "choice",
+        "label": "Default tool permission",
+        "description": "Fallback permission for tools not explicitly configured",
+        "choices": ["allow", "ask", "deny"],
+        "default": "ask",
+        "group": "Permissions"
+      },
+      {
+        "key": "compaction.auto",
+        "type": "bool",
+        "label": "Enable compaction",
+        "description": "Automatically compact long conversations",
+        "default": true,
+        "group": "Compaction"
+      },
+      {
+        "key": "compaction.reserved",
+        "type": "int",
+        "label": "Reserved tokens",
+        "description": "Token buffer to keep before compaction",
+        "default": 2048,
+        "min": 0,
+        "max": 200000,
+        "group": "Compaction"
+      },
+      {
+        "key": "ui_theme",
+        "path": "core.theme",
+        "type": "choice",
+        "label": "Theme",
+        "description": "Workspace appearance theme",
+        "choices": ["julia", "opencode", "system"],
+        "default": "julia",
+        "group": "Appearance"
+      }
+    ]
+  },
+  "hooks": {
+    "on_param_changed": true,
+    "on_test_completed": true,
+    "on_session_start": false,
+    "on_session_end": false
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "template_id": "views.base.default",
+  "name": "Isometric",
+  "state": {
+    "name": "Isometric",
+    "view_type": "ISOMETRIC",
+    "camera": {
+      "position": [500, 500, 500],
+      "focal_point": [0, 0, 250],
+      "up_vector": [0, 0, 1],
+      "parallel_projection": false,
+      "zoom": 1.0
+    },
+    "visible_parts": null,
+    "show_edges": false,
+    "show_axes": true,
+    "background_color": "#1a1a1a"
+  },
+  "protected": true
+}

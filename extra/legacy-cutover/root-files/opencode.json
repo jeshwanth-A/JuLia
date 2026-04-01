@@ -1,0 +1,53 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "provider": {
+    "codex-lb": {
+      "npm": "@ai-sdk/openai-compatible",
+      "name": "codex-lb",
+      "options": {
+        "baseURL": "http://127.0.0.1:2455/v1",
+        "apiKey": "sk-clb-ezn6iEjPkDkhhDIBVhSG727Y6Gs4cHYdYdBEhd4nc9w"
+      },
+      "models": {
+        "gpt-5.3-codex": {
+          "name": "GPT-5.3 Codex",
+          "reasoning": true,
+          "variants": {
+            "xhigh": {
+              "reasoningEffort": "xhigh"
+            },
+            "high": {
+              "reasoningEffort": "high"
+            },
+            "medium": {
+              "reasoningEffort": "medium"
+            }
+          },
+          "interleaved": {
+            "field": "reasoning_details"
+          },
+          "options": {
+            "reasoningEffort": "medium"
+          }
+        },
+        "gpt-5.3-codex-spark": {
+          "name": "GPT-5.3 Codex Spark",
+          "reasoning": true,
+          "interleaved": {
+            "field": "reasoning_details"
+          },
+          "options": {
+            "reasoningEffort": "medium"
+          }
+        }
+      }
+    }
+  },
+  "model": "codex-lb/gpt-5.3-codex",
+  "server": {
+    "port": 4096,
+    "cors": [
+      "http://localhost:3000"
+    ]
+  }
+}

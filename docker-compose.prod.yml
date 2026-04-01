@@ -1,0 +1,143 @@
+# Production stack only. Deploy from main behind the one-domain Caddy edge.
+name: forge-beta
+
+services:
+  caddy:
+    image: caddy:2.8.4-alpine
+    restart: unless-stopped
+    depends_on:
+      web:
+        condition: service_healthy
+      api:
+        condition: service_healthy
+      engine:
+        condition: service_healthy
+    environment:
+      FORGE_DOMAIN: ${FORGE_DOMAIN:-forgefora.com}
+      ACME_EMAIL: ${ACME_EMAIL}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    networks:
+      - edge
+      - internal
+
+  web:
+    build:
+      context: .
+      dockerfile: dev/frontend/Dockerfile
+      args:
+        NEXT_PUBLIC_API_BASE_URL: https://${FORGE_DOMAIN:-forgefora.com}
+        NEXT_PUBLIC_API_URL: https://${FORGE_DOMAIN:-forgefora.com}
+        NEXT_PUBLIC_WS_URL: wss://${FORGE_DOMAIN:-forgefora.com}
+        NEXT_PUBLIC_OPENCODE_URL: https://${FORGE_DOMAIN:-forgefora.com}/opencode
+        NEXT_PUBLIC_SITE_URL: https://${FORGE_DOMAIN:-forgefora.com}
+        NEXT_PUBLIC_JULIA_DEV_MODE: "false"
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+      engine:
+        condition: service_healthy
+    environment:
+      JULIA_INTERNAL_API_BASE_URL: http://api:8000
+      NEXT_PUBLIC_API_BASE_URL: https://${FORGE_DOMAIN:-forgefora.com}
+      NEXT_PUBLIC_API_URL: https://${FORGE_DOMAIN:-forgefora.com}
+      NEXT_PUBLIC_WS_URL: wss://${FORGE_DOMAIN:-forgefora.com}
+      NEXT_PUBLIC_OPENCODE_URL: https://${FORGE_DOMAIN:-forgefora.com}/opencode
+      NEXT_PUBLIC_SITE_URL: https://${FORGE_DOMAIN:-forgefora.com}
+      NEXT_PUBLIC_SUPABASE_URL: ${NEXT_PUBLIC_SUPABASE_URL}
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: ${NEXT_PUBLIC_SUPABASE_ANON_KEY}
+      NEXT_PUBLIC_JULIA_DEV_MODE: "false"
+    networks:
+      - internal
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - fetch('http://127.0.0.1:3000').then((response) => process.exit(response.ok ? 0 : 1)).catch(() => process.exit(1))
+      interval: 30s
+      timeout: 5s
+      start_period: 30s
+      retries: 3
+
+  api:
+    build:
+      context: .
+      dockerfile: dev/backend/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      engine:
+        condition: service_healthy
+    environment:
+      JULIA_ENV: production
+      JULIA_AUTH_MODE: supabase
+      JULIA_DEV_MODE: "false"
+      JULIA_AUTOSTART_OPENCODE: "false"
+      JULIA_OPENCODE_HOST: engine
+      JULIA_OPENCODE_PORT: "4096"
+      JULIA_TRUST_PROXY_HEADERS: "true"
+      CORS_ALLOW_ORIGINS: https://${FORGE_DOMAIN:-forgefora.com}
+      SUPABASE_URL: ${SUPABASE_URL}
+      SUPABASE_SERVICE_ROLE_KEY: ${SUPABASE_SERVICE_ROLE_KEY}
+      SUPABASE_ANON_KEY: ${NEXT_PUBLIC_SUPABASE_ANON_KEY}
+      NEXT_PUBLIC_SUPABASE_URL: ${NEXT_PUBLIC_SUPABASE_URL}
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: ${NEXT_PUBLIC_SUPABASE_ANON_KEY}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      CODEX_LB_API_KEY: ${CODEX_LB_API_KEY:-}
+      NVIDIA_NIM_API_KEY: ${NVIDIA_NIM_API_KEY:-}
+      NETMIND_API_KEY: ${NETMIND_API_KEY:-}
+    volumes:
+      - forge_user_data:/app/user
+    networks:
+      - internal
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)
+      interval: 30s
+      timeout: 5s
+      start_period: 30s
+      retries: 3
+
+  engine:
+    build:
+      context: .
+      dockerfile: dev/engine/Dockerfile
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+    volumes:
+      - forge_engine_home:/root/.local/share/opencode
+    networks:
+      - internal
+    healthcheck:
+      test:
+        - CMD
+        - bun
+        - -e
+        - const response = await fetch('http://127.0.0.1:4096/global/health'); process.exit(response.ok ? 0 : 1)
+      interval: 30s
+      timeout: 5s
+      start_period: 20s
+      retries: 3
+
+networks:
+  edge:
+  internal:
+    internal: true
+
+volumes:
+  caddy_data:
+  caddy_config:
+  forge_user_data:
+  forge_engine_home:

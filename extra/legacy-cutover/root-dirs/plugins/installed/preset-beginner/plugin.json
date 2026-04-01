@@ -1,0 +1,23 @@
+{
+  "id": "preset-beginner",
+  "name": "Beginner",
+  "version": "1.0.0",
+  "description": "Guided safer defaults",
+  "author": "JuLia Team",
+  "type": "preset",
+  "icon": "beginner",
+  "auto_install": true,
+  "removable": true,
+  "requires": [],
+  "python_requires": [],
+  "overrides": {
+    "plugin.tools.max_iterations": 3,
+    "plugin.tools.tool_confirmation": "always_ask",
+    "plugin.tools.auto_test_on_param_change": false,
+    "plugin.tools.enabled_tools": ["all"],
+    "plugin.memory.strategy": "summarized",
+    "plugin.memory.window_size": 12,
+    "plugin.router.mode": "manual"
+  }
+}
+

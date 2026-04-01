@@ -1,0 +1,42 @@
+{
+  "id": "phase5-appeal-a122a40b",
+  "name": "Phase 5 Package",
+  "version": "0.1.0",
+  "description": "A Phase 5 marketplace trust backend test package.",
+  "type": "tool",
+  "author": "a864ac19-f222-47fe-998f-29fd2d324a4c",
+  "entry": "main.py",
+  "auto_install": false,
+  "removable": true,
+  "requires": [],
+  "python_requires": [],
+  "settings": {},
+  "hooks": {},
+  "overrides": {},
+  "icon": "",
+  "price_cents": 1500,
+  "currency": "usd",
+  "download_url": "",
+  "marketplace": {
+    "price_cents": 1500,
+    "currency": "usd",
+    "download_url": "",
+    "uploaded_by": "a864ac19-f222-47fe-998f-29fd2d324a4c",
+    "uploaded_at": "2026-03-24T14:32:52+00:00",
+    "signature_sha256": "f378daadefb3c2a22575a4c91deb934f9d260637a02950368353e6cdef60bb44",
+    "compatibility": {},
+    "visibility": "private",
+    "approval_state": "draft",
+    "seller_user_id": "a864ac19-f222-47fe-998f-29fd2d324a4c",
+    "seller_display_name": "a864ac19-f222-47fe-998f-29fd2d324a4c",
+    "finance_state": {
+      "platform_fee_bps": 500,
+      "payout_state": "pending_review"
+    },
+    "moderation_state": {
+      "state": "draft",
+      "submitted_at": null,
+      "reviewed_at": null
+    }
+  }
+}

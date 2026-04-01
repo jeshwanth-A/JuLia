@@ -1,0 +1,155 @@
+"""Lifecycle helpers for the local OpenCode engine."""
+
+from __future__ import annotations
+
+import os
+import shutil
+import subprocess
+import time
+from pathlib import Path
+from threading import RLock
+from typing import Optional
+
+from system.kernel.http_client import fetch_url_bytes
+
+
+_PROCESS_LOCK = RLock()
+_MANAGED_PROCESS: Optional[subprocess.Popen] = None
+
+
+def _env_bool(name: str, default: bool) -> bool:
+    raw = os.getenv(name)
+    if raw is None:
+        return default
+    token = str(raw).strip().lower()
+    if token in {"1", "true", "yes", "y", "on"}:
+        return True
+    if token in {"0", "false", "no", "n", "off"}:
+        return False
+    return default
+
+
+def _opencode_root() -> Path:
+    return Path(__file__).resolve().parents[2] / "engine"
+
+
+def _host() -> str:
+    return str(os.getenv("JULIA_OPENCODE_HOST", "127.0.0.1")).strip() or "127.0.0.1"
+
+
+def _port() -> int:
+    raw = str(os.getenv("JULIA_OPENCODE_PORT", "4096")).strip()
+    try:
+        value = int(raw)
+    except Exception:
+        return 4096
+    return value if value > 0 else 4096
+
+
+def _health_url() -> str:
+    return f"http://{_host()}:{_port()}/global/health"
+
+
+def is_opencode_healthy(timeout_seconds: float = 1.5) -> bool:
+    try:
+        response = fetch_url_bytes(
+            _health_url(),
+            timeout=timeout_seconds,
+            raise_for_status=False,
+        )
+        return response.status < 500
+    except (OSError, ValueError):
+        return False
+
+
+def should_autostart_opencode(*, is_production: bool) -> bool:
+    return _env_bool("JULIA_AUTOSTART_OPENCODE", not is_production)
+
+
+def ensure_opencode_running(*, logger) -> bool:
+    """Start the local OpenCode engine when needed.
+
+    Returns True when the engine is healthy after this call.
+    """
+
+    if is_opencode_healthy():
+        return True
+
+    with _PROCESS_LOCK:
+        global _MANAGED_PROCESS
+
+        if is_opencode_healthy():
+            return True
+
+        if _MANAGED_PROCESS is not None and _MANAGED_PROCESS.poll() is None:
+            return False
+
+        bun_path = shutil.which("bun")
+        if not bun_path:
+            logger.warning("OpenCode auto-start skipped: bun is not installed")
+            _MANAGED_PROCESS = None
+            return False
+
+        opencode_root = _opencode_root()
+        if not opencode_root.is_dir():
+            logger.warning("OpenCode auto-start skipped: %s not found", opencode_root)
+            _MANAGED_PROCESS = None
+            return False
+
+        command = [bun_path, "run", "serve"]
+        creationflags = 0
+        if os.name == "nt":
+            creationflags = subprocess.CREATE_NEW_PROCESS_GROUP
+
+        try:
+            _MANAGED_PROCESS = subprocess.Popen(
+                command,
+                cwd=str(opencode_root),
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                creationflags=creationflags,
+            )
+        except Exception:
+            logger.exception("Failed to start OpenCode engine")
+            _MANAGED_PROCESS = None
+            return False
+
+    started_at = time.perf_counter()
+    while time.perf_counter() - started_at < 20:
+        if is_opencode_healthy(timeout_seconds=1.0):
+            logger.info("OpenCode engine is healthy at %s", _health_url())
+            return True
+        with _PROCESS_LOCK:
+            if _MANAGED_PROCESS is not None and _MANAGED_PROCESS.poll() is not None:
+                logger.warning(
+                    "OpenCode engine exited during startup (code=%s)",
+                    _MANAGED_PROCESS.returncode,
+                )
+                _MANAGED_PROCESS = None
+                return False
+        time.sleep(0.25)
+
+    logger.warning("OpenCode engine did not become healthy at %s", _health_url())
+    return False
+
+
+def stop_managed_opencode(*, logger) -> None:
+    with _PROCESS_LOCK:
+        global _MANAGED_PROCESS
+        process = _MANAGED_PROCESS
+        _MANAGED_PROCESS = None
+
+    if process is None:
+        return
+    if process.poll() is not None:
+        return
+
+    try:
+        process.terminate()
+        process.wait(timeout=5)
+    except Exception:
+        try:
+            process.kill()
+            process.wait(timeout=2)
+        except Exception:
+            logger.warning("Unable to stop managed OpenCode engine cleanly")

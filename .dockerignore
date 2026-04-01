@@ -1,0 +1,14 @@
+.git
+.github
+**/__pycache__
+**/*.pyc
+**/.pytest_cache
+dev/frontend/node_modules
+dev/frontend/.next
+dev/frontend/out
+apps/web/node_modules
+apps/web/.next
+apps/web/out
+workspace_data
+user/profiles/local
+reports

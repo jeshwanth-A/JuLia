@@ -1,0 +1,114 @@
+"""Model API routes."""
+
+from __future__ import annotations
+
+from typing import Any, Dict, Literal
+
+from fastapi import APIRouter, Depends, HTTPException
+from fastapi.responses import FileResponse
+from pydantic import BaseModel, Field
+
+from dev.backend.routers.deps import ErrorHandlingRoute, get_current_user
+from dev.backend.services.container import get_model_service
+from dev.backend.services.contracts import ModelServicePort
+
+
+router = APIRouter(
+    prefix="/api/models",
+    tags=["models"],
+    dependencies=[Depends(get_current_user)],
+    route_class=ErrorHandlingRoute,
+)
+
+
+class ParamsUpdateRequest(BaseModel):
+    params: Dict[str, Any] = Field(default_factory=dict)
+
+
+class ExportRequest(BaseModel):
+    format: Literal["step", "stl", "obj", "gltf"]
+    filename: str | None = None
+
+
+@router.get("")
+def list_models(service: ModelServicePort = Depends(get_model_service)) -> Dict[str, Any]:
+    return service.list_models()
+
+
+@router.get("/{model_id}")
+def get_model(
+    model_id: str,
+    service: ModelServicePort = Depends(get_model_service),
+) -> Dict[str, Any]:
+    try:
+        return service.get_model(model_id)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+@router.get("/{model_id}/mesh")
+def get_mesh(
+    model_id: str,
+    service: ModelServicePort = Depends(get_model_service),
+) -> Dict[str, Any]:
+    try:
+        return service.get_mesh(model_id)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+@router.patch("/{model_id}/params")
+def update_params(
+    model_id: str,
+    payload: ParamsUpdateRequest,
+    service: ModelServicePort = Depends(get_model_service),
+) -> Dict[str, Any]:
+    try:
+        return service.update_params(model_id, payload.params)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.post("/{model_id}/export")
+def export_model(
+    model_id: str,
+    payload: ExportRequest,
+    service: ModelServicePort = Depends(get_model_service),
+) -> Dict[str, Any]:
+    try:
+        return service.export_model(model_id, payload.format, payload.filename)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.get("/{model_id}/exports/{file_name}")
+def download_export(
+    model_id: str,
+    file_name: str,
+    service: ModelServicePort = Depends(get_model_service),
+) -> FileResponse:
+    try:
+        target = service.resolve_export_file(model_id, file_name)
+        return FileResponse(path=str(target), filename=target.name)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.get("/{model_id}/snapshot")
+def snapshot(
+    model_id: str,
+    service: ModelServicePort = Depends(get_model_service),
+) -> Dict[str, Any]:
+    try:
+        return service.snapshot(model_id)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
