@@ -43,6 +43,7 @@ extra/reference/
 extra/reference/**/.git/
 extra/reports/*-baseline/
 extra/tmp_*.py
+.tmp_runtime_agent_test/
 
 # Local JuLia runtime state
 user/active_profile.json
