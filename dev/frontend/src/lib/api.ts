@@ -1,5 +1,7 @@
 import { API_PROTOCOL_VERSION, type ApiErrorEnvelope, type ApiPath } from "./generated/contracts";
 
+import { isPublicOrAuthPathname } from "@/lib/authRoutes";
+
 export interface AgentBudget {
   budget_total_usd: number;
   budget_remaining_usd: number;
@@ -638,6 +640,9 @@ export function disableDevBypassMode(): void {
 
 function redirectToLogin(): void {
   if (!isBrowserRuntime() || loginRedirectTriggered) {
+    return;
+  }
+  if (isPublicOrAuthPathname(window.location.pathname)) {
     return;
   }
   loginRedirectTriggered = true;
