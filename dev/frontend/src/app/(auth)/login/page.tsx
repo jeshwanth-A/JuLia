@@ -26,7 +26,7 @@ export default function LoginPage() {
       return "/workspace";
     }
   }, [searchParams]);
-  const { isLoading, signIn, signInWithGoogle, user } = useAuth();
+  const { hasServerSession, isLoading, signIn, signInWithGoogle, user } = useAuth();
 
 
   const [email, setEmail] = useState("");
@@ -35,10 +35,10 @@ export default function LoginPage() {
   const [busyAction, setBusyAction] = useState<"login" | "google" | null>(null);
 
   useEffect(() => {
-    if (!isLoading && user) {
+    if (!isLoading && hasServerSession && user) {
       router.replace(nextPath);
     }
-  }, [isLoading, nextPath, router, user]);
+  }, [hasServerSession, isLoading, nextPath, router, user]);
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();

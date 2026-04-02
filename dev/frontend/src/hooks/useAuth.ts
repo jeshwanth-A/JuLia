@@ -77,10 +77,12 @@ export function useAuth() {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [hasServerSession, setHasServerSession] = useState(false);
 
   const applyAuthResponse = useCallback((response: AuthResponse): AuthUser => {
     const normalized = toAuthUser(response.user);
     setUser(normalized);
+    setHasServerSession(true);
     setError(null);
     return normalized;
   }, []);
@@ -91,6 +93,7 @@ export function useAuth() {
     try {
       const payload = await getCurrentUser(signal);
       setUser(toAuthUser(payload.user));
+      setHasServerSession(true);
       setError(null);
       return toAuthUser(payload.user);
     } catch (cause) {
@@ -125,6 +128,7 @@ export function useAuth() {
             } else if (data.session && userData.user) {
               const supabaseUser = toAuthUser(userData.user);
               setUser(supabaseUser);
+              setHasServerSession(true);
               setError(null);
               return supabaseUser;
             }
@@ -135,6 +139,7 @@ export function useAuth() {
       }
 
       setUser(null);
+      setHasServerSession(false);
       setError(isUnauthenticatedMessage(message) ? null : message);
       return null;
     } finally {
@@ -206,6 +211,7 @@ export function useAuth() {
       failure = cause;
     } finally {
       setUser(null);
+      setHasServerSession(false);
       setError(null);
     }
     if (failure) {
@@ -225,6 +231,7 @@ export function useAuth() {
     data: user,
     user,
     isAuthenticated: Boolean(user),
+    hasServerSession,
     loading: isLoading,
     isLoading,
     error,

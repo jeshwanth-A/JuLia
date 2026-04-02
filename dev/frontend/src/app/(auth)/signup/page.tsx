@@ -10,7 +10,7 @@ import { getErrorMessage } from "@/lib/utils";
 
 export default function SignupPage() {
   const router = useRouter();
-  const { isLoading, signInWithGoogle, signUp, user } = useAuth();
+  const { hasServerSession, isLoading, signInWithGoogle, signUp, user } = useAuth();
 
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -20,10 +20,10 @@ export default function SignupPage() {
   const [busyAction, setBusyAction] = useState<"signup" | "google" | null>(null);
 
   useEffect(() => {
-    if (!isLoading && user) {
+    if (!isLoading && hasServerSession && user) {
       router.replace("/workspace");
     }
-  }, [isLoading, router, user]);
+  }, [hasServerSession, isLoading, router, user]);
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
