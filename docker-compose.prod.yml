@@ -103,6 +103,9 @@ services:
       NETMIND_API_KEY: ${NETMIND_API_KEY:-}
     volumes:
       - forge_user_data:/app/user
+    dns:
+      - 1.1.1.1
+      - 8.8.8.8
     networks:
       - internal
     healthcheck:
@@ -125,6 +128,9 @@ services:
       NODE_ENV: production
     volumes:
       - forge_engine_home:/root/.local/share/opencode
+    dns:
+      - 1.1.1.1
+      - 8.8.8.8
     networks:
       - internal
     healthcheck:
