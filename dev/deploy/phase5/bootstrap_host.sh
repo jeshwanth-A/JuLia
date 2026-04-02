@@ -49,7 +49,9 @@ apt-get update
 apt-get install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin caddy
 
 systemctl enable --now docker
-systemctl enable --now caddy
+# The production stack runs Caddy inside Docker. Keep the host-level service
+# disabled so it does not occupy ports 80/443 or serve the default splash page.
+systemctl disable --now caddy || true
 
 echo "[forge-phase5] Creating operator directories..."
 install -d -m 0755 "${FORGE_SERVER_ROOT}"
