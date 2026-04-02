@@ -13,12 +13,12 @@ FROM python:3.11-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
-    PYTHONPATH=/app
+    PYTHONPATH=/app:/app/JuLia
 
-WORKDIR /app
+WORKDIR /app/JuLia
 
 COPY --from=builder /install /usr/local
-COPY . /app
+COPY . /app/JuLia
 
 RUN useradd --create-home --uid 10001 julia \
     && chown -R julia:julia /app
