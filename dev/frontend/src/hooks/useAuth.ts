@@ -94,6 +94,9 @@ export function useAuth() {
       setError(null);
       return toAuthUser(payload.user);
     } catch (cause) {
+      const unauthenticated = isUnauthenticatedMessage(
+        getErrorMessage(cause, "Authentication failed."),
+      );
       if (signal?.aborted || isAbortError(cause)) {
         return null;
       }
@@ -101,14 +104,30 @@ export function useAuth() {
       const supabase = createBrowserSupabaseClient();
       if (supabase) {
         try {
-          const { data, error: supabaseError } = await supabase.auth.getUser();
-          if (supabaseError) {
-            message = supabaseError.message || message;
-          } else if (data.user) {
-            const supabaseUser = toAuthUser(data.user);
-            setUser(supabaseUser);
-            setError(null);
-            return supabaseUser;
+          const { data, error: sessionError } = await supabase.auth.getSession();
+          if (sessionError) {
+            message = sessionError.message || message;
+          } else if (unauthenticated && data.session?.access_token && data.session?.refresh_token) {
+            try {
+              const payload = await exchangeOAuthSession(
+                data.session.access_token,
+                data.session.refresh_token,
+              );
+              return applyAuthResponse(payload);
+            } catch (exchangeCause) {
+              await supabase.auth.signOut().catch(() => undefined);
+              message = getErrorMessage(exchangeCause, message);
+            }
+          } else {
+            const { data: userData, error: userError } = await supabase.auth.getUser();
+            if (userError) {
+              message = userError.message || message;
+            } else if (data.session && userData.user) {
+              const supabaseUser = toAuthUser(userData.user);
+              setUser(supabaseUser);
+              setError(null);
+              return supabaseUser;
+            }
           }
         } catch (supabaseCause) {
           message = getErrorMessage(supabaseCause, "Authentication failed.");
@@ -123,7 +142,7 @@ export function useAuth() {
         setIsLoading(false);
       }
     }
-  }, []);
+  }, [applyAuthResponse]);
 
   useEffect(() => {
     const controller = new AbortController();
