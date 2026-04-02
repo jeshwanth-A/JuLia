@@ -8,11 +8,14 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import socket
 import secrets
 import time
 import uuid
 from threading import RLock
 from typing import Any, Dict
+import urllib.error
+import urllib.request
 
 from dev.backend.adapters.supabase_adapter import get_supabase_client
 from dev.backend.forge_config import FORGE_ADMIN_EMAIL
@@ -626,6 +629,139 @@ def _supabase_auth_client() -> Any | None:
     return get_supabase_client(_supabase_url(), key)
 
 
+def _supabase_rest_headers(*, use_service_key: bool = False) -> Dict[str, str]:
+    key = _supabase_service_key() if use_service_key else _supabase_auth_key()
+    return {
+        "apikey": key,
+        "Authorization": f"Bearer {key}",
+        "Content-Type": "application/json",
+    }
+
+
+def _supabase_rest_request(
+    method: str,
+    path: str,
+    *,
+    payload: Dict[str, Any] | None = None,
+    headers: Dict[str, str] | None = None,
+) -> Dict[str, Any]:
+    request = urllib.request.Request(
+        f"{_supabase_url().rstrip('/')}{path}",
+        data=json.dumps(payload).encode("utf-8") if payload is not None else None,
+        headers=dict(headers or {}),
+        method=method.upper(),
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=15) as response:
+            raw = response.read().decode("utf-8") if response is not None else ""
+            if not raw:
+                return {}
+            return json.loads(raw)
+    except urllib.error.HTTPError as exc:
+        raw = exc.read().decode("utf-8") if exc.fp is not None else ""
+        detail = raw
+        if raw:
+            try:
+                parsed = json.loads(raw)
+                detail = str(
+                    parsed.get("msg")
+                    or parsed.get("message")
+                    or parsed.get("error_description")
+                    or parsed.get("error")
+                    or raw
+                )
+            except Exception:
+                detail = raw
+        raise ValueError(detail or str(exc)) from exc
+    except (urllib.error.URLError, socket.gaierror) as exc:
+        raise RuntimeError(str(exc)) from exc
+
+
+class _DictLikeUser:
+    def __init__(self, payload: Dict[str, Any]):
+        self.id = payload.get("id")
+        self.email = payload.get("email")
+        self.user_metadata = payload.get("user_metadata") or payload.get("data") or {}
+        self.app_metadata = payload.get("app_metadata") or {}
+
+
+def _dict_like_user(payload: Dict[str, Any]) -> Any:
+    return _DictLikeUser(payload)
+
+
+def _supabase_rest_sign_up(email: str, password: str, name: str) -> Dict[str, Any]:
+    payload = _supabase_rest_request(
+        "POST",
+        "/auth/v1/signup",
+        payload={
+            "email": email,
+            "password": password,
+            "data": {"name": name},
+        },
+        headers=_supabase_rest_headers(),
+    )
+    user_payload = payload.get("user") if isinstance(payload, dict) else None
+    session_payload = payload.get("session") if isinstance(payload, dict) else None
+    if not isinstance(user_payload, dict) or not isinstance(session_payload, dict):
+        raise ValueError("Supabase signup did not return a complete session.")
+    access_token = str(session_payload.get("access_token", "")).strip()
+    refresh_token = str(session_payload.get("refresh_token", "")).strip()
+    result = {
+        "access_token": access_token,
+        "refresh_token": refresh_token,
+        "token_type": str(session_payload.get("token_type", "bearer")).strip()
+        or "bearer",
+        "user": _supabase_user_payload(
+            _dict_like_user(user_payload), fallback_provider="password"
+        ),
+    }
+    expires_at = _decode_jwt_expiry(access_token)
+    if expires_at is not None:
+        result["expires_at"] = expires_at
+    return result
+
+
+def _supabase_rest_sign_in(email: str, password: str) -> Dict[str, Any]:
+    payload = _supabase_rest_request(
+        "POST",
+        "/auth/v1/token?grant_type=password",
+        payload={
+            "email": email,
+            "password": password,
+        },
+        headers=_supabase_rest_headers(),
+    )
+    user_payload = payload.get("user") if isinstance(payload, dict) else None
+    if not isinstance(user_payload, dict):
+        raise ValueError("Supabase login did not return a user payload.")
+    access_token = str(payload.get("access_token", "")).strip()
+    refresh_token = str(payload.get("refresh_token", "")).strip()
+    result = {
+        "access_token": access_token,
+        "refresh_token": refresh_token,
+        "token_type": str(payload.get("token_type", "bearer")).strip() or "bearer",
+        "user": _supabase_user_payload(
+            _dict_like_user(user_payload), fallback_provider="password"
+        ),
+    }
+    expires_at = _decode_jwt_expiry(access_token)
+    if expires_at is not None:
+        result["expires_at"] = expires_at
+    return result
+
+
+def _supabase_rest_reset_password_email(email: str, redirect_to: str) -> None:
+    payload: Dict[str, Any] = {"email": email}
+    if redirect_to:
+        payload["redirect_to"] = redirect_to
+    _supabase_rest_request(
+        "POST",
+        "/auth/v1/recover",
+        payload=payload,
+        headers=_supabase_rest_headers(),
+    )
+
+
 def _lookup_supabase_user(token: str) -> Dict[str, Any] | None:
     client = _supabase_auth_client()
     if client is None:
@@ -829,7 +965,25 @@ class AuthService:
                     }
                 )
             except Exception as exc:
-                raise ValueError(str(exc)) from exc
+                message = str(exc)
+                if "Temporary failure in name resolution" not in message:
+                    raise ValueError(message) from exc
+                try:
+                    payload = _supabase_rest_sign_up(
+                        normalized_email,
+                        _validate_password(password),
+                        display_name,
+                    )
+                except Exception as rest_exc:
+                    raise ValueError(str(rest_exc)) from rest_exc
+                payload["user"] = _public_user_payload_from_fields(
+                    user_id=str(payload["user"]["id"]),
+                    email=normalized_email,
+                    name=display_name,
+                    roles=payload["user"].get("roles", ["buyer"]),
+                    auth_provider="password",
+                )
+                return payload
             payload = _supabase_auth_response_payload(response, provider="password")
             payload["user"] = _public_user_payload_from_fields(
                 user_id=str(payload["user"]["id"]),
@@ -877,7 +1031,16 @@ class AuthService:
                     }
                 )
             except Exception as exc:
-                raise PermissionError(str(exc)) from exc
+                message = str(exc)
+                if "Temporary failure in name resolution" not in message:
+                    raise PermissionError(message) from exc
+                try:
+                    return _supabase_rest_sign_in(
+                        normalized_email,
+                        _validate_password(password),
+                    )
+                except Exception as rest_exc:
+                    raise PermissionError(str(rest_exc)) from rest_exc
             return _supabase_auth_response_payload(response, provider="password")
 
         raw_password = _validate_password(password)
@@ -1182,7 +1345,13 @@ class AuthService:
             try:
                 client.auth.reset_password_email(normalized_email, options)
             except Exception as exc:
-                raise ValueError(str(exc)) from exc
+                message = str(exc)
+                if "Temporary failure in name resolution" not in message:
+                    raise ValueError(message) from exc
+                try:
+                    _supabase_rest_reset_password_email(normalized_email, redirect_to)
+                except Exception as rest_exc:
+                    raise ValueError(str(rest_exc)) from rest_exc
             return {"sent": True, "expires_in_seconds": ttl_seconds}
 
         with _AUTH_LOCK:
