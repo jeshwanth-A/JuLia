@@ -6,6 +6,9 @@ import pytest
 from fastapi.testclient import TestClient
 
 from dev.backend.main import app
+from dev.backend.services import auth_service as auth_module
+from dev.backend.services.container import clear_service_container
+from dev.backend.services.persistence_service import clear_local_persistence_state
 from system.settings.settings_registry import SettingsRegistry
 
 
@@ -13,10 +16,25 @@ client = TestClient(app)
 
 
 @pytest.fixture(autouse=True)
-def clear_client_state(monkeypatch: pytest.MonkeyPatch) -> None:
+def clear_client_state(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path,
+) -> None:
     client.cookies.clear()
     monkeypatch.setenv("JULIA_AUTH_MODE", "mock")
     monkeypatch.setenv("JULIA_PERSISTENCE_MODE", "memory")
+    monkeypatch.setenv("JULIA_AUTH_STATE_FILE", str(tmp_path / "auth_state.json"))
+    monkeypatch.setenv(
+        "JULIA_PERSISTENCE_STATE_FILE",
+        str(tmp_path / "persistence_state.json"),
+    )
+    clear_service_container()
+    clear_local_persistence_state()
+    auth_module._USERS_BY_EMAIL.clear()
+    auth_module._SESSIONS.clear()
+    auth_module._REFRESH_SESSIONS.clear()
+    auth_module._PASSWORD_RESET_TOKENS.clear()
+    auth_module._SECURITY_SESSIONS.clear()
 
 
 def _signup(prefix: str) -> str:
@@ -53,7 +71,10 @@ def test_auth_flow_signup_me_refresh_logout() -> None:
     refreshed_token = str(refresh.json().get("access_token", "")).strip()
     assert refreshed_token
 
-    logout = client.post("/api/auth/logout", headers=headers)
+    logout = client.post(
+        "/api/auth/logout",
+        headers={"Authorization": f"Bearer {refreshed_token}"},
+    )
     assert logout.status_code == 200
     assert logout.json().get("logged_out") is True
 

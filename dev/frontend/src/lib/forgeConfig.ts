@@ -4,7 +4,9 @@
  * This file is the canonical frontend import point for all frozen Forge
  * product decisions established in Phase 0 of the launch plan.
  *
- * Source of truth: extra/docs/adr/forge-beta-0.1-identity-doctrine-v1.md
+ * Source of truth:
+ * - extra/docs/adr/forge-beta-0.1-identity-doctrine-v1.md
+ * - extra/docs/adr/forge-beta-0.2-monetization-doctrine-v1.md
  *
  * Rules:
  * - This file declares frozen decisions. It does not implement features.
@@ -118,6 +120,10 @@ export const FORGE_FREE_STORAGE_CAP_DISPLAY = "500 MB" as const;
 /** Beta 0.1 is BYOK-only. No platform-managed AI. */
 export const FORGE_BYOK_ONLY = true as const;
 
+/** Public auth should not advertise Google login unless it is explicitly enabled. */
+export const FORGE_GOOGLE_OAUTH_ENABLED =
+  (process.env.NEXT_PUBLIC_GOOGLE_OAUTH_ENABLED ?? "").trim().toLowerCase() === "true";
+
 /** Copy for BYOK messaging in the account/settings surfaces. */
 export const FORGE_BYOK_MESSAGE =
   "Forge beta uses bring-your-own-key (BYOK) for AI. Connect your own model provider to enable AI features." as const;
@@ -136,6 +142,75 @@ export const FORGE_BETA_02_DEFERRALS = [
   "plugin_marketplace",
   "package_marketplace",
   "premium_card_cosmetics",
+] as const;
+
+// ---------------------------------------------------------------------------
+// Beta 0.2 Monetization Contract
+// ---------------------------------------------------------------------------
+
+export const FORGE_BETA_02_BILLING_CURRENCY = "usd" as const;
+export const FORGE_BETA_02_PAYMENT_PROVIDER = "stripe" as const;
+export const FORGE_BETA_02_SUBSCRIPTION_MODEL = "monthly_self_serve" as const;
+export const FORGE_BETA_02_ANNUAL_BILLING_ENABLED = false as const;
+export const FORGE_BETA_02_GOOGLE_OAUTH_REQUIRED_IF_DEFERRED = false as const;
+export const FORGE_BETA_02_SUBSCRIPTIONS_INCLUDE_PLATFORM_AI = false as const;
+export const FORGE_BETA_02_BASE_CARD_FREE = true as const;
+export const FORGE_BETA_02_PREMIUM_CARD_COSMETICS_IN_INITIAL_RELEASE =
+  false as const;
+export const FORGE_BETA_02_OPTIONAL_MONETIZATION_EXPERIMENTS = [
+  "premium_card_cosmetics",
+  "vanity_username_changes",
+  "founder_bundle",
+  "gifting",
+] as const;
+
+export type ForgeBeta02PlanContract = {
+  readonly planId: "free" | "pro" | "max";
+  readonly monthlyPriceCents: number;
+  readonly storageCapBytes: number;
+  readonly maxActiveProjects: number;
+  readonly maxUploadBandwidthDayBytes: number;
+  readonly maxFileSizeBytes: number;
+  readonly uploadRateLimitCount: number;
+  readonly internalPlanKey: "free" | "pro" | "enterprise";
+  readonly notes: string;
+};
+
+export const FORGE_BETA_02_PLAN_CONTRACTS: readonly ForgeBeta02PlanContract[] = [
+  {
+    planId: "free",
+    monthlyPriceCents: 0,
+    storageCapBytes: 500 * 1024 * 1024,
+    maxActiveProjects: 3,
+    maxUploadBandwidthDayBytes: 100 * 1024 * 1024,
+    maxFileSizeBytes: 25 * 1024 * 1024,
+    uploadRateLimitCount: 30,
+    internalPlanKey: "free",
+    notes: "Base identity card stays free; BYOK-only AI remains the default.",
+  },
+  {
+    planId: "pro",
+    monthlyPriceCents: 2_000,
+    storageCapBytes: 50 * 1024 * 1024 * 1024,
+    maxActiveProjects: 25,
+    maxUploadBandwidthDayBytes: 5 * 1024 * 1024 * 1024,
+    maxFileSizeBytes: 500 * 1024 * 1024,
+    uploadRateLimitCount: 120,
+    internalPlanKey: "pro",
+    notes: "First paid self-serve tier for heavier personal and small-team use.",
+  },
+  {
+    planId: "max",
+    monthlyPriceCents: 6_000,
+    storageCapBytes: 500 * 1024 * 1024 * 1024,
+    maxActiveProjects: 100,
+    maxUploadBandwidthDayBytes: 50 * 1024 * 1024 * 1024,
+    maxFileSizeBytes: 5 * 1024 * 1024 * 1024,
+    uploadRateLimitCount: 600,
+    internalPlanKey: "enterprise",
+    notes:
+      "Public beta 0.2 name for the highest self-serve tier. Internally maps to the existing enterprise quota defaults until migration lands.",
+  },
 ] as const;
 
 // ---------------------------------------------------------------------------

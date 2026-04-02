@@ -21,7 +21,7 @@ When there is a conflict, follow this order:
 ### Domain and DNS
 
 - Public domain: `forgefora.com`
-- Registrar and active DNS control plane for beta `0.1`: `GoDaddy`
+- Registrar and active DNS control plane for beta `0.1`: `Spaceship`
 - DNS edits must stay in the provider panel actually used during beta so cutovers and rollback stay simple.
 - The required public DNS path is an apex `A` record pointing `forgefora.com` at the production droplet IPv4 address.
 

@@ -12,6 +12,9 @@ ROOT = Path(__file__).resolve().parents[2]
 WEB_ROOT = ROOT / "dev" / "frontend"
 RUNTIME_SPINE_RUNNER_PATH = ROOT / "dev" / "scripts" / "phase6_verification_runner.py"
 PHASE7_RUNNER_PATH = ROOT / "dev" / "scripts" / "phase7_integration_runner.py"
+FORGE_PHASE6_RUNNER_PATH = ROOT / "dev" / "scripts" / "forge_phase6_launch_runner.py"
+FORGE_PHASE7_RUNNER_PATH = ROOT / "dev" / "scripts" / "forge_phase7_cutover_runner.py"
+FORGE_PHASE8_RUNNER_PATH = ROOT / "dev" / "scripts" / "forge_phase8_monetization_runner.py"
 
 
 def run_step(command: list[str], cwd: Path) -> int:
@@ -34,9 +37,22 @@ def _resolve_npm_executable() -> str:
     raise RuntimeError("npm executable was not found on PATH.")
 
 
-def _build_steps(*, focused_runtime_spine: bool, only_phase7_integration: bool):
+def _build_steps(
+    *,
+    focused_runtime_spine: bool,
+    only_phase7_integration: bool,
+    only_forge_launch_gate: bool,
+    only_forge_cutover: bool,
+    only_forge_monetization_freeze: bool,
+):
     if only_phase7_integration:
         return [([sys.executable, str(PHASE7_RUNNER_PATH.relative_to(ROOT))], ROOT)]
+    if only_forge_launch_gate:
+        return [([sys.executable, str(FORGE_PHASE6_RUNNER_PATH.relative_to(ROOT))], ROOT)]
+    if only_forge_cutover:
+        return [([sys.executable, str(FORGE_PHASE7_RUNNER_PATH.relative_to(ROOT))], ROOT)]
+    if only_forge_monetization_freeze:
+        return [([sys.executable, str(FORGE_PHASE8_RUNNER_PATH.relative_to(ROOT))], ROOT)]
     if focused_runtime_spine:
         return [([sys.executable, str(RUNTIME_SPINE_RUNNER_PATH.relative_to(ROOT))], ROOT)]
 
@@ -71,17 +87,44 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="Run only the Phase 7 integration runner.",
     )
+    parser.add_argument(
+        "--only-forge-launch-gate",
+        action="store_true",
+        help="Run only the Forge Phase 6 launch-gate runner.",
+    )
+    parser.add_argument(
+        "--only-forge-cutover",
+        action="store_true",
+        help="Run only the Forge Phase 7 cutover runner.",
+    )
+    parser.add_argument(
+        "--only-forge-monetization-freeze",
+        action="store_true",
+        help="Run only the Forge Phase 8 monetization-freeze runner.",
+    )
     args = parser.parse_args(argv)
 
-    if args.focused_runtime_spine and args.only_phase7_integration:
+    selected_modes = sum(
+        bool(value)
+        for value in (
+            args.focused_runtime_spine,
+            args.only_phase7_integration,
+            args.only_forge_launch_gate,
+            args.only_forge_cutover,
+            args.only_forge_monetization_freeze,
+        )
+    )
+    if selected_modes > 1:
         parser.error(
-            "--focused-hardening/--focused-runtime-spine cannot be combined with "
-            "--only-phase7-integration."
+            "Only one focused verification mode can be selected at a time."
         )
 
     steps = _build_steps(
         focused_runtime_spine=bool(args.focused_runtime_spine),
         only_phase7_integration=bool(args.only_phase7_integration),
+        only_forge_launch_gate=bool(args.only_forge_launch_gate),
+        only_forge_cutover=bool(args.only_forge_cutover),
+        only_forge_monetization_freeze=bool(args.only_forge_monetization_freeze),
     )
     for command, cwd in steps:
         code = run_step(command, cwd)

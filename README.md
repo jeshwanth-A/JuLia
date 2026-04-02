@@ -291,6 +291,32 @@ bash dev/deploy/deploy-main.sh
 
 Keep the repository private during development and beta, and never commit real `dev/deploy/.env.production` or `dev/deploy/.env.server` files.
 
+After the Phase `6` launch gate is green, capture the public cutover record with:
+
+```bash
+python dev/scripts/forge_phase7_cutover_runner.py --launch-tag forge-beta-0.1-launch --server-host <droplet-ip-or-name>
+```
+
+Phase `7` operational artifacts live in:
+
+- `dev/deploy/phase7/README.md`
+- `extra/reports/forge-phase7-cutover-checklist.md`
+- `extra/reports/forge-phase7-first-24h-rollback-note.md`
+- `extra/reports/forge-phase7-live-ops-latest.md`
+
+The beta `0.2` monetization contract freeze is captured with:
+
+```bash
+python dev/scripts/forge_phase8_monetization_runner.py
+```
+
+Phase `8` artifacts live in:
+
+- `extra/jplan/forge-beta-0.2-monetization-plan.md`
+- `extra/docs/adr/forge-beta-0.2-monetization-doctrine-v1.md`
+- `extra/docs/forge-beta-0.2-pricing-and-billing.md`
+- `extra/reports/forge-phase8-monetization-freeze-latest.md`
+
 ## Documentation
 
 - Runtime architecture contract: `extra/docs/julia.md`

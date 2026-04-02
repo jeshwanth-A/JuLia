@@ -5,7 +5,7 @@ This runbook operationalizes phase `5` of the Forge beta `0.1` launch plan. It p
 ## Frozen Inputs
 
 - Domain: `forgefora.com`
-- DNS control plane: `GoDaddy`
+- DNS control plane: `Spaceship`
 - Host provider: `DigitalOcean`
 - Host image: `Ubuntu 24.04`
 - Starting size: `2 vCPU`, `4 GB RAM`
@@ -17,7 +17,7 @@ This runbook operationalizes phase `5` of the Forge beta `0.1` launch plan. It p
 
 ## Operator Inputs
 
-- GoDaddy access for `forgefora.com`
+- Spaceship access for `forgefora.com`
 - DigitalOcean console access
 - Private GitHub access or a local copy of this repo
 - Supabase project admin access
@@ -109,10 +109,10 @@ The verification script checks:
 
 ## 6. Point DNS at the droplet
 
-In GoDaddy DNS:
+In Spaceship DNS:
 
 - Create or update the apex `A` record so `forgefora.com` points to the droplet IPv4 address.
-- Keep DNS edits in GoDaddy for beta `0.1` instead of splitting control across providers.
+- Keep DNS edits in Spaceship for beta `0.1` instead of splitting control across providers.
 - Wait for propagation and confirm from the operator machine:
 
 Windows PowerShell:

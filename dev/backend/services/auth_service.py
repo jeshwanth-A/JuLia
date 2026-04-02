@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import bcrypt
+import base64
 import hashlib
 import json
 import os
@@ -483,11 +484,7 @@ def grant_user_role(user_id: str, role: str) -> Dict[str, Any]:
 
 
 def _merged_roles(explicit_roles: list[str], identity_roles: Any) -> list[str]:
-    merged = {
-        str(role).strip().lower()
-        for role in explicit_roles
-        if str(role).strip()
-    }
+    merged = {str(role).strip().lower() for role in explicit_roles if str(role).strip()}
     merged.update(
         {
             str(role).strip().lower()
@@ -536,9 +533,7 @@ def _public_user_payload_from_fields(
 
 def _public_user_payload(user: Dict[str, Any]) -> Dict[str, Any]:
     roles = [
-        str(role).strip().lower()
-        for role in user.get("roles", [])
-        if str(role).strip()
+        str(role).strip().lower() for role in user.get("roles", []) if str(role).strip()
     ]
     return _public_user_payload_from_fields(
         user_id=str(user["id"]),
@@ -668,7 +663,9 @@ def _supabase_auth_key() -> str:
     return _supabase_public_key() or _supabase_service_key()
 
 
-def _supabase_user_payload(user: Any, *, fallback_provider: str | None = None) -> Dict[str, Any]:
+def _supabase_user_payload(
+    user: Any, *, fallback_provider: str | None = None
+) -> Dict[str, Any]:
     user_id = str(getattr(user, "id", "")).strip()
     if not user_id:
         raise PermissionError("Supabase user id is missing.")
@@ -753,6 +750,30 @@ def _supabase_auth_response_payload(
     return payload
 
 
+def _decode_jwt_expiry(token: str | None) -> int | None:
+    value = str(token or "").strip()
+    if not value:
+        return None
+    parts = value.split(".")
+    if len(parts) < 2:
+        return None
+    payload_token = parts[1]
+    padding = "=" * (-len(payload_token) % 4)
+    try:
+        payload_bytes = base64.urlsafe_b64decode(
+            f"{payload_token}{padding}".encode("utf-8")
+        )
+        payload = json.loads(payload_bytes.decode("utf-8"))
+    except Exception:
+        return None
+    expires_at = payload.get("exp")
+    try:
+        expiry = int(expires_at)
+    except (TypeError, ValueError):
+        return None
+    return expiry if expiry > 0 else None
+
+
 _load_auth_state()
 
 
@@ -831,7 +852,9 @@ class AuthService:
                 "name": display_name,
                 "password_hash": password_hash,
                 "hash_version": _HASH_VERSION_BCRYPT,
-                "roles": ["admin", "buyer"] if normalized_email == FORGE_ADMIN_EMAIL else ["buyer"],
+                "roles": ["admin", "buyer"]
+                if normalized_email == FORGE_ADMIN_EMAIL
+                else ["buyer"],
                 "auth_provider": "password",
             }
             _USERS_BY_EMAIL[normalized_email] = user
@@ -919,6 +942,51 @@ class AuthService:
             _persist_auth_state()
             return payload
 
+    def exchange_oauth_session(
+        self,
+        access_token: str,
+        refresh_token: str,
+    ) -> Dict[str, Any]:
+        if _auth_mode() == "mock":
+            raise PermissionError("OAuth session exchange is unavailable in mock mode.")
+        client = _supabase_auth_client()
+        if client is None:
+            raise RuntimeError("Supabase authentication is not configured.")
+        access_token_value = str(access_token or "").strip()
+        refresh_token_value = str(refresh_token or "").strip()
+        if not access_token_value or not refresh_token_value:
+            raise ValueError("Both access_token and refresh_token are required.")
+        try:
+            client.auth.set_session(access_token_value, refresh_token_value)
+            try:
+                response = client.auth.get_user(access_token_value)
+            except TypeError:
+                response = client.auth.get_user(jwt=access_token_value)
+        except Exception as exc:
+            raise PermissionError(str(exc)) from exc
+        user = getattr(response, "user", None)
+        if user is None:
+            raise PermissionError("Supabase did not return a user.")
+        user_payload = _supabase_user_payload(user, fallback_provider="google")
+        payload: Dict[str, Any] = {
+            "token_type": "bearer",
+            "provider": "google",
+            "access_token": access_token_value,
+            "refresh_token": refresh_token_value,
+            "user": user_payload,
+        }
+        expires_at = _decode_jwt_expiry(access_token_value)
+        if expires_at is not None:
+            payload["expires_at"] = expires_at
+        payload["session_id"] = _register_security_session(
+            user_payload["id"],
+            access_token_value,
+            refresh_token_value,
+            provider="google",
+        )
+        _persist_auth_state()
+        return payload
+
     def me(self, authorization: str | None) -> Dict[str, Any]:
         with _AUTH_LOCK:
             payload: Dict[str, Any] = {"user": self.current_user(authorization)}
@@ -966,7 +1034,10 @@ class AuthService:
                 user_id=str(supabase_user.get("id", "")),
                 email=str(supabase_user.get("email", "")),
                 name=str(supabase_user.get("name", "")),
-                roles=["admin"] if str(supabase_user.get("email", "")).strip().lower() == FORGE_ADMIN_EMAIL else ["buyer"],
+                roles=["admin"]
+                if str(supabase_user.get("email", "")).strip().lower()
+                == FORGE_ADMIN_EMAIL
+                else ["buyer"],
                 auth_provider="password",
             )
         raise PermissionError("Invalid or expired token.")
@@ -1030,8 +1101,15 @@ class AuthService:
                 except Exception:
                     pass
             for session_id, payload in list(_SECURITY_SESSIONS.items()):
-                access_matches = access_token and str(payload.get("access_token", "")).strip() == access_token
-                refresh_matches = refresh_token_value and str(payload.get("refresh_token", "")).strip() == refresh_token_value
+                access_matches = (
+                    access_token
+                    and str(payload.get("access_token", "")).strip() == access_token
+                )
+                refresh_matches = (
+                    refresh_token_value
+                    and str(payload.get("refresh_token", "")).strip()
+                    == refresh_token_value
+                )
                 if access_matches or refresh_matches:
                     _clear_security_session(session_id)
             _persist_auth_state()
@@ -1039,11 +1117,19 @@ class AuthService:
 
         with _AUTH_LOCK:
             cleared = False
+            cleared_refresh_token = ""
             if authorization and authorization.strip():
                 token = _parse_bearer_token(authorization)
                 if token in _SESSIONS:
-                    session_id = str(_SESSIONS.get(token, {}).get("session_id", "")).strip()
+                    session_id = str(
+                        _SESSIONS.get(token, {}).get("session_id", "")
+                    ).strip()
                     if session_id:
+                        cleared_refresh_token = str(
+                            _SECURITY_SESSIONS.get(session_id, {}).get(
+                                "refresh_token", ""
+                            )
+                        ).strip()
                         _clear_security_session(session_id)
                     _SESSIONS.pop(token, None)
                     cleared = True
@@ -1052,15 +1138,23 @@ class AuthService:
 
             refresh_token_value = str(refresh_token or "").strip()
             if refresh_token_value:
-                if refresh_token_value not in _REFRESH_SESSIONS:
-                    raise PermissionError("Invalid or expired refresh token.")
-                session_id = str(
-                    _REFRESH_SESSIONS.get(refresh_token_value, {}).get("session_id", "")
-                ).strip()
-                if session_id:
-                    _clear_security_session(session_id)
-                _REFRESH_SESSIONS.pop(refresh_token_value, None)
-                cleared = True
+                if (
+                    cleared_refresh_token
+                    and refresh_token_value == cleared_refresh_token
+                ):
+                    refresh_token_value = ""
+                if refresh_token_value:
+                    if refresh_token_value not in _REFRESH_SESSIONS:
+                        raise PermissionError("Invalid or expired refresh token.")
+                    session_id = str(
+                        _REFRESH_SESSIONS.get(refresh_token_value, {}).get(
+                            "session_id", ""
+                        )
+                    ).strip()
+                    if session_id:
+                        _clear_security_session(session_id)
+                    _REFRESH_SESSIONS.pop(refresh_token_value, None)
+                    cleared = True
 
             if not cleared and not (authorization and authorization.strip()):
                 raise PermissionError("Missing Authorization header.")

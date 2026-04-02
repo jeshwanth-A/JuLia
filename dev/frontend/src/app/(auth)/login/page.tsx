@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 
 import { useAuth } from "@/hooks/useAuth";
+import { FORGE_GOOGLE_OAUTH_ENABLED } from "@/lib/forgeConfig";
 import { getErrorMessage } from "@/lib/utils";
 
 export default function LoginPage() {
@@ -57,12 +58,13 @@ export default function LoginPage() {
     setBusyAction("google");
     setError(null);
     try {
-      await signInWithGoogle();
-      router.replace(nextPath);
+      await signInWithGoogle(nextPath);
     } catch (cause) {
       setError(getErrorMessage(cause, "Unable to sign in."));
     } finally {
-      setBusyAction(null);
+      if (typeof document !== "undefined" && document.visibilityState !== "hidden") {
+        setBusyAction(null);
+      }
     }
   };
 
@@ -78,7 +80,11 @@ export default function LoginPage() {
         <h1 className="route-card-title" style={{ marginBottom: 4 }}>
           Welcome back
         </h1>
-        <p className="route-empty">Sign in with your account or continue with Google.</p>
+        <p className="route-empty">
+          {FORGE_GOOGLE_OAUTH_ENABLED
+            ? "Sign in with your account or continue with Google."
+            : "Sign in with your account."}
+        </p>
       </header>
 
       {error && <p className="route-error">{error}</p>}
@@ -125,14 +131,16 @@ export default function LoginPage() {
         </button>
       </form>
 
-      <button
-        className="route-btn route-btn--secondary auth-social-btn"
-        disabled={Boolean(busyAction)}
-        onClick={() => void handleGoogle()}
-        type="button"
-      >
-        {busyAction === "google" ? "Signing in..." : "Continue with Google"}
-      </button>
+      {FORGE_GOOGLE_OAUTH_ENABLED ? (
+        <button
+          className="route-btn route-btn--secondary auth-social-btn"
+          disabled={Boolean(busyAction)}
+          onClick={() => void handleGoogle()}
+          type="button"
+        >
+          {busyAction === "google" ? "Signing in..." : "Continue with Google"}
+        </button>
+      ) : null}
 
 
       <p className="route-empty">

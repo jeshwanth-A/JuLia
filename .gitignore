@@ -28,6 +28,7 @@ dev/frontend/lint_results.txt
 !.env.*.example
 !dev/deploy/.env.production.example
 !dev/deploy/.env.server.example
+extra/client_secret_*.json
 
 # Editor and OS noise
 .idea/

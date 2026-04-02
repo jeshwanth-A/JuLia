@@ -1,7 +1,13 @@
 import type { NextRequest } from "next/server";
 import { NextResponse } from "next/server";
 
-const AUTH_ROUTES = new Set(["/login", "/signup"]);
+const AUTH_ROUTES = new Set([
+  "/login",
+  "/signup",
+  "/forgot-password",
+  "/reset-password",
+  "/auth/callback",
+]);
 const PUBLIC_ROUTES = new Set(["/", "/welcome"]);
 const DEV_BYPASS_COOKIE_NAME = "julia_dev_bypass";
 const TOKEN_VALIDATED_COOKIE_NAME = "julia_token_validated_at";

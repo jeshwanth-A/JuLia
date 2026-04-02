@@ -355,7 +355,7 @@ Completion checkbox: `[ ]`
 
 Primary purpose:
 
-Provision the real Forge host and control plane on DigitalOcean and GoDaddy so the production deployment has somewhere correct to run.
+Provision the real Forge host and control plane on DigitalOcean and Spaceship so the production deployment has somewhere correct to run.
 
 Recommended model: `gpt xhigh`
 
@@ -379,7 +379,7 @@ Concrete work:
 Repository targets:
 
 - DigitalOcean droplet
-- GoDaddy DNS
+- Spaceship DNS
 - SSH key material on the operator machine
 - production server runtime directories
 - Supabase SMTP settings
@@ -498,6 +498,11 @@ Completion checkbox: `[ ]`
 Primary purpose:
 
 Freeze the first monetization model only after beta `0.1` is live and observed, so payment work does not contaminate the launch-critical path.
+
+Status note:
+
+- Repo-level contract artifacts for this phase landed on `2026-04-02`.
+- Live beta `0.1` observation remains the operator prerequisite before beta `0.2` payment implementation begins.
 
 Recommended model: `opus(4.6 thinking)`
 

@@ -127,12 +127,24 @@ export default function PluginsPage() {
   const [installedFilter, setInstalledFilter] = useState<"all" | "installed" | "not_installed">("all");
 
   const loadPageData = useCallback(async (signal?: AbortSignal) => {
-    const [pluginResponse, settingsPayload, marketplacePayload, subscriptionPayload, userPayload] = await Promise.all([
+    const userPayload = await getCurrentUser(signal).catch(() => null);
+    const resolvedUser = userPayload?.user ?? null;
+    setCurrentUser(resolvedUser);
+
+    if (!resolvedUser?.is_admin) {
+      setPlugins([]);
+      setMarketplace([]);
+      setMarketplacePage(1);
+      setMarketplaceTotal(0);
+      setSubscription(null);
+      return;
+    }
+
+    const [pluginResponse, settingsPayload, marketplacePayload, subscriptionPayload] = await Promise.all([
       listPlugins(signal),
       getSettings(signal),
       listMarketplacePlugins(1, MARKETPLACE_PAGE_SIZE, signal),
       getSubscriptionStatus(signal),
-      getCurrentUser(signal).catch(() => null),
     ]);
     setPlugins(pluginResponse.plugins ?? []);
     setSettings(settingsPayload);
@@ -140,7 +152,6 @@ export default function PluginsPage() {
     setMarketplacePage(1);
     setMarketplaceTotal(Number(marketplacePayload.total ?? (marketplacePayload.items ?? []).length));
     setSubscription(subscriptionPayload);
-    setCurrentUser(userPayload?.user ?? null);
   }, []);
 
   useEffect(() => {
@@ -379,7 +390,7 @@ export default function PluginsPage() {
   const accessLabel = getAccessLabel(currentUser);
   const planLabel = subscription?.plan_id ? subscription.plan_id.toUpperCase() : "FREE";
 
-  if (!isLoading && currentUser && !currentUser.is_admin) {
+  if (!isLoading && !currentUser?.is_admin) {
     return <ComingSoon />;
   }
 
@@ -747,4 +758,3 @@ export default function PluginsPage() {
     </main>
   );
 }
-

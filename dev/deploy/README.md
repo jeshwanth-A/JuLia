@@ -88,6 +88,8 @@ Google OAuth ships in beta `0.1` only if `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_S
 
 Start from `dev/deploy/.env.production.example` and keep the real `dev/deploy/.env.production` out of git.
 
+Keep `FORGE_RESERVED_A_EMAIL` empty in git. Fill it only in the live production env file when Aishwarya's reserved `a` / member `1` claim path should be activated.
+
 ## Server Bootstrap Metadata
 
 Start from `dev/deploy/.env.server.example` for non-secret server-side defaults such as:
@@ -123,4 +125,63 @@ Phase `5` operator assets live under `dev/deploy/phase5/`:
 - `bootstrap_host.sh` for Ubuntu `24.04` host bootstrap
 - `verify_host.sh` for on-host verification after DNS and SMTP setup
 
-These assets freeze the DigitalOcean, GoDaddy, SSH, firewall, persistent-volume, and Supabase SMTP path that sits in front of the production deploy command.
+These assets freeze the DigitalOcean, Spaceship, SSH, firewall, persistent-volume, and Supabase SMTP path that sits in front of the production deploy command.
+
+## Phase 6 Launch Gate
+
+Phase `6` verification is the production launch gate. Run it after host provisioning, env loading, and the first `main` deploy:
+
+```bash
+python dev/scripts/forge_phase6_launch_runner.py
+```
+
+The launch gate writes its latest report to `extra/reports/forge-phase6-launch-gate-latest.md` and references:
+
+- `extra/reports/forge-phase6-launch-smoke-checklist.md`
+- `extra/reports/forge-phase6-rollback-steps.md`
+
+Use those artifacts to record the real `forgefora.com` smoke pass, the founder/admin bootstrap check, the reserved `a` claim path, and the rollback target for the currently deployed commit.
+
+## Phase 7 Cutover And Early Operations
+
+Phase `7` starts only after the Phase `6` launch gate is green.
+
+Run the cutover capture after the launch tag, backup choice, and uptime target are known:
+
+```bash
+python dev/scripts/forge_phase7_cutover_runner.py --launch-tag forge-beta-0.1-launch --server-host <droplet-ip-or-name>
+```
+
+The Phase `7` operator kit is:
+
+- `dev/deploy/phase7/README.md`
+- `extra/reports/forge-phase7-cutover-checklist.md`
+- `extra/reports/forge-phase7-first-24h-rollback-note.md`
+- `extra/reports/forge-phase7-live-ops-latest.md`
+
+Use it to freeze:
+
+- the GitHub launch tag for the live commit
+- the DigitalOcean backup or snapshot choice
+- the uptime monitor target, preferably `https://forgefora.com/health`
+- the exact live config record with domain, server host, branch, and commit hash
+- the founder admin path for `aiearngrok@gmail.com`
+- the reserved `a` / member `1` path for Aishwarya
+- the first `24` hours rollback note and watch list
+
+## Phase 8 Monetization Contract Freeze
+
+Phase `8` is the first beta `0.2` contract freeze. It does not change the beta `0.1` live stack. It freezes the first paid plan lineup, the Stripe billing choice, the monthly subscription model, and the rule that the base identity card stays free.
+
+Capture the latest repo-level monetization freeze snapshot with:
+
+```bash
+python dev/scripts/forge_phase8_monetization_runner.py
+```
+
+The Phase `8` contract set is:
+
+- `extra/jplan/forge-beta-0.2-monetization-plan.md`
+- `extra/docs/adr/forge-beta-0.2-monetization-doctrine-v1.md`
+- `extra/docs/forge-beta-0.2-pricing-and-billing.md`
+- `extra/reports/forge-phase8-monetization-freeze-latest.md`

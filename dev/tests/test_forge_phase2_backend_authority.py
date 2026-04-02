@@ -17,10 +17,18 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 @pytest.fixture(autouse=True)
-def reset_phase2_state(monkeypatch: pytest.MonkeyPatch) -> None:
+def reset_phase2_state(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
     client.cookies.clear()
     monkeypatch.setenv("JULIA_AUTH_MODE", "mock")
     monkeypatch.setenv("JULIA_PERSISTENCE_MODE", "memory")
+    monkeypatch.setenv("JULIA_AUTH_STATE_FILE", str(tmp_path / "auth_state.json"))
+    monkeypatch.setenv(
+        "JULIA_PERSISTENCE_STATE_FILE",
+        str(tmp_path / "persistence_state.json"),
+    )
     clear_service_container()
     clear_local_persistence_state()
     auth_module._USERS_BY_EMAIL.clear()
@@ -68,8 +76,12 @@ def test_founder_bootstrap_assigns_admin_username_and_member_zero() -> None:
 
 
 def test_username_rules_are_case_insensitive_reserved_and_on_cooldown() -> None:
-    first_headers = _signup(f"first-{uuid.uuid4().hex[:8]}@example.com", name="First User")
-    second_headers = _signup(f"second-{uuid.uuid4().hex[:8]}@example.com", name="Second User")
+    first_headers = _signup(
+        f"first-{uuid.uuid4().hex[:8]}@example.com", name="First User"
+    )
+    second_headers = _signup(
+        f"second-{uuid.uuid4().hex[:8]}@example.com", name="Second User"
+    )
 
     first_change = client.patch(
         "/api/account/profile",
@@ -125,7 +137,9 @@ def test_free_plan_project_quota_blocks_fourth_active_project() -> None:
 
 
 def test_account_sessions_surface_and_revoke_current_session() -> None:
-    headers = _signup(f"sessions-{uuid.uuid4().hex[:8]}@example.com", name="Session User")
+    headers = _signup(
+        f"sessions-{uuid.uuid4().hex[:8]}@example.com", name="Session User"
+    )
 
     sessions = client.get("/api/account/sessions", headers=headers)
     assert sessions.status_code == 200

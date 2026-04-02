@@ -81,6 +81,11 @@ class ResetPasswordRequest(AuthPayload):
     password: str = Field(min_length=8, max_length=4096)
 
 
+class OAuthSessionExchangeRequest(AuthPayload):
+    access_token: str = Field(min_length=1, max_length=8192)
+    refresh_token: str = Field(min_length=1, max_length=8192)
+
+
 def _obfuscated_identifier(value: str) -> str:
     token = str(value).strip().lower()
     if not token:
@@ -295,6 +300,29 @@ def oauth(
         result = service.oauth(provider)
         _set_session_cookies(response, result)
         log_event(logger, "auth_oauth_success", provider=provider)
+        return result
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+
+
+@router.post("/oauth/session")
+def exchange_oauth_session(
+    payload: OAuthSessionExchangeRequest,
+    response: Response,
+    request: Request,
+    service: AuthServicePort = Depends(get_auth_service),
+) -> Dict[str, Any]:
+    try:
+        _enforce_rate_limit(request, "oauth_session")
+        log_event(logger, "auth_oauth_session_exchange_attempt")
+        result = service.exchange_oauth_session(
+            payload.access_token,
+            payload.refresh_token,
+        )
+        _set_session_cookies(response, result)
+        log_event(logger, "auth_oauth_session_exchange_success")
         return result
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc

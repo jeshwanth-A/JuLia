@@ -68,11 +68,11 @@ describe("PluginsPage", () => {
     } as never);
     vi.mocked(api.getCurrentUser).mockResolvedValue({
       user: {
-        id: "buyer-1",
-        email: "buyer@example.com",
-        name: "Buyer",
-        roles: ["buyer"],
-        is_admin: false,
+        id: "admin-1",
+        email: "admin@example.com",
+        name: "Admin",
+        roles: ["admin"],
+        is_admin: true,
         is_seller: false,
       },
     } as never);
@@ -110,7 +110,7 @@ describe("PluginsPage", () => {
     } as never);
   });
 
-  it("starts marketplace checkout from the buyer store card", async () => {
+  it("starts marketplace checkout from the admin-only marketplace card", async () => {
     const openSpy = vi.spyOn(window, "open").mockImplementation(() => null);
 
     render(<PluginsPage />);
@@ -126,5 +126,15 @@ describe("PluginsPage", () => {
       "_blank",
       "noopener,noreferrer",
     );
+  });
+
+  it("shows coming soon to signed-out visitors instead of loading marketplace flows", async () => {
+    vi.mocked(api.getCurrentUser).mockResolvedValue(null as never);
+
+    render(<PluginsPage />);
+
+    expect(await screen.findByText("Coming soon")).toBeInTheDocument();
+    expect(api.listMarketplacePlugins).not.toHaveBeenCalled();
+    expect(api.createPluginCheckout).not.toHaveBeenCalled();
   });
 });

@@ -7,6 +7,7 @@
 - [ADR-0005: Platform-owned generic agent attachment](ADR-0005-platform-owned-generic-agent-attachment.md)
 - [ADR-0006: Agent-brain platform authority and truth boundary](ADR-0006-agent-brain-platform-authority.md)
 - [ADR-0007: Personalization ownership and memory boundaries](ADR-0007-personalization-ownership-and-memory-boundaries.md)
+- [Forge Beta 0.2 Monetization Doctrine v1](forge-beta-0.2-monetization-doctrine-v1.md)
 - [Runtime Spine Doctrine v1](runtime-spine-doctrine-v1.md)
 - [Provider Identity Unification Doctrine v1](provider-identity-unification-doctrine-v1.md)
 

@@ -246,6 +246,32 @@ def _reserved_member_numbers() -> set[int]:
     return {int(member.member_number) for member in FORGE_FOUNDING_MEMBERS}
 
 
+def _reserved_email_for_username(username: str) -> str:
+    token = str(username or "").strip().lower()
+    if token == "j":
+        return FORGE_ADMIN_EMAIL
+    if token == "a":
+        return str(
+            os.getenv("FORGE_RESERVED_A_EMAIL")
+            or os.getenv("FORGE_AISHWARYA_EMAIL")
+            or ""
+        ).strip().lower()
+    return ""
+
+
+def _founding_reservation_for_email(email: str):
+    token = str(email or "").strip().lower()
+    if not token:
+        return None
+    for member in FORGE_FOUNDING_MEMBERS:
+        configured_email = str(member.email or "").strip().lower() or _reserved_email_for_username(
+            member.username
+        )
+        if configured_email and configured_email == token:
+            return member
+    return None
+
+
 def _identity_payload(value: Any) -> Dict[str, Any]:
     payload = _json_object(value)
     if payload:
@@ -1464,6 +1490,13 @@ class PersistenceService:
         rows = response.data or []
         return _identity_payload(rows[0]) if rows else None
 
+    def _identity_by_member_number(self, member_number: int) -> Dict[str, Any] | None:
+        target = int(member_number)
+        for row in self._all_identity_records():
+            if int(row.get("member_number", -1) or -1) == target:
+                return deepcopy(_identity_payload(row))
+        return None
+
     def _all_identity_records(self) -> List[Dict[str, Any]]:
         if self._client is None:
             with _LOCAL_LOCK:
@@ -1554,9 +1587,23 @@ class PersistenceService:
             user_id
         ).strip():
             return True
-        if token == "j":
-            return str(email).strip().lower() == FORGE_ADMIN_EMAIL
-        return False
+        reserved_email = _reserved_email_for_username(token)
+        return bool(reserved_email) and str(email).strip().lower() == reserved_email
+
+    def _can_claim_founding_reservation(self, user_id: str, reservation: Any) -> bool:
+        username = str(getattr(reservation, "username", "")).strip().lower()
+        member_number = int(getattr(reservation, "member_number", -1) or -1)
+        username_owner = self._identity_by_username(username)
+        if username_owner is not None and str(username_owner.get("user_id", "")).strip() != str(
+            user_id
+        ).strip():
+            return False
+        member_owner = self._identity_by_member_number(member_number)
+        if member_owner is not None and str(member_owner.get("user_id", "")).strip() != str(
+            user_id
+        ).strip():
+            return False
+        return True
 
     def _allocate_username(
         self,
@@ -1604,12 +1651,20 @@ class PersistenceService:
         display_token = str(display_name).strip()
         role_list = _normalize_roles(list(roles or []))
         existing = self._identity_record(token)
-        founder = email_token == FORGE_ADMIN_EMAIL
+        reservation = _founding_reservation_for_email(email_token)
+        founder = (
+            reservation is not None
+            and str(getattr(reservation, "username", "")).strip().lower() == "j"
+        )
         now = _utc_now()
 
         if existing is None:
-            username = "j" if founder else self._allocate_username(token, email_token, display_token)
-            member_number = 0 if founder else self._next_available_member_number()
+            if reservation is not None and self._can_claim_founding_reservation(token, reservation):
+                username = str(getattr(reservation, "username", "")).strip().lower()
+                member_number = int(getattr(reservation, "member_number", 0) or 0)
+            else:
+                username = self._allocate_username(token, email_token, display_token)
+                member_number = self._next_available_member_number()
             payload = {
                 "user_id": token,
                 "email": email_token,

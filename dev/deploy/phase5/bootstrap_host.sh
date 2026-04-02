@@ -76,7 +76,7 @@ cat <<EOF
 Next steps:
 1. Copy or clone the repository to ${FORGE_SERVER_APP_DIR}.
 2. Place the real production environment file under ${FORGE_SERVER_CONFIG_DIR}.
-3. Point forgefora.com at this host in GoDaddy DNS.
+3. Point forgefora.com at this host in Spaceship DNS.
 4. Run verify_host.sh after DNS propagates.
 
 EOF

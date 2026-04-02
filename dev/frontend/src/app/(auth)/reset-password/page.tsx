@@ -22,6 +22,26 @@ export default function ResetPasswordPage() {
     const fromQuery = params.get("token");
     if (fromQuery) {
       setToken(fromQuery);
+      return;
+    }
+    const accessToken = params.get("access_token");
+    const refreshToken = params.get("refresh_token");
+    if (accessToken && refreshToken) {
+      setToken(`${accessToken}:${refreshToken}`);
+      return;
+    }
+    if (typeof window === "undefined") {
+      return;
+    }
+    const hash = window.location.hash.replace(/^#/, "");
+    if (!hash) {
+      return;
+    }
+    const hashParams = new URLSearchParams(hash);
+    const hashAccessToken = hashParams.get("access_token");
+    const hashRefreshToken = hashParams.get("refresh_token");
+    if (hashAccessToken && hashRefreshToken) {
+      setToken(`${hashAccessToken}:${hashRefreshToken}`);
     }
   }, [params]);
 
@@ -115,4 +135,3 @@ export default function ResetPasswordPage() {
     </div>
   );
 }
-

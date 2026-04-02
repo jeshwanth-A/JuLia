@@ -1,6 +1,6 @@
 # Phase 6 Runtime Spine Verification
 
-- Generated: `2026-03-29T13:01:04+00:00`
+- Generated: `2026-04-02T04:18:19+00:00`
 - Status: `passed`
 - Command: `C:\Users\jeshw\AppData\Local\Programs\Python\Python310\python.exe -m pytest -q dev/tests/test_phase0_orchestration_regression.py dev/tests/test_phase1_visibility_firewall.py dev/tests/test_phase4_response_interaction_contract.py dev/tests/test_phase4_selection_scope.py dev/tests/test_phase5_behavior_regressions.py dev/tests/test_phase6_task_graph_kernel.py`
 
@@ -35,8 +35,8 @@
   C:\Users\jeshw\AppData\Local\Programs\Python\Python310\lib\site-packages\supabase\__init__.py:1: DeprecationWarning: The `gotrue` package is deprecated, is not going to receive updates in the future. Please, use `supabase_auth` instead.
     from gotrue.errors import (
 
-dev\backend\main.py:207
-  C:\Users\jeshw\Downloads\dev\JuLia\dev\backend\main.py:207: DeprecationWarning: 
+dev\backend\main.py:209
+  C:\Users\jeshw\Downloads\dev\JuLia\dev\backend\main.py:209: DeprecationWarning: 
           on_event is deprecated, use lifespan event handlers instead.
   
           Read more about it in the
@@ -54,8 +54,8 @@ dev\backend\main.py:207
           
     return self.router.on_event(event_type)
 
-dev\backend\main.py:216
-  C:\Users\jeshw\Downloads\dev\JuLia\dev\backend\main.py:216: DeprecationWarning: 
+dev\backend\main.py:218
+  C:\Users\jeshw\Downloads\dev\JuLia\dev\backend\main.py:218: DeprecationWarning: 
           on_event is deprecated, use lifespan event handlers instead.
   
           Read more about it in the
@@ -64,7 +64,7 @@ dev\backend\main.py:216
     @app.on_event("shutdown")
 
 -- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
-56 passed, 5 warnings in 39.61s
+56 passed, 5 warnings in 23.28s
 ```
 
 ### stderr

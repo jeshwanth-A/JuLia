@@ -13,6 +13,12 @@ class AuthServicePort(Protocol):
 
     def oauth(self, provider: str) -> Dict[str, Any]: ...
 
+    def exchange_oauth_session(
+        self,
+        access_token: str,
+        refresh_token: str,
+    ) -> Dict[str, Any]: ...
+
     def me(self, authorization: str | None) -> Dict[str, Any]: ...
 
     def current_user(self, authorization: str | None) -> Dict[str, Any]: ...
@@ -633,7 +639,9 @@ class SellerConsoleServicePort(Protocol):
         changes: Dict[str, Any],
     ) -> Dict[str, Any]: ...
 
-    def create_listing(self, user_id: str, payload: Dict[str, Any]) -> Dict[str, Any]: ...
+    def create_listing(
+        self, user_id: str, payload: Dict[str, Any]
+    ) -> Dict[str, Any]: ...
 
     def update_listing(
         self,

@@ -44,7 +44,11 @@ def test_phase1_artifacts_exist() -> None:
     assert (ROOT / "dev" / "deploy" / "README.md").exists()
     assert (ROOT / "dev" / "deploy" / ".env.production.example").exists()
     assert (
-        ROOT / "extra" / "docs" / "adr" / "forge-beta-0.1-production-topology-doctrine-v1.md"
+        ROOT
+        / "extra"
+        / "docs"
+        / "adr"
+        / "forge-beta-0.1-production-topology-doctrine-v1.md"
     ).exists()
 
 
@@ -55,7 +59,10 @@ def test_prod_compose_freezes_single_origin_contract() -> None:
     assert "api:" in text
     assert "engine:" in text
     assert "JULIA_INTERNAL_API_BASE_URL: http://api:8000" in text
-    assert "NEXT_PUBLIC_OPENCODE_URL: https://${FORGE_DOMAIN:-forgefora.com}/opencode" in text
+    assert (
+        "NEXT_PUBLIC_OPENCODE_URL: https://${FORGE_DOMAIN:-forgefora.com}/opencode"
+        in text
+    )
     assert "CORS_ALLOW_ORIGINS: https://${FORGE_DOMAIN:-forgefora.com}" in text
     assert "forge_user_data:/app/user" in text
     assert "forge_engine_home:/root/.local/share/opencode" in text

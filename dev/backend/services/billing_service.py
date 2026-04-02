@@ -50,6 +50,30 @@ def _cancel_url() -> str:
     ).strip()
 
 
+def _is_production_mode() -> bool:
+    token = (
+        str(
+            os.getenv("JULIA_ENV")
+            or os.getenv("APP_ENV")
+            or os.getenv("ENV")
+            or os.getenv("PYTHON_ENV")
+            or ""
+        )
+        .strip()
+        .lower()
+    )
+    return token in {"prod", "production"}
+
+
+def validate_billing_guardrails() -> None:
+    if not _is_production_mode():
+        return
+    if not str(os.getenv("STRIPE_SECRET_KEY", "")).strip():
+        raise RuntimeError("STRIPE_SECRET_KEY is required in production.")
+    if not str(os.getenv("STRIPE_WEBHOOK_SECRET", "")).strip():
+        raise RuntimeError("STRIPE_WEBHOOK_SECRET is required in production.")
+
+
 def _subscription_snapshot(user_id: str) -> Dict[str, Any]:
     with _BILLING_LOCK:
         payload = deepcopy(_SUBSCRIPTIONS.get(user_id, {}))
@@ -94,7 +118,9 @@ class BillingService:
                     metadata={"user_id": user_token, "plan_id": plan_token},
                 )
             except Exception as exc:
-                raise RuntimeError(f"Stripe subscription checkout failed: {exc}") from exc
+                raise RuntimeError(
+                    f"Stripe subscription checkout failed: {exc}"
+                ) from exc
 
             with _BILLING_LOCK:
                 _SUBSCRIPTIONS[user_token] = {
@@ -222,4 +248,3 @@ class BillingService:
             "currency": currency_token,
             "purchased": True,
         }
-

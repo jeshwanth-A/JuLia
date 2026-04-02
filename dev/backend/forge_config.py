@@ -9,6 +9,8 @@ Source of truth:
 - extra/docs/adr/forge-beta-0.1-identity-doctrine-v1.md
 - extra/docs/adr/forge-beta-0.1-production-topology-doctrine-v1.md
 - extra/docs/adr/forge-beta-0.1-hosted-infrastructure-doctrine-v1.md
+- extra/docs/adr/forge-beta-0.1-cutover-operations-doctrine-v1.md
+- extra/docs/adr/forge-beta-0.2-monetization-doctrine-v1.md
 
 Rules:
 - This file declares frozen decisions. It does not implement features.
@@ -18,6 +20,7 @@ Rules:
 
 from __future__ import annotations
 
+import os
 from dataclasses import dataclass
 from typing import FrozenSet
 
@@ -36,22 +39,26 @@ FORGE_ASSISTANT_NAME: str = "Forge"
 # Beta Scope
 # ---------------------------------------------------------------------------
 
-FORGE_BETA_INCLUDED_ROUTES: FrozenSet[str] = frozenset({
-    "landing",
-    "auth",
-    "projects",
-    "workspace",
-    "settings",
-    "account",
-})
+FORGE_BETA_INCLUDED_ROUTES: FrozenSet[str] = frozenset(
+    {
+        "landing",
+        "auth",
+        "projects",
+        "workspace",
+        "settings",
+        "account",
+    }
+)
 
-FORGE_BETA_EXCLUDED_ROUTES: FrozenSet[str] = frozenset({
-    "store",
-    "plugins",
-    "packages",
-    "seller",
-    "admin",
-})
+FORGE_BETA_EXCLUDED_ROUTES: FrozenSet[str] = frozenset(
+    {
+        "store",
+        "plugins",
+        "packages",
+        "seller",
+        "admin",
+    }
+)
 
 
 def is_in_beta_scope(route_group: str) -> bool:
@@ -68,9 +75,11 @@ def is_excluded_from_beta(route_group: str) -> bool:
 # Founding Members and Reserved Accounts
 # ---------------------------------------------------------------------------
 
+
 @dataclass(frozen=True)
 class FoundingMemberReservation:
     """A frozen founding member reservation."""
+
     email: str | None
     username: str
     member_number: int
@@ -78,11 +87,13 @@ class FoundingMemberReservation:
     notes: str
 
 
-FORGE_ADMIN_EMAIL: str = "aiearngrok@gmail.com"
+FORGE_ADMIN_EMAIL: str = (
+    str(os.getenv("FORGE_ADMIN_EMAIL") or "aiearngrok@gmail.com").strip().lower()
+)
 
 FORGE_FOUNDING_MEMBERS: tuple[FoundingMemberReservation, ...] = (
     FoundingMemberReservation(
-        email="aiearngrok@gmail.com",
+        email=FORGE_ADMIN_EMAIL,
         username="j",
         member_number=0,
         role="admin",
@@ -125,6 +136,7 @@ def format_member_number(member_number: int) -> str:
 # ---------------------------------------------------------------------------
 # Account Card Rules
 # ---------------------------------------------------------------------------
+
 
 def format_card_title(username: str) -> str:
     """Format the account card title. Example: 'Forge for j'"""
@@ -186,8 +198,8 @@ FORGE_RUNTIME_FILE_STORAGE_AUTHORITY: str = "server_managed_runtime"
 # Hosted Infrastructure and Provisioning Contract
 # ---------------------------------------------------------------------------
 
-FORGE_DOMAIN_REGISTRAR: str = "godaddy"
-FORGE_DNS_PROVIDER: str = "godaddy"
+FORGE_DOMAIN_REGISTRAR: str = "spaceship"
+FORGE_DNS_PROVIDER: str = "spaceship"
 FORGE_DNS_CONTROL_PLANE: str = "provider_panel"
 
 FORGE_DROPLET_PROVIDER: str = "digitalocean"
@@ -217,6 +229,113 @@ FORGE_RUNTIME_DOCKER_VOLUMES: tuple[str, ...] = (
 
 FORGE_SMTP_DELIVERY_REQUIRED: bool = True
 FORGE_BRANDED_INBOX_REQUIRED: bool = False
+
+
+# ---------------------------------------------------------------------------
+# Public Cutover and Early Operations
+# ---------------------------------------------------------------------------
+
+FORGE_LAUNCH_TAG_PREFIX: str = "forge-beta-0.1"
+FORGE_LAUNCH_TAG_ANNOTATION: str = "Forge beta 0.1 public launch"
+
+FORGE_ALLOWED_BACKUP_MODES: tuple[str, ...] = (
+    "digitalocean_backups",
+    "digitalocean_snapshot",
+)
+FORGE_DEFAULT_BACKUP_MODE: str = "digitalocean_backups"
+
+FORGE_UPTIME_HEALTH_PATH: str = "/health"
+FORGE_UPTIME_TARGET_URL: str = f"{FORGE_PUBLIC_URL}{FORGE_UPTIME_HEALTH_PATH}"
+FORGE_UPTIME_FALLBACK_URL: str = FORGE_PUBLIC_URL
+
+FORGE_FIRST_WINDOW_HOURS: int = 24
+FORGE_FIRST_WINDOW_WATCH_AREAS: tuple[str, ...] = (
+    "auth_failures",
+    "smtp_delivery",
+    "quota_enforcement",
+    "storage_growth",
+)
+
+FORGE_PHASE6_REPORT_PATH: str = "extra/reports/forge-phase6-launch-gate-latest.md"
+FORGE_PHASE7_CUTOVER_REPORT_PATH: str = "extra/reports/forge-phase7-live-ops-latest.md"
+FORGE_PHASE7_FIRST_WINDOW_ROLLBACK_NOTE_PATH: str = (
+    "extra/reports/forge-phase7-first-24h-rollback-note.md"
+)
+
+
+# ---------------------------------------------------------------------------
+# Beta 0.2 Monetization Contract
+# ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class ForgeBeta02PlanContract:
+    """Frozen public plan contract for the first paid Forge release."""
+
+    plan_id: str
+    monthly_price_cents: int
+    storage_cap_bytes: int
+    max_active_projects: int
+    max_upload_bandwidth_day_bytes: int
+    max_file_size_bytes: int
+    upload_rate_limit_count: int
+    internal_plan_key: str
+    notes: str = ""
+
+
+FORGE_BETA_02_BILLING_CURRENCY: str = "usd"
+FORGE_BETA_02_PAYMENT_PROVIDER: str = "stripe"
+FORGE_BETA_02_SUBSCRIPTION_MODEL: str = "monthly_self_serve"
+FORGE_BETA_02_ANNUAL_BILLING_ENABLED: bool = False
+FORGE_BETA_02_GOOGLE_OAUTH_REQUIRED_IF_DEFERRED: bool = False
+FORGE_BETA_02_SUBSCRIPTIONS_INCLUDE_PLATFORM_AI: bool = False
+FORGE_BETA_02_BASE_CARD_FREE: bool = True
+FORGE_BETA_02_PREMIUM_CARD_COSMETICS_IN_INITIAL_RELEASE: bool = False
+FORGE_BETA_02_OPTIONAL_MONETIZATION_EXPERIMENTS: tuple[str, ...] = (
+    "premium_card_cosmetics",
+    "vanity_username_changes",
+    "founder_bundle",
+    "gifting",
+)
+FORGE_PHASE8_MONETIZATION_REPORT_PATH: str = (
+    "extra/reports/forge-phase8-monetization-freeze-latest.md"
+)
+
+FORGE_BETA_02_PLAN_CONTRACTS: tuple[ForgeBeta02PlanContract, ...] = (
+    ForgeBeta02PlanContract(
+        plan_id="free",
+        monthly_price_cents=0,
+        storage_cap_bytes=500 * 1024 * 1024,
+        max_active_projects=3,
+        max_upload_bandwidth_day_bytes=100 * 1024 * 1024,
+        max_file_size_bytes=25 * 1024 * 1024,
+        upload_rate_limit_count=30,
+        internal_plan_key="free",
+        notes="Base identity card stays free; BYOK-only AI remains the default.",
+    ),
+    ForgeBeta02PlanContract(
+        plan_id="pro",
+        monthly_price_cents=2_000,
+        storage_cap_bytes=50 * 1024 * 1024 * 1024,
+        max_active_projects=25,
+        max_upload_bandwidth_day_bytes=5 * 1024 * 1024 * 1024,
+        max_file_size_bytes=500 * 1024 * 1024,
+        upload_rate_limit_count=120,
+        internal_plan_key="pro",
+        notes="First paid self-serve tier for heavier personal and small-team use.",
+    ),
+    ForgeBeta02PlanContract(
+        plan_id="max",
+        monthly_price_cents=6_000,
+        storage_cap_bytes=500 * 1024 * 1024 * 1024,
+        max_active_projects=100,
+        max_upload_bandwidth_day_bytes=50 * 1024 * 1024 * 1024,
+        max_file_size_bytes=5 * 1024 * 1024 * 1024,
+        upload_rate_limit_count=600,
+        internal_plan_key="enterprise",
+        notes="Public beta 0.2 name for the highest self-serve tier. Internally maps to the existing enterprise quota defaults until migration lands.",
+    ),
+)
 
 
 # ---------------------------------------------------------------------------

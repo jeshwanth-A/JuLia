@@ -70,26 +70,26 @@ describe("frontend auth guardrails", () => {
     expect(screen.queryByRole("button", { name: /Login as User/i })).not.toBeInTheDocument();
   });
 
-  it("shows local quick access buttons when explicitly enabled", async () => {
+  it("does not expose local quick access buttons when explicitly enabled", async () => {
     process.env.NEXT_PUBLIC_JULIA_DEV_MODE = "true";
     const loginPageModule = await import("./(auth)/login/page");
     const LoginPage = loginPageModule.default;
 
     render(<LoginPage />);
 
-    expect(screen.getByRole("button", { name: /Login as Dev/i })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /Login as User/i })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Login as Dev/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Login as User/i })).not.toBeInTheDocument();
   });
 
-  it("shows local quick access buttons by default on localhost", async () => {
+  it("does not expose local quick access buttons by default on localhost", async () => {
     delete process.env.NEXT_PUBLIC_JULIA_DEV_MODE;
     const loginPageModule = await import("./(auth)/login/page");
     const LoginPage = loginPageModule.default;
 
     render(<LoginPage />);
 
-    expect(screen.getByRole("button", { name: /Login as Dev/i })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /Login as User/i })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Login as Dev/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Login as User/i })).not.toBeInTheDocument();
   });
 
   it("does not expose reset token preview when dev mode is disabled", async () => {

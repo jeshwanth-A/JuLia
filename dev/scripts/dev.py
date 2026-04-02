@@ -187,6 +187,46 @@ def _command_specs() -> dict[str, list[CommandSpec]]:
                 ),
             )
         ],
+        "forge-launch-gate": [
+            CommandSpec(
+                label="Run Forge Phase 6 launch gate",
+                cwd=ROOT,
+                display_command=("python", "dev/scripts/verify.py", "--only-forge-launch-gate"),
+                command_factory=lambda: (
+                    _python(),
+                    "dev/scripts/verify.py",
+                    "--only-forge-launch-gate",
+                ),
+            )
+        ],
+        "forge-cutover": [
+            CommandSpec(
+                label="Run Forge Phase 7 cutover capture",
+                cwd=ROOT,
+                display_command=("python", "dev/scripts/verify.py", "--only-forge-cutover"),
+                command_factory=lambda: (
+                    _python(),
+                    "dev/scripts/verify.py",
+                    "--only-forge-cutover",
+                ),
+            )
+        ],
+        "forge-monetization-freeze": [
+            CommandSpec(
+                label="Run Forge Phase 8 monetization-freeze capture",
+                cwd=ROOT,
+                display_command=(
+                    "python",
+                    "dev/scripts/verify.py",
+                    "--only-forge-monetization-freeze",
+                ),
+                command_factory=lambda: (
+                    _python(),
+                    "dev/scripts/verify.py",
+                    "--only-forge-monetization-freeze",
+                ),
+            )
+        ],
         "compose-up": [
             CommandSpec(
                 label="Start the supported docker compose stack",
@@ -241,7 +281,8 @@ def main(argv: list[str] | None = None) -> int:
             "Task to run. Available tasks: "
             "install, install-backend, install-frontend, install-engine, "
             "api, web, engine, contracts, verify, focused-hardening, "
-            "phase7-integration, "
+            "phase7-integration, forge-launch-gate, forge-cutover, "
+            "forge-monetization-freeze, "
             "compose-up, compose-down."
         ),
     )

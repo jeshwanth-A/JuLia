@@ -796,8 +796,8 @@ class AgentService:
             governance_requirement.get("requires_proposal", False)
         ) and not bool(governance_requirement.get("scope_satisfied", False))
         manual_preflight = bool(raw_output.get("manual_preflight", False))
-        if not requires_approval and not manual_preflight:
-            return {}
+        saved_view_refs, viewport_preview_refs = _extract_saved_view_refs(raw_steps)
+        has_workspace_preview = bool(saved_view_refs or viewport_preview_refs)
 
         base_state = _extract_work_item_state(existing_canvas)
         base_state.update(_mapping_to_dict(current_state))
@@ -826,7 +826,6 @@ class AgentService:
             if selected_route_id:
                 base_state["selected_route_id"] = selected_route_id
                 base_state = _normalize_interaction_state(base_state)
-        saved_view_refs, viewport_preview_refs = _extract_saved_view_refs(raw_steps)
         blocks: list[InteractionBlock] = []
         route_options = self._build_route_options(
             route_candidates,
@@ -876,6 +875,29 @@ class AgentService:
                 **recommended_state,
             }
         )
+        user_choose_interaction = (
+            query_mode == "user_choose"
+            and not existing_canvas_payload
+            and (
+                meaningful_route_choice
+                or bool(relevant_tool_ids)
+                or bool(relevant_agent_ids)
+            )
+        )
+        preview_fallback = (
+            has_workspace_preview
+            and not existing_canvas_payload
+            and not route_candidates
+            and not relevant_tool_ids
+            and not relevant_agent_ids
+        )
+        if (
+            not requires_approval
+            and not manual_preflight
+            and not user_choose_interaction
+            and not preview_fallback
+        ):
+            return {}
 
         if requires_approval:
             title = self._approval_heading(
@@ -887,12 +909,16 @@ class AgentService:
                 tool_ids=relevant_tool_ids,
                 agent_ids=relevant_agent_ids,
             )
-        else:
+        elif manual_preflight:
             title = "Choose how to proceed"
             subtitle = "Manual mode is on for this request."
             summary_text = self._manual_preflight_summary_text(
                 route_candidates=route_candidates,
             )
+        else:
+            title = "Latest workspace preview"
+            subtitle = "Review the latest saved workspace state for this turn."
+            summary_text = ""
 
         if summary_text:
             blocks.append(
@@ -1290,7 +1316,23 @@ class AgentService:
     def list_agents(self) -> Dict[str, Any]:
         runtime = self._runtime()
         with runtime.agent_lock:
-            return runtime.agent_manager.list_agents()
+            manager = runtime.agent_manager
+            list_agents = getattr(manager, "list_agents", None)
+            if callable(list_agents):
+                payload = list_agents()
+                if isinstance(payload, Mapping):
+                    return dict(payload)
+            active_agent_id = None
+            getter = getattr(manager, "get_active_agent_id", None)
+            if callable(getter):
+                try:
+                    active_agent_id = getter()
+                except Exception:
+                    active_agent_id = None
+            return {
+                "active_agent_id": str(active_agent_id or "").strip() or None,
+                "agents": [],
+            }
 
     def list_adapter_manifests(self) -> Dict[str, Any]:
         runtime = self._runtime()

@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 
 import {
+  exchangeOAuthSession,
   getCurrentUser,
   loginWithPassword,
   logoutAuth,
@@ -15,6 +16,8 @@ import {
 } from "@/lib/api";
 import { createBrowserSupabaseClient } from "@/lib/supabase";
 import { getErrorMessage } from "@/lib/utils";
+
+const OAUTH_NEXT_STORAGE_KEY = "forge_oauth_next";
 
 function isAbortError(error: unknown): boolean {
   return error instanceof DOMException && error.name === "AbortError";
@@ -144,10 +147,37 @@ export function useAuth() {
     [applyAuthResponse],
   );
 
-  const signInWithGoogle = useCallback(async (): Promise<AuthUser> => {
+  const signInWithGoogle = useCallback(async (nextPath = "/workspace"): Promise<void> => {
     const payload = await startOAuth("google");
-    return applyAuthResponse(payload);
-  }, [applyAuthResponse]);
+    const url = String(payload.url ?? "").trim();
+    if (!url) {
+      throw new Error("Google sign-in is not available right now.");
+    }
+    if (typeof window !== "undefined") {
+      window.sessionStorage.setItem(OAUTH_NEXT_STORAGE_KEY, nextPath);
+      window.location.assign(url);
+    }
+  }, []);
+
+  const completeOAuthSession = useCallback(
+    async (accessToken: string, refreshToken: string): Promise<AuthUser> => {
+      const payload = await exchangeOAuthSession(accessToken, refreshToken);
+      return applyAuthResponse(payload);
+    },
+    [applyAuthResponse],
+  );
+
+  const consumeStoredOAuthNextPath = useCallback((): string => {
+    if (typeof window === "undefined") {
+      return "/workspace";
+    }
+    const stored = window.sessionStorage.getItem(OAUTH_NEXT_STORAGE_KEY);
+    window.sessionStorage.removeItem(OAUTH_NEXT_STORAGE_KEY);
+    if (!stored || !stored.startsWith("/") || stored.startsWith("//")) {
+      return "/workspace";
+    }
+    return stored;
+  }, []);
 
   const signOut = useCallback(async (): Promise<void> => {
     let failure: unknown = null;
@@ -183,6 +213,8 @@ export function useAuth() {
     signIn,
     signUp,
     signInWithGoogle,
+    completeOAuthSession,
+    consumeStoredOAuthNextPath,
     signOut,
     sendPasswordReset,
     applyPasswordReset,

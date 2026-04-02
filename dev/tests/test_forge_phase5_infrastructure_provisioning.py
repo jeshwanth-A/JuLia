@@ -15,8 +15,8 @@ def _read(relative_path: str) -> str:
 
 
 def test_phase5_infrastructure_constants_are_importable() -> None:
-    assert forge_config.FORGE_DOMAIN_REGISTRAR == "godaddy"
-    assert forge_config.FORGE_DNS_PROVIDER == "godaddy"
+    assert forge_config.FORGE_DOMAIN_REGISTRAR == "spaceship"
+    assert forge_config.FORGE_DNS_PROVIDER == "spaceship"
     assert forge_config.FORGE_DROPLET_PROVIDER == "digitalocean"
     assert forge_config.FORGE_DROPLET_VCPU == 2
     assert forge_config.FORGE_DROPLET_MEMORY_GB == 4
@@ -50,7 +50,7 @@ def test_phase5_artifacts_exist() -> None:
 
 def test_phase5_runbook_freezes_host_provider_dns_and_smtp_path() -> None:
     text = _read("dev/deploy/phase5/README.md")
-    assert "GoDaddy" in text
+    assert "Spaceship" in text
     assert "DigitalOcean" in text
     assert "Ubuntu 24.04" in text
     assert "`2 vCPU`, `4 GB RAM`" in text
@@ -62,7 +62,9 @@ def test_phase5_runbook_freezes_host_provider_dns_and_smtp_path() -> None:
     assert "SMTP" in text
 
 
-def test_phase5_bootstrap_script_installs_runtime_prerequisites_and_opens_only_expected_ports() -> None:
+def test_phase5_bootstrap_script_installs_runtime_prerequisites_and_opens_only_expected_ports() -> (
+    None
+):
     text = _read("dev/deploy/phase5/bootstrap_host.sh")
     assert "Expected Ubuntu 24.04" in text
     assert "docker-ce" in text

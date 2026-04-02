@@ -47,6 +47,51 @@ export interface CurrentUserResponse {
   expires_at?: number;
 }
 
+export interface AccountProfile {
+  user_id: string;
+  email: string;
+  username: string;
+  display_name: string;
+  avatar_url: string;
+  bio: string;
+  member_number: number;
+  member_label: string;
+  card_title: string;
+  plan_tier: string;
+  storage_used_bytes: number;
+  storage_cap_bytes: number;
+  roles: string[];
+  is_admin: boolean;
+  is_seller: boolean;
+  auth_provider_hints: string[];
+  username_last_changed_at?: string | null;
+  username_can_change_at?: string | null;
+  username_change_cooldown_days: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface AccountSessionRecord {
+  id: string;
+  provider?: string | null;
+  created_at: string;
+  last_active_at: string;
+  revoked?: boolean;
+}
+
+export interface AccountSessionsResponse {
+  count: number;
+  sessions: AccountSessionRecord[];
+}
+
+export interface AccountLimitsResponse {
+  plan: Record<string, unknown>;
+  quota_policy: Record<string, unknown>;
+  upload_policy: Record<string, unknown>;
+  abuse_state: Record<string, unknown>;
+  spend_summary: Record<string, unknown>;
+}
+
 export interface PasswordResetRequestResponse {
   sent: boolean;
   expires_in_seconds?: number;
@@ -148,6 +193,11 @@ export interface ToolRecord {
 
 export interface ToolsListResponse {
   tools: ToolRecord[];
+}
+
+export interface OAuthStartResponse {
+  provider?: string;
+  url?: string;
 }
 
 export interface ToolUpdateResponse {
@@ -883,13 +933,56 @@ export function signupWithPassword(email: string, password: string, name = "") {
 }
 
 export function startOAuth(provider: "google" | "github") {
-  return request<AuthResponse>(`/api/auth/oauth/${provider}`, {
+  return request<OAuthStartResponse>(`/api/auth/oauth/${provider}`, {
     method: "POST",
+  });
+}
+
+export function exchangeOAuthSession(accessToken: string, refreshToken: string) {
+  return request<AuthResponse>("/api/auth/oauth/session", {
+    method: "POST",
+    body: JSON.stringify({
+      access_token: accessToken,
+      refresh_token: refreshToken,
+    }),
   });
 }
 
 export function getCurrentUser(signal?: AbortSignal) {
   return request<CurrentUserResponse>("/api/auth/me", { signal });
+}
+
+export function getAccountProfile(signal?: AbortSignal) {
+  return request<AccountProfile>("/api/account/profile", { signal });
+}
+
+export function updateAccountProfile(payload: {
+  username?: string;
+  display_name?: string;
+  avatar_url?: string;
+  bio?: string;
+}) {
+  return request<AccountProfile>("/api/account/profile", {
+    method: "PATCH",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function getAccountSessions(signal?: AbortSignal) {
+  return request<AccountSessionsResponse>("/api/account/sessions", { signal });
+}
+
+export function revokeAccountSession(sessionId: string) {
+  return request<{ session_id: string; revoked: boolean }>(
+    `/api/account/sessions/${encodeURIComponent(sessionId)}`,
+    {
+      method: "DELETE",
+    },
+  );
+}
+
+export function getAccountLimits(signal?: AbortSignal) {
+  return request<AccountLimitsResponse>("/api/account/limits", { signal });
 }
 
 export function logoutAuth() {
@@ -2586,9 +2679,5 @@ export function repairUsage(targetUserId: string, payload: UsageRepairRequest) {
 }
 
 export function updateUsername(username: string) {
-  return request<Record<string, unknown>>("/api/account/username", {
-    method: "PUT",
-    body: JSON.stringify({ username }),
-  });
+  return updateAccountProfile({ username });
 }
-
