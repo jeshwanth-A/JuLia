@@ -508,13 +508,19 @@ def _public_user_payload_from_fields(
     roles: list[str] | None = None,
     auth_provider: str | None = None,
 ) -> Dict[str, Any]:
-    identity = _persistence().ensure_account_identity(
-        user_id,
-        email=str(email).strip().lower(),
-        display_name=str(name).strip(),
-        auth_provider=auth_provider,
-        roles=list(roles or []),
-    )
+    identity: Dict[str, Any] | None = None
+    try:
+        identity = _persistence().ensure_account_identity(
+            user_id,
+            email=str(email).strip().lower(),
+            display_name=str(name).strip(),
+            auth_provider=auth_provider,
+            roles=list(roles or []),
+        )
+    except Exception:
+        pass
+    if identity is None:
+        identity = {}
     merged_roles = _merged_roles(list(roles or []), identity.get("roles"))
     display_name = str(identity.get("display_name", "")).strip() or str(name).strip()
     payload: Dict[str, Any] = {

@@ -257,6 +257,9 @@ def login(
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except PermissionError as exc:
         raise HTTPException(status_code=401, detail=str(exc)) from exc
+    except RuntimeError as exc:
+        log_event(logger, "auth_login_infra_error", error=str(exc))
+        raise HTTPException(status_code=503, detail="Authentication service is temporarily unavailable. Please try again.") from exc
 
 
 @router.post("/signup")
@@ -285,6 +288,9 @@ def signup(
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except PermissionError as exc:
         raise HTTPException(status_code=403, detail=str(exc)) from exc
+    except RuntimeError as exc:
+        log_event(logger, "auth_signup_infra_error", error=str(exc))
+        raise HTTPException(status_code=503, detail="Authentication service is temporarily unavailable. Please try again.") from exc
 
 
 @router.post("/oauth/{provider}")

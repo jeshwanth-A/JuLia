@@ -560,10 +560,16 @@ def _normalize_marketplace_item(row: Dict[str, Any]) -> Dict[str, Any]:
 
 
 def _get_supabase_client() -> Any | None:
-    key = _supabase_key()
-    if not _looks_like_jwt(key):
+    url = _supabase_url()
+    if not url:
         return None
-    return get_supabase_client(_supabase_url(), _supabase_key())
+    # Prefer service-role key (bypasses RLS), fall back to anon key.
+    for key in (_supabase_service_key(), _supabase_public_key()):
+        if _looks_like_jwt(key):
+            client = get_supabase_client(url, key)
+            if client is not None:
+                return client
+    return None
 
 
 def _service_role_rest_headers() -> Dict[str, str] | None:
@@ -628,7 +634,7 @@ class PersistenceService:
                 "JULIA_PERSISTENCE_MODE=supabase requires SUPABASE_URL and key configuration."
             )
 
-        if _is_production_mode() and (not _supabase_service_key() or client is None):
+        if _is_production_mode() and client is None:
             raise RuntimeError(
                 "Supabase persistence is required in production. Configure SUPABASE_URL and keys."
             )
