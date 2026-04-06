@@ -35,7 +35,7 @@ class AvatarUploadRequest(BaseModel):
 
 
 class ForgeNameRequest(BaseModel):
-    forge_name: str = Field(min_length=3, max_length=48)
+    forge_name: str = Field(min_length=1, max_length=48)
 
 
 class ProjectSettingsPatchRequest(BaseModel):

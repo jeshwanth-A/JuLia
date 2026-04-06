@@ -78,6 +78,8 @@ export default function ForgeSetupPage() {
                 className="route-input auth-input"
                 disabled={loading || submitting}
                 id="forge-setup-name"
+                maxLength={48}
+                minLength={1}
                 onChange={(event) => setForgeName(event.target.value)}
                 placeholder=" "
                 required
@@ -87,7 +89,7 @@ export default function ForgeSetupPage() {
               <label htmlFor="forge-setup-name">Forge Name</label>
             </div>
             <p className="route-empty">
-              Allowed: letters, numbers, spaces, hyphens, and underscores. Uniqueness is case-insensitive.
+              Allowed: letters, numbers, spaces, hyphens, and underscores. You can use 1 to 48 characters.
             </p>
             <button
               className="route-btn route-btn--primary auth-submit-btn"

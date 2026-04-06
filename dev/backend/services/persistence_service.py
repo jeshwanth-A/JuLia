@@ -106,6 +106,15 @@ def _string_list(value: Any) -> List[str]:
     return [str(item).strip() for item in value if str(item).strip()]
 
 
+def _is_missing_supabase_table_error(exc: Exception, table_name: str) -> bool:
+    message = str(exc)
+    return (
+        "PGRST205" in message
+        and f"public.{table_name}" in message
+        and "schema cache" in message
+    )
+
+
 def _default_quota_policies() -> Dict[str, Dict[str, Any]]:
     return {
         "free": {
@@ -228,8 +237,8 @@ def _normalize_forge_name_display(value: Any) -> str:
     token = re.sub(r"\s+", " ", token).strip(" -_")
     if len(token) > 48:
         token = token[:48].rstrip(" -_")
-    if len(token) < 3:
-        raise ValueError("Forge name must be at least 3 characters.")
+    if len(token) < 1:
+        raise ValueError("Forge name must be at least 1 character.")
     if not any(char.isalnum() for char in token):
         raise ValueError("Forge name must contain letters or numbers.")
     return token
@@ -1082,6 +1091,10 @@ class PersistenceService:
                 .execute()
             )
         except Exception as exc:
+            if _is_missing_supabase_table_error(exc, "user_personalization_profiles"):
+                with _LOCAL_LOCK:
+                    payload = _LOCAL_USER_PROFILES.get(token)
+                    return deepcopy(payload) if isinstance(payload, dict) else None
             raise RuntimeError(f"Failed to fetch user profile: {exc}") from exc
 
         rows = response.data or []
@@ -1111,6 +1124,11 @@ class PersistenceService:
                 .execute()
             )
         except Exception as exc:
+            if _is_missing_supabase_table_error(exc, "user_personalization_profiles"):
+                with _LOCAL_LOCK:
+                    _LOCAL_USER_PROFILES[token] = payload
+                    _persist_local_state()
+                    return deepcopy(payload)
             raise RuntimeError(f"Failed to save user profile: {exc}") from exc
 
         rows = response.data or []
@@ -1137,6 +1155,11 @@ class PersistenceService:
                 .execute()
             )
         except Exception as exc:
+            if _is_missing_supabase_table_error(exc, "user_personalization_profiles"):
+                with _LOCAL_LOCK:
+                    _LOCAL_USER_PROFILES.pop(token, None)
+                    _persist_local_state()
+                return {"user_id": token, "deleted": True}
             raise RuntimeError(f"Failed to delete user profile: {exc}") from exc
         return {"user_id": token, "deleted": True}
 
@@ -1165,6 +1188,10 @@ class PersistenceService:
                 .execute()
             )
         except Exception as exc:
+            if _is_missing_supabase_table_error(exc, "project_personalization_profiles"):
+                with _LOCAL_LOCK:
+                    payload = _LOCAL_PROJECT_PROFILES.get(user_token, {}).get(project_token)
+                    return deepcopy(payload) if isinstance(payload, dict) else None
             raise RuntimeError(f"Failed to fetch project profile: {exc}") from exc
 
         rows = response.data or []
@@ -1208,6 +1235,11 @@ class PersistenceService:
                 .execute()
             )
         except Exception as exc:
+            if _is_missing_supabase_table_error(exc, "project_personalization_profiles"):
+                with _LOCAL_LOCK:
+                    _LOCAL_PROJECT_PROFILES.setdefault(user_token, {})[project_token] = payload
+                    _persist_local_state()
+                    return deepcopy(payload)
             raise RuntimeError(f"Failed to save project profile: {exc}") from exc
 
         rows = response.data or []
@@ -1243,6 +1275,16 @@ class PersistenceService:
                 .execute()
             )
         except Exception as exc:
+            if _is_missing_supabase_table_error(exc, "project_personalization_profiles"):
+                with _LOCAL_LOCK:
+                    bucket = _LOCAL_PROJECT_PROFILES.get(user_token, {})
+                    bucket.pop(project_token, None)
+                    _persist_local_state()
+                return {
+                    "user_id": user_token,
+                    "project_id": project_token,
+                    "deleted": True,
+                }
             raise RuntimeError(f"Failed to delete project profile: {exc}") from exc
         return {
             "user_id": user_token,
@@ -1269,6 +1311,10 @@ class PersistenceService:
                 .execute()
             )
         except Exception as exc:
+            if _is_missing_supabase_table_error(exc, "personalization_proposals"):
+                with _LOCAL_LOCK:
+                    rows = list(_LOCAL_PERSONALIZATION_PROPOSALS.get(token, {}).values())
+                    return [deepcopy(_json_object(row)) for row in rows]
             raise RuntimeError(
                 f"Failed to list personalization proposals: {exc}"
             ) from exc
@@ -1306,6 +1352,13 @@ class PersistenceService:
                 .execute()
             )
         except Exception as exc:
+            if _is_missing_supabase_table_error(exc, "personalization_proposals"):
+                with _LOCAL_LOCK:
+                    _LOCAL_PERSONALIZATION_PROPOSALS.setdefault(user_token, {})[
+                        proposal_token
+                    ] = payload
+                    _persist_local_state()
+                    return deepcopy(payload)
             raise RuntimeError(
                 f"Failed to save personalization proposal: {exc}"
             ) from exc
@@ -1343,6 +1396,12 @@ class PersistenceService:
                 .execute()
             )
         except Exception as exc:
+            if _is_missing_supabase_table_error(exc, "personalization_proposals"):
+                with _LOCAL_LOCK:
+                    bucket = _LOCAL_PERSONALIZATION_PROPOSALS.get(user_token, {})
+                    bucket.pop(proposal_token, None)
+                    _persist_local_state()
+                return {"proposal_id": proposal_token, "deleted": True}
             raise RuntimeError(
                 f"Failed to delete personalization proposal: {exc}"
             ) from exc
@@ -1368,6 +1427,11 @@ class PersistenceService:
                 .execute()
             )
         except Exception as exc:
+            if _is_missing_supabase_table_error(exc, "personalization_corrections"):
+                with _LOCAL_LOCK:
+                    rows = list(_LOCAL_PERSONALIZATION_CORRECTIONS.get(token, {}).values())
+                rows.sort(key=lambda row: str(row.get("timestamp", "")), reverse=True)
+                return [deepcopy(_json_object(row)) for row in rows]
             raise RuntimeError(
                 f"Failed to list personalization corrections: {exc}"
             ) from exc
@@ -1405,6 +1469,13 @@ class PersistenceService:
                 .execute()
             )
         except Exception as exc:
+            if _is_missing_supabase_table_error(exc, "personalization_corrections"):
+                with _LOCAL_LOCK:
+                    _LOCAL_PERSONALIZATION_CORRECTIONS.setdefault(user_token, {})[
+                        correction_token
+                    ] = payload
+                    _persist_local_state()
+                    return deepcopy(payload)
             raise RuntimeError(
                 f"Failed to save personalization correction: {exc}"
             ) from exc
@@ -1441,6 +1512,11 @@ class PersistenceService:
                 .execute()
             )
         except Exception as exc:
+            if _is_missing_supabase_table_error(exc, "personalization_learning_events"):
+                with _LOCAL_LOCK:
+                    rows = list(_LOCAL_PERSONALIZATION_EVENTS.get(token, {}).values())
+                rows.sort(key=lambda row: str(row.get("created_at", "")), reverse=True)
+                return [deepcopy(_json_object(row)) for row in rows[:count]]
             raise RuntimeError(
                 f"Failed to list personalization learning events: {exc}"
             ) from exc
@@ -1478,6 +1554,13 @@ class PersistenceService:
                 .execute()
             )
         except Exception as exc:
+            if _is_missing_supabase_table_error(exc, "personalization_learning_events"):
+                with _LOCAL_LOCK:
+                    _LOCAL_PERSONALIZATION_EVENTS.setdefault(user_token, {})[
+                        event_token
+                    ] = payload
+                    _persist_local_state()
+                    return deepcopy(payload)
             raise RuntimeError(
                 f"Failed to save personalization learning event: {exc}"
             ) from exc
@@ -2011,7 +2094,16 @@ class PersistenceService:
             raise RuntimeError(f"Failed to fetch account plan: {exc}") from exc
         rows = response.data or []
         if not rows:
-            return self.upsert_account_plan(token, {})
+            try:
+                response = (
+                    self._client.table("account_plan")
+                    .upsert(default_payload, on_conflict="user_id")
+                    .execute()
+                )
+            except Exception as exc:
+                raise RuntimeError(f"Failed to initialize account plan: {exc}") from exc
+            rows = response.data or []
+            return _json_object(rows[0]) if rows else deepcopy(default_payload)
         payload = _json_object(rows[0])
         payload.setdefault("quota_overrides", {})
         payload.setdefault("upload_policy_overrides", {})
