@@ -40,6 +40,7 @@ function toAuthUser(value: {
   forge_name?: string | null;
   card_title?: string | null;
   needs_forge_setup?: unknown;
+  member_number?: unknown;
   user_metadata?: unknown;
   app_metadata?: unknown;
   roles?: unknown;
