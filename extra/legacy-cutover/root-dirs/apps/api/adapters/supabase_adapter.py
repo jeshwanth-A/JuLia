@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 from threading import RLock
 from typing import Any, Dict
 
@@ -22,7 +23,7 @@ def get_supabase_client(url: str, key: str) -> Any | None:
     key_token = str(key).strip()
     if not url_token or not key_token:
         return None
-    cache_key = f"{url_token}::{key_token[:10]}"
+    cache_key = f"{url_token}::{hashlib.sha256(key_token.encode('utf-8')).hexdigest()}"
     with _LOCK:
         client = _CLIENTS.get(cache_key)
         if client is None:
@@ -34,4 +35,3 @@ def get_supabase_client(url: str, key: str) -> Any | None:
 def clear_supabase_clients() -> None:
     with _LOCK:
         _CLIENTS.clear()
-

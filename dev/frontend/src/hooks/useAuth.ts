@@ -36,6 +36,10 @@ function toAuthUser(value: {
   id: string;
   email?: string | null;
   name?: string | null;
+  username?: string | null;
+  forge_name?: string | null;
+  card_title?: string | null;
+  needs_forge_setup?: unknown;
   user_metadata?: unknown;
   app_metadata?: unknown;
   roles?: unknown;
@@ -67,6 +71,10 @@ function toAuthUser(value: {
     id: String(value.id),
     email: String(value.email ?? ""),
     name: String(name ?? ""),
+    username: String(value.username ?? "").trim() || undefined,
+    forge_name: String(value.forge_name ?? "").trim() || undefined,
+    card_title: String(value.card_title ?? "").trim() || undefined,
+    needs_forge_setup: Boolean(value.needs_forge_setup),
     roles,
     is_admin: isAdmin,
     is_seller: isSeller,
@@ -164,8 +172,8 @@ export function useAuth() {
   );
 
   const signUp = useCallback(
-    async (email: string, password: string, name = ""): Promise<AuthUser> => {
-      const payload = await signupWithPassword(email, password, name);
+    async (email: string, password: string, name = "", username = ""): Promise<AuthUser> => {
+      const payload = await signupWithPassword(email, password, name, username);
       return applyAuthResponse(payload);
     },
     [applyAuthResponse],

@@ -34,6 +34,10 @@ class AvatarUploadRequest(BaseModel):
     size_bytes: int = Field(ge=0, le=10_000_000_000)
 
 
+class ForgeNameRequest(BaseModel):
+    forge_name: str = Field(min_length=3, max_length=48)
+
+
 class ProjectSettingsPatchRequest(BaseModel):
     default_model: str | None = None
     default_agent: str | None = None
@@ -73,6 +77,19 @@ def update_profile(
     return service.update_profile(
         current_user["id"],
         payload.model_dump(exclude_none=True),
+        current_user=current_user,
+    )
+
+
+@router.post("/forge-name")
+def set_forge_name(
+    payload: ForgeNameRequest,
+    current_user: Dict[str, Any] = Depends(get_current_user),
+    service: MarketplaceAccountServicePort = Depends(get_marketplace_account_service),
+) -> Dict[str, Any]:
+    return service.set_forge_name(
+        current_user["id"],
+        payload.forge_name,
         current_user=current_user,
     )
 

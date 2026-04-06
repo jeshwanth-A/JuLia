@@ -14,6 +14,10 @@ vi.mock("@/hooks/useKeyboardScroll", () => ({
   useKeyboardScroll: () => {},
 }));
 
+vi.mock("@/components/account/RequireForgeName", () => ({
+  RequireForgeName: ({ children }: { children: React.ReactNode }) => <>{children}</>,
+}));
+
 vi.mock("@/lib/toast", () => ({
   toast: {
     error: vi.fn(),
@@ -39,12 +43,13 @@ describe("AccountPage", () => {
       user_id: "forge-user-1",
       email: "maker@example.com",
       username: "maker",
+      forge_name: "Foundry",
       display_name: "Forge Maker",
       avatar_url: "",
       bio: "",
       member_number: 12,
       member_label: "12",
-      card_title: "Forge for maker",
+      card_title: "Forge for Foundry",
       plan_tier: "free",
       storage_used_bytes: 12 * 1024 * 1024,
       storage_cap_bytes: 500 * 1024 * 1024,
@@ -52,6 +57,8 @@ describe("AccountPage", () => {
       is_admin: false,
       is_seller: false,
       auth_provider_hints: ["password"],
+      forge_name_set_at: "2026-04-01T08:30:00+00:00",
+      needs_forge_name: false,
       username_last_changed_at: null,
       username_can_change_at: null,
       username_change_cooldown_days: 30,
@@ -91,12 +98,13 @@ describe("AccountPage", () => {
       user_id: "forge-user-1",
       email: "maker@example.com",
       username: "builder",
+      forge_name: "Foundry",
       display_name: "Forge Maker",
       avatar_url: "",
       bio: "",
       member_number: 12,
       member_label: "12",
-      card_title: "Forge for builder",
+      card_title: "Forge for Foundry",
       plan_tier: "free",
       storage_used_bytes: 12 * 1024 * 1024,
       storage_cap_bytes: 500 * 1024 * 1024,
@@ -104,6 +112,8 @@ describe("AccountPage", () => {
       is_admin: false,
       is_seller: false,
       auth_provider_hints: ["password"],
+      forge_name_set_at: "2026-04-01T08:30:00+00:00",
+      needs_forge_name: false,
       username_last_changed_at: "2026-04-01T10:00:00+00:00",
       username_can_change_at: "2026-05-01T10:00:00+00:00",
       username_change_cooldown_days: 30,
@@ -115,8 +125,9 @@ describe("AccountPage", () => {
   it("renders the Forge beta account card, quota messaging, and sessions", async () => {
     render(<AccountPage />);
 
-    expect(await screen.findByText("Forge for maker")).toBeInTheDocument();
+    expect(await screen.findByText("Forge for Foundry")).toBeInTheDocument();
     expect(screen.getByText("Forge Maker")).toBeInTheDocument();
+    expect(screen.getByText("Forge name: Foundry")).toBeInTheDocument();
     expect(screen.getByText("Member #12")).toBeInTheDocument();
     expect(screen.getByText("FREE")).toBeInTheDocument();
     expect(screen.getByText("Email + password")).toBeInTheDocument();
@@ -129,7 +140,7 @@ describe("AccountPage", () => {
   it("updates the username through the account profile endpoint", async () => {
     render(<AccountPage />);
 
-    expect(await screen.findByText("Forge for maker")).toBeInTheDocument();
+    expect(await screen.findByText("Forge for Foundry")).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Edit" }));
     fireEvent.change(screen.getByPlaceholderText("New username"), {
@@ -141,7 +152,7 @@ describe("AccountPage", () => {
       expect(api.updateAccountProfile).toHaveBeenCalledWith({ username: "builder" });
     });
 
-    expect(await screen.findByText("Forge for builder")).toBeInTheDocument();
+    expect(await screen.findByText("Forge for Foundry")).toBeInTheDocument();
     expect(screen.getByText(/Username cooldown active until/i)).toBeInTheDocument();
   });
 });

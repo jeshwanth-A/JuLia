@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { useGlobalShortcuts } from "@/hooks/useGlobalShortcuts";
+import { RequireForgeName } from "@/components/account/RequireForgeName";
 import { AppHeader } from "@/components/layout/AppHeader";
 import { ConfirmDialog } from "@/components/common/ConfirmDialog";
 import {
@@ -339,7 +340,8 @@ export default function ProjectsPage() {
   }, []);
 
   return (
-    <main className="route-shell app-bg">
+    <RequireForgeName>
+      <main className="route-shell app-bg">
       <AppHeader
         title="Projects"
         subtitle="Create, load, and switch between saved workspace projects."
@@ -557,6 +559,7 @@ export default function ProjectsPage() {
         title="Delete this project?"
         tone="danger"
       />
-    </main>
+      </main>
+    </RequireForgeName>
   );
 }

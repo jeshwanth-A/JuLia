@@ -4,6 +4,7 @@ import { ConsoleShell } from "@/components/common/ConsoleShell";
 
 const ADMIN_NAV_LINKS = [
   { href: "/admin", label: "Dashboard", note: "Platform health, queue pressure, and trust posture." },
+  { href: "/admin/monitor", label: "Monitor", note: "Infrastructure, runtime, and persistence readiness." },
   { href: "/admin/submissions", label: "Submissions", note: "Approve, reject, and request seller changes." },
   { href: "/admin/sellers", label: "Sellers", note: "Approve, suspend, and reinstate creators." },
   { href: "/admin/finance", label: "Finance", note: "Refunds, disputes, and reconciliation runs." },

@@ -1,7 +1,9 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 
+import { RequireForgeName } from "@/components/account/RequireForgeName";
 import { AppHeader } from "@/components/layout/AppHeader";
 import { useGlobalShortcuts } from "@/hooks/useGlobalShortcuts";
 import { useKeyboardScroll } from "@/hooks/useKeyboardScroll";
@@ -143,27 +145,28 @@ export default function AccountPage() {
   const userInitial = (profile?.display_name || profile?.email || "?").trim().charAt(0).toUpperCase() || "?";
 
   return (
-    <main className="route-shell app-bg">
-      <AppHeader
-        title="Account"
-        subtitle="Manage your Forge beta identity, sessions, and storage limits."
-        backLink={{ href: "/workspace", label: "Back" }}
-      />
+    <RequireForgeName>
+      <main className="route-shell app-bg">
+        <AppHeader
+          title="Account"
+          subtitle="Manage your Forge identity, sessions, and storage limits."
+          backLink={{ href: "/workspace", label: "Back" }}
+        />
 
-      <section className="route-content route-content--scrollable" data-keyboard-scroll="true" tabIndex={0}>
-        {error ? <p className="route-error">{error}</p> : null}
-        {isLoading ? (
-          <div className="route-skeleton-grid" aria-busy="true" aria-live="polite">
-            <article className="route-card route-stack route-skeleton--card">
-              <div className="route-skeleton route-skeleton--title" />
-              <div className="route-skeleton route-skeleton--text" />
-            </article>
-          </div>
-        ) : (
-          <div className="route-stack">
-            <section className="route-card">
-              <h2 className="route-card-title">{profile?.card_title || "Forge account"}</h2>
-              <div className="route-inline" style={{ marginTop: "1rem", alignItems: "flex-start" }}>
+        <section className="route-content route-content--scrollable" data-keyboard-scroll="true" tabIndex={0}>
+          {error ? <p className="route-error">{error}</p> : null}
+          {isLoading ? (
+            <div className="route-skeleton-grid" aria-busy="true" aria-live="polite">
+              <article className="route-card route-stack route-skeleton--card">
+                <div className="route-skeleton route-skeleton--title" />
+                <div className="route-skeleton route-skeleton--text" />
+              </article>
+            </div>
+          ) : (
+            <div className="route-stack">
+              <section className="route-card">
+                <h2 className="route-card-title">{profile?.card_title || "Forge account"}</h2>
+                <div className="route-inline" style={{ marginTop: "1rem", alignItems: "flex-start" }}>
                 <div
                   style={{
                     width: "64px",
@@ -186,6 +189,19 @@ export default function AccountPage() {
                     {profile?.display_name || "No name set"}
                   </h3>
                   <p className="route-empty" style={{ marginBottom: "0.75rem" }}>{profile?.email}</p>
+
+                  <div className="route-inline" style={{ alignItems: "center", flexWrap: "wrap", marginBottom: "0.75rem" }}>
+                    <p className="route-empty" style={{ fontSize: "0.8rem", margin: 0 }}>
+                      Forge name: {profile?.forge_name || "Not set"}
+                    </p>
+                    {profile?.forge_name ? (
+                      <span className="route-chip">Locked</span>
+                    ) : (
+                      <Link className="route-text-link" href="/forge/setup">
+                        Set Forge name
+                      </Link>
+                    )}
+                  </div>
 
                   {isEditingUsername ? (
                     <form
@@ -253,7 +269,7 @@ export default function AccountPage() {
                   </div>
                 </div>
               </div>
-            </section>
+              </section>
 
             <section className="route-grid-2">
               <article className="route-card route-stack">
@@ -340,9 +356,10 @@ export default function AccountPage() {
                 )}
               </div>
             </section>
-          </div>
-        )}
-      </section>
-    </main>
+            </div>
+          )}
+        </section>
+      </main>
+    </RequireForgeName>
   );
 }

@@ -25,6 +25,9 @@ export interface AuthUser {
   email: string;
   name: string;
   username?: string;
+  forge_name?: string;
+  card_title?: string;
+  needs_forge_setup?: boolean;
   member_number?: number;
   plan_tier?: string;
   storage_used?: number;
@@ -53,6 +56,7 @@ export interface AccountProfile {
   user_id: string;
   email: string;
   username: string;
+  forge_name: string;
   display_name: string;
   avatar_url: string;
   bio: string;
@@ -66,6 +70,8 @@ export interface AccountProfile {
   is_admin: boolean;
   is_seller: boolean;
   auth_provider_hints: string[];
+  forge_name_set_at?: string | null;
+  needs_forge_name: boolean;
   username_last_changed_at?: string | null;
   username_can_change_at?: string | null;
   username_change_cooldown_days: number;
@@ -930,10 +936,10 @@ export function loginWithPassword(email: string, password: string) {
   });
 }
 
-export function signupWithPassword(email: string, password: string, name = "") {
+export function signupWithPassword(email: string, password: string, name = "", username = "") {
   return request<AuthResponse>("/api/auth/signup", {
     method: "POST",
-    body: JSON.stringify({ email, password, name }),
+    body: JSON.stringify({ email, password, name, username }),
   });
 }
 
@@ -970,6 +976,13 @@ export function updateAccountProfile(payload: {
   return request<AccountProfile>("/api/account/profile", {
     method: "PATCH",
     body: JSON.stringify(payload),
+  });
+}
+
+export function setAccountForgeName(forgeName: string) {
+  return request<AccountProfile>("/api/account/forge-name", {
+    method: "POST",
+    body: JSON.stringify({ forge_name: forgeName }),
   });
 }
 
@@ -2640,6 +2653,10 @@ export function emergencyListingAction(pluginId: string, payload: EmergencyListi
 
 export function getPlatformHealth(signal?: AbortSignal) {
   return request<Record<string, unknown>>("/api/admin/platform-health", { signal });
+}
+
+export function getInfrastructureMonitor(signal?: AbortSignal) {
+  return request<Record<string, unknown>>("/api/admin/infrastructure-monitor", { signal });
 }
 
 export function exportAudit(page = 1, perPage = 100, actorId?: string | null, actionType?: string | null, signal?: AbortSignal) {

@@ -2,14 +2,34 @@
 
 from __future__ import annotations
 
+from datetime import datetime, timezone
+import os
+from pathlib import Path
+import shutil
+import socket
 from typing import Any, Dict
+from urllib.parse import urlparse
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
 from dev.backend.routers.deps import ErrorHandlingRoute, get_current_user
+from dev.backend.services.auth_service import (
+    _auth_mode,
+    _supabase_public_key,
+    _supabase_service_key,
+    _supabase_url,
+)
 from dev.backend.services.container import get_admin_backoffice_service
 from dev.backend.services.contracts import AdminBackofficeServicePort
+from dev.backend.services.opencode_engine_service import (
+    _host as _opencode_host,
+    _port as _opencode_port,
+    is_opencode_healthy,
+    should_autostart_opencode,
+)
+from dev.backend.services.persistence_service import PersistenceService, _persistence_mode
+from JuLia.system.kernel.paths import USER_STATE_ROOT, ensure_canonical_roots
 
 
 router = APIRouter(
@@ -72,6 +92,92 @@ class UsageRepairRequest(BaseModel):
     active_project_count: int | None = Field(default=None, ge=0)
     daily_upload_bytes: int | None = Field(default=None, ge=0)
     recompute: bool = False
+
+
+def _utc_now() -> str:
+    return datetime.now(timezone.utc).replace(microsecond=0).isoformat()
+
+
+def _directory_size_bytes(path: Path) -> int:
+    total = 0
+    if not path.exists():
+        return 0
+    for entry in path.rglob("*"):
+        if not entry.is_file():
+            continue
+        try:
+            total += int(entry.stat().st_size)
+        except OSError:
+            continue
+    return max(0, total)
+
+
+def _build_infrastructure_monitor_payload() -> Dict[str, Any]:
+    ensure_canonical_roots()
+    user_root = USER_STATE_ROOT
+    environment_token = str(
+        os.getenv("JULIA_ENV")
+        or os.getenv("APP_ENV")
+        or os.getenv("ENV")
+        or os.getenv("PYTHON_ENV")
+        or ""
+    ).strip().lower()
+    try:
+        disk = shutil.disk_usage(user_root)
+    except OSError:
+        disk = shutil.disk_usage(user_root.anchor or ".")
+
+    supabase_url = _supabase_url()
+    persistence_status: Dict[str, Any] = {
+        "mode": _persistence_mode(),
+        "supabase_url": supabase_url,
+        "supabase_host": urlparse(supabase_url).netloc if supabase_url else "",
+        "supabase_url_configured": bool(supabase_url),
+        "service_role_configured": bool(_supabase_service_key()),
+        "anon_key_configured": bool(_supabase_public_key()),
+        "ready": False,
+        "using_supabase": False,
+        "status": "checking",
+    }
+    try:
+        persistence = PersistenceService()
+        persistence_status["ready"] = True
+        persistence_status["using_supabase"] = persistence.using_supabase
+        persistence_status["status"] = (
+            "ok" if persistence.using_supabase else "degraded"
+        )
+    except Exception as exc:
+        persistence_status["status"] = "misconfigured"
+        persistence_status["error"] = str(exc)
+
+    opencode_healthy = is_opencode_healthy()
+    return {
+        "checked_at": _utc_now(),
+        "environment": {
+            "julia_env": environment_token,
+            "auth_mode": _auth_mode(),
+            "hostname": socket.gethostname(),
+            "forge_domain": str(os.getenv("FORGE_DOMAIN", "")).strip(),
+            "web_base_url": str(os.getenv("WEB_BASE_URL", "")).strip(),
+        },
+        "persistence": persistence_status,
+        "opencode": {
+            "host": _opencode_host(),
+            "port": _opencode_port(),
+            "healthy": opencode_healthy,
+            "status": "online" if opencode_healthy else "offline",
+            "autostart_enabled": should_autostart_opencode(
+                is_production=environment_token in {"prod", "production"}
+            ),
+        },
+        "storage": {
+            "user_state_root": str(user_root),
+            "user_state_bytes": _directory_size_bytes(user_root),
+            "disk_total_bytes": int(disk.total),
+            "disk_used_bytes": int(disk.used),
+            "disk_free_bytes": int(disk.free),
+        },
+    }
 
 
 def _map_errors(exc: Exception) -> HTTPException:
@@ -336,6 +442,15 @@ def get_platform_health(
         user_id=current_user["id"],
         is_admin=bool(current_user.get("is_admin")),
     )
+
+
+@router.get("/infrastructure-monitor")
+def get_infrastructure_monitor(
+    current_user: Dict[str, Any] = Depends(get_current_user),
+) -> Dict[str, Any]:
+    if not bool(current_user.get("is_admin")):
+        raise HTTPException(status_code=403, detail="Admin access is required.")
+    return _build_infrastructure_monitor_payload()
 
 
 @router.get("/audit")

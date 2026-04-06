@@ -60,6 +60,7 @@ class SignupRequest(AuthPayload):
     email: str
     password: str = Field(min_length=8, max_length=4096)
     name: str = Field(default="", max_length=200)
+    username: str = Field(default="", max_length=32)
 
     @field_validator("email")
     @classmethod
@@ -276,7 +277,12 @@ def signup(
             "auth_signup_attempt",
             email_hash=_obfuscated_identifier(payload.email),
         )
-        result = service.signup(payload.email, payload.password, payload.name)
+        result = service.signup(
+            payload.email,
+            payload.password,
+            payload.name,
+            payload.username,
+        )
         _set_session_cookies(response, result)
         log_event(
             logger,

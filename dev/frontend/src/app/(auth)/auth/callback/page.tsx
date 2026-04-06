@@ -63,12 +63,16 @@ export default function OAuthCallbackPage() {
           throw new Error("Google sign-in did not return a valid session.");
         }
 
-        await completeOAuthSession(accessToken, refreshToken);
+        const authUser = await completeOAuthSession(accessToken, refreshToken);
         if (typeof window !== "undefined") {
           window.history.replaceState({}, "", "/auth/callback");
         }
         if (!cancelled) {
-          router.replace(consumeStoredOAuthNextPath());
+          router.replace(
+            authUser.needs_forge_setup
+              ? "/forge/setup"
+              : consumeStoredOAuthNextPath(),
+          );
         }
       } catch (cause) {
         if (!cancelled) {

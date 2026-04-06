@@ -3,6 +3,10 @@
 This file packages the Phase 8 convenience layer around JuLia's existing
 commands. The wrappers are intentionally thin:
 
+Forge production deployment and operator guide:
+
+- `extra/docs/forge-production-runbook.md`
+
 - `python dev/scripts/dev.py <task>` forwards to the documented repo commands
 - `make <target>` is an optional facade over the same Python wrapper
 - `docker compose up --build` starts the supported container stack with the

@@ -9,7 +9,13 @@ from typing import Any, Dict, List, Literal, Protocol
 class AuthServicePort(Protocol):
     def login(self, email: str, password: str) -> Dict[str, Any]: ...
 
-    def signup(self, email: str, password: str, name: str = "") -> Dict[str, Any]: ...
+    def signup(
+        self,
+        email: str,
+        password: str,
+        name: str = "",
+        username: str = "",
+    ) -> Dict[str, Any]: ...
 
     def oauth(self, provider: str) -> Dict[str, Any]: ...
 
@@ -915,6 +921,14 @@ class MarketplaceAccountServicePort(Protocol):
         self,
         user_id: str,
         changes: Dict[str, Any],
+        *,
+        current_user: Dict[str, Any] | None = None,
+    ) -> Dict[str, Any]: ...
+
+    def set_forge_name(
+        self,
+        user_id: str,
+        forge_name: str,
         *,
         current_user: Dict[str, Any] | None = None,
     ) -> Dict[str, Any]: ...

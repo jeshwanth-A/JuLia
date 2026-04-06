@@ -13,6 +13,14 @@ vi.mock("./WorkspaceStateContext", () => ({
   useWorkspaceState: () => workspaceStateMock,
 }));
 
+vi.mock("@/hooks/useForgeAccountProfile", () => ({
+  useForgeAccountProfile: () => ({
+    profile: {
+      card_title: "Forge for Foundry",
+    },
+  }),
+}));
+
 vi.mock("@/components/workspace/sidebar/ProjectsPanel", () => ({
   ProjectsPanel: () => <div>Projects body</div>,
 }));
@@ -36,6 +44,7 @@ describe("Sidebar", () => {
   it("renders the three-part segmented nav without activity", () => {
     render(<Sidebar />);
 
+    expect(screen.getByText("Forge for Foundry")).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: "Projects" })).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: "Sessions" })).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: "Items" })).toBeInTheDocument();

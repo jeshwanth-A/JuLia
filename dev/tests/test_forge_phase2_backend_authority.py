@@ -46,10 +46,27 @@ def test_phase2_identity_migration_exists() -> None:
     assert "member_number BIGINT NOT NULL UNIQUE" in text
 
 
-def _signup(email: str, name: str = "Forge User") -> dict[str, str]:
+def test_phase3_forge_name_migration_exists() -> None:
+    migration_path = ROOT / "backend" / "sql" / "supabase_forge_phase3_forge_name.sql"
+    text = migration_path.read_text(encoding="utf-8")
+    assert "ADD COLUMN IF NOT EXISTS forge_name TEXT NOT NULL DEFAULT ''" in text
+    assert "ADD COLUMN IF NOT EXISTS forge_name_normalized TEXT NOT NULL DEFAULT ''" in text
+    assert "CREATE UNIQUE INDEX IF NOT EXISTS idx_forge_account_identity_forge_name" in text
+
+
+def _signup(
+    email: str,
+    name: str = "Forge User",
+    username: str = "",
+) -> dict[str, str]:
     response = client.post(
         "/api/auth/signup",
-        json={"email": email, "password": "password123", "name": name},
+        json={
+            "email": email,
+            "password": "password123",
+            "name": name,
+            "username": username,
+        },
     )
     assert response.status_code == 200, response.text
     token = str(response.json()["access_token"]).strip()
@@ -73,6 +90,32 @@ def test_founder_bootstrap_assigns_admin_username_and_member_zero() -> None:
     assert body["member_number"] == 0
     assert body["card_title"] == "Forge for j"
     assert "admin" in body["roles"]
+
+
+def test_signup_accepts_username_and_marks_forge_setup_as_required() -> None:
+    email = f"signup-{uuid.uuid4().hex[:8]}@example.com"
+    response = client.post(
+        "/api/auth/signup",
+        json={
+            "email": email,
+            "password": "password123",
+            "name": "Username User",
+            "username": "maker",
+        },
+    )
+    assert response.status_code == 200, response.text
+
+    payload = response.json()
+    assert payload["user"]["username"] == "maker"
+    assert payload["user"]["needs_forge_setup"] is True
+
+    headers = {"Authorization": f"Bearer {payload['access_token']}"}
+    profile = client.get("/api/account/profile", headers=headers)
+    assert profile.status_code == 200
+    body = profile.json()
+    assert body["username"] == "maker"
+    assert body["forge_name"] == ""
+    assert body["needs_forge_name"] is True
 
 
 def test_username_rules_are_case_insensitive_reserved_and_on_cooldown() -> None:
@@ -111,6 +154,43 @@ def test_username_rules_are_case_insensitive_reserved_and_on_cooldown() -> None:
         json={"username": "builder"},
     )
     assert cooldown.status_code == 403
+
+
+def test_forge_name_is_immutable_and_globally_unique() -> None:
+    first_headers = _signup(
+        f"forge-one-{uuid.uuid4().hex[:8]}@example.com",
+        name="First Forge User",
+        username="makerone",
+    )
+    second_headers = _signup(
+        f"forge-two-{uuid.uuid4().hex[:8]}@example.com",
+        name="Second Forge User",
+        username="makertwo",
+    )
+
+    first_lock = client.post(
+        "/api/account/forge-name",
+        headers=first_headers,
+        json={"forge_name": "Alpha Forge"},
+    )
+    assert first_lock.status_code == 200, first_lock.text
+    assert first_lock.json()["forge_name"] == "Alpha Forge"
+    assert first_lock.json()["card_title"] == "Forge for Alpha Forge"
+    assert first_lock.json()["needs_forge_name"] is False
+
+    repeat_lock = client.post(
+        "/api/account/forge-name",
+        headers=first_headers,
+        json={"forge_name": "Beta Forge"},
+    )
+    assert repeat_lock.status_code == 403
+
+    duplicate_lock = client.post(
+        "/api/account/forge-name",
+        headers=second_headers,
+        json={"forge_name": "alpha forge"},
+    )
+    assert duplicate_lock.status_code == 400
 
 
 def test_free_plan_project_quota_blocks_fourth_active_project() -> None:

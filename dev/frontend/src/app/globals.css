@@ -2280,6 +2280,36 @@ textarea:focus-visible,
   color: var(--app-text-muted);
 }
 
+.sidebar-brand-mark {
+  width: 30px;
+  height: 30px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid color-mix(in srgb, var(--app-border-subtle) 82%, transparent 18%);
+  background: color-mix(in srgb, var(--app-surface-raised) 88%, transparent 12%);
+  color: var(--app-text);
+  font-size: 0.82rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+}
+
+.sidebar-brand-copy {
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+}
+
+.sidebar-brand-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.92rem;
+  font-weight: 700;
+  color: var(--app-text);
+}
+
 .workspace-panel-close-btn {
   display: inline-flex;
   align-items: center;

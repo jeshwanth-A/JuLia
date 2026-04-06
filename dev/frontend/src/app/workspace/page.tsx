@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 
+import { RequireForgeName } from "@/components/account/RequireForgeName";
 import { WorkspaceShell } from "@/components/workspace/WorkspaceShell";
 
 export const metadata: Metadata = {
@@ -11,6 +12,9 @@ export const metadata: Metadata = {
 export const dynamic = "force-dynamic";
 
 export default function WorkspacePage() {
-  return <WorkspaceShell />;
+  return (
+    <RequireForgeName>
+      <WorkspaceShell />
+    </RequireForgeName>
+  );
 }
-

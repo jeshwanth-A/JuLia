@@ -2,6 +2,10 @@
 
 This directory freezes the production deployment shape for Forge beta `0.1`.
 
+Operational source of truth for daily development, redeploys, restarts, and live-debug commands:
+
+- `extra/docs/forge-production-runbook.md`
+
 ## Repository Bootstrap
 
 The repository bootstrap path is part of the launch contract:

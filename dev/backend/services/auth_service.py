@@ -506,6 +506,7 @@ def _public_user_payload_from_fields(
     email: str,
     name: str,
     roles: list[str] | None = None,
+    requested_username: str | None = None,
     auth_provider: str | None = None,
 ) -> Dict[str, Any]:
     identity: Dict[str, Any] | None = None
@@ -514,6 +515,7 @@ def _public_user_payload_from_fields(
             user_id,
             email=str(email).strip().lower(),
             display_name=str(name).strip(),
+            requested_username=requested_username,
             auth_provider=auth_provider,
             roles=list(roles or []),
         )
@@ -531,6 +533,8 @@ def _public_user_payload_from_fields(
         "is_admin": "admin" in merged_roles,
         "is_seller": "seller" in merged_roles,
         "username": str(identity.get("username", "")).strip(),
+        "forge_name": str(identity.get("forge_name", "")).strip(),
+        "needs_forge_setup": bool(identity.get("needs_forge_name", False)),
         "member_number": int(identity.get("member_number", 0) or 0),
         "card_title": str(identity.get("card_title", "")).strip(),
         "auth_provider_hints": list(identity.get("auth_provider_hints", []) or []),
@@ -540,7 +544,11 @@ def _public_user_payload_from_fields(
     return payload
 
 
-def _public_user_payload(user: Dict[str, Any]) -> Dict[str, Any]:
+def _public_user_payload(
+    user: Dict[str, Any],
+    *,
+    requested_username: str | None = None,
+) -> Dict[str, Any]:
     roles = [
         str(role).strip().lower() for role in user.get("roles", []) if str(role).strip()
     ]
@@ -549,6 +557,7 @@ def _public_user_payload(user: Dict[str, Any]) -> Dict[str, Any]:
         email=str(user.get("email", "")),
         name=str(user.get("name", "")),
         roles=roles,
+        requested_username=requested_username,
         auth_provider=str(user.get("auth_provider", "")).strip().lower() or None,
     )
 
@@ -605,6 +614,7 @@ def _auth_response_payload(
     user: Dict[str, Any],
     *,
     provider: str | None = None,
+    requested_username: str | None = None,
 ) -> Dict[str, Any]:
     access_token = _issue_access_token(str(user["id"]))
     refresh_token = _issue_refresh_token(str(user["id"]))
@@ -620,7 +630,7 @@ def _auth_response_payload(
         "token_type": "bearer",
         "expires_at": _session_expiry(access_token, _SESSIONS),
         "refresh_expires_at": _session_expiry(refresh_token, _REFRESH_SESSIONS),
-        "user": _public_user_payload(user),
+        "user": _public_user_payload(user, requested_username=requested_username),
         "session_id": session_id,
     }
     if provider:
@@ -806,7 +816,10 @@ def _supabase_auth_key() -> str:
 
 
 def _supabase_user_payload(
-    user: Any, *, fallback_provider: str | None = None
+    user: Any,
+    *,
+    fallback_provider: str | None = None,
+    requested_username: str | None = None,
 ) -> Dict[str, Any]:
     user_id = str(getattr(user, "id", "")).strip()
     if not user_id:
@@ -844,6 +857,7 @@ def _supabase_user_payload(
         email=email,
         name=display_name,
         roles=["admin"] if email == FORGE_ADMIN_EMAIL else ["buyer"],
+        requested_username=requested_username,
         auth_provider=providers[0],
     )
 
@@ -852,12 +866,17 @@ def _supabase_auth_response_payload(
     response: Any,
     *,
     provider: str | None = None,
+    requested_username: str | None = None,
 ) -> Dict[str, Any]:
     user = getattr(response, "user", None)
     if user is None:
         raise PermissionError("Supabase did not return a user.")
     session = getattr(response, "session", None)
-    user_payload = _supabase_user_payload(user, fallback_provider=provider)
+    user_payload = _supabase_user_payload(
+        user,
+        fallback_provider=provider,
+        requested_username=requested_username,
+    )
     payload: Dict[str, Any] = {
         "token_type": "bearer",
         "user": user_payload,
@@ -954,9 +973,21 @@ def revoke_security_session(user_id: str, session_id: str) -> bool:
 
 
 class AuthService:
-    def signup(self, email: str, password: str, name: str = "") -> Dict[str, Any]:
+    def signup(
+        self,
+        email: str,
+        password: str,
+        name: str = "",
+        username: str = "",
+    ) -> Dict[str, Any]:
         normalized_email = _normalize_email(email)
         display_name = str(name).strip()
+        requested_username = str(username).strip()
+        if requested_username:
+            _persistence().assert_signup_username_available(
+                requested_username,
+                email=normalized_email,
+            )
 
         if _auth_mode() != "mock":
             client = _supabase_auth_client()
@@ -987,15 +1018,21 @@ class AuthService:
                     email=normalized_email,
                     name=display_name,
                     roles=payload["user"].get("roles", ["buyer"]),
+                    requested_username=requested_username or None,
                     auth_provider="password",
                 )
                 return payload
-            payload = _supabase_auth_response_payload(response, provider="password")
+            payload = _supabase_auth_response_payload(
+                response,
+                provider="password",
+                requested_username=requested_username or None,
+            )
             payload["user"] = _public_user_payload_from_fields(
                 user_id=str(payload["user"]["id"]),
                 email=normalized_email,
                 name=display_name,
                 roles=payload["user"].get("roles", ["buyer"]),
+                requested_username=requested_username or None,
                 auth_provider="password",
             )
             return payload
@@ -1018,7 +1055,18 @@ class AuthService:
                 "auth_provider": "password",
             }
             _USERS_BY_EMAIL[normalized_email] = user
-            payload = _auth_response_payload(user)
+            payload = _auth_response_payload(
+                user,
+                requested_username=requested_username or None,
+            )
+            payload["user"] = _public_user_payload_from_fields(
+                user_id=str(user["id"]),
+                email=normalized_email,
+                name=display_name,
+                roles=user.get("roles", ["buyer"]),
+                requested_username=requested_username or None,
+                auth_provider="password",
+            )
             _persist_auth_state()
             return payload
 

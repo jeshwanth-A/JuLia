@@ -2,6 +2,7 @@
 
 import { useCallback, type ReactNode } from "react";
 
+import { useForgeAccountProfile } from "@/hooks/useForgeAccountProfile";
 import { useWorkspaceState, type SidebarTab } from "./WorkspaceStateContext";
 import { ProjectsPanel } from "@/components/workspace/sidebar/ProjectsPanel";
 import { SessionsPanel } from "@/components/workspace/sidebar/SessionsPanel";
@@ -58,6 +59,7 @@ const TABS: SidebarTabDefinition[] = [
 ];
 
 export function Sidebar({ onCollapse }: SidebarProps) {
+  const { profile } = useForgeAccountProfile();
   const {
     state: { sidebarTab },
     setSidebarTab,
@@ -70,10 +72,21 @@ export function Sidebar({ onCollapse }: SidebarProps) {
     [setSidebarTab],
   );
 
+  const title = profile?.card_title || "Forge";
+
   return (
     <div className="sidebar-shell">
-      {onCollapse ? (
-        <div className="workspace-panel-topbar workspace-panel-topbar--sidebar">
+      <div className="workspace-panel-topbar workspace-panel-topbar--sidebar">
+        <div className="workspace-panel-topbar__identity">
+          <div className="sidebar-brand-mark" aria-hidden>
+            F
+          </div>
+          <div className="sidebar-brand-copy">
+            <div className="workspace-panel-topbar__eyebrow">Workspace</div>
+            <div className="sidebar-brand-title">{title}</div>
+          </div>
+        </div>
+        {onCollapse ? (
           <button
             aria-label="Collapse workspace sidebar"
             className="workspace-panel-close-btn"
@@ -83,8 +96,8 @@ export function Sidebar({ onCollapse }: SidebarProps) {
           >
             <CloseIcon />
           </button>
-        </div>
-      ) : null}
+        ) : null}
+      </div>
       <nav className="sidebar-nav" role="tablist" aria-label="Workspace navigation">
         {TABS.map((tab) => (
           <button

@@ -36,7 +36,7 @@ export default function LoginPage() {
 
   useEffect(() => {
     if (!isLoading && hasServerSession && user) {
-      router.replace(nextPath);
+      router.replace(user.needs_forge_setup ? "/forge/setup" : nextPath);
     }
   }, [hasServerSession, isLoading, nextPath, router, user]);
 
@@ -45,8 +45,8 @@ export default function LoginPage() {
     setBusyAction("login");
     setError(null);
     try {
-      await signIn(email, password);
-      router.replace(nextPath);
+      const authUser = await signIn(email, password);
+      router.replace(authUser.needs_forge_setup ? "/forge/setup" : nextPath);
     } catch (cause) {
       setError(getErrorMessage(cause, "Unable to sign in."));
     } finally {

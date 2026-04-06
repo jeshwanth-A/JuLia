@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 
 import { ErrorBoundary } from "@/components/ErrorBoundary";
+import { RequireForgeName } from "@/components/account/RequireForgeName";
 import { ConfirmDialog } from "@/components/common/ConfirmDialog";
 import { AppHeader } from "@/components/layout/AppHeader";
 import { SettingsSidebar } from "@/components/settings/SettingsSidebar";
@@ -272,7 +273,8 @@ export default function SettingsPage() {
   }
 
   return (
-    <main className="route-shell app-bg">
+    <RequireForgeName>
+      <main className="route-shell app-bg">
       <AppHeader
         title="Settings"
         subtitle="Account controls, workspace defaults, and role-aware routes in one place."
@@ -412,6 +414,7 @@ export default function SettingsPage() {
 
       <ConfirmDialog cancelLabel="Keep preferences" confirmLabel="Reset preferences" description="This resets browser-facing workspace defaults only. Runtime Agent settings stay in the Workspace panel." isPending={isResetting} onCancel={() => setConfirmResetOpen(false)} onConfirm={() => void handleReset()} open={confirmResetOpen} title="Reset preferences?" />
       <ConfirmDialog cancelLabel="Stay signed in" confirmLabel="Log out" description="You will be signed out of the current browser session and returned to the login screen." isPending={isSigningOut} onCancel={() => setConfirmSignOutOpen(false)} onConfirm={() => void handleSignOut()} open={confirmSignOutOpen} tone="danger" title="Log out?" />
-    </main>
+      </main>
+    </RequireForgeName>
   );
 }

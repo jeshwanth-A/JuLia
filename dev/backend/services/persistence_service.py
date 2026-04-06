@@ -222,6 +222,30 @@ def _normalize_username(value: Any) -> str:
     return token
 
 
+def _normalize_forge_name_display(value: Any) -> str:
+    token = re.sub(r"\s+", " ", str(value or "").strip())
+    token = re.sub(r"[^A-Za-z0-9 _-]+", "", token)
+    token = re.sub(r"\s+", " ", token).strip(" -_")
+    if len(token) > 48:
+        token = token[:48].rstrip(" -_")
+    if len(token) < 3:
+        raise ValueError("Forge name must be at least 3 characters.")
+    if not any(char.isalnum() for char in token):
+        raise ValueError("Forge name must contain letters or numbers.")
+    return token
+
+
+def _normalize_forge_name_key(value: Any) -> str:
+    token = _normalize_forge_name_display(value).lower()
+    token = re.sub(r"[^a-z0-9]+", "-", token)
+    token = re.sub(r"-{2,}", "-", token).strip("-")
+    if len(token) > 48:
+        token = token[:48].rstrip("-")
+    if not token:
+        raise ValueError("Forge name must contain letters or numbers.")
+    return token
+
+
 def _suggest_username_candidates(email: str, display_name: str) -> List[str]:
     email_local = str(email or "").partition("@")[0]
     sources = [display_name, email_local, "forge-user"]
@@ -279,6 +303,19 @@ def _identity_payload(value: Any) -> Dict[str, Any]:
         payload["auth_provider_hints"] = _string_list(
             payload.get("auth_provider_hints")
         )
+        forge_name = str(payload.get("forge_name", "")).strip()
+        if forge_name:
+            try:
+                payload["forge_name"] = _normalize_forge_name_display(forge_name)
+                payload["forge_name_normalized"] = _normalize_forge_name_key(
+                    forge_name
+                )
+            except ValueError:
+                payload["forge_name"] = ""
+                payload["forge_name_normalized"] = ""
+        else:
+            payload["forge_name"] = ""
+            payload["forge_name_normalized"] = ""
     return payload
 
 
@@ -1546,6 +1583,30 @@ class PersistenceService:
         rows = response.data or []
         return _identity_payload(rows[0]) if rows else None
 
+    def _identity_by_forge_name(self, forge_name: str) -> Dict[str, Any] | None:
+        token = _normalize_forge_name_key(forge_name)
+        if self._client is None:
+            with _LOCAL_LOCK:
+                for row in _LOCAL_FORGE_IDENTITIES.values():
+                    if str(row.get("forge_name_normalized", "")).strip() == token:
+                        return deepcopy(_identity_payload(row))
+            return None
+
+        try:
+            response = (
+                self._client.table("forge_account_identity")
+                .select("*")
+                .eq("forge_name_normalized", token)
+                .limit(1)
+                .execute()
+            )
+        except Exception as exc:
+            raise RuntimeError(
+                f"Failed to look up forge name '{token}': {exc}"
+            ) from exc
+        rows = response.data or []
+        return _identity_payload(rows[0]) if rows else None
+
     def _identity_by_member_number(self, member_number: int) -> Dict[str, Any] | None:
         target = int(member_number)
         for row in self._all_identity_records():
@@ -1612,6 +1673,7 @@ class PersistenceService:
     def _serialize_identity(self, row: Dict[str, Any]) -> Dict[str, Any]:
         payload = _identity_payload(row)
         username = str(payload.get("username", "")).strip()
+        forge_name = str(payload.get("forge_name", "")).strip()
         member_number = int(payload.get("member_number", 0) or 0)
         last_changed = _parse_datetime(payload.get("username_last_changed_at"))
         can_change_at = (
@@ -1621,7 +1683,9 @@ class PersistenceService:
         )
         payload["product_name"] = FORGE_PRODUCT_NAME
         payload["card_title"] = (
-            format_card_title(username) if username else FORGE_PRODUCT_NAME
+            format_card_title(forge_name or username)
+            if forge_name or username
+            else FORGE_PRODUCT_NAME
         )
         payload["member_number"] = member_number
         payload["member_label"] = str(member_number)
@@ -1631,6 +1695,14 @@ class PersistenceService:
             if can_change_at is not None
             else None
         )
+        payload["forge_name"] = forge_name
+        raw_forge_name_set_at = payload.get("forge_name_set_at")
+        payload["forge_name_set_at"] = (
+            str(raw_forge_name_set_at).strip()
+            if raw_forge_name_set_at not in (None, "")
+            else None
+        )
+        payload["needs_forge_name"] = not bool(forge_name)
         return payload
 
     def _next_available_member_number(self) -> int:
@@ -1712,12 +1784,30 @@ class PersistenceService:
                 return candidate
         raise RuntimeError("Unable to allocate a unique username.")
 
+    def assert_signup_username_available(
+        self,
+        username: str,
+        *,
+        email: str = "",
+    ) -> str:
+        desired = _normalize_username(username)
+        if (
+            desired in FORGE_RESERVED_USERNAMES
+            and not self._is_reserved_username_owner("", desired, email)
+        ):
+            raise PermissionError(f"Username '{desired}' is reserved.")
+        existing = self._identity_by_username(desired)
+        if existing is not None:
+            raise ValueError("Username is already taken.")
+        return desired
+
     def ensure_account_identity(
         self,
         user_id: str,
         *,
         email: str = "",
         display_name: str = "",
+        requested_username: str | None = None,
         auth_provider: str | None = None,
         roles: List[str] | None = None,
     ) -> Dict[str, Any]:
@@ -1742,7 +1832,12 @@ class PersistenceService:
                 username = str(getattr(reservation, "username", "")).strip().lower()
                 member_number = int(getattr(reservation, "member_number", 0) or 0)
             else:
-                username = self._allocate_username(token, email_token, display_token)
+                username = self._allocate_username(
+                    token,
+                    email_token,
+                    display_token,
+                    requested=requested_username,
+                )
                 member_number = self._next_available_member_number()
             payload = {
                 "user_id": token,
@@ -1751,6 +1846,9 @@ class PersistenceService:
                 "username_normalized": username,
                 "display_name": display_token,
                 "member_number": member_number,
+                "forge_name": "",
+                "forge_name_normalized": "",
+                "forge_name_set_at": None,
                 "roles": role_list,
                 "auth_provider_hints": _string_list(
                     [auth_provider] if auth_provider else []
@@ -1842,6 +1940,35 @@ class PersistenceService:
                 payload["username_normalized"] = desired
                 payload["username_last_changed_at"] = _utc_now()
 
+        persisted = self._persist_identity_record(payload)
+        return self._serialize_identity(persisted)
+
+    def set_forge_name(
+        self,
+        user_id: str,
+        forge_name: str,
+    ) -> Dict[str, Any]:
+        current = self.ensure_account_identity(user_id)
+        existing_name = str(current.get("forge_name", "")).strip()
+        display = _normalize_forge_name_display(forge_name)
+        normalized = _normalize_forge_name_key(display)
+
+        if existing_name:
+            if existing_name.lower() == display.lower():
+                return current
+            raise PermissionError("Forge name cannot be changed once it is set.")
+
+        existing = self._identity_by_forge_name(normalized)
+        if (
+            existing is not None
+            and str(existing.get("user_id", "")).strip() != str(user_id).strip()
+        ):
+            raise ValueError("Forge name is already taken.")
+
+        payload = dict(current)
+        payload["forge_name"] = display
+        payload["forge_name_normalized"] = normalized
+        payload["forge_name_set_at"] = _utc_now()
         persisted = self._persist_identity_record(payload)
         return self._serialize_identity(persisted)
 
@@ -2269,6 +2396,7 @@ class PersistenceService:
             "user_id": token,
             "email": str(identity.get("email", "")).strip().lower(),
             "username": str(identity.get("username", "")).strip(),
+            "forge_name": str(identity.get("forge_name", "")).strip(),
             "display_name": str(
                 row.get("display_name", identity.get("display_name", ""))
             ).strip(),
@@ -2282,6 +2410,8 @@ class PersistenceService:
             "storage_cap_bytes": int(quota_policy.get("max_storage_bytes", 0) or 0),
             "roles": _normalize_roles(identity.get("roles")),
             "auth_provider_hints": _string_list(identity.get("auth_provider_hints")),
+            "forge_name_set_at": identity.get("forge_name_set_at"),
+            "needs_forge_name": bool(identity.get("needs_forge_name", False)),
             "username_last_changed_at": identity.get("username_last_changed_at"),
             "username_can_change_at": identity.get("username_can_change_at"),
             "username_change_cooldown_days": FORGE_USERNAME_CHANGE_COOLDOWN_DAYS,

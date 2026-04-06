@@ -13,6 +13,7 @@ export default function SignupPage() {
   const { hasServerSession, isLoading, signInWithGoogle, signUp, user } = useAuth();
 
   const [name, setName] = useState("");
+  const [username, setUsername] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -21,7 +22,7 @@ export default function SignupPage() {
 
   useEffect(() => {
     if (!isLoading && hasServerSession && user) {
-      router.replace("/workspace");
+      router.replace(user.needs_forge_setup ? "/forge/setup" : "/workspace");
     }
   }, [hasServerSession, isLoading, router, user]);
 
@@ -34,8 +35,8 @@ export default function SignupPage() {
     setBusyAction("signup");
     setError(null);
     try {
-      await signUp(email, password, name);
-      router.replace("/workspace");
+      const authUser = await signUp(email, password, name, username);
+      router.replace(authUser.needs_forge_setup ? "/forge/setup" : "/workspace");
     } catch (cause) {
       setError(getErrorMessage(cause, "Unable to create account."));
     } finally {
@@ -91,6 +92,22 @@ export default function SignupPage() {
           />
           <label htmlFor="signup-name">Name</label>
         </div>
+        <div className="auth-floating-field">
+          <input
+            autoComplete="username"
+            className="route-input auth-input"
+            id="signup-username"
+            onChange={(event) => setUsername(event.target.value)}
+            placeholder=" "
+            required
+            type="text"
+            value={username}
+          />
+          <label htmlFor="signup-username">Username</label>
+        </div>
+        <p className="route-empty">
+          Username is public and unique. Your Forge name comes next and becomes permanent.
+        </p>
         <div className="auth-floating-field">
           <input
             autoComplete="email"

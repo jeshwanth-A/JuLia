@@ -579,6 +579,16 @@ class MarketplaceAccountService:
         profile = self.persistence.upsert_marketplace_user_profile(user_id, sanitized)
         return self.get_profile(user_id, current_user=current_user or profile)
 
+    def set_forge_name(
+        self,
+        user_id: str,
+        forge_name: str,
+        *,
+        current_user: Dict[str, Any] | None = None,
+    ) -> Dict[str, Any]:
+        self.persistence.set_forge_name(user_id, forge_name)
+        return self.get_profile(user_id, current_user=current_user)
+
     def upload_avatar(
         self,
         user_id: str,
