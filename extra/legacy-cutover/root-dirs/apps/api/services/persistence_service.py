@@ -364,6 +364,33 @@ def _account_plan_storage_payload(value: Any) -> Dict[str, Any]:
     return {key: payload[key] for key in allowed_keys if key in payload}
 
 
+def _quota_snapshot_storage_payload(value: Any) -> Dict[str, Any]:
+    payload = _json_object(value)
+    allowed_keys = {
+        "user_id",
+        "storage_used_bytes",
+        "active_project_count",
+        "daily_upload_bytes",
+        "daily_upload_reset_at",
+        "computed_at",
+    }
+    return {key: payload[key] for key in allowed_keys if key in payload}
+
+
+def _abuse_enforcement_state_storage_payload(value: Any) -> Dict[str, Any]:
+    payload = _json_object(value)
+    allowed_keys = {
+        "user_id",
+        "state",
+        "reason",
+        "enforced_at",
+        "review_by",
+        "escalation_history",
+        "updated_at",
+    }
+    return {key: payload[key] for key in allowed_keys if key in payload}
+
+
 def _local_state_payload() -> Dict[str, Any]:
     return {
         "version": 1,
@@ -2364,7 +2391,21 @@ class PersistenceService:
             raise RuntimeError(f"Failed to fetch quota snapshot: {exc}") from exc
         rows = response.data or []
         if not rows:
-            return self.upsert_quota_snapshot(token, {})
+            try:
+                response = (
+                    self._client.table("quota_snapshot")
+                    .upsert(
+                        _quota_snapshot_storage_payload(default_payload),
+                        on_conflict="user_id",
+                    )
+                    .execute()
+                )
+            except Exception as exc:
+                raise RuntimeError(
+                    f"Failed to initialize quota snapshot: {exc}"
+                ) from exc
+            rows = response.data or []
+            return _json_object(rows[0]) if rows else deepcopy(default_payload)
         return _json_object(rows[0])
 
     def upsert_quota_snapshot(
@@ -2374,6 +2415,7 @@ class PersistenceService:
         payload = {**self.get_quota_snapshot(token), **_json_object(changes)}
         payload["user_id"] = token
         payload["computed_at"] = _utc_now()
+        storage_payload = _quota_snapshot_storage_payload(payload)
 
         if self._client is None:
             with _LOCAL_LOCK:
@@ -2384,7 +2426,7 @@ class PersistenceService:
         try:
             response = (
                 self._client.table("quota_snapshot")
-                .upsert(payload, on_conflict="user_id")
+                .upsert(storage_payload, on_conflict="user_id")
                 .execute()
             )
         except Exception as exc:
@@ -2487,7 +2529,21 @@ class PersistenceService:
             raise RuntimeError(f"Failed to fetch abuse state: {exc}") from exc
         rows = response.data or []
         if not rows:
-            return self.upsert_abuse_enforcement_state(token, {})
+            try:
+                response = (
+                    self._client.table("abuse_enforcement_state")
+                    .upsert(
+                        _abuse_enforcement_state_storage_payload(default_payload),
+                        on_conflict="user_id",
+                    )
+                    .execute()
+                )
+            except Exception as exc:
+                raise RuntimeError(
+                    f"Failed to initialize abuse state: {exc}"
+                ) from exc
+            rows = response.data or []
+            return _json_object(rows[0]) if rows else deepcopy(default_payload)
         return _json_object(rows[0])
 
     def upsert_abuse_enforcement_state(
@@ -2499,6 +2555,7 @@ class PersistenceService:
         payload = {**self.get_abuse_enforcement_state(token), **_json_object(changes)}
         payload["user_id"] = token
         payload["updated_at"] = _utc_now()
+        storage_payload = _abuse_enforcement_state_storage_payload(payload)
 
         if self._client is None:
             with _LOCAL_LOCK:
@@ -2509,7 +2566,7 @@ class PersistenceService:
         try:
             response = (
                 self._client.table("abuse_enforcement_state")
-                .upsert(payload, on_conflict="user_id")
+                .upsert(storage_payload, on_conflict="user_id")
                 .execute()
             )
         except Exception as exc:
