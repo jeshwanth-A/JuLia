@@ -128,7 +128,7 @@ describe("AccountPage", () => {
     expect(await screen.findByText("Forge for Foundry")).toBeInTheDocument();
     expect(screen.getByText("Forge Maker")).toBeInTheDocument();
     expect(screen.getByText("Forge name: Foundry")).toBeInTheDocument();
-    expect(screen.getByText("Member #12")).toBeInTheDocument();
+    expect(screen.getByText("User 12")).toBeInTheDocument();
     expect(screen.getByText("FREE")).toBeInTheDocument();
     expect(screen.getByText("Email + password")).toBeInTheDocument();
     expect(screen.getByText(/BYOK only/i)).toBeInTheDocument();

@@ -251,7 +251,7 @@ export default function AccountPage() {
                   )}
 
                   <p className="route-empty" style={{ fontSize: "0.8rem", marginTop: "0.75rem" }}>
-                    Member #{profile?.member_number ?? 0}
+                    User {profile?.member_number ?? 0}
                   </p>
                   <p className="route-empty" style={{ fontSize: "0.8rem", marginTop: "0.35rem" }}>
                     {profile?.username_can_change_at

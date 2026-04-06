@@ -75,6 +75,10 @@ function toAuthUser(value: {
     forge_name: String(value.forge_name ?? "").trim() || undefined,
     card_title: String(value.card_title ?? "").trim() || undefined,
     needs_forge_setup: Boolean(value.needs_forge_setup),
+    member_number:
+      value.member_number === undefined || value.member_number === null
+        ? undefined
+        : Number(value.member_number),
     roles,
     is_admin: isAdmin,
     is_seller: isSeller,

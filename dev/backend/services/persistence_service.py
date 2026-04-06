@@ -328,6 +328,27 @@ def _identity_payload(value: Any) -> Dict[str, Any]:
     return payload
 
 
+def _identity_storage_payload(value: Any) -> Dict[str, Any]:
+    payload = _identity_payload(value)
+    allowed_keys = {
+        "user_id",
+        "email",
+        "username",
+        "username_normalized",
+        "display_name",
+        "member_number",
+        "roles",
+        "auth_provider_hints",
+        "username_last_changed_at",
+        "created_at",
+        "updated_at",
+        "forge_name",
+        "forge_name_normalized",
+        "forge_name_set_at",
+    }
+    return {key: payload[key] for key in allowed_keys if key in payload}
+
+
 def _local_state_payload() -> Dict[str, Any]:
     return {
         "version": 1,
@@ -1718,7 +1739,7 @@ class PersistenceService:
         token = str(row.get("user_id", "")).strip()
         if not token:
             raise ValueError("user_id is required.")
-        payload = _identity_payload(row)
+        payload = _identity_storage_payload(row)
         payload["user_id"] = token
         payload["updated_at"] = _utc_now()
 

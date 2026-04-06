@@ -6,6 +6,7 @@ import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { setAccountForgeName } from "@/lib/api";
 import { toast } from "@/lib/toast";
 import { getErrorMessage } from "@/lib/utils";
+import { useAuth } from "@/hooks/useAuth";
 import { useForgeAccountProfile } from "@/hooks/useForgeAccountProfile";
 
 function resolveNextPath(raw: string | null): string {
@@ -22,10 +23,13 @@ export default function ForgeSetupPage() {
     () => resolveNextPath(searchParams.get("next")),
     [searchParams],
   );
+  const { user } = useAuth();
   const { profile, loading } = useForgeAccountProfile();
   const [forgeName, setForgeName] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const displayUsername = profile?.username || user?.username || "Loading";
+  const displayUserNumber = profile?.member_number ?? user?.member_number;
 
   useEffect(() => {
     if (!loading && profile?.forge_name) {
@@ -67,8 +71,8 @@ export default function ForgeSetupPage() {
           {error ? <p className="route-error">{error}</p> : null}
 
           <div className="route-inline" style={{ gap: 10, flexWrap: "wrap" }}>
-            <span className="route-chip">Username: {profile?.username || "Loading"}</span>
-            <span className="route-chip">Member #{profile?.member_number ?? "?"}</span>
+            <span className="route-chip">Username: {displayUsername}</span>
+            <span className="route-chip">User {displayUserNumber ?? "?"}</span>
           </div>
 
           <form className="auth-stack" onSubmit={handleSubmit}>
@@ -76,7 +80,7 @@ export default function ForgeSetupPage() {
               <input
                 autoComplete="off"
                 className="route-input auth-input"
-                disabled={loading || submitting}
+                disabled={submitting}
                 id="forge-setup-name"
                 maxLength={48}
                 minLength={1}
@@ -93,7 +97,7 @@ export default function ForgeSetupPage() {
             </p>
             <button
               className="route-btn route-btn--primary auth-submit-btn"
-              disabled={loading || submitting}
+              disabled={submitting}
               type="submit"
             >
               {submitting ? "Locking Forge name..." : "Lock Forge name"}
