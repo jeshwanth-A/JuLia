@@ -4,6 +4,11 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 
 import { useAuth } from "@/hooks/useAuth";
+import {
+  buildPendingEmailChallenge,
+  hasAuthenticatedSession,
+  storePendingEmailChallenge,
+} from "@/lib/authChallenge";
 import { createBrowserSupabaseClient } from "@/lib/supabase";
 import { getErrorMessage } from "@/lib/utils";
 
@@ -63,15 +68,29 @@ export default function OAuthCallbackPage() {
           throw new Error("Google sign-in did not return a valid session.");
         }
 
-        const authUser = await completeOAuthSession(accessToken, refreshToken);
+        const nextPath = consumeStoredOAuthNextPath();
+        const response = await completeOAuthSession(accessToken, refreshToken);
         if (typeof window !== "undefined") {
           window.history.replaceState({}, "", "/auth/callback");
         }
+        const pendingChallenge = buildPendingEmailChallenge(response, {
+          nextPath,
+        });
+        if (pendingChallenge) {
+          storePendingEmailChallenge(pendingChallenge);
+          if (!cancelled) {
+            router.replace(`/auth/verify-email-code?mode=login&next=${encodeURIComponent(nextPath)}`);
+          }
+          return;
+        }
+        if (!hasAuthenticatedSession(response)) {
+          throw new Error("Email verification did not start correctly.");
+        }
         if (!cancelled) {
           router.replace(
-            authUser.needs_forge_setup
+            response.user.needs_forge_setup
               ? "/forge/setup"
-              : consumeStoredOAuthNextPath(),
+              : nextPath,
           );
         }
       } catch (cause) {

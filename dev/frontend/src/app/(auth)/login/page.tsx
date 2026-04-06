@@ -5,6 +5,11 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 
 import { useAuth } from "@/hooks/useAuth";
+import {
+  buildPendingEmailChallenge,
+  hasAuthenticatedSession,
+  storePendingEmailChallenge,
+} from "@/lib/authChallenge";
 import { FORGE_GOOGLE_OAUTH_ENABLED } from "@/lib/forgeConfig";
 import { getErrorMessage } from "@/lib/utils";
 
@@ -45,8 +50,19 @@ export default function LoginPage() {
     setBusyAction("login");
     setError(null);
     try {
-      const authUser = await signIn(email, password);
-      router.replace(authUser.needs_forge_setup ? "/forge/setup" : nextPath);
+      const response = await signIn(email, password);
+      const pendingChallenge = buildPendingEmailChallenge(response, {
+        nextPath,
+      });
+      if (pendingChallenge) {
+        storePendingEmailChallenge(pendingChallenge);
+        router.replace(`/auth/verify-email-code?mode=login&next=${encodeURIComponent(nextPath)}`);
+        return;
+      }
+      if (!hasAuthenticatedSession(response)) {
+        throw new Error("Email verification did not start correctly.");
+      }
+      router.replace(response.user.needs_forge_setup ? "/forge/setup" : nextPath);
     } catch (cause) {
       setError(getErrorMessage(cause, "Unable to sign in."));
     } finally {

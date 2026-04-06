@@ -3483,6 +3483,7 @@ textarea:focus-visible,
   flex: 1 1 auto;
   flex-wrap: nowrap;
   min-width: 0;
+  overflow: hidden;
 }
 
 .query-toolbar-field {
@@ -3497,23 +3498,23 @@ textarea:focus-visible,
 }
 
 .query-toolbar-field--mode {
-  flex-basis: 170px;
-  min-width: 170px;
+  flex-basis: 148px;
+  min-width: 132px;
 }
 
 .query-toolbar-field--tooling {
-  flex-basis: 186px;
-  min-width: 186px;
+  flex-basis: 148px;
+  min-width: 132px;
 }
 
 .query-toolbar-field--model {
-  flex: 1 1 320px;
-  min-width: 240px;
+  flex: 1 1 260px;
+  min-width: 180px;
 }
 
 .query-toolbar-field--thinking {
-  flex-basis: 156px;
-  min-width: 156px;
+  flex-basis: 132px;
+  min-width: 116px;
 }
 
 .query-toolbar-label {
@@ -3542,6 +3543,14 @@ textarea:focus-visible,
 }
 
 .query-inline-select--compact {
+  min-width: 0;
+}
+
+.query-toolbar .sdd-trigger {
+  min-width: 0;
+}
+
+.query-toolbar .sdd-trigger__label {
   min-width: 0;
 }
 
@@ -8675,6 +8684,33 @@ textarea:focus-visible,
 
   .ric-followup__clear {
     order: 4;
+  }
+}
+
+@media (max-width: 1120px) {
+  .query-toolbar {
+    flex-wrap: wrap;
+  }
+
+  .query-mode-tabs {
+    flex: 1 1 100%;
+    min-width: 0;
+  }
+
+  .query-toolbar-controls {
+    flex-wrap: wrap;
+  }
+
+  .query-toolbar-field--mode,
+  .query-toolbar-field--tooling,
+  .query-toolbar-field--thinking {
+    flex: 1 1 140px;
+    min-width: 0;
+  }
+
+  .query-toolbar-field--model {
+    flex: 1 1 100%;
+    min-width: 0;
   }
 }
 

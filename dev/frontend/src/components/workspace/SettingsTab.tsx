@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { useAuth } from "@/hooks/useAuth";
+import { ConfirmDialog } from "@/components/common/ConfirmDialog";
 import {
   getSettings,
   getSettingsSchema,
@@ -329,6 +330,7 @@ export function SettingsTab() {
     listProviderAuthMethods,
     connectProviderApiKey,
     disconnectProvider,
+    deleteProviderCredentials,
   } = useOpenCodeContext();
 
   const [settings, setSettings] = useState<SettingsPayload | null>(null);
@@ -346,6 +348,7 @@ export function SettingsTab() {
   const [selectedOpenCodeMethodIndex, setSelectedOpenCodeMethodIndex] = useState(0);
   const [openCodeApiKey, setOpenCodeApiKey] = useState("");
   const [openCodeBusyProviderID, setOpenCodeBusyProviderID] = useState<string | null>(null);
+  const [pendingDeleteProvider, setPendingDeleteProvider] = useState<OpenCodeProviderDirectoryItem | null>(null);
 
   const [newMcpName, setNewMcpName] = useState("");
   const [newMcpType, setNewMcpType] = useState<McpType>("local");
@@ -393,6 +396,11 @@ export function SettingsTab() {
     }
     return openCodeAuthMethods[selectedOpenCodeProviderID] ?? [{ type: "api", label: "API key" }];
   }, [openCodeAuthMethods, selectedOpenCodeProviderID]);
+
+  const connectedOpenCodeProviders = useMemo(
+    () => openCodeProviders.filter((provider) => openCodeConnectedIDs.includes(provider.id)),
+    [openCodeConnectedIDs, openCodeProviders],
+  );
 
   const applyPatch = useCallback((patch: Record<string, unknown>) => {
     if (!Object.keys(patch).length) {
@@ -581,6 +589,27 @@ export function SettingsTab() {
       }
     },
     [disconnectProvider, refreshOpenCodeProviders],
+  );
+
+  const deleteOpenCodeProvider = useCallback(
+    async (providerID: string) => {
+      const id = providerID.trim();
+      if (!id) return;
+      setOpenCodeBusyProviderID(id);
+      setOpenCodeError(null);
+      try {
+        await deleteProviderCredentials(id);
+        await refreshOpenCodeProviders();
+        setPendingDeleteProvider(null);
+      } catch (cause) {
+        setOpenCodeError(
+          getErrorMessage(cause, JULIA_RUNTIME_COPY.providerSettingsDeleteFailed),
+        );
+      } finally {
+        setOpenCodeBusyProviderID(null);
+      }
+    },
+    [deleteProviderCredentials, refreshOpenCodeProviders],
   );
 
   useEffect(() => {
@@ -801,26 +830,34 @@ export function SettingsTab() {
                   </div>
 
                   <div className="route-stack" style={{ marginTop: 8 }}>
-                    {openCodeProviders
-                      .filter((provider) => openCodeConnectedIDs.includes(provider.id))
-                      .map((provider) => (
+                    {connectedOpenCodeProviders.map((provider) => (
                         <div className="route-inline" key={`opencode-${provider.id}`} style={{ justifyContent: "space-between" }}>
                           <span className="route-label" style={{ margin: 0 }}>
                             {provider.name} ({provider.id})
                           </span>
-                          <button
-                            className="route-btn route-btn--secondary route-btn--small"
-                            onClick={() => {
-                              void disconnectOpenCodeProvider(provider.id);
-                            }}
-                            disabled={openCodeBusyProviderID === provider.id}
-                            type="button"
-                          >
-                            {openCodeBusyProviderID === provider.id ? "Disconnecting..." : "Disconnect"}
-                          </button>
+                          <div className="route-inline" style={{ gap: 8 }}>
+                            <button
+                              className="route-btn route-btn--secondary route-btn--small"
+                              onClick={() => {
+                                void disconnectOpenCodeProvider(provider.id);
+                              }}
+                              disabled={openCodeBusyProviderID === provider.id}
+                              type="button"
+                            >
+                              {openCodeBusyProviderID === provider.id ? "Disconnecting..." : "Disconnect"}
+                            </button>
+                            <button
+                              className="route-btn route-btn--secondary route-btn--small"
+                              onClick={() => setPendingDeleteProvider(provider)}
+                              disabled={openCodeBusyProviderID === provider.id}
+                              type="button"
+                            >
+                              Delete
+                            </button>
+                          </div>
                         </div>
                       ))}
-                    {openCodeProviders.filter((provider) => openCodeConnectedIDs.includes(provider.id)).length === 0 && (
+                    {connectedOpenCodeProviders.length === 0 && (
                       <p className="route-empty">{JULIA_RUNTIME_COPY.providerSettingsEmpty}</p>
                     )}
                   </div>
@@ -994,6 +1031,22 @@ export function SettingsTab() {
           </div>
         </div>
       </details>
+
+      <ConfirmDialog
+        cancelLabel="Keep connection"
+        confirmLabel="Delete connection"
+        description={`Delete the saved ${pendingDeleteProvider?.name ?? "provider"} connection from Forge. You can connect it again later with a new key.`}
+        isPending={Boolean(pendingDeleteProvider && openCodeBusyProviderID === pendingDeleteProvider.id)}
+        onCancel={() => setPendingDeleteProvider(null)}
+        onConfirm={() => {
+          if (pendingDeleteProvider) {
+            void deleteOpenCodeProvider(pendingDeleteProvider.id);
+          }
+        }}
+        open={pendingDeleteProvider !== null}
+        title="Delete saved provider connection?"
+        tone="danger"
+      />
     </div>
   );
 }

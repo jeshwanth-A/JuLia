@@ -68,6 +68,29 @@ class SignupRequest(AuthPayload):
         return _normalize_email_input(value)
 
 
+class VerifySignupEmailCodeRequest(AuthPayload):
+    challenge_id: str = Field(min_length=1, max_length=256)
+    code: str = Field(min_length=4, max_length=16)
+    email: str
+    password: str = Field(min_length=8, max_length=4096)
+    name: str = Field(default="", max_length=200)
+    username: str = Field(default="", max_length=32)
+
+    @field_validator("email")
+    @classmethod
+    def validate_email(cls, value: str) -> str:
+        return _normalize_email_input(value)
+
+
+class VerifyLoginEmailCodeRequest(AuthPayload):
+    challenge_id: str = Field(min_length=1, max_length=256)
+    code: str = Field(min_length=4, max_length=16)
+
+
+class ResendEmailCodeRequest(AuthPayload):
+    challenge_id: str = Field(min_length=1, max_length=256)
+
+
 class ForgotPasswordRequest(AuthPayload):
     email: str
 
@@ -299,6 +322,47 @@ def signup(
         raise HTTPException(status_code=503, detail="Authentication service is temporarily unavailable. Please try again.") from exc
 
 
+@router.post("/signup/verify-email-code")
+def verify_signup_email_code(
+    payload: VerifySignupEmailCodeRequest,
+    response: Response,
+    request: Request,
+    service: AuthServicePort = Depends(get_auth_service),
+) -> Dict[str, Any]:
+    try:
+        _enforce_rate_limit(request, "signup_verify_email_code", identifier=payload.email)
+        log_event(
+            logger,
+            "auth_signup_verify_email_code_attempt",
+            email_hash=_obfuscated_identifier(payload.email),
+        )
+        result = service.verify_signup_email_code(
+            payload.challenge_id,
+            payload.code,
+            payload.email,
+            payload.password,
+            payload.name,
+            payload.username,
+        )
+        _set_session_cookies(response, result)
+        log_event(
+            logger,
+            "auth_signup_verify_email_code_success",
+            email_hash=_obfuscated_identifier(payload.email),
+        )
+        return result
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    except RuntimeError as exc:
+        log_event(logger, "auth_signup_verify_email_code_infra_error", error=str(exc))
+        raise HTTPException(
+            status_code=503,
+            detail="Authentication service is temporarily unavailable. Please try again.",
+        ) from exc
+
+
 @router.post("/oauth/{provider}")
 def oauth(
     provider: str,
@@ -340,6 +404,59 @@ def exchange_oauth_session(
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except PermissionError as exc:
         raise HTTPException(status_code=403, detail=str(exc)) from exc
+
+
+@router.post("/login/verify-email-code")
+def verify_login_email_code(
+    payload: VerifyLoginEmailCodeRequest,
+    response: Response,
+    request: Request,
+    service: AuthServicePort = Depends(get_auth_service),
+) -> Dict[str, Any]:
+    try:
+        _enforce_rate_limit(request, "login_verify_email_code", identifier=payload.challenge_id)
+        log_event(logger, "auth_login_verify_email_code_attempt")
+        result = service.verify_login_email_code(
+            payload.challenge_id,
+            payload.code,
+        )
+        _set_session_cookies(response, result)
+        log_event(logger, "auth_login_verify_email_code_success")
+        return result
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    except RuntimeError as exc:
+        log_event(logger, "auth_login_verify_email_code_infra_error", error=str(exc))
+        raise HTTPException(
+            status_code=503,
+            detail="Authentication service is temporarily unavailable. Please try again.",
+        ) from exc
+
+
+@router.post("/email-code/resend")
+def resend_email_code(
+    payload: ResendEmailCodeRequest,
+    request: Request,
+    service: AuthServicePort = Depends(get_auth_service),
+) -> Dict[str, Any]:
+    try:
+        _enforce_rate_limit(request, "email_code_resend", identifier=payload.challenge_id)
+        log_event(logger, "auth_email_code_resend_attempt")
+        result = service.resend_email_code(payload.challenge_id)
+        log_event(logger, "auth_email_code_resend_success")
+        return result
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    except RuntimeError as exc:
+        log_event(logger, "auth_email_code_resend_infra_error", error=str(exc))
+        raise HTTPException(
+            status_code=503,
+            detail="Authentication service is temporarily unavailable. Please try again.",
+        ) from exc
 
 
 @router.get("/me")

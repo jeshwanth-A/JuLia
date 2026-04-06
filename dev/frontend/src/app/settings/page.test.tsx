@@ -20,6 +20,7 @@ vi.mock("next/link", () => ({
 vi.mock("next/navigation", () => ({
   usePathname: () => "/settings",
   useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
+  useSearchParams: () => new URLSearchParams(),
 }));
 
 vi.mock("@/hooks/useGlobalShortcuts", () => ({
@@ -28,6 +29,10 @@ vi.mock("@/hooks/useGlobalShortcuts", () => ({
 
 vi.mock("@/hooks/useKeyboardScroll", () => ({
   useKeyboardScroll: () => {},
+}));
+
+vi.mock("@/components/account/RequireForgeName", () => ({
+  RequireForgeName: ({ children }: { children: React.ReactNode }) => <>{children}</>,
 }));
 
 const useAuthMock = vi.hoisted(() =>
@@ -145,5 +150,20 @@ describe("SettingsPage", () => {
 
     expect(await screen.findByRole("link", { name: /Submissions/ })).toHaveAttribute("href", "/admin/submissions");
     expect(screen.queryByRole("link", { name: /Become Seller/ })).not.toBeInTheDocument();
+  });
+
+  it("persists the email login verification toggle", async () => {
+    render(<SettingsPage />);
+
+    const toggle = await screen.findByRole("checkbox", {
+      name: /Verify every login with an email code/i,
+    });
+    fireEvent.click(toggle);
+
+    await waitFor(() => {
+      expect(api.updateSettings).toHaveBeenCalledWith({
+        security: { email_otp_on_login: true },
+      });
+    });
   });
 });

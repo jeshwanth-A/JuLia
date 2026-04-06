@@ -17,6 +17,27 @@ class AuthServicePort(Protocol):
         username: str = "",
     ) -> Dict[str, Any]: ...
 
+    def verify_signup_email_code(
+        self,
+        challenge_id: str,
+        code: str,
+        email: str,
+        password: str,
+        name: str = "",
+        username: str = "",
+    ) -> Dict[str, Any]: ...
+
+    def verify_login_email_code(
+        self,
+        challenge_id: str,
+        code: str,
+    ) -> Dict[str, Any]: ...
+
+    def resend_email_code(
+        self,
+        challenge_id: str,
+    ) -> Dict[str, Any]: ...
+
     def oauth(self, provider: str) -> Dict[str, Any]: ...
 
     def exchange_oauth_session(

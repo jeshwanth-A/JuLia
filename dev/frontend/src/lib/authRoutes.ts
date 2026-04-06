@@ -4,6 +4,7 @@ const AUTH_ROUTE_PATHS = new Set([
   "/forgot-password",
   "/reset-password",
   "/auth/callback",
+  "/auth/verify-email-code",
 ]);
 
 const PUBLIC_ROUTE_PATHS = new Set(["/", "/welcome"]);

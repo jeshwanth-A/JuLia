@@ -124,6 +124,7 @@ interface OpenCodeContextValue {
   listProviderAuthMethods: () => Promise<Record<string, OpenCodeProviderAuthMethod[]>>;
   connectProviderApiKey: (providerID: string, apiKey: string) => Promise<void>;
   disconnectProvider: (providerID: string) => Promise<void>;
+  deleteProviderCredentials: (providerID: string) => Promise<void>;
   authorizeProviderOAuth: (providerID: string, method: number) => Promise<OpenCodeProviderAuthorization | undefined>;
   completeProviderOAuth: (providerID: string, method: number, code?: string) => Promise<void>;
   refreshSessions: () => Promise<Session[]>;
@@ -523,7 +524,7 @@ export function OpenCodeProvider({
     await refreshCatalog();
   }, [directory, opencode.client.auth, refreshCatalog]);
 
-  const disconnectProvider = useCallback(async (providerID: string): Promise<void> => {
+  const removeProviderCredentials = useCallback(async (providerID: string): Promise<void> => {
     const id = providerID.trim();
     if (!id) {
       throw new Error("Provider ID is required.");
@@ -544,6 +545,14 @@ export function OpenCodeProvider({
     }
     await refreshCatalog();
   }, [directory, opencode.baseUrl, refreshCatalog]);
+
+  const disconnectProvider = useCallback(async (providerID: string): Promise<void> => {
+    await removeProviderCredentials(providerID);
+  }, [removeProviderCredentials]);
+
+  const deleteProviderCredentials = useCallback(async (providerID: string): Promise<void> => {
+    await removeProviderCredentials(providerID);
+  }, [removeProviderCredentials]);
 
   const authorizeProviderOAuth = useCallback(
     async (providerID: string, method: number): Promise<OpenCodeProviderAuthorization | undefined> => {
@@ -951,11 +960,12 @@ export function OpenCodeProvider({
       state,
       refreshCatalog,
       listAvailableProviders,
-      listProviderAuthMethods,
-      connectProviderApiKey,
-      disconnectProvider,
-      authorizeProviderOAuth,
-      completeProviderOAuth,
+    listProviderAuthMethods,
+    connectProviderApiKey,
+    disconnectProvider,
+    deleteProviderCredentials,
+    authorizeProviderOAuth,
+    completeProviderOAuth,
       refreshSessions,
       refreshMessages,
       createSession,
@@ -991,11 +1001,12 @@ export function OpenCodeProvider({
       updateCurrentVariant,
       refreshCatalog,
       listAvailableProviders,
-      listProviderAuthMethods,
-      connectProviderApiKey,
-      disconnectProvider,
-      authorizeProviderOAuth,
-      completeProviderOAuth,
+    listProviderAuthMethods,
+    connectProviderApiKey,
+    disconnectProvider,
+    deleteProviderCredentials,
+    authorizeProviderOAuth,
+    completeProviderOAuth,
       refreshMessages,
       refreshSessions,
       shareSession,

@@ -225,6 +225,34 @@ describe("QueryBar", () => {
     );
   });
 
+  it("keeps tooling and thinking dropdowns searchless like mode controls", async () => {
+    render(
+      <QueryBar
+        executionMode="default"
+        executionModeOptions={[
+          { label: "Default", value: "default" },
+          { label: "Safe", value: "safe" },
+        ]}
+        onSubmit={vi.fn()}
+        queryMode="chat"
+        queryModeOptions={[
+          { label: "Chat", value: "chat" },
+          { label: "Build", value: "build" },
+        ]}
+        thinking="medium"
+        thinkingOptions={["low", "medium", "high"]}
+      />,
+    );
+
+    await waitFor(() => expect(mockedListTools).toHaveBeenCalled());
+
+    fireEvent.click(screen.getByRole("button", { name: "workspace-query-input-execution-mode" }));
+    expect(screen.queryByPlaceholderText("Search...")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "workspace-query-input-thinking-level" }));
+    expect(screen.queryByPlaceholderText("Search levels...")).not.toBeInTheDocument();
+  });
+
   it("executes the active slash suggestion on enter without requiring a second submit", async () => {
     const onSubmit = vi.fn();
     render(<QueryBar onSubmit={onSubmit} />);

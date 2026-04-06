@@ -130,7 +130,9 @@ def test_http_error_schema_is_standardized() -> None:
     assert error.get("retryable") is False
 
 
-def test_signup_is_blocked_when_auth_mode_is_supabase(monkeypatch) -> None:
+def test_signup_returns_service_unavailable_when_supabase_auth_is_unconfigured(
+    monkeypatch,
+) -> None:
     monkeypatch.setenv("JULIA_AUTH_MODE", "supabase")
     response = client.post(
         "/api/auth/signup",
@@ -140,4 +142,4 @@ def test_signup_is_blocked_when_auth_mode_is_supabase(monkeypatch) -> None:
             "name": "Blocked User",
         },
     )
-    assert response.status_code == 403
+    assert response.status_code == 503

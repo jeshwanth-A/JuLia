@@ -44,6 +44,7 @@ export const JULIA_RUNTIME_COPY = {
   providerSettingsOffline:
     "The Forge runtime is offline. Ensure the Forge API is running and wait a few seconds for the embedded runtime to start.",
   providerSettingsLoadFailed: "Failed to load Forge model connection settings.",
+  providerSettingsDeleteFailed: "Failed to delete the saved Forge model connection.",
   providerSettingsTitle: "Model Connections",
   providerSettingsDescription:
     "Connect providers for Forge chat models (/, @, #). The Forge API auto-starts the embedded runtime in local dev.",

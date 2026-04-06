@@ -22,6 +22,7 @@ const openCodeContextMock = vi.hoisted(() => ({
   })),
   connectProviderApiKey: vi.fn(async () => {}),
   disconnectProvider: vi.fn(async () => {}),
+  deleteProviderCredentials: vi.fn(async () => {}),
 }));
 
 vi.mock("next/link", () => ({
@@ -135,5 +136,12 @@ describe("SettingsTab — JuLia-first contract", () => {
     await waitFor(() => {
       expect(screen.getByText(JULIA_RUNTIME_COPY.providerSettingsLoadFailed)).toBeInTheDocument();
     });
+  });
+
+  it("shows both disconnect and delete actions for connected model connections", async () => {
+    render(<SettingsTab />);
+
+    expect(await screen.findByRole("button", { name: "Disconnect" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Delete" })).toBeInTheDocument();
   });
 });

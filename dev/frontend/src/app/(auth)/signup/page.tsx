@@ -5,6 +5,11 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
 
 import { useAuth } from "@/hooks/useAuth";
+import {
+  buildPendingEmailChallenge,
+  hasAuthenticatedSession,
+  storePendingEmailChallenge,
+} from "@/lib/authChallenge";
 import { FORGE_GOOGLE_OAUTH_ENABLED } from "@/lib/forgeConfig";
 import { getErrorMessage } from "@/lib/utils";
 
@@ -35,8 +40,24 @@ export default function SignupPage() {
     setBusyAction("signup");
     setError(null);
     try {
-      const authUser = await signUp(email, password, name, username);
-      router.replace(authUser.needs_forge_setup ? "/forge/setup" : "/workspace");
+      const response = await signUp(email, password, name, username);
+      const pendingChallenge = buildPendingEmailChallenge(response, {
+        signup: {
+          email,
+          password,
+          name,
+          username,
+        },
+      });
+      if (pendingChallenge) {
+        storePendingEmailChallenge(pendingChallenge);
+        router.replace("/auth/verify-email-code?mode=signup");
+        return;
+      }
+      if (!hasAuthenticatedSession(response)) {
+        throw new Error("Email verification did not start correctly.");
+      }
+      router.replace(response.user.needs_forge_setup ? "/forge/setup" : "/workspace");
     } catch (cause) {
       setError(getErrorMessage(cause, "Unable to create account."));
     } finally {
@@ -72,8 +93,8 @@ export default function SignupPage() {
         </h1>
         <p className="route-empty">
           {FORGE_GOOGLE_OAUTH_ENABLED
-            ? "Create an account or continue with Google."
-            : "Create an account."}
+            ? "Create an account or continue with Google. Email signup sends a verification code before activation."
+            : "Create an account. Email signup sends a verification code before activation."}
         </p>
       </header>
 

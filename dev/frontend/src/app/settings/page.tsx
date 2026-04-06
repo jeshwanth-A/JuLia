@@ -248,6 +248,7 @@ export default function SettingsPage() {
   const fontFamily = normalizeFontFamily(getPathValue(settings, "core.font_family"));
   const fontSize = normalizeFontSize(getPathValue(settings, "core.font_size"));
   const accentColor = normalizeAccentColor(getPathValue(settings, "core.accent_color"));
+  const emailOtpOnLogin = Boolean(getPathValue(settings, "security.email_otp_on_login"));
   const navigationItems = [
     { href: "/workspace", label: "Launch Workspace", note: "Return to sessions, files, and active work." },
     { href: "/account", label: "Account Hub", note: "Billing, receipts, usage, and plan controls." },
@@ -405,6 +406,31 @@ export default function SettingsPage() {
                       </div>
                     </aside>
                   </div>
+                </div>
+              </section>
+
+              <section className="settings-panel">
+                <header className="settings-panel__header">
+                  <div className="settings-panel__header-content">
+                    <h2 className="settings-panel__title">Security</h2>
+                    <p className="settings-panel__meta">Email signup always verifies with a code. This toggle controls whether every later sign-in also requires one.</p>
+                  </div>
+                </header>
+                <div className="settings-panel__content settings-panel__content--expanded">
+                  <label className="route-inline" style={{ alignItems: "flex-start", gap: 12 }}>
+                    <input
+                      checked={emailOtpOnLogin}
+                      className="route-checkbox"
+                      onChange={(event) => void persistPatch({ security: { email_otp_on_login: event.target.checked } })}
+                      type="checkbox"
+                    />
+                    <span className="route-stack" style={{ gap: 4 }}>
+                      <span className="route-label" style={{ margin: 0 }}>Verify every login with an email code</span>
+                      <span className="route-copy" style={{ margin: 0 }}>
+                        Off by default. When enabled, Forge emails a one-time code after password or Google sign-in before the session finishes.
+                      </span>
+                    </span>
+                  </label>
                 </div>
               </section>
             </div>

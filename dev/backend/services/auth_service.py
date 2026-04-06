@@ -8,10 +8,13 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import smtplib
 import socket
 import secrets
+import ssl
 import time
 import uuid
+from email.message import EmailMessage
 from threading import RLock
 from typing import Any, Dict
 import urllib.error
@@ -28,6 +31,7 @@ _SESSIONS: Dict[str, Dict[str, Any]] = {}
 _REFRESH_SESSIONS: Dict[str, Dict[str, Any]] = {}
 _PASSWORD_RESET_TOKENS: Dict[str, Dict[str, Any]] = {}
 _SECURITY_SESSIONS: Dict[str, Dict[str, Any]] = {}
+_EMAIL_OTP_CHALLENGES: Dict[str, Dict[str, Any]] = {}
 _AUTH_LOCK = RLock()
 
 _DEV_USERS: Dict[str, Dict[str, Any]] = {
@@ -77,6 +81,7 @@ def _load_auth_state() -> None:
     refresh_sessions = payload.get("refresh_sessions")
     reset_tokens = payload.get("password_reset_tokens")
     security_sessions = payload.get("security_sessions")
+    email_otp_challenges = payload.get("email_otp_challenges")
     if isinstance(users, dict):
         _USERS_BY_EMAIL.update(
             {
@@ -117,6 +122,14 @@ def _load_auth_state() -> None:
                 if isinstance(key, str) and isinstance(value, dict)
             }
         )
+    if isinstance(email_otp_challenges, dict):
+        _EMAIL_OTP_CHALLENGES.update(
+            {
+                str(key): value
+                for key, value in email_otp_challenges.items()
+                if isinstance(key, str) and isinstance(value, dict)
+            }
+        )
 
 
 def _persist_auth_state() -> None:
@@ -128,6 +141,7 @@ def _persist_auth_state() -> None:
         "refresh_sessions": _REFRESH_SESSIONS,
         "password_reset_tokens": _PASSWORD_RESET_TOKENS,
         "security_sessions": _SECURITY_SESSIONS,
+        "email_otp_challenges": _EMAIL_OTP_CHALLENGES,
     }
     state_file.write_text(json.dumps(payload, indent=2), encoding="utf-8")
 
@@ -240,6 +254,335 @@ def validate_auth_guardrails() -> None:
         raise RuntimeError(
             "SUPABASE_SERVICE_ROLE_KEY or SUPABASE_SERVICE_KEY is required in production."
         )
+
+
+def _signup_email_otp_required() -> bool:
+    token = str(os.getenv("JULIA_AUTH_REQUIRE_SIGNUP_EMAIL_OTP", "1")).strip().lower()
+    return token not in {"0", "false", "no", "off"}
+
+
+def _email_otp_ttl_seconds() -> int:
+    raw = str(os.getenv("JULIA_EMAIL_OTP_TTL_SECONDS", "600")).strip()
+    try:
+        return max(120, int(raw))
+    except ValueError:
+        return 600
+
+
+def _email_otp_resend_cooldown_seconds() -> int:
+    raw = str(os.getenv("JULIA_EMAIL_OTP_RESEND_COOLDOWN_SECONDS", "30")).strip()
+    try:
+        return max(5, int(raw))
+    except ValueError:
+        return 30
+
+
+def _email_otp_max_attempts() -> int:
+    raw = str(os.getenv("JULIA_EMAIL_OTP_MAX_ATTEMPTS", "6")).strip()
+    try:
+        return max(1, int(raw))
+    except ValueError:
+        return 6
+
+
+def _email_otp_debug_enabled() -> bool:
+    token = str(os.getenv("JULIA_AUTH_DEBUG_EMAIL_OTP", "")).strip().lower()
+    if token in {"1", "true", "yes", "on"}:
+        return True
+    return not _is_production_mode()
+
+
+def _hash_email_otp(code: str) -> str:
+    return hashlib.sha256(str(code).strip().encode("utf-8")).hexdigest()
+
+
+def _mask_email(email: str) -> str:
+    token = str(email).strip().lower()
+    local_part, _, domain = token.partition("@")
+    if not local_part or not domain:
+        return token
+    if len(local_part) <= 2:
+        masked_local = f"{local_part[:1]}*"
+    else:
+        masked_local = f"{local_part[:1]}{'*' * max(1, len(local_part) - 2)}{local_part[-1:]}"
+    return f"{masked_local}@{domain}"
+
+
+def _nested_setting(payload: Dict[str, Any] | None, *path: str) -> Any:
+    current: Any = payload if isinstance(payload, dict) else {}
+    for key in path:
+        if not isinstance(current, dict):
+            return None
+        current = current.get(key)
+    return current
+
+
+def _email_otp_required_on_login(user_id: str) -> bool:
+    token = str(user_id).strip()
+    if not token:
+        return False
+    try:
+        settings = _persistence().get_user_settings(token)
+    except Exception:
+        return False
+    return bool(_nested_setting(settings, "security", "email_otp_on_login"))
+
+
+def _smtp_host() -> str:
+    return str(os.getenv("JULIA_SMTP_HOST", "")).strip()
+
+
+def _smtp_port() -> int:
+    raw = str(os.getenv("JULIA_SMTP_PORT", "587")).strip()
+    try:
+        return max(1, int(raw))
+    except ValueError:
+        return 587
+
+
+def _smtp_username() -> str:
+    return str(os.getenv("JULIA_SMTP_USERNAME", "")).strip()
+
+
+def _smtp_password() -> str:
+    return str(os.getenv("JULIA_SMTP_PASSWORD", "")).strip()
+
+
+def _smtp_from_email() -> str:
+    return str(os.getenv("JULIA_SMTP_FROM_EMAIL", "")).strip()
+
+
+def _smtp_from_name() -> str:
+    return str(os.getenv("JULIA_SMTP_FROM_NAME") or "Forge").strip() or "Forge"
+
+
+def _smtp_use_ssl() -> bool:
+    return _is_truthy_flag(os.getenv("JULIA_SMTP_USE_SSL"))
+
+
+def _smtp_use_tls() -> bool:
+    token = str(os.getenv("JULIA_SMTP_USE_TLS", "1")).strip().lower()
+    return token not in {"0", "false", "no", "off"}
+
+
+def _deliver_email(to_email: str, subject: str, text_body: str) -> None:
+    host = _smtp_host()
+    from_email = _smtp_from_email()
+    if not host or not from_email:
+        if _is_production_mode():
+            raise RuntimeError("Email delivery is not configured.")
+        return
+
+    message = EmailMessage()
+    message["To"] = str(to_email).strip().lower()
+    message["From"] = f"{_smtp_from_name()} <{from_email}>"
+    message["Subject"] = subject
+    message.set_content(text_body)
+
+    if _smtp_use_ssl():
+        with smtplib.SMTP_SSL(
+            host,
+            _smtp_port(),
+            timeout=15,
+            context=ssl.create_default_context(),
+        ) as smtp:
+            username = _smtp_username()
+            password = _smtp_password()
+            if username or password:
+                smtp.login(username, password)
+            smtp.send_message(message)
+        return
+
+    with smtplib.SMTP(host, _smtp_port(), timeout=15) as smtp:
+        if _smtp_use_tls():
+            smtp.starttls(context=ssl.create_default_context())
+        username = _smtp_username()
+        password = _smtp_password()
+        if username or password:
+            smtp.login(username, password)
+        smtp.send_message(message)
+
+
+def _deliver_email_otp(email: str, code: str, *, mode: str) -> None:
+    mode_token = str(mode).strip().lower() or "login"
+    subject = "Your Forge verification code"
+    body = "\n".join(
+        [
+            "Forge verification code",
+            "",
+            f"Use this code to complete your {'signup' if mode_token == 'signup' else 'sign-in'}:",
+            "",
+            f"  {code}",
+            "",
+            f"This code expires in {_email_otp_ttl_seconds() // 60} minutes.",
+            "If you did not request this, you can ignore this email.",
+        ]
+    )
+    _deliver_email(email, subject, body)
+
+
+def _cleanup_email_otp_challenges() -> None:
+    now = time.time()
+    stale_ids = [
+        challenge_id
+        for challenge_id, payload in _EMAIL_OTP_CHALLENGES.items()
+        if float(payload.get("expires_at", 0.0) or 0.0) <= now
+    ]
+    changed = False
+    for challenge_id in stale_ids:
+        _EMAIL_OTP_CHALLENGES.pop(challenge_id, None)
+        changed = True
+    if changed:
+        _persist_auth_state()
+
+
+def _challenge_user_payload(
+    *,
+    challenge_id: str,
+    email: str,
+    name: str = "",
+    username: str = "",
+) -> Dict[str, Any]:
+    normalized_email = str(email).strip().lower()
+    display_name = str(name).strip()
+    requested_username = str(username).strip()
+    return {
+        "id": f"challenge:{challenge_id}",
+        "email": normalized_email,
+        "name": display_name,
+        "username": requested_username or None,
+        "forge_name": None,
+        "card_title": None,
+        "needs_forge_setup": True,
+        "member_number": None,
+        "roles": ["admin", "buyer"] if normalized_email == FORGE_ADMIN_EMAIL else ["buyer"],
+        "is_admin": normalized_email == FORGE_ADMIN_EMAIL,
+        "is_seller": False,
+    }
+
+
+def _email_otp_challenge_response(
+    challenge: Dict[str, Any],
+    *,
+    code: str | None = None,
+) -> Dict[str, Any]:
+    email = str(challenge.get("email", "")).strip().lower()
+    mode = str(challenge.get("mode", "")).strip().lower() or "login"
+    payload: Dict[str, Any] = {
+        "access_token": "",
+        "refresh_token": "",
+        "token_type": "bearer",
+        "user": challenge.get("user")
+        if isinstance(challenge.get("user"), dict)
+        else _challenge_user_payload(
+            challenge_id=str(challenge.get("id", "")).strip(),
+            email=email,
+            name=str(challenge.get("display_name", "")).strip(),
+            username=str(challenge.get("requested_username", "")).strip(),
+        ),
+        "challenge_id": str(challenge.get("id", "")).strip(),
+        "challenge_mode": mode,
+        "email_otp_required": True,
+        "challenge_expires_at": int(float(challenge.get("expires_at", 0.0) or 0.0)),
+        "challenge_email": email,
+        "challenge_email_hint": _mask_email(email),
+    }
+    if _email_otp_debug_enabled() and code:
+        payload["debug_email_code"] = code
+    return payload
+
+
+def _start_email_otp_challenge(
+    *,
+    mode: str,
+    email: str,
+    user: Dict[str, Any],
+    user_id: str = "",
+    display_name: str = "",
+    requested_username: str = "",
+    pending_signup: Dict[str, Any] | None = None,
+    pending_auth_result: Dict[str, Any] | None = None,
+) -> Dict[str, Any]:
+    normalized_email = _normalize_email(email)
+    challenge_id = secrets.token_urlsafe(24)
+    code = f"{secrets.randbelow(1_000_000):06d}"
+    now = time.time()
+    challenge = {
+        "id": challenge_id,
+        "mode": str(mode).strip().lower() or "login",
+        "email": normalized_email,
+        "user_id": str(user_id).strip(),
+        "display_name": str(display_name).strip(),
+        "requested_username": str(requested_username).strip(),
+        "user": dict(user),
+        "pending_signup": dict(pending_signup or {}),
+        "pending_auth_result": dict(pending_auth_result or {}),
+        "code_hash": _hash_email_otp(code),
+        "attempts_remaining": _email_otp_max_attempts(),
+        "created_at": _utc_now(),
+        "last_sent_at": now,
+        "expires_at": now + _email_otp_ttl_seconds(),
+    }
+    _deliver_email_otp(normalized_email, code, mode=challenge["mode"])
+    with _AUTH_LOCK:
+        _cleanup_email_otp_challenges()
+        _EMAIL_OTP_CHALLENGES[challenge_id] = challenge
+        _persist_auth_state()
+    return _email_otp_challenge_response(challenge, code=code)
+
+
+def _require_email_otp_challenge(challenge_id: str, *, mode: str) -> Dict[str, Any]:
+    token = str(challenge_id).strip()
+    expected_mode = str(mode).strip().lower()
+    if not token:
+        raise ValueError("challenge_id is required.")
+    with _AUTH_LOCK:
+        _cleanup_email_otp_challenges()
+        challenge = _EMAIL_OTP_CHALLENGES.get(token)
+        if not isinstance(challenge, dict):
+            raise PermissionError("Verification code is invalid or expired.")
+        if str(challenge.get("mode", "")).strip().lower() != expected_mode:
+            raise PermissionError("Verification code is invalid or expired.")
+        return dict(challenge)
+
+
+def _verify_email_otp_challenge(
+    challenge_id: str,
+    code: str,
+    *,
+    mode: str,
+) -> Dict[str, Any]:
+    token = str(challenge_id).strip()
+    raw_code = str(code).strip()
+    if not token:
+        raise ValueError("challenge_id is required.")
+    if len(raw_code) < 4:
+        raise ValueError("Verification code is required.")
+
+    with _AUTH_LOCK:
+        _cleanup_email_otp_challenges()
+        challenge = _EMAIL_OTP_CHALLENGES.get(token)
+        if not isinstance(challenge, dict):
+            raise PermissionError("Verification code is invalid or expired.")
+        if str(challenge.get("mode", "")).strip().lower() != str(mode).strip().lower():
+            raise PermissionError("Verification code is invalid or expired.")
+        if float(challenge.get("expires_at", 0.0) or 0.0) <= time.time():
+            _EMAIL_OTP_CHALLENGES.pop(token, None)
+            _persist_auth_state()
+            raise PermissionError("Verification code is invalid or expired.")
+        expected_hash = str(challenge.get("code_hash", "")).strip()
+        if not expected_hash or not secrets.compare_digest(expected_hash, _hash_email_otp(raw_code)):
+            attempts_remaining = max(0, int(challenge.get("attempts_remaining", 0) or 0) - 1)
+            challenge["attempts_remaining"] = attempts_remaining
+            if attempts_remaining <= 0:
+                _EMAIL_OTP_CHALLENGES.pop(token, None)
+            else:
+                _EMAIL_OTP_CHALLENGES[token] = challenge
+            _persist_auth_state()
+            raise PermissionError("Verification code is invalid or expired.")
+        _EMAIL_OTP_CHALLENGES.pop(token, None)
+        _persist_auth_state()
+        return dict(challenge)
 
 
 def _revoke_user_sessions(user_id: str) -> bool:
@@ -645,6 +988,13 @@ def _supabase_auth_client() -> Any | None:
     return get_supabase_client(_supabase_url(), key)
 
 
+def _supabase_service_auth_client() -> Any | None:
+    key = _supabase_service_key()
+    if not _looks_like_jwt(key):
+        return None
+    return get_supabase_client(_supabase_url(), key)
+
+
 def _supabase_rest_headers(*, use_service_key: bool = False) -> Dict[str, str]:
     key = _supabase_service_key() if use_service_key else _supabase_auth_key()
     return {
@@ -778,6 +1128,49 @@ def _supabase_rest_reset_password_email(email: str, redirect_to: str) -> None:
     )
 
 
+def _supabase_admin_create_user(email: str, password: str, name: str) -> Dict[str, Any]:
+    client = _supabase_service_auth_client()
+    if client is not None:
+        try:
+            response = client.auth.admin.create_user(
+                {
+                    "email": email,
+                    "password": password,
+                    "email_confirm": True,
+                    "user_metadata": {"name": name},
+                }
+            )
+            user = getattr(response, "user", None)
+            if user is not None:
+                return {
+                    "id": str(getattr(user, "id", "")).strip(),
+                    "email": str(getattr(user, "email", "")).strip().lower(),
+                    "user_metadata": getattr(user, "user_metadata", {}) or {},
+                    "app_metadata": getattr(user, "app_metadata", {}) or {},
+                }
+        except Exception as exc:
+            message = str(exc)
+            if "Temporary failure in name resolution" not in message:
+                raise ValueError(message) from exc
+    payload = _supabase_rest_request(
+        "POST",
+        "/auth/v1/admin/users",
+        payload={
+            "email": email,
+            "password": password,
+            "email_confirm": True,
+            "user_metadata": {"name": name},
+        },
+        headers=_supabase_rest_headers(use_service_key=True),
+    )
+    if not isinstance(payload, dict):
+        raise ValueError("Supabase admin create user did not return a user.")
+    user_payload = payload.get("user") if isinstance(payload.get("user"), dict) else payload
+    if not isinstance(user_payload, dict):
+        raise ValueError("Supabase admin create user did not return a user.")
+    return user_payload
+
+
 def _lookup_supabase_user(token: str) -> Dict[str, Any] | None:
     client = _supabase_auth_client()
     if client is None:
@@ -867,6 +1260,7 @@ def _supabase_auth_response_payload(
     *,
     provider: str | None = None,
     requested_username: str | None = None,
+    register_session: bool = True,
 ) -> Dict[str, Any]:
     user = getattr(response, "user", None)
     if user is None:
@@ -896,7 +1290,7 @@ def _supabase_auth_response_payload(
     if refresh_token:
         payload["refresh_token"] = refresh_token
     payload["expires_at"] = getattr(session, "expires_at", None)
-    if access_token and refresh_token:
+    if access_token and refresh_token and register_session:
         payload["session_id"] = _register_security_session(
             user_payload["id"],
             access_token,
@@ -908,7 +1302,41 @@ def _supabase_auth_response_payload(
                 else None
             ),
         )
+        _persist_auth_state()
     return payload
+
+
+def _finalize_supabase_auth_payload(
+    payload: Dict[str, Any],
+    *,
+    provider: str | None = None,
+) -> Dict[str, Any]:
+    result = dict(payload)
+    access_token = str(result.get("access_token", "")).strip()
+    refresh_token = str(result.get("refresh_token", "")).strip()
+    user_payload = result.get("user")
+    provider_token = str(provider or result.get("provider", "")).strip().lower() or None
+    if (
+        access_token
+        and refresh_token
+        and isinstance(user_payload, dict)
+        and not str(result.get("session_id", "")).strip()
+    ):
+        result["session_id"] = _register_security_session(
+            str(user_payload.get("id", "")).strip(),
+            access_token,
+            refresh_token,
+            provider=provider_token
+            or (
+                user_payload.get("auth_provider_hints", [None])[0]
+                if isinstance(user_payload.get("auth_provider_hints"), list)
+                else None
+            ),
+        )
+        _persist_auth_state()
+    if provider_token:
+        result["provider"] = provider_token
+    return result
 
 
 def _decode_jwt_expiry(token: str | None) -> int | None:
@@ -987,6 +1415,29 @@ class AuthService:
             _persistence().assert_signup_username_available(
                 requested_username,
                 email=normalized_email,
+            )
+
+        if _signup_email_otp_required():
+            if _auth_mode() == "mock":
+                with _AUTH_LOCK:
+                    if normalized_email in _USERS_BY_EMAIL:
+                        raise ValueError("An account with this email already exists.")
+            return _start_email_otp_challenge(
+                mode="signup",
+                email=normalized_email,
+                user=_challenge_user_payload(
+                    challenge_id="pending-signup",
+                    email=normalized_email,
+                    name=display_name,
+                    username=requested_username,
+                ),
+                display_name=display_name,
+                requested_username=requested_username,
+                pending_signup={
+                    "email": normalized_email,
+                    "name": display_name,
+                    "username": requested_username,
+                },
             )
 
         if _auth_mode() != "mock":
@@ -1070,6 +1521,172 @@ class AuthService:
             _persist_auth_state()
             return payload
 
+    def verify_signup_email_code(
+        self,
+        challenge_id: str,
+        code: str,
+        email: str,
+        password: str,
+        name: str = "",
+        username: str = "",
+    ) -> Dict[str, Any]:
+        challenge = _verify_email_otp_challenge(challenge_id, code, mode="signup")
+        normalized_email = _normalize_email(email)
+        display_name = str(name).strip()
+        requested_username = str(username).strip()
+        pending_signup = (
+            dict(challenge.get("pending_signup"))
+            if isinstance(challenge.get("pending_signup"), dict)
+            else {}
+        )
+        challenge_email = str(pending_signup.get("email") or challenge.get("email") or "").strip().lower()
+        challenge_username = str(pending_signup.get("username") or challenge.get("requested_username") or "").strip()
+        if challenge_email and normalized_email != challenge_email:
+            raise PermissionError("Verification code is invalid or expired.")
+        if challenge_username and requested_username != challenge_username:
+            raise PermissionError("Verification code is invalid or expired.")
+        if requested_username:
+            _persistence().assert_signup_username_available(
+                requested_username,
+                email=normalized_email,
+            )
+        resolved_name = display_name or str(pending_signup.get("name", "")).strip()
+        raw_password = _validate_password(password)
+
+        if _auth_mode() != "mock":
+            try:
+                _supabase_admin_create_user(
+                    normalized_email,
+                    raw_password,
+                    resolved_name,
+                )
+            except Exception as exc:
+                raise ValueError(str(exc)) from exc
+
+            client = _supabase_auth_client()
+            if client is None:
+                raise RuntimeError("Supabase authentication is not configured.")
+            try:
+                response = client.auth.sign_in_with_password(
+                    {
+                        "email": normalized_email,
+                        "password": raw_password,
+                    }
+                )
+                payload = _supabase_auth_response_payload(
+                    response,
+                    provider="password",
+                    requested_username=requested_username or None,
+                )
+            except Exception as exc:
+                message = str(exc)
+                if "Temporary failure in name resolution" not in message:
+                    raise PermissionError(message) from exc
+                try:
+                    payload = _supabase_rest_sign_in(normalized_email, raw_password)
+                except Exception as rest_exc:
+                    raise PermissionError(str(rest_exc)) from rest_exc
+            payload["user"] = _public_user_payload_from_fields(
+                user_id=str(payload["user"]["id"]),
+                email=normalized_email,
+                name=resolved_name,
+                roles=payload["user"].get("roles", ["buyer"]),
+                requested_username=requested_username or None,
+                auth_provider="password",
+            )
+            return _finalize_supabase_auth_payload(payload, provider="password")
+
+        password_hash = _hash_password(raw_password)
+        with _AUTH_LOCK:
+            if normalized_email in _USERS_BY_EMAIL:
+                raise ValueError("An account with this email already exists.")
+            user = {
+                "id": str(uuid.uuid4()),
+                "email": normalized_email,
+                "name": resolved_name,
+                "password_hash": password_hash,
+                "hash_version": _HASH_VERSION_BCRYPT,
+                "roles": ["admin", "buyer"]
+                if normalized_email == FORGE_ADMIN_EMAIL
+                else ["buyer"],
+                "auth_provider": "password",
+            }
+            _USERS_BY_EMAIL[normalized_email] = user
+            payload = _auth_response_payload(
+                user,
+                requested_username=requested_username or None,
+            )
+            payload["user"] = _public_user_payload_from_fields(
+                user_id=str(user["id"]),
+                email=normalized_email,
+                name=resolved_name,
+                roles=user.get("roles", ["buyer"]),
+                requested_username=requested_username or None,
+                auth_provider="password",
+            )
+            _persist_auth_state()
+            return payload
+
+    def verify_login_email_code(
+        self,
+        challenge_id: str,
+        code: str,
+    ) -> Dict[str, Any]:
+        challenge = _verify_email_otp_challenge(challenge_id, code, mode="login")
+        pending_auth_result = (
+            dict(challenge.get("pending_auth_result"))
+            if isinstance(challenge.get("pending_auth_result"), dict)
+            else {}
+        )
+        if pending_auth_result:
+            return _finalize_supabase_auth_payload(
+                pending_auth_result,
+                provider=str(pending_auth_result.get("provider", "")).strip().lower() or None,
+            )
+
+        user_id = str(challenge.get("user_id", "")).strip()
+        with _AUTH_LOCK:
+            user = _find_user_by_id(user_id)
+            if user is None:
+                raise PermissionError("Verification code is invalid or expired.")
+            payload = _auth_response_payload(user)
+            _persist_auth_state()
+            return payload
+
+    def resend_email_code(
+        self,
+        challenge_id: str,
+    ) -> Dict[str, Any]:
+        token = str(challenge_id).strip()
+        if not token:
+            raise ValueError("challenge_id is required.")
+
+        with _AUTH_LOCK:
+            _cleanup_email_otp_challenges()
+            challenge = _EMAIL_OTP_CHALLENGES.get(token)
+            if not isinstance(challenge, dict):
+                raise PermissionError("Verification code is invalid or expired.")
+            last_sent_at = float(challenge.get("last_sent_at", 0.0) or 0.0)
+            now = time.time()
+            remaining = _email_otp_resend_cooldown_seconds() - int(now - last_sent_at)
+            if remaining > 0:
+                raise PermissionError(
+                    f"Please wait {remaining} seconds before requesting a new code."
+                )
+            code = f"{secrets.randbelow(1_000_000):06d}"
+            challenge["code_hash"] = _hash_email_otp(code)
+            challenge["last_sent_at"] = now
+            challenge["expires_at"] = now + _email_otp_ttl_seconds()
+            _EMAIL_OTP_CHALLENGES[token] = challenge
+            _persist_auth_state()
+
+        _deliver_email_otp(
+            str(challenge.get("email", "")).strip().lower(),
+            code,
+            mode=str(challenge.get("mode", "")).strip().lower(),
+        )
+        return _email_otp_challenge_response(challenge, code=code)
+
     def login(self, email: str, password: str) -> Dict[str, Any]:
         normalized_email = _normalize_email(email)
 
@@ -1084,18 +1701,34 @@ class AuthService:
                         "password": _validate_password(password),
                     }
                 )
+                sessionless_payload = _supabase_auth_response_payload(
+                    response,
+                    provider="password",
+                    register_session=False,
+                )
             except Exception as exc:
                 message = str(exc)
                 if "Temporary failure in name resolution" not in message:
                     raise PermissionError(message) from exc
                 try:
-                    return _supabase_rest_sign_in(
+                    sessionless_payload = _supabase_rest_sign_in(
                         normalized_email,
                         _validate_password(password),
                     )
                 except Exception as rest_exc:
                     raise PermissionError(str(rest_exc)) from rest_exc
-            return _supabase_auth_response_payload(response, provider="password")
+            if _email_otp_required_on_login(str(sessionless_payload["user"]["id"]).strip()):
+                return _start_email_otp_challenge(
+                    mode="login",
+                    email=normalized_email,
+                    user=dict(sessionless_payload.get("user") or {}),
+                    user_id=str(sessionless_payload["user"]["id"]).strip(),
+                    pending_auth_result=sessionless_payload,
+                )
+            return _finalize_supabase_auth_payload(
+                sessionless_payload,
+                provider="password",
+            )
 
         raw_password = _validate_password(password)
 
@@ -1103,6 +1736,13 @@ class AuthService:
             user = _USERS_BY_EMAIL.get(normalized_email)
             if user is None or not _verify_password_and_migrate(user, raw_password):
                 raise PermissionError("Invalid email or password.")
+            if _email_otp_required_on_login(str(user.get("id", "")).strip()):
+                return _start_email_otp_challenge(
+                    mode="login",
+                    email=normalized_email,
+                    user=_public_user_payload(user),
+                    user_id=str(user.get("id", "")).strip(),
+                )
             payload = _auth_response_payload(user)
             _persist_auth_state()
             return payload
@@ -1195,6 +1835,14 @@ class AuthService:
         expires_at = _decode_jwt_expiry(access_token_value)
         if expires_at is not None:
             payload["expires_at"] = expires_at
+        if _email_otp_required_on_login(str(user_payload.get("id", "")).strip()):
+            return _start_email_otp_challenge(
+                mode="login",
+                email=str(user_payload.get("email", "")).strip().lower(),
+                user=user_payload,
+                user_id=str(user_payload.get("id", "")).strip(),
+                pending_auth_result=payload,
+            )
         payload["session_id"] = _register_security_session(
             user_payload["id"],
             access_token_value,

@@ -45,6 +45,13 @@ export interface AuthResponse {
   refresh_expires_at?: number;
   user: AuthUser;
   provider?: string;
+  challenge_id?: string;
+  challenge_mode?: "signup" | "login";
+  challenge_expires_at?: number;
+  challenge_email?: string;
+  challenge_email_hint?: string;
+  email_otp_required?: boolean;
+  debug_email_code?: string;
 }
 
 export interface CurrentUserResponse {
@@ -943,6 +950,27 @@ export function signupWithPassword(email: string, password: string, name = "", u
   });
 }
 
+export function verifySignupEmailCode(
+  challengeId: string,
+  code: string,
+  email: string,
+  password: string,
+  name = "",
+  username = "",
+) {
+  return request<AuthResponse>("/api/auth/signup/verify-email-code", {
+    method: "POST",
+    body: JSON.stringify({
+      challenge_id: challengeId,
+      code,
+      email,
+      password,
+      name,
+      username,
+    }),
+  });
+}
+
 export function startOAuth(provider: "google" | "github") {
   return request<OAuthStartResponse>(`/api/auth/oauth/${provider}`, {
     method: "POST",
@@ -955,6 +983,25 @@ export function exchangeOAuthSession(accessToken: string, refreshToken: string) 
     body: JSON.stringify({
       access_token: accessToken,
       refresh_token: refreshToken,
+    }),
+  });
+}
+
+export function verifyLoginEmailCode(challengeId: string, code: string) {
+  return request<AuthResponse>("/api/auth/login/verify-email-code", {
+    method: "POST",
+    body: JSON.stringify({
+      challenge_id: challengeId,
+      code,
+    }),
+  });
+}
+
+export function resendAuthEmailCode(challengeId: string) {
+  return request<AuthResponse>("/api/auth/email-code/resend", {
+    method: "POST",
+    body: JSON.stringify({
+      challenge_id: challengeId,
     }),
   });
 }

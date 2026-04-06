@@ -14,6 +14,7 @@ import {
   type AuthResponse,
   type AuthUser,
 } from "@/lib/api";
+import { hasAuthenticatedSession } from "@/lib/authChallenge";
 import { createBrowserSupabaseClient } from "@/lib/supabase";
 import { getErrorMessage } from "@/lib/utils";
 
@@ -121,19 +122,25 @@ export function useAuth() {
       if (supabase) {
         try {
           const { data, error: sessionError } = await supabase.auth.getSession();
-          if (sessionError) {
-            message = sessionError.message || message;
-          } else if (unauthenticated && data.session?.access_token && data.session?.refresh_token) {
-            try {
-              const payload = await exchangeOAuthSession(
-                data.session.access_token,
-                data.session.refresh_token,
-              );
-              return applyAuthResponse(payload);
-            } catch (exchangeCause) {
-              await supabase.auth.signOut().catch(() => undefined);
-              message = getErrorMessage(exchangeCause, message);
-            }
+            if (sessionError) {
+              message = sessionError.message || message;
+            } else if (unauthenticated && data.session?.access_token && data.session?.refresh_token) {
+              try {
+                const payload = await exchangeOAuthSession(
+                  data.session.access_token,
+                  data.session.refresh_token,
+                );
+                if (hasAuthenticatedSession(payload)) {
+                  return applyAuthResponse(payload);
+                }
+                setUser(null);
+                setHasServerSession(false);
+                setError(null);
+                return null;
+              } catch (exchangeCause) {
+                await supabase.auth.signOut().catch(() => undefined);
+                message = getErrorMessage(exchangeCause, message);
+              }
           } else {
             const { data: userData, error: userError } = await supabase.auth.getUser();
             if (userError) {
@@ -169,17 +176,27 @@ export function useAuth() {
   }, [refreshUser]);
 
   const signIn = useCallback(
-    async (email: string, password: string): Promise<AuthUser> => {
+    async (email: string, password: string): Promise<AuthResponse> => {
       const payload = await loginWithPassword(email, password);
-      return applyAuthResponse(payload);
+      if (hasAuthenticatedSession(payload)) {
+        applyAuthResponse(payload);
+      } else {
+        setHasServerSession(false);
+      }
+      return payload;
     },
     [applyAuthResponse],
   );
 
   const signUp = useCallback(
-    async (email: string, password: string, name = "", username = ""): Promise<AuthUser> => {
+    async (email: string, password: string, name = "", username = ""): Promise<AuthResponse> => {
       const payload = await signupWithPassword(email, password, name, username);
-      return applyAuthResponse(payload);
+      if (hasAuthenticatedSession(payload)) {
+        applyAuthResponse(payload);
+      } else {
+        setHasServerSession(false);
+      }
+      return payload;
     },
     [applyAuthResponse],
   );
@@ -197,9 +214,14 @@ export function useAuth() {
   }, []);
 
   const completeOAuthSession = useCallback(
-    async (accessToken: string, refreshToken: string): Promise<AuthUser> => {
+    async (accessToken: string, refreshToken: string): Promise<AuthResponse> => {
       const payload = await exchangeOAuthSession(accessToken, refreshToken);
-      return applyAuthResponse(payload);
+      if (hasAuthenticatedSession(payload)) {
+        applyAuthResponse(payload);
+      } else {
+        setHasServerSession(false);
+      }
+      return payload;
     },
     [applyAuthResponse],
   );

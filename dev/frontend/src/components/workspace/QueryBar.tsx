@@ -1128,6 +1128,7 @@ export function QueryBar({
                 searchPlaceholder="Search..."
                 placeholder="Tooling"
                 preferUpward={true}
+                showSearch={false}
               />
             </label>
           )}
@@ -1161,6 +1162,7 @@ export function QueryBar({
               searchPlaceholder="Search levels..."
               placeholder="Level"
               preferUpward={true}
+              showSearch={false}
             />
           </label>
         </div>

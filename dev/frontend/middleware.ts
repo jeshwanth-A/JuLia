@@ -7,6 +7,7 @@ const AUTH_ROUTES = new Set([
   "/forgot-password",
   "/reset-password",
   "/auth/callback",
+  "/auth/verify-email-code",
 ]);
 const PUBLIC_ROUTES = new Set(["/", "/welcome"]);
 const DEV_BYPASS_COOKIE_NAME = "julia_dev_bypass";
