@@ -349,6 +349,21 @@ def _identity_storage_payload(value: Any) -> Dict[str, Any]:
     return {key: payload[key] for key in allowed_keys if key in payload}
 
 
+def _account_plan_storage_payload(value: Any) -> Dict[str, Any]:
+    payload = _json_object(value)
+    allowed_keys = {
+        "user_id",
+        "plan_tier",
+        "billing_cycle",
+        "started_at",
+        "trial_ends_at",
+        "stripe_customer_id",
+        "created_at",
+        "updated_at",
+    }
+    return {key: payload[key] for key in allowed_keys if key in payload}
+
+
 def _local_state_payload() -> Dict[str, Any]:
     return {
         "version": 1,
@@ -2118,13 +2133,19 @@ class PersistenceService:
             try:
                 response = (
                     self._client.table("account_plan")
-                    .upsert(default_payload, on_conflict="user_id")
+                    .upsert(
+                        _account_plan_storage_payload(default_payload),
+                        on_conflict="user_id",
+                    )
                     .execute()
                 )
             except Exception as exc:
                 raise RuntimeError(f"Failed to initialize account plan: {exc}") from exc
             rows = response.data or []
-            return _json_object(rows[0]) if rows else deepcopy(default_payload)
+            payload = _json_object(rows[0]) if rows else deepcopy(default_payload)
+            payload.setdefault("quota_overrides", {})
+            payload.setdefault("upload_policy_overrides", {})
+            return payload
         payload = _json_object(rows[0])
         payload.setdefault("quota_overrides", {})
         payload.setdefault("upload_policy_overrides", {})
@@ -2137,6 +2158,7 @@ class PersistenceService:
     ) -> Dict[str, Any]:
         token = str(user_id).strip()
         payload = {**self.get_account_plan(token), **_json_object(changes)}
+        storage_payload = _account_plan_storage_payload(payload)
         payload["user_id"] = token
         payload["plan_tier"] = (
             str(payload.get("plan_tier", "free")).strip().lower() or "free"
@@ -2156,13 +2178,39 @@ class PersistenceService:
         try:
             response = (
                 self._client.table("account_plan")
-                .upsert(payload, on_conflict="user_id")
+                .upsert(
+                    {
+                        **storage_payload,
+                        "user_id": token,
+                        "plan_tier": payload["plan_tier"],
+                        "billing_cycle": str(
+                            payload.get("billing_cycle", "monthly")
+                        ).strip().lower()
+                        or "monthly",
+                        "updated_at": payload["updated_at"],
+                    },
+                    on_conflict="user_id",
+                )
                 .execute()
             )
         except Exception as exc:
             raise RuntimeError(f"Failed to save account plan: {exc}") from exc
         rows = response.data or []
-        return _json_object(rows[0]) if rows else payload
+        persisted = _json_object(rows[0]) if rows else {}
+        persisted.setdefault("user_id", token)
+        persisted.setdefault("plan_tier", payload["plan_tier"])
+        persisted.setdefault(
+            "billing_cycle",
+            str(payload.get("billing_cycle", "monthly")).strip().lower() or "monthly",
+        )
+        persisted.setdefault("started_at", payload.get("started_at"))
+        persisted.setdefault("trial_ends_at", payload.get("trial_ends_at"))
+        persisted.setdefault("stripe_customer_id", payload.get("stripe_customer_id", ""))
+        persisted.setdefault("created_at", payload.get("created_at"))
+        persisted.setdefault("updated_at", payload["updated_at"])
+        persisted["quota_overrides"] = payload["quota_overrides"]
+        persisted["upload_policy_overrides"] = payload["upload_policy_overrides"]
+        return persisted
 
     def get_plan_billing_state(self, user_id: str) -> Dict[str, Any]:
         token = str(user_id).strip()
