@@ -83,7 +83,7 @@ function getPublisherName(plugin: PluginRecord): string {
   if (author) {
     return author;
   }
-  return isVerifiedPublisher(plugin) ? "JuLia" : "Independent creator";
+  return isVerifiedPublisher(plugin) ? "Forge" : "Independent creator";
 }
 
 function getAccessLabel(user: AuthUser | null): string {
@@ -428,11 +428,11 @@ export default function PluginsPage() {
             <span className="route-label">Receipts and ownership</span>
             <h2 className="route-card-title" style={{ marginBottom: 0 }}>Track purchases cleanly</h2>
             <p className="route-empty">
-              Review billing, usage, owned packages, and session access from one account surface.
+              Review billing, usage, owned packages, and session access from one settings surface.
             </p>
             <div className="route-inline">
-              <Link className="route-btn route-btn--primary route-btn--small" href="/account">
-                Open Account
+              <Link className="route-btn route-btn--primary route-btn--small" href="/settings">
+                Open Settings
               </Link>
               <span className="route-chip">{purchasedPluginIds.length} paid item{purchasedPluginIds.length === 1 ? "" : "s"}</span>
             </div>
@@ -441,7 +441,7 @@ export default function PluginsPage() {
           <article className="route-card route-stack">
             <span className="route-label">Creator tools</span>
             <h2 className="route-card-title" style={{ marginBottom: 0 }}>
-              {currentUser?.is_seller ? "Manage your listings" : "Sell on JuLia"}
+              {currentUser?.is_seller ? "Manage your listings" : "Sell on Forge"}
             </h2>
             <p className="route-empty">
               {currentUser?.is_seller
@@ -732,8 +732,8 @@ export default function PluginsPage() {
               <button className="route-btn route-btn--primary route-btn--small" onClick={() => setInstalledFilter("installed")} type="button">
                 View My Library
               </button>
-              <Link className="route-btn route-btn--secondary route-btn--small" href="/account">
-                Open Receipts
+              <Link className="route-btn route-btn--secondary route-btn--small" href="/settings">
+                Open Billing
               </Link>
             </div>
           </article>

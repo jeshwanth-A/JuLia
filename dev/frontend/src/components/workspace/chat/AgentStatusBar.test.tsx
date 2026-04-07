@@ -56,8 +56,8 @@ vi.mock("../WorkspaceStateContext", () => ({
 
 import { AgentStatusBar } from "./AgentStatusBar";
 
-describe("AgentStatusBar — JuLia-first contract", () => {
-  it("renders JuLia runtime connected label when engine is online", () => {
+describe("AgentStatusBar — Forge-first contract", () => {
+  it("renders Forge runtime connected label when engine is online", () => {
     openCodeContextMock.state.connected = true;
     render(<AgentStatusBar />);
 
@@ -65,7 +65,7 @@ describe("AgentStatusBar — JuLia-first contract", () => {
     expect(screen.queryByText(/OpenCode/i)).not.toBeInTheDocument();
   });
 
-  it("renders JuLia runtime disconnected label when engine is offline", () => {
+  it("renders Forge runtime disconnected label when engine is offline", () => {
     openCodeContextMock.state.connected = false;
     render(<AgentStatusBar />);
 

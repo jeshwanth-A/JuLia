@@ -89,7 +89,7 @@ function buildSyntheticJuliaMessage(
         sessionID,
         role: "user",
         time: { created: createdAtMs },
-        agent: "JuLia",
+        agent: "Forge",
         model: { providerID: "julia", modelID: "runtime" },
       }
     : {
@@ -386,15 +386,15 @@ function normalizeSlashCommand(command: string): string {
 
 type ThinkingDisplayMode = "collapsible" | "expanded" | "hidden";
 type ExecutionMode = "local_files" | "ai_tool_live_creation" | "dynamic_both";
-type QueryMode = "agent_choose" | "user_choose";
+type QueryMode = "forge_choose" | "user_choose";
 
 const EXECUTION_MODE_OPTIONS: Array<{ value: ExecutionMode; label: string; description: string }> = [
   { value: "local_files", label: "Local Tools", description: "Use existing local files, tools, CRUD, and programs only." },
   { value: "ai_tool_live_creation", label: "AI Live Tool Gen", description: "Create or adapt local helpers, scripts, and tools live when needed." },
-  { value: "dynamic_both", label: "Both", description: "Let JuLia choose the best local or live-creation path with confirmations when needed." },
+  { value: "dynamic_both", label: "Both", description: "Let Forge choose the best local or live-creation path with confirmations when needed." },
 ];
 const QUERY_MODE_OPTIONS: Array<{ value: QueryMode; label: string; description: string }> = [
-  { value: "agent_choose", label: "JuLia chooses", description: "JuLia decides the route and proceeds unless more input is required." },
+  { value: "forge_choose", label: "Forge chooses", description: "Forge decides the route and proceeds unless more input is required." },
   { value: "user_choose", label: "I choose", description: "Show a preflight panel when the turn has meaningful choices." },
 ];
 
@@ -449,10 +449,10 @@ function readExecutionMode(settings: unknown): ExecutionMode {
 }
 
 function readQueryMode(settings: unknown): QueryMode {
-  const token = String(getAtPath(settings, "plugin.loop.query_mode") ?? "agent_choose")
+  const token = String(getAtPath(settings, "plugin.loop.query_mode") ?? "forge_choose")
     .trim()
     .toLowerCase();
-  return token === "user_choose" ? "user_choose" : "agent_choose";
+  return token === "user_choose" ? "user_choose" : "forge_choose";
 }
 
 function publishSettingsChanged(settings: Record<string, unknown>): void {
@@ -552,7 +552,7 @@ function getMessageRoleLabel(record: DisplayRecord): string {
     case "user":
       return "Me";
     case "assistant":
-      return record.source === "julia" ? "JuLia" : toDisplayAgentLabel(openCodeAgent);
+      return record.source === "julia" ? "Forge" : toDisplayAgentLabel(openCodeAgent);
     default:
       return record.source === "julia" ? "System" : "OpenCode";
   }
@@ -621,7 +621,10 @@ export function AgentChatPanel({
   const { registerDrawHandler } = useAgentContext();
   const { registerSubmitHandler } = useWorkspaceContext();
   const {
-    state: { currentProjectId },
+    state: {
+      currentProjectId,
+      autoScrollEnabled,
+    },
     setContextOpen,
     setResourceSubTab,
     setSidebarOpen,
@@ -637,7 +640,7 @@ export function AgentChatPanel({
   const [governedProgressPreference, setGovernedProgressPreference] = useState(false);
   const [showFollowUpPrompt, setShowFollowUpPrompt] = useState(true);
   const [executionMode, setExecutionMode] = useState<ExecutionMode>("dynamic_both");
-  const [defaultQueryMode, setDefaultQueryMode] = useState<QueryMode>("agent_choose");
+  const [defaultQueryMode, setDefaultQueryMode] = useState<QueryMode>("forge_choose");
   const [queryModeOverride, setQueryModeOverride] = useState<QueryMode | null>(null);
   const [activeInteraction, setActiveInteraction] = useState<ResponseInteractionCanvas | null>(null);
   const [chatMemoryNotes, setChatMemoryNotes] = useState<string[]>([]);
@@ -843,6 +846,7 @@ export function AgentChatPanel({
 
   const { focusedIndex, isFocusedMode, messageRefs, messagesEndRef, scrollContainerRef } = useChatKeyboardNav(
     displayRecords.map((record) => record.message),
+    autoScrollEnabled,
   );
 
   useEffect(() => {
@@ -1264,7 +1268,7 @@ export function AgentChatPanel({
         }
 
         if (juliaAgent.connectionState !== "connected") {
-          setSubmitError("JuLia agent is offline. Ensure the JuLia backend is running and refresh the workspace.");
+          setSubmitError("Forge is offline. Ensure the Forge backend is running and refresh the workspace.");
           return;
         }
 

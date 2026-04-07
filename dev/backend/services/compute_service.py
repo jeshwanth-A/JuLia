@@ -15,8 +15,8 @@ import uuid
 
 from dev.backend.runtime import get_runtime
 from dev.backend.services.test_service import TestService
-from JuLia.system import ProvenanceMetadata
-from JuLia.system.kernel.utils import retry, safe_json_load_file
+from system import ProvenanceMetadata
+from system.kernel.utils import retry, safe_json_load_file
 
 
 _JOB_LOCK = RLock()
@@ -173,7 +173,9 @@ class ComputeService:
             compute=resolved_compute,
             model_id=model_id,
         )
-        result["provider"] = str(result.get("provider") or _provider_name(resolved_compute))
+        result["provider"] = str(
+            result.get("provider") or _provider_name(resolved_compute)
+        )
         result["job_status"] = _result_job_state(result)
         return result
 
@@ -196,7 +198,9 @@ class ComputeService:
             compute=resolved_compute,
             model_id=model_id,
         )
-        result["provider"] = str(result.get("provider") or _provider_name(resolved_compute))
+        result["provider"] = str(
+            result.get("provider") or _provider_name(resolved_compute)
+        )
         result["job_status"] = _result_job_state(result)
         return result
 
@@ -215,7 +219,9 @@ class ComputeService:
             "compute": resolved_compute,
             "model_id": str(model_id).strip() if isinstance(model_id, str) else None,
         }
-        job = self._create_job("stored_test", payload=payload, compute_override=resolved_compute)
+        job = self._create_job(
+            "stored_test", payload=payload, compute_override=resolved_compute
+        )
         _JOB_EXECUTOR.submit(
             self._execute_test_job,
             job["id"],
@@ -245,7 +251,9 @@ class ComputeService:
             "compute": resolved_compute,
             "model_id": str(model_id).strip() if isinstance(model_id, str) else None,
         }
-        job = self._create_job("custom_test", payload=payload, compute_override=resolved_compute)
+        job = self._create_job(
+            "custom_test", payload=payload, compute_override=resolved_compute
+        )
         _JOB_EXECUTOR.submit(
             self._execute_custom_job,
             job["id"],
@@ -324,7 +332,9 @@ class ComputeService:
                 raise KeyError(f"Unknown compute job '{token}'")
             status = str(payload.get("status", "")).strip().lower()
             if status not in {"queued", "running", "retrying"}:
-                raise ValueError("Only queued, running, or retrying jobs can be paused.")
+                raise ValueError(
+                    "Only queued, running, or retrying jobs can be paused."
+                )
             checkpoint = self._create_checkpoint_locked(
                 token,
                 status="paused",
@@ -346,7 +356,9 @@ class ComputeService:
             self._sync_action_log_locked(token)
             return deepcopy(payload)
 
-    def resume_job(self, job_id: str, checkpoint_id: str | None = None) -> Dict[str, Any]:
+    def resume_job(
+        self, job_id: str, checkpoint_id: str | None = None
+    ) -> Dict[str, Any]:
         token = str(job_id).strip()
         if not token:
             raise ValueError("job_id is required.")
@@ -358,9 +370,15 @@ class ComputeService:
             status = str(payload.get("status", "")).strip().lower()
             if status != "paused":
                 raise ValueError("Only paused jobs can be resumed.")
-            checkpoint_token = requested_checkpoint or str(payload.get("checkpoint_id", "")).strip() or None
+            checkpoint_token = (
+                requested_checkpoint
+                or str(payload.get("checkpoint_id", "")).strip()
+                or None
+            )
             if checkpoint_token:
-                checkpoint = self._context_store().restore_job_checkpoint(checkpoint_token)
+                checkpoint = self._context_store().restore_job_checkpoint(
+                    checkpoint_token
+                )
                 if str(checkpoint.get("job_id", "")).strip() != token:
                     raise ValueError("Checkpoint does not belong to the requested job.")
                 if isinstance(checkpoint.get("state"), dict):
@@ -378,7 +396,9 @@ class ComputeService:
             payload["finished_at"] = None
             payload["updated_at"] = _utc_now()
             payload["checkpoint_id"] = checkpoint_token
-            self._append_history_locked(token, status="queued", message="Resumed from checkpoint.")
+            self._append_history_locked(
+                token, status="queued", message="Resumed from checkpoint."
+            )
             _persist_state_locked()
             self._sync_action_log_locked(token)
 
@@ -450,7 +470,9 @@ class ComputeService:
                 raise KeyError(f"Unknown compute job '{token}'")
             payload["cancel_requested"] = True
             if payload.get("status") in {"queued", "retrying", "paused"}:
-                self._finalize_job_locked(token, status="cancelled", error="Cancelled by user.")
+                self._finalize_job_locked(
+                    token, status="cancelled", error="Cancelled by user."
+                )
             else:
                 payload["updated_at"] = _utc_now()
                 self._append_history_locked(
@@ -553,7 +575,10 @@ class ComputeService:
             action_type="compute_job",
             status=str(payload.get("status", "queued") or "queued"),
             tool_name=f"compute.{payload.get('type', 'job')}",
-            input_summary={"job_type": payload.get("type"), "provider": payload.get("provider")},
+            input_summary={
+                "job_type": payload.get("type"),
+                "provider": payload.get("provider"),
+            },
             input_payload=deepcopy(dict(payload.get("request", {}) or {})),
             output={"job_id": job_id},
             job_id=job_id,
@@ -616,9 +641,7 @@ class ComputeService:
                 "attempt": payload.get("attempt", 0),
             },
             view_state=deepcopy(
-                dict(
-                    dict(payload.get("request", {}) or {}).get("view_state", {}) or {}
-                )
+                dict(dict(payload.get("request", {}) or {}).get("view_state", {}) or {})
             ),
             metadata={
                 "job_type": payload.get("type"),
@@ -657,11 +680,15 @@ class ComputeService:
             record["updated_at"] = _utc_now()
             if isinstance(status_change, str):
                 self._append_history_locked(
-                    job_id, status=status_change, message=str(changes.get("error", "")) or status_change
+                    job_id,
+                    status=status_change,
+                    message=str(changes.get("error", "")) or status_change,
                 )
                 if status_change in {"completed", "failed", "cancelled", "paused"}:
                     self._finalize_job_locked(
-                        job_id, status=status_change, error=str(changes.get("error", ""))
+                        job_id,
+                        status=status_change,
+                        error=str(changes.get("error", "")),
                     )
             self._sync_action_log_locked(job_id)
             _persist_state_locked()
@@ -674,7 +701,9 @@ class ComputeService:
         payload["error"] = error
         payload["finished_at"] = payload.get("finished_at") or _utc_now()
         payload["updated_at"] = _utc_now()
-        payload["pause_requested"] = False if status == "paused" else payload.get("pause_requested", False)
+        payload["pause_requested"] = (
+            False if status == "paused" else payload.get("pause_requested", False)
+        )
         _JOB_HISTORY.append(deepcopy(payload))
         if len(_JOB_HISTORY) > 500:
             del _JOB_HISTORY[: len(_JOB_HISTORY) - 500]
@@ -825,7 +854,9 @@ class ComputeService:
                         finished_at=_utc_now(),
                     )
                     return
-                message = str(result.get("message", "")).strip() or "Custom test failed."
+                message = (
+                    str(result.get("message", "")).strip() or "Custom test failed."
+                )
                 if attempt >= max_attempts:
                     self._update_job(
                         job_id,
@@ -973,5 +1004,3 @@ class ComputeService:
             "saved_view": saved_view.to_dict() if saved_view is not None else None,
             "work_item": work_item.to_dict(),
         }
-
-

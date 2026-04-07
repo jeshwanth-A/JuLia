@@ -16,7 +16,7 @@ export const WORKSPACE_APPEARANCE_DEFAULTS = {
 export const CORE_THEME_OPTIONS = [
   {
     value: "julia",
-    label: "JuLia",
+    label: "Forge",
     description: "Electric cyan with indigo lift for the signature workspace look.",
     swatches: ["#4e9ec7", "#4643ef", "#dcecf8"],
   },

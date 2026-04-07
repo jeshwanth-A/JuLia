@@ -82,7 +82,7 @@ describe("PluginsPage", () => {
           id: "pro-automation",
           name: "Pro Automation",
           description: "Paid automation workflow for release-gate coverage.",
-          author: "JuLia",
+          author: "Forge",
           type: "tool",
           version: "1.0.0",
           price_cents: 2500,

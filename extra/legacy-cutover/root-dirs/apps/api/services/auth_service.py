@@ -23,7 +23,7 @@ import urllib.request
 from dev.backend.adapters.supabase_adapter import get_supabase_client
 from dev.backend.forge_config import FORGE_ADMIN_EMAIL
 from dev.backend.services.persistence_service import PersistenceService
-from JuLia.system.kernel.paths import USER_SETTINGS_ROOT, ensure_canonical_roots
+from system.kernel.paths import USER_SETTINGS_ROOT, ensure_canonical_roots
 
 
 _USERS_BY_EMAIL: Dict[str, Dict[str, Any]] = {}
@@ -304,7 +304,9 @@ def _mask_email(email: str) -> str:
     if len(local_part) <= 2:
         masked_local = f"{local_part[:1]}*"
     else:
-        masked_local = f"{local_part[:1]}{'*' * max(1, len(local_part) - 2)}{local_part[-1:]}"
+        masked_local = (
+            f"{local_part[:1]}{'*' * max(1, len(local_part) - 2)}{local_part[-1:]}"
+        )
     return f"{masked_local}@{domain}"
 
 
@@ -455,7 +457,9 @@ def _challenge_user_payload(
         "card_title": None,
         "needs_forge_setup": True,
         "member_number": None,
-        "roles": ["admin", "buyer"] if normalized_email == FORGE_ADMIN_EMAIL else ["buyer"],
+        "roles": ["admin", "buyer"]
+        if normalized_email == FORGE_ADMIN_EMAIL
+        else ["buyer"],
         "is_admin": normalized_email == FORGE_ADMIN_EMAIL,
         "is_seller": False,
     }
@@ -571,8 +575,12 @@ def _verify_email_otp_challenge(
             _persist_auth_state()
             raise PermissionError("Verification code is invalid or expired.")
         expected_hash = str(challenge.get("code_hash", "")).strip()
-        if not expected_hash or not secrets.compare_digest(expected_hash, _hash_email_otp(raw_code)):
-            attempts_remaining = max(0, int(challenge.get("attempts_remaining", 0) or 0) - 1)
+        if not expected_hash or not secrets.compare_digest(
+            expected_hash, _hash_email_otp(raw_code)
+        ):
+            attempts_remaining = max(
+                0, int(challenge.get("attempts_remaining", 0) or 0) - 1
+            )
             challenge["attempts_remaining"] = attempts_remaining
             if attempts_remaining <= 0:
                 _EMAIL_OTP_CHALLENGES.pop(token, None)
@@ -1165,7 +1173,9 @@ def _supabase_admin_create_user(email: str, password: str, name: str) -> Dict[st
     )
     if not isinstance(payload, dict):
         raise ValueError("Supabase admin create user did not return a user.")
-    user_payload = payload.get("user") if isinstance(payload.get("user"), dict) else payload
+    user_payload = (
+        payload.get("user") if isinstance(payload.get("user"), dict) else payload
+    )
     if not isinstance(user_payload, dict):
         raise ValueError("Supabase admin create user did not return a user.")
     return user_payload
@@ -1539,8 +1549,14 @@ class AuthService:
             if isinstance(challenge.get("pending_signup"), dict)
             else {}
         )
-        challenge_email = str(pending_signup.get("email") or challenge.get("email") or "").strip().lower()
-        challenge_username = str(pending_signup.get("username") or challenge.get("requested_username") or "").strip()
+        challenge_email = (
+            str(pending_signup.get("email") or challenge.get("email") or "")
+            .strip()
+            .lower()
+        )
+        challenge_username = str(
+            pending_signup.get("username") or challenge.get("requested_username") or ""
+        ).strip()
         if challenge_email and normalized_email != challenge_email:
             raise PermissionError("Verification code is invalid or expired.")
         if challenge_username and requested_username != challenge_username:
@@ -1641,7 +1657,8 @@ class AuthService:
         if pending_auth_result:
             return _finalize_supabase_auth_payload(
                 pending_auth_result,
-                provider=str(pending_auth_result.get("provider", "")).strip().lower() or None,
+                provider=str(pending_auth_result.get("provider", "")).strip().lower()
+                or None,
             )
 
         user_id = str(challenge.get("user_id", "")).strip()
@@ -1717,7 +1734,9 @@ class AuthService:
                     )
                 except Exception as rest_exc:
                     raise PermissionError(str(rest_exc)) from rest_exc
-            if _email_otp_required_on_login(str(sessionless_payload["user"]["id"]).strip()):
+            if _email_otp_required_on_login(
+                str(sessionless_payload["user"]["id"]).strip()
+            ):
                 return _start_email_otp_challenge(
                     mode="login",
                     email=normalized_email,

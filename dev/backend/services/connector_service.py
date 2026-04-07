@@ -94,7 +94,7 @@ _OPERATION_SPECS: Dict[str, Dict[str, Any]] = {
     "connector.get_manifest": _operation_spec(
         "connector.get_manifest",
         resource="connector",
-        description="Return the machine-readable JuLia external connector manifest.",
+        description="Return the machine-readable Forge external connector manifest.",
         payload_schema=_schema_object(),
         result_schema=_schema_object(
             properties={
@@ -107,7 +107,7 @@ _OPERATION_SPECS: Dict[str, Dict[str, Any]] = {
     "query.respond": _operation_spec(
         "query.respond",
         resource="query",
-        description="Send a prompt to the active JuLia agent and receive the response payload.",
+        description="Send a prompt to the active Forge and receive the response payload.",
         payload_schema=_schema_object(
             properties={
                 "text": _schema_string(min_length=1),
@@ -126,7 +126,7 @@ _OPERATION_SPECS: Dict[str, Dict[str, Any]] = {
     "tool.execute": _operation_spec(
         "tool.execute",
         resource="tool_execution",
-        description="Execute a JuLia-managed tool through the active agent runtime.",
+        description="Execute a Forge-managed tool through the active agent runtime.",
         payload_schema=_schema_object(
             properties={
                 "name": _schema_string(min_length=1),
@@ -168,7 +168,7 @@ _OPERATION_SPECS: Dict[str, Dict[str, Any]] = {
     "agent.create": _operation_spec(
         "agent.create",
         resource="agents",
-        description="Register a new agent definition through JuLia authority boundaries.",
+        description="Register a new agent definition through Forge authority boundaries.",
         payload_schema=_schema_object(
             properties={
                 "agent_id": _schema_string(min_length=1),
@@ -386,7 +386,7 @@ _OPERATION_SPECS: Dict[str, Dict[str, Any]] = {
     "agent.switch": _operation_spec(
         "agent.switch",
         resource="agents",
-        description="Switch the active JuLia agent.",
+        description="Switch the active Forge.",
         payload_schema=_schema_object(
             properties={"agent_id": _schema_string(min_length=1)},
             required=("agent_id",),
@@ -402,7 +402,7 @@ _OPERATION_SPECS: Dict[str, Dict[str, Any]] = {
     "agents.switch": _operation_spec(
         "agents.switch",
         resource="agents",
-        description="Alias of agent.switch for switching the active JuLia agent.",
+        description="Alias of agent.switch for switching the active Forge.",
         payload_schema=_schema_object(
             properties={"agent_id": _schema_string(min_length=1)},
             required=("agent_id",),
@@ -418,7 +418,7 @@ _OPERATION_SPECS: Dict[str, Dict[str, Any]] = {
     "tools.list": _operation_spec(
         "tools.list",
         resource="tools",
-        description="List tools available to a JuLia project or the global workspace.",
+        description="List tools available to a Forge project or the global workspace.",
         payload_schema=_schema_object(
             properties={"project_id": _schema_string()},
         ),
@@ -433,7 +433,7 @@ _OPERATION_SPECS: Dict[str, Dict[str, Any]] = {
     "tools.create": _operation_spec(
         "tools.create",
         resource="tools",
-        description="Create a JuLia-managed dynamic tool.",
+        description="Create a Forge-managed dynamic tool.",
         payload_schema=_schema_object(
             properties={
                 "project_id": _schema_string(),
@@ -478,7 +478,7 @@ _OPERATION_SPECS: Dict[str, Dict[str, Any]] = {
     "tools.delete": _operation_spec(
         "tools.delete",
         resource="tools",
-        description="Delete a JuLia-managed dynamic tool.",
+        description="Delete a Forge-managed dynamic tool.",
         payload_schema=_schema_object(
             properties={
                 "tool_id": _schema_string(min_length=1),
@@ -582,7 +582,7 @@ _OPERATION_SPECS: Dict[str, Dict[str, Any]] = {
     "visions.list": _operation_spec(
         "visions.list",
         resource="visions",
-        description="List JuLia vision records for a project or the global workspace.",
+        description="List Forge vision records for a project or the global workspace.",
         payload_schema=_schema_object(
             properties={
                 "project_id": _schema_string(),
@@ -602,7 +602,7 @@ _OPERATION_SPECS: Dict[str, Dict[str, Any]] = {
     "visions.get": _operation_spec(
         "visions.get",
         resource="visions",
-        description="Fetch a JuLia vision record.",
+        description="Fetch a Forge vision record.",
         payload_schema=_schema_object(
             properties={
                 "vision_id": _schema_string(min_length=1),
@@ -615,7 +615,7 @@ _OPERATION_SPECS: Dict[str, Dict[str, Any]] = {
     "visions.create": _operation_spec(
         "visions.create",
         resource="visions",
-        description="Create a JuLia vision record.",
+        description="Create a Forge vision record.",
         payload_schema=_schema_object(
             properties={
                 "project_id": _schema_string(),
@@ -665,7 +665,7 @@ _OPERATION_SPECS: Dict[str, Dict[str, Any]] = {
     "visions.delete": _operation_spec(
         "visions.delete",
         resource="visions",
-        description="Delete a JuLia vision record.",
+        description="Delete a Forge vision record.",
         payload_schema=_schema_object(
             properties={
                 "vision_id": _schema_string(min_length=1),
@@ -717,7 +717,7 @@ def _user_id(current_user: Dict[str, Any] | None) -> str | None:
 
 
 class ConnectorService:
-    """Expose a stable external control surface backed by JuLia-owned services."""
+    """Expose a stable external control surface backed by Forge-owned services."""
 
     def __init__(self) -> None:
         self._agent_service = AgentService()
@@ -790,12 +790,12 @@ class ConnectorService:
                     ownership_rules = raw_ownership
         return {
             "connector_id": CONNECTOR_ID,
-            "label": "JuLia external agent connector",
+            "label": "Forge external agent connector",
             "description": (
-                "JuLia-owned connector surface for external agent runtimes. "
+                "Forge-owned connector surface for external agent runtimes. "
                 "External clients discover capabilities through this manifest and "
                 "drive lifecycle, tool, view, and vision operations without bypassing "
-                "JuLia authority boundaries."
+                "Forge authority boundaries."
             ),
             "protocol": {
                 "name": CONNECTOR_PROTOCOL_ID,
@@ -841,12 +841,12 @@ class ConnectorService:
                 },
             },
             "authority": {
-                "platform": ownership_rules.get("platform_authority") or "JuLia",
-                "state_owner": "JuLia",
-                "tool_execution_owner": "JuLia",
-                "permissions": "Capability envelopes remain JuLia-enforced.",
+                "platform": ownership_rules.get("platform_authority") or "Forge",
+                "state_owner": "Forge",
+                "tool_execution_owner": "Forge",
+                "permissions": "Capability envelopes remain Forge-enforced.",
                 "audit": (
-                    "Connector dispatch routes through JuLia backend services and "
+                    "Connector dispatch routes through Forge backend services and "
                     "persistent runtime records."
                 ),
             },

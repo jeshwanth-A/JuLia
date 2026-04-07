@@ -77,7 +77,7 @@ vi.mock("../useWorkspaceHelpDetails", () => ({
   useWorkspaceHelpDetails: () => ({
     model: "codex-lb/gpt-5.4",
     modelLabel: "gpt-5.4 (codex-lb)",
-    queryMode: "agent_choose",
+    queryMode: "forge_choose",
     executionMode: "dynamic_both",
     thinkingDisplay: "collapsible",
     showThinking: true,

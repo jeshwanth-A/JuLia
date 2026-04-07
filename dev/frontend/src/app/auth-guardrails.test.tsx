@@ -101,7 +101,7 @@ describe("frontend auth guardrails", () => {
     expect(screen.queryByText(/Dev token:/i)).not.toBeInTheDocument();
   });
 
-  it("root page checks the JuLia auth cookie", async () => {
+  it("root page checks the Forge auth cookie", async () => {
     const rootPageModule = await import("./page");
 
     expect(rootPageModule.default.toString()).toContain('cookieStore.get("julia_access_token")');

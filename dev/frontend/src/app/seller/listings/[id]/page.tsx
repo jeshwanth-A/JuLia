@@ -225,7 +225,7 @@ export default function ListingDetailsPage() {
         <section className="bg-amber-500/10 border border-amber-500/20 p-4 rounded-md text-amber-500">
           <h3 className="font-medium mb-1">Listing is Under Review</h3>
           <p className="text-sm text-amber-500/80">
-            A JuLia admin is currently reviewing your submission. You cannot edit details or upload versions until a decision is made.
+            A Forge admin is currently reviewing your submission. You cannot edit details or upload versions until a decision is made.
           </p>
         </section>
       )}

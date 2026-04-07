@@ -8,6 +8,10 @@ import { WorkspaceStateProvider } from "./WorkspaceStateContext";
 
 const getSettingsMock = vi.hoisted(() => vi.fn(async () => ({})));
 
+vi.mock("@/components/workspace/sidebar/ProjectsPanel", () => ({
+  ProjectsPanel: () => <div>Projects body</div>,
+}));
+
 vi.mock("@/hooks/OpenCodeProvider", () => ({
   useOpenCodeContext: () => ({
     state: {
@@ -70,7 +74,7 @@ vi.mock("./WorkspaceEventContexts", async () => {
 });
 
 describe("ContextPanel", () => {
-  it("shows files, tools, agent, and views tabs with flat actions", async () => {
+  it("shows the three centered right-rail rows with flat actions", async () => {
     getSettingsMock.mockClear();
     window.localStorage.setItem("julia-workspace-state-v1", JSON.stringify({
       splitRatio: 0.5,
@@ -78,7 +82,7 @@ describe("ContextPanel", () => {
       contextOpen: true,
       sidebarOpen: true,
       sidebarWidth: 252,
-      sidebarTab: "projects",
+        sidebarTab: "projects",
       currentProjectId: "project-1",
       contextTab: "files",
       resourceSubTab: "files",
@@ -92,8 +96,9 @@ describe("ContextPanel", () => {
     );
 
     expect(screen.getByRole("tab", { name: "Files" })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Programs" })).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: "Tools" })).toBeInTheDocument();
-    expect(screen.getByRole("tab", { name: "Agent" })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Forge" })).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: "Views" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Settings" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Store" })).toBeInTheDocument();
@@ -102,6 +107,31 @@ describe("ContextPanel", () => {
     expect(screen.getByRole("button", { name: "Add File" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Draw Canvas" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Refresh" })).toBeInTheDocument();
+  });
+
+  it("renders project hub content when restored from workspace state", async () => {
+    getSettingsMock.mockClear();
+    window.localStorage.setItem("julia-workspace-state-v1", JSON.stringify({
+      splitRatio: 0.5,
+      chatOpen: true,
+      contextOpen: true,
+      sidebarOpen: true,
+      sidebarWidth: 252,
+      sidebarTab: "projects",
+      currentProjectId: null,
+      contextTab: "files",
+      resourceSubTab: "project-hub",
+    }));
+
+    render(
+      <WorkspaceEventsProvider>
+        <WorkspaceStateProvider>
+          <ContextPanel />
+        </WorkspaceStateProvider>
+      </WorkspaceEventsProvider>,
+    );
+
+    expect(await screen.findByText("Projects body")).toBeInTheDocument();
   });
 
   it("switches tabs into the tools surface", async () => {
@@ -129,7 +159,7 @@ describe("ContextPanel", () => {
       </WorkspaceEventsProvider>,
     );
 
-    fireEvent.click(screen.getByRole("tab", { name: "Agent" }));
+    fireEvent.click(screen.getByRole("tab", { name: "Forge" }));
 
     const runtimeHeading = await screen.findByRole("heading", { name: "Provider & Model Runtime" });
     expect(runtimeHeading.closest(".context-tab-scroll-wrap")).not.toBeNull();

@@ -22,7 +22,7 @@ export default function SellerLayout({ children }: { children: React.ReactNode }
         title="Forge Seller"
         utilityLinks={[
           { href: "/plugins", label: "Store" },
-          { href: "/account", label: "Account" },
+          { href: "/settings", label: "Settings" },
         ]}
       >
         {children}

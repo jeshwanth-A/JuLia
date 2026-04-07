@@ -2126,7 +2126,7 @@ textarea:focus-visible,
 }
 
 .context-edge-toggle {
-  left: -15px;
+  right: -15px;
 }
 
 .sidebar-edge-toggle:hover,
@@ -3483,7 +3483,8 @@ textarea:focus-visible,
   flex: 1 1 auto;
   flex-wrap: nowrap;
   min-width: 0;
-  overflow: hidden;
+  overflow: visible;
+  position: relative;
 }
 
 .query-toolbar-field {
@@ -3641,7 +3642,6 @@ textarea:focus-visible,
   width: 100%;
 }
 
-.query-cmd-chip:hover,
 .query-cmd-chip--active {
   background: color-mix(in srgb, var(--app-accent) 15%, var(--app-surface-muted) 85%);
 }
@@ -4032,6 +4032,7 @@ textarea:focus-visible,
   min-height: 0;
   min-width: 0;
   display: flex;
+  background: var(--app-surface);
 }
 
 .context-tab-scroll-wrap {
@@ -6141,7 +6142,7 @@ textarea:focus-visible,
 .context-edge-toggle {
   position: absolute;
   top: 18px;
-  left: -15px;
+  right: -15px;
   z-index: 50;
   display: flex;
   align-items: center;
@@ -6512,6 +6513,56 @@ textarea:focus-visible,
 .context-tabs-shell {
   gap: 10px;
   padding: 12px;
+}
+
+.context-panel-nav-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  border-bottom: 1px solid var(--app-border-subtle);
+  padding-top: 2px;
+}
+
+.context-panel-nav-row {
+  justify-content: center;
+  padding: 0 14px 10px;
+  border-bottom: none;
+}
+
+.context-panel-nav-row--last {
+  padding-bottom: 0;
+}
+
+.context-panel-nav-group {
+  display: grid;
+  gap: 0;
+  width: min(100%, 100%);
+  margin: 0 auto;
+}
+
+.context-panel-nav-group--two {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.context-panel-nav-group--three {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.context-panel-nav-btn {
+  min-height: 41px;
+  padding: 11px 13px;
+}
+
+.context-panel-nav-close svg {
+  width: 14px;
+  height: 14px;
+}
+
+@media (max-width: 780px) {
+  .context-panel-nav-row {
+    padding-left: 12px;
+    padding-right: 12px;
+  }
 }
 
 .context-toolbar {

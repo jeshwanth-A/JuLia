@@ -1,4 +1,4 @@
-"""JuLia-owned personalization persistence and turn-time merge service."""
+"""Forge-owned personalization persistence and turn-time merge service."""
 
 from __future__ import annotations
 
@@ -9,15 +9,15 @@ import uuid
 
 from dev.backend.services.persistence_service import PersistenceService
 
-from JuLia.system import ProjectProfile, UserProfile, merge_personalization_context
-from JuLia.system.collaboration import (
+from system import ProjectProfile, UserProfile, merge_personalization_context
+from system.collaboration import (
     ActionContext,
     CollaborationPolicyEngine,
     CorrectionRecord,
     POLICY_PRESETS,
     PolicyDecision,
 )
-from JuLia.system.contracts import TurnInjectionPayload
+from system.contracts import TurnInjectionPayload
 
 
 def _utc_now() -> str:
@@ -442,13 +442,13 @@ def _build_learning_summary(
 ) -> str:
     return (
         f"After {matching_corrections} matching correction(s), "
-        f"JuLia suggests changing {display_label.lower()} from "
+        f"Forge suggests changing {display_label.lower()} from "
         f"{_stringify_value(current_value)} to {_stringify_value(proposed_value)}."
     )
 
 
 class PersonalizationService:
-    """Concrete service for JuLia-owned personalization state."""
+    """Concrete service for Forge-owned personalization state."""
 
     def __init__(self) -> None:
         self.persistence = PersistenceService()
@@ -499,9 +499,13 @@ class PersonalizationService:
 
         normalize = descriptor["profile_value"]
         profile_value = normalize(raw_value) if callable(normalize) else raw_value
-        session_override_field = str(descriptor.get("session_override_field", "")).strip()
+        session_override_field = str(
+            descriptor.get("session_override_field", "")
+        ).strip()
         session_overrides = (
-            {session_override_field: deepcopy(raw_value)} if session_override_field else {}
+            {session_override_field: deepcopy(raw_value)}
+            if session_override_field
+            else {}
         )
         return {
             "field_name": field_name,
@@ -707,7 +711,9 @@ class PersonalizationService:
 
     def list_proposed_updates(self, user_id: str) -> Dict[str, Any]:
         proposals = self.persistence.list_personalization_proposals(user_id)
-        proposals.sort(key=lambda proposal: str(proposal.get("created_at", "")), reverse=True)
+        proposals.sort(
+            key=lambda proposal: str(proposal.get("created_at", "")), reverse=True
+        )
         return {"count": len(proposals), "proposals": proposals}
 
     def accept_proposed_update(
@@ -722,7 +728,9 @@ class PersonalizationService:
         for proposal in proposals:
             if str(proposal.get("proposal_id", "")).strip() != proposal_token:
                 continue
-            profile_tier = _normalize_profile_tier(str(proposal.get("profile_tier", "")))
+            profile_tier = _normalize_profile_tier(
+                str(proposal.get("profile_tier", ""))
+            )
             project_token = str(proposal.get("project_id", "")).strip()
             target_path = str(proposal.get("target_path", "")).strip()
             proposed_profile_value = deepcopy(proposal.get("proposed_profile_value"))
@@ -750,9 +758,7 @@ class PersonalizationService:
                 current_value=previous_value,
                 proposed_value=proposed_profile_value,
                 confidence=float(proposal.get("confidence", 0.0) or 0.0),
-                matching_corrections=int(
-                    proposal.get("matching_corrections", 0) or 0
-                ),
+                matching_corrections=int(proposal.get("matching_corrections", 0) or 0),
                 distinct_sessions=int(proposal.get("distinct_sessions", 0) or 0),
                 revert={
                     "profile_tier": profile_tier,
@@ -796,9 +802,7 @@ class PersonalizationService:
                 current_value=deepcopy(proposal.get("current_profile_value")),
                 proposed_value=deepcopy(proposal.get("proposed_profile_value")),
                 confidence=float(proposal.get("confidence", 0.0) or 0.0),
-                matching_corrections=int(
-                    proposal.get("matching_corrections", 0) or 0
-                ),
+                matching_corrections=int(proposal.get("matching_corrections", 0) or 0),
                 distinct_sessions=int(proposal.get("distinct_sessions", 0) or 0),
                 details={"proposal": deepcopy(proposal)},
             )
@@ -903,9 +907,7 @@ class PersonalizationService:
             revert = event.get("revert")
             if not isinstance(revert, Mapping) or not revert:
                 raise ValueError(f"Learning event '{event_id}' is not revertible.")
-            profile_tier = _normalize_profile_tier(
-                str(revert.get("profile_tier", ""))
-            )
+            profile_tier = _normalize_profile_tier(str(revert.get("profile_tier", "")))
             project_token = str(revert.get("project_id", "")).strip()
             target_path = str(revert.get("target_path", "")).strip()
             revert_value = deepcopy(revert.get("value"))
@@ -1090,7 +1092,7 @@ class PersonalizationService:
         )
 
         # Reconstruct the PolicyDecision from the serialised form
-        from JuLia.system.collaboration import ActionClassification
+        from system.collaboration import ActionClassification
 
         classification_value = str(original_decision.get("classification", "execute"))
         try:
@@ -1145,11 +1147,13 @@ class PersonalizationService:
 
         if learning_target is not None:
             correction_payload.update(learning_target)
-            correction_payload["current_profile_value"] = self._get_profile_current_value(
-                user_id=user_id,
-                profile_tier=str(learning_target["profile_tier"]),
-                target_path=str(learning_target["target_path"]),
-                project_id=str(project_id or ""),
+            correction_payload["current_profile_value"] = (
+                self._get_profile_current_value(
+                    user_id=user_id,
+                    profile_tier=str(learning_target["profile_tier"]),
+                    target_path=str(learning_target["target_path"]),
+                    project_id=str(project_id or ""),
+                )
             )
 
         saved_correction = self.persistence.save_personalization_correction(
@@ -1176,7 +1180,10 @@ class PersonalizationService:
             supporting_correction_ids: List[str] = []
             distinct_sessions: set[str] = set()
             for entry in target_history:
-                if entry.get("proposed_profile_value") != learning_target["proposed_profile_value"]:
+                if (
+                    entry.get("proposed_profile_value")
+                    != learning_target["proposed_profile_value"]
+                ):
                     break
                 matching_corrections += 1
                 correction_token = str(entry.get("correction_id", "")).strip()
@@ -1190,7 +1197,9 @@ class PersonalizationService:
                 matching_corrections,
                 len(distinct_sessions),
             )
-            current_profile_value = deepcopy(saved_correction.get("current_profile_value"))
+            current_profile_value = deepcopy(
+                saved_correction.get("current_profile_value")
+            )
             ready_for_review = (
                 current_profile_value != learning_target["proposed_profile_value"]
                 and matching_corrections >= _LEARNING_THRESHOLD
@@ -1267,9 +1276,7 @@ class PersonalizationService:
                     category=str(learning_target["category"]),
                     target_path=str(learning_target["target_path"]),
                     current_value=current_profile_value,
-                    proposed_value=deepcopy(
-                        learning_target["proposed_profile_value"]
-                    ),
+                    proposed_value=deepcopy(learning_target["proposed_profile_value"]),
                     confidence=confidence,
                     matching_corrections=matching_corrections,
                     distinct_sessions=len(distinct_sessions),
@@ -1280,7 +1287,7 @@ class PersonalizationService:
             user_id,
             event_type="correction_logged",
             summary=(
-                f"Logged correction: JuLia chose "
+                f"Logged correction: Forge chose "
                 f"{saved_correction.get('original_classification', 'execute')}, "
                 f"user preferred {saved_correction.get('corrected_to', corrected_to)}."
             ),
@@ -1295,9 +1302,7 @@ class PersonalizationService:
             matching_corrections=int(
                 learning_state.get("matching_corrections", 0) or 0
             ),
-            distinct_sessions=int(
-                learning_state.get("distinct_sessions", 0) or 0
-            ),
+            distinct_sessions=int(learning_state.get("distinct_sessions", 0) or 0),
             details={"correction": deepcopy(saved_correction)},
         )
 
@@ -1305,8 +1310,7 @@ class PersonalizationService:
         saved_correction["proposal_created"] = proposal is not None
         saved_correction["proposal"] = deepcopy(proposal)
         saved_correction["suggested_session_overrides"] = deepcopy(
-            saved_correction.get("suggested_session_overrides")
-            or {}
+            saved_correction.get("suggested_session_overrides") or {}
         )
         saved_correction["learning_event"] = learning_event
         if proposal_event is not None:
@@ -1395,7 +1399,9 @@ class PersonalizationService:
                 f"- Preferred local verification command: {verification.local_test_command}"
             )
         if verification.ci_command:
-            extras.append(f"- Preferred CI verification command: {verification.ci_command}")
+            extras.append(
+                f"- Preferred CI verification command: {verification.ci_command}"
+            )
         if verification.require_green_before_merge:
             extras.append("- Keep verification green before merge when possible.")
 
@@ -1406,14 +1412,11 @@ class PersonalizationService:
         chat_memory_notes = tip.ephemeral_session_hints.get("chat_memory_notes")
         if isinstance(chat_memory_notes, list):
             notes = [
-                str(note).strip()
-                for note in chat_memory_notes
-                if str(note).strip()
+                str(note).strip() for note in chat_memory_notes if str(note).strip()
             ]
             if notes:
                 extras.append(
-                    "- Active chat memory for this turn only: "
-                    + "; ".join(notes)
+                    "- Active chat memory for this turn only: " + "; ".join(notes)
                 )
 
         if not extras:
@@ -1550,12 +1553,17 @@ class PersonalizationService:
                 "scenario_id": "low_question_user",
                 "label": "Low-question user",
                 "benchmark_type": "decision",
-                "metric_tags": ["question_reduction", "default_inference", "override_reduction"],
+                "metric_tags": [
+                    "question_reduction",
+                    "default_inference",
+                    "override_reduction",
+                ],
                 "expected": {"classification": "infer"},
                 "baseline": {"classification": low_base["classification"]},
                 "personalized": {"classification": low_personalized["classification"]},
                 "baseline_matches_expectation": low_base["classification"] == "infer",
-                "personalized_matches_expectation": low_personalized["classification"] == "infer",
+                "personalized_matches_expectation": low_personalized["classification"]
+                == "infer",
             }
         )
 
@@ -1582,8 +1590,12 @@ class PersonalizationService:
                 "expected": dict(high_expected),
                 "baseline": {key: high_base_policy.get(key) for key in high_expected},
                 "personalized": {key: high_policy.get(key) for key in high_expected},
-                "baseline_matches_expectation": _matches_expected_subset(high_base_policy, high_expected),
-                "personalized_matches_expectation": _matches_expected_subset(high_policy, high_expected),
+                "baseline_matches_expectation": _matches_expected_subset(
+                    high_base_policy, high_expected
+                ),
+                "personalized_matches_expectation": _matches_expected_subset(
+                    high_policy, high_expected
+                ),
             }
         )
 
@@ -1606,7 +1618,11 @@ class PersonalizationService:
                 "scenario_id": "speed_first_coding_user",
                 "label": "Speed-first coding user",
                 "benchmark_type": "decision",
-                "metric_tags": ["question_reduction", "default_inference", "override_reduction"],
+                "metric_tags": [
+                    "question_reduction",
+                    "default_inference",
+                    "override_reduction",
+                ],
                 "expected": {
                     "classification": "infer",
                     "response_length": "concise",
@@ -1626,7 +1642,8 @@ class PersonalizationService:
                 "personalized_matches_expectation": (
                     speed_personalized["classification"] == "infer"
                     and speed_tip.collaboration_policy.response_length == "concise"
-                    and speed_tip.collaboration_policy.inline_explanation_depth == "none"
+                    and speed_tip.collaboration_policy.inline_explanation_depth
+                    == "none"
                 ),
             }
         )
@@ -1645,9 +1662,14 @@ class PersonalizationService:
                 "metric_tags": ["override_reduction"],
                 "expected": {"classification": "ask"},
                 "baseline": {"classification": safety_base["classification"]},
-                "personalized": {"classification": safety_personalized["classification"]},
+                "personalized": {
+                    "classification": safety_personalized["classification"]
+                },
                 "baseline_matches_expectation": safety_base["classification"] == "ask",
-                "personalized_matches_expectation": safety_personalized["classification"] == "ask",
+                "personalized_matches_expectation": safety_personalized[
+                    "classification"
+                ]
+                == "ask",
             }
         )
 
@@ -1684,27 +1706,63 @@ class PersonalizationService:
                 "baseline": {
                     "propose_plan_threshold": project_base_tip.collaboration_policy.propose_plan_threshold,
                     "file_naming": (
-                        (project_base_tip.project_profile_slice.get("project_conventions", {}) or {}).get("file_naming")
+                        (
+                            project_base_tip.project_profile_slice.get(
+                                "project_conventions", {}
+                            )
+                            or {}
+                        ).get("file_naming")
                     ),
                     "local_test_command": (
-                        (project_base_tip.project_profile_slice.get("verification_flow", {}) or {}).get("local_test_command")
+                        (
+                            project_base_tip.project_profile_slice.get(
+                                "verification_flow", {}
+                            )
+                            or {}
+                        ).get("local_test_command")
                     ),
                 },
                 "personalized": {
                     "propose_plan_threshold": project_tip.collaboration_policy.propose_plan_threshold,
                     "file_naming": (
-                        (project_tip.project_profile_slice.get("project_conventions", {}) or {}).get("file_naming")
+                        (
+                            project_tip.project_profile_slice.get(
+                                "project_conventions", {}
+                            )
+                            or {}
+                        ).get("file_naming")
                     ),
                     "local_test_command": (
-                        (project_tip.project_profile_slice.get("verification_flow", {}) or {}).get("local_test_command")
+                        (
+                            project_tip.project_profile_slice.get(
+                                "verification_flow", {}
+                            )
+                            or {}
+                        ).get("local_test_command")
                     ),
                     "prompt_contains_local_test_command": "npm test" in project_prompt,
                 },
                 "baseline_matches_expectation": False,
                 "personalized_matches_expectation": (
                     project_tip.collaboration_policy.propose_plan_threshold == 5
-                    and ((project_tip.project_profile_slice.get("project_conventions", {}) or {}).get("file_naming") == "kebab-case")
-                    and ((project_tip.project_profile_slice.get("verification_flow", {}) or {}).get("local_test_command") == "npm test")
+                    and (
+                        (
+                            project_tip.project_profile_slice.get(
+                                "project_conventions", {}
+                            )
+                            or {}
+                        ).get("file_naming")
+                        == "kebab-case"
+                    )
+                    and (
+                        (
+                            project_tip.project_profile_slice.get(
+                                "verification_flow", {}
+                            )
+                            or {}
+                        ).get("local_test_command")
+                        == "npm test"
+                    )
                     and "npm test" in project_prompt
                 ),
             }
@@ -1731,9 +1789,12 @@ class PersonalizationService:
         )
         baseline_consistency = float(
             _policy_without_active_brain(switch_base_a.collaboration_policy.to_dict())
-            == _policy_without_active_brain(switch_base_b.collaboration_policy.to_dict())
+            == _policy_without_active_brain(
+                switch_base_b.collaboration_policy.to_dict()
+            )
             and switch_base_a.user_profile_slice == switch_base_b.user_profile_slice
-            and switch_base_a.project_profile_slice == switch_base_b.project_profile_slice
+            and switch_base_a.project_profile_slice
+            == switch_base_b.project_profile_slice
         )
         personalized_consistency = float(
             _policy_without_active_brain(switch_tip_a.collaboration_policy.to_dict())
@@ -1747,7 +1808,10 @@ class PersonalizationService:
                 "label": "Brain switching preserves user fit",
                 "benchmark_type": "consistency",
                 "metric_tags": ["consistency"],
-                "expected": {"consistency_score": 1.0, "brains": list(_PHASE7_BRAIN_SWITCH_IDS)},
+                "expected": {
+                    "consistency_score": 1.0,
+                    "brains": list(_PHASE7_BRAIN_SWITCH_IDS),
+                },
                 "baseline": {"consistency_score": baseline_consistency},
                 "personalized": {"consistency_score": personalized_consistency},
                 "baseline_matches_expectation": baseline_consistency == 1.0,
@@ -1775,16 +1839,34 @@ class PersonalizationService:
         )
         baseline_default_inference = float(
             sum(
-                1 for scenario in scenarios if "default_inference" in scenario["metric_tags"] and scenario["baseline_matches_expectation"]
+                1
+                for scenario in scenarios
+                if "default_inference" in scenario["metric_tags"]
+                and scenario["baseline_matches_expectation"]
             )
         )
         personalized_default_inference = float(
             sum(
-                1 for scenario in scenarios if "default_inference" in scenario["metric_tags"] and scenario["personalized_matches_expectation"]
+                1
+                for scenario in scenarios
+                if "default_inference" in scenario["metric_tags"]
+                and scenario["personalized_matches_expectation"]
             )
         )
-        baseline_override_frequency = float(sum(1 for scenario in scenarios if not scenario["baseline_matches_expectation"]))
-        personalized_override_frequency = float(sum(1 for scenario in scenarios if not scenario["personalized_matches_expectation"]))
+        baseline_override_frequency = float(
+            sum(
+                1
+                for scenario in scenarios
+                if not scenario["baseline_matches_expectation"]
+            )
+        )
+        personalized_override_frequency = float(
+            sum(
+                1
+                for scenario in scenarios
+                if not scenario["personalized_matches_expectation"]
+            )
+        )
         baseline_consistency_score = baseline_consistency
         personalized_consistency_score = personalized_consistency
 
@@ -1793,7 +1875,8 @@ class PersonalizationService:
                 baseline_unnecessary_questions,
                 personalized_unnecessary_questions,
                 goal="lower_is_better",
-                passed=personalized_unnecessary_questions < baseline_unnecessary_questions,
+                passed=personalized_unnecessary_questions
+                < baseline_unnecessary_questions,
             ),
             "successful_default_inference_increased": _metric_payload(
                 baseline_default_inference,
@@ -1817,7 +1900,9 @@ class PersonalizationService:
         }
 
         return {
-            "status": "pass" if all(metric["passed"] for metric in metrics.values()) else "tuning_required",
+            "status": "pass"
+            if all(metric["passed"] for metric in metrics.values())
+            else "tuning_required",
             "generated_at": _utc_now(),
             "project_id": str(project_id or ""),
             "context_type": str(context_type or "coding") or "coding",

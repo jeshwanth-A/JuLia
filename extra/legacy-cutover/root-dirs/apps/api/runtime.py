@@ -15,7 +15,7 @@ REPO_ROOT = API_ROOT.parents[2]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-from JuLia.agents import (
+from agents import (
     AgentConfig,
     AgentDefinition,
     AgentManager,
@@ -25,9 +25,9 @@ from JuLia.agents import (
     ReactAgent,
 )
 from dev.backend.services.personalization_service import PersonalizationService
-from JuLia.agents.runtime import AdapterRegistry, AgentAttachmentStore
-from JuLia.system.kernel.builder import UniversalCodeBuilder
-from JuLia.system.kernel.paths import (
+from agents.runtime import AdapterRegistry, AgentAttachmentStore
+from system.kernel.builder import UniversalCodeBuilder
+from system.kernel.paths import (
     PACKAGES_AVAILABLE_ROOT,
     PACKAGES_INSTALLED_ROOT,
     USER_SESSIONS_ROOT,
@@ -35,8 +35,8 @@ from JuLia.system.kernel.paths import (
     ensure_canonical_roots,
     migrate_workspace_data_once,
 )
-from JuLia.tools.runtime.tool_manager import ToolManager, _FallbackBuilder
-from JuLia.views import ViewManager
+from tools.runtime.tool_manager import ToolManager, _FallbackBuilder
+from views import ViewManager
 
 
 SUPPORTED_MODELS = ("chair", "table", "shelf")
@@ -48,7 +48,7 @@ def _build_model_builder(model_id: str) -> Any:
         raise KeyError(f"Unsupported model: {model_id}")
 
     try:
-        from JuLia.models import Chair, Shelf, Table
+        from models import Chair, Shelf, Table
 
         model_map = {"chair": Chair, "table": Table, "shelf": Shelf}
         return UniversalCodeBuilder(model_map[token]())
@@ -69,11 +69,15 @@ class APIRuntime:
         manifest_getter = getattr(adapter, "get_manifest", None)
         manifest = manifest_getter() if callable(manifest_getter) else None
         payload = manifest.to_dict() if manifest is not None else {}
-        metadata = dict(payload.get("metadata") or {}) if isinstance(payload, dict) else {}
+        metadata = (
+            dict(payload.get("metadata") or {}) if isinstance(payload, dict) else {}
+        )
         self.adapter_registry.register(
             adapter_id,
             factory=factory,
-            label=str(payload.get("label") or metadata.get("display_name") or adapter_id),
+            label=str(
+                payload.get("label") or metadata.get("display_name") or adapter_id
+            ),
             mode=str(payload.get("mode") or "embedded"),
             description=str(payload.get("description") or ""),
             settings_schema=dict(payload.get("settings_schema") or {}),
@@ -97,7 +101,9 @@ class APIRuntime:
 
     def _seed_builtin_codex_settings(self) -> None:
         settings_ref = "settings://agents/codex/default"
-        existing = self.settings_registry.get_settings_by_ref(settings_ref, default=None)
+        existing = self.settings_registry.get_settings_by_ref(
+            settings_ref, default=None
+        )
         merged = dict(existing) if isinstance(existing, dict) else {}
 
         plugin_manager = self.react_agent.plugin_manager
@@ -152,7 +158,7 @@ class APIRuntime:
                 agent_id="agent.codex",
                 name="Codex",
                 adapter="codex",
-                description="Codex external brain with JuLia-managed tool execution",
+                description="Codex external brain with Forge-managed tool execution",
                 settings_ref="settings://agents/codex/default",
             ),
         ]

@@ -1,4 +1,4 @@
-"""Attachment decoding helpers for JuLia agent queries."""
+"""Attachment decoding helpers for Forge queries."""
 
 from __future__ import annotations
 

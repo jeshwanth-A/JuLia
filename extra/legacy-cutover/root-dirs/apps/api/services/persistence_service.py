@@ -24,8 +24,8 @@ from dev.backend.forge_config import (
     FORGE_USERNAME_CHANGE_COOLDOWN_DAYS,
     format_card_title,
 )
-from JuLia.system.kernel.paths import USER_STATE_ROOT, ensure_canonical_roots
-from JuLia.system.kernel.utils import safe_json_load_file
+from system.kernel.paths import USER_STATE_ROOT, ensure_canonical_roots
+from system.kernel.utils import safe_json_load_file
 
 
 _LOCAL_LOCK = RLock()
@@ -316,9 +316,7 @@ def _identity_payload(value: Any) -> Dict[str, Any]:
         if forge_name:
             try:
                 payload["forge_name"] = _normalize_forge_name_display(forge_name)
-                payload["forge_name_normalized"] = _normalize_forge_name_key(
-                    forge_name
-                )
+                payload["forge_name_normalized"] = _normalize_forge_name_key(forge_name)
             except ValueError:
                 payload["forge_name"] = ""
                 payload["forge_name_normalized"] = ""
@@ -1251,9 +1249,13 @@ class PersistenceService:
                 .execute()
             )
         except Exception as exc:
-            if _is_missing_supabase_table_error(exc, "project_personalization_profiles"):
+            if _is_missing_supabase_table_error(
+                exc, "project_personalization_profiles"
+            ):
                 with _LOCAL_LOCK:
-                    payload = _LOCAL_PROJECT_PROFILES.get(user_token, {}).get(project_token)
+                    payload = _LOCAL_PROJECT_PROFILES.get(user_token, {}).get(
+                        project_token
+                    )
                     return deepcopy(payload) if isinstance(payload, dict) else None
             raise RuntimeError(f"Failed to fetch project profile: {exc}") from exc
 
@@ -1298,9 +1300,13 @@ class PersistenceService:
                 .execute()
             )
         except Exception as exc:
-            if _is_missing_supabase_table_error(exc, "project_personalization_profiles"):
+            if _is_missing_supabase_table_error(
+                exc, "project_personalization_profiles"
+            ):
                 with _LOCAL_LOCK:
-                    _LOCAL_PROJECT_PROFILES.setdefault(user_token, {})[project_token] = payload
+                    _LOCAL_PROJECT_PROFILES.setdefault(user_token, {})[
+                        project_token
+                    ] = payload
                     _persist_local_state()
                     return deepcopy(payload)
             raise RuntimeError(f"Failed to save project profile: {exc}") from exc
@@ -1338,7 +1344,9 @@ class PersistenceService:
                 .execute()
             )
         except Exception as exc:
-            if _is_missing_supabase_table_error(exc, "project_personalization_profiles"):
+            if _is_missing_supabase_table_error(
+                exc, "project_personalization_profiles"
+            ):
                 with _LOCAL_LOCK:
                     bucket = _LOCAL_PROJECT_PROFILES.get(user_token, {})
                     bucket.pop(project_token, None)
@@ -1376,7 +1384,9 @@ class PersistenceService:
         except Exception as exc:
             if _is_missing_supabase_table_error(exc, "personalization_proposals"):
                 with _LOCAL_LOCK:
-                    rows = list(_LOCAL_PERSONALIZATION_PROPOSALS.get(token, {}).values())
+                    rows = list(
+                        _LOCAL_PERSONALIZATION_PROPOSALS.get(token, {}).values()
+                    )
                     return [deepcopy(_json_object(row)) for row in rows]
             raise RuntimeError(
                 f"Failed to list personalization proposals: {exc}"
@@ -1492,7 +1502,9 @@ class PersistenceService:
         except Exception as exc:
             if _is_missing_supabase_table_error(exc, "personalization_corrections"):
                 with _LOCAL_LOCK:
-                    rows = list(_LOCAL_PERSONALIZATION_CORRECTIONS.get(token, {}).values())
+                    rows = list(
+                        _LOCAL_PERSONALIZATION_CORRECTIONS.get(token, {}).values()
+                    )
                 rows.sort(key=lambda row: str(row.get("timestamp", "")), reverse=True)
                 return [deepcopy(_json_object(row)) for row in rows]
             raise RuntimeError(
@@ -1937,9 +1949,8 @@ class PersistenceService:
         email: str = "",
     ) -> str:
         desired = _normalize_username(username)
-        if (
-            desired in FORGE_RESERVED_USERNAMES
-            and not self._is_reserved_username_owner("", desired, email)
+        if desired in FORGE_RESERVED_USERNAMES and not self._is_reserved_username_owner(
+            "", desired, email
         ):
             raise PermissionError(f"Username '{desired}' is reserved.")
         existing = self._identity_by_username(desired)
@@ -2210,9 +2221,9 @@ class PersistenceService:
                         **storage_payload,
                         "user_id": token,
                         "plan_tier": payload["plan_tier"],
-                        "billing_cycle": str(
-                            payload.get("billing_cycle", "monthly")
-                        ).strip().lower()
+                        "billing_cycle": str(payload.get("billing_cycle", "monthly"))
+                        .strip()
+                        .lower()
                         or "monthly",
                         "updated_at": payload["updated_at"],
                     },
@@ -2232,7 +2243,9 @@ class PersistenceService:
         )
         persisted.setdefault("started_at", payload.get("started_at"))
         persisted.setdefault("trial_ends_at", payload.get("trial_ends_at"))
-        persisted.setdefault("stripe_customer_id", payload.get("stripe_customer_id", ""))
+        persisted.setdefault(
+            "stripe_customer_id", payload.get("stripe_customer_id", "")
+        )
         persisted.setdefault("created_at", payload.get("created_at"))
         persisted.setdefault("updated_at", payload["updated_at"])
         persisted["quota_overrides"] = payload["quota_overrides"]
@@ -2539,9 +2552,7 @@ class PersistenceService:
                     .execute()
                 )
             except Exception as exc:
-                raise RuntimeError(
-                    f"Failed to initialize abuse state: {exc}"
-                ) from exc
+                raise RuntimeError(f"Failed to initialize abuse state: {exc}") from exc
             rows = response.data or []
             return _json_object(rows[0]) if rows else deepcopy(default_payload)
         return _json_object(rows[0])

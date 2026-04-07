@@ -113,7 +113,7 @@ interface CommandOption {
 
 const BUILTIN_SLASH_COMMANDS: CommandOption[] = [
   { name: "connect", description: JULIA_RUNTIME_COPY.connectRuntimeProvider },
-  { name: "agents", description: "Open JuLia agent and model settings." },
+  { name: "agents", description: "Open Forge and model settings." },
   { name: "compact", description: "Compact the current session." },
   { name: "details", description: "Toggle tool execution details." },
   { name: "followup", description: "Toggle the inline follow-up prompt." },

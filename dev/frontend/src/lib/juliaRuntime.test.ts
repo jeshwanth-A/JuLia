@@ -22,7 +22,7 @@ describe("juliaRuntime", () => {
     expect(formatModelLabel("nvidia/openai/gpt-oss-120b")).toBe("openai/gpt-oss-120b · NVIDIA");
   });
 
-  it("filters to the current JuLia-compatible providers", () => {
+  it("filters to the current Forge-compatible providers", () => {
     expect(
       filterJuLiaCompatibleModels([
         { id: "gpt-5.4", providerID: "codex-lb" },
@@ -36,7 +36,7 @@ describe("juliaRuntime", () => {
     expect(isJuLiaCompatibleModel("google/gemini-2.5-pro")).toBe(false);
   });
 
-  it("prefers the default JuLia model when available", () => {
+  it("prefers the default Forge model when available", () => {
     expect(
       pickPreferredModelToken(
         ["nvidia/openai/gpt-oss-120b", "codex-lb/gpt-5.4"],
@@ -46,7 +46,7 @@ describe("juliaRuntime", () => {
   });
 });
 
-describe("juliaRuntime — JuLia-first contract assertions", () => {
+describe("juliaRuntime — Forge-first contract assertions", () => {
   const PUBLIC_COPY_KEYS = [
     "runtimeConnected",
     "runtimeDisconnected",
@@ -111,7 +111,7 @@ describe("juliaRuntime — JuLia-first contract assertions", () => {
     "providerOAuthCodeRequired",
   ] as const;
 
-  it("all static copy strings reference JuLia, not OpenCode as a user-facing product", () => {
+  it("all static copy strings reference Forge, not OpenCode as a user-facing product", () => {
     for (const key of PUBLIC_COPY_KEYS) {
       const value = JULIA_RUNTIME_COPY[key];
       if (typeof value !== "string") continue;
@@ -119,29 +119,29 @@ describe("juliaRuntime — JuLia-first contract assertions", () => {
     }
   });
 
-  it("connection labels contain JuLia", () => {
-    expect(JULIA_RUNTIME_COPY.runtimeConnected).toContain("JuLia");
-    expect(JULIA_RUNTIME_COPY.runtimeDisconnected).toContain("JuLia");
+  it("connection labels contain Forge", () => {
+    expect(JULIA_RUNTIME_COPY.runtimeConnected).toContain("Forge");
+    expect(JULIA_RUNTIME_COPY.runtimeDisconnected).toContain("Forge");
   });
 
-  it("provider setup copy references JuLia, not OpenCode", () => {
-    expect(JULIA_RUNTIME_COPY.providerSetupTitle).toContain("JuLia");
-    expect(JULIA_RUNTIME_COPY.providerSetupDescription).toContain("JuLia");
+  it("provider setup copy references Forge, not OpenCode", () => {
+    expect(JULIA_RUNTIME_COPY.providerSetupTitle).toContain("Forge");
+    expect(JULIA_RUNTIME_COPY.providerSetupDescription).toContain("Forge");
     expect(JULIA_RUNTIME_COPY.providerSetupDescription).not.toMatch(/OpenCode is online/i);
   });
 
-  it("settings offline copy references JuLia runtime, not OpenCode engine", () => {
-    expect(JULIA_RUNTIME_COPY.providerSettingsOffline).toContain("JuLia");
+  it("settings offline copy references Forge runtime, not OpenCode engine", () => {
+    expect(JULIA_RUNTIME_COPY.providerSettingsOffline).toContain("Forge");
     expect(JULIA_RUNTIME_COPY.providerSettingsOffline).not.toMatch(/OpenCode engine/i);
   });
 
-  it("dynamic copy factories produce JuLia-first messages", () => {
+  it("dynamic copy factories produce Forge-first messages", () => {
     const unsupported = JULIA_RUNTIME_COPY.chatModelUnsupported("google/gemini-3-pro");
-    expect(unsupported).toContain("JuLia");
+    expect(unsupported).toContain("Forge");
     expect(unsupported).not.toMatch(/\bOpenCode\b/i);
 
     const healthFailed = JULIA_RUNTIME_COPY.runtimeHealthCheckFailed(503);
-    expect(healthFailed).toContain("JuLia");
+    expect(healthFailed).toContain("Forge");
 
     const webOnly = JULIA_RUNTIME_COPY.webOnlyCommand("init");
     expect(webOnly).not.toMatch(/\bOpenCode\b.*product/i);

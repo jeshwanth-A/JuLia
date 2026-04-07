@@ -17,7 +17,7 @@ export default function SignupPage() {
   const router = useRouter();
   const { hasServerSession, isLoading, signInWithGoogle, signUp, user } = useAuth();
 
-  const [name, setName] = useState("");
+
   const [username, setUsername] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -40,12 +40,12 @@ export default function SignupPage() {
     setBusyAction("signup");
     setError(null);
     try {
-      const response = await signUp(email, password, name, username);
+      const response = await signUp(email, password, username, username);
       const pendingChallenge = buildPendingEmailChallenge(response, {
         signup: {
           email,
           password,
-          name,
+          name: username,
           username,
         },
       });
@@ -103,18 +103,6 @@ export default function SignupPage() {
       <form className="auth-stack" onSubmit={handleSubmit}>
         <div className="auth-floating-field">
           <input
-            autoComplete="name"
-            className="route-input auth-input"
-            id="signup-name"
-            onChange={(event) => setName(event.target.value)}
-            placeholder=" "
-            type="text"
-            value={name}
-          />
-          <label htmlFor="signup-name">Name</label>
-        </div>
-        <div className="auth-floating-field">
-          <input
             autoComplete="username"
             className="route-input auth-input"
             id="signup-username"
@@ -127,7 +115,7 @@ export default function SignupPage() {
           <label htmlFor="signup-username">Username</label>
         </div>
         <p className="route-empty">
-          Username is public and unique. Your Forge name comes next and becomes permanent.
+          A casual display name shown on your card. Your permanent Forge name is set up next.
         </p>
         <div className="auth-floating-field">
           <input

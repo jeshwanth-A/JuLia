@@ -15,7 +15,7 @@ from dev.backend.routers.deps import ErrorHandlingRoute
 from dev.backend.services.container import get_auth_service
 from dev.backend.services.auth_service import resolve_dev_bypass_user
 from dev.backend.services.contracts import AuthServicePort
-from JuLia.system.kernel.logging import get_logger, log_event
+from system.kernel.logging import get_logger, log_event
 
 
 router = APIRouter(prefix="/api/auth", tags=["auth"], route_class=ErrorHandlingRoute)
@@ -283,7 +283,10 @@ def login(
         raise HTTPException(status_code=401, detail=str(exc)) from exc
     except RuntimeError as exc:
         log_event(logger, "auth_login_infra_error", error=str(exc))
-        raise HTTPException(status_code=503, detail="Authentication service is temporarily unavailable. Please try again.") from exc
+        raise HTTPException(
+            status_code=503,
+            detail="Authentication service is temporarily unavailable. Please try again.",
+        ) from exc
 
 
 @router.post("/signup")
@@ -319,7 +322,10 @@ def signup(
         raise HTTPException(status_code=403, detail=str(exc)) from exc
     except RuntimeError as exc:
         log_event(logger, "auth_signup_infra_error", error=str(exc))
-        raise HTTPException(status_code=503, detail="Authentication service is temporarily unavailable. Please try again.") from exc
+        raise HTTPException(
+            status_code=503,
+            detail="Authentication service is temporarily unavailable. Please try again.",
+        ) from exc
 
 
 @router.post("/signup/verify-email-code")
@@ -330,7 +336,9 @@ def verify_signup_email_code(
     service: AuthServicePort = Depends(get_auth_service),
 ) -> Dict[str, Any]:
     try:
-        _enforce_rate_limit(request, "signup_verify_email_code", identifier=payload.email)
+        _enforce_rate_limit(
+            request, "signup_verify_email_code", identifier=payload.email
+        )
         log_event(
             logger,
             "auth_signup_verify_email_code_attempt",
@@ -414,7 +422,9 @@ def verify_login_email_code(
     service: AuthServicePort = Depends(get_auth_service),
 ) -> Dict[str, Any]:
     try:
-        _enforce_rate_limit(request, "login_verify_email_code", identifier=payload.challenge_id)
+        _enforce_rate_limit(
+            request, "login_verify_email_code", identifier=payload.challenge_id
+        )
         log_event(logger, "auth_login_verify_email_code_attempt")
         result = service.verify_login_email_code(
             payload.challenge_id,
@@ -442,7 +452,9 @@ def resend_email_code(
     service: AuthServicePort = Depends(get_auth_service),
 ) -> Dict[str, Any]:
     try:
-        _enforce_rate_limit(request, "email_code_resend", identifier=payload.challenge_id)
+        _enforce_rate_limit(
+            request, "email_code_resend", identifier=payload.challenge_id
+        )
         log_event(logger, "auth_email_code_resend_attempt")
         result = service.resend_email_code(payload.challenge_id)
         log_event(logger, "auth_email_code_resend_success")
@@ -465,7 +477,7 @@ def me(
     access_cookie: str | None = Cookie(
         default=None,
         alias=AUTH_COOKIE_NAME,
-        title="JuLia Access Token",
+        title="Forge Access Token",
     ),
     dev_bypass: str | None = Header(default=None, alias="X-Julia-Dev-Bypass"),
     service: AuthServicePort = Depends(get_auth_service),
@@ -487,7 +499,7 @@ def refresh(
     refresh_cookie: str | None = Cookie(
         default=None,
         alias=REFRESH_COOKIE_NAME,
-        title="JuLia Refresh Token",
+        title="Forge Refresh Token",
     ),
     service: AuthServicePort = Depends(get_auth_service),
 ) -> Dict[str, Any]:
@@ -510,12 +522,12 @@ def logout(
     access_cookie: str | None = Cookie(
         default=None,
         alias=AUTH_COOKIE_NAME,
-        title="JuLia Access Token",
+        title="Forge Access Token",
     ),
     refresh_cookie: str | None = Cookie(
         default=None,
         alias=REFRESH_COOKIE_NAME,
-        title="JuLia Refresh Token",
+        title="Forge Refresh Token",
     ),
     service: AuthServicePort = Depends(get_auth_service),
 ) -> Dict[str, Any]:

@@ -96,7 +96,7 @@ function getPublisherName(plugin: PluginRecord): string {
   if (author) {
     return author;
   }
-  return isVerifiedPublisher(plugin) ? "JuLia" : "Independent creator";
+  return isVerifiedPublisher(plugin) ? "Forge" : "Independent creator";
 }
 
 const SETTINGS_CACHE_KEY = "julia-settings-cache-v1";
@@ -535,7 +535,7 @@ export default function PluginDetailPage() {
                       <h3 className="route-card-title" style={{ marginBottom: 0 }}>{publisherName}</h3>
                       <p className="route-copy">
                         {isVerifiedPublisher(plugin)
-                          ? "This package appears to come from an official or trusted JuLia source."
+                          ? "This package appears to come from an official or trusted Forge source."
                           : "This package comes from an independent creator. Review source metadata before enabling it broadly."}
                       </p>
                       <div className="route-inline">

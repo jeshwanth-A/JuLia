@@ -23,7 +23,7 @@ const getSettingsMock = vi.hoisted(() =>
         show_governed_progress: false,
         show_followup_prompt: true,
         thinking_display: "expanded",
-        query_mode: "agent_choose",
+        query_mode: "forge_choose",
       },
       tools: {
         execution_mode: "dynamic_both",
@@ -77,7 +77,7 @@ const updateSettingsMock = vi.hoisted(() =>
         show_governed_progress: patch.plugin?.loop?.show_governed_progress ?? false,
         show_followup_prompt: patch.plugin?.loop?.show_followup_prompt ?? true,
         thinking_display: "expanded",
-        query_mode: patch.plugin?.loop?.query_mode ?? "agent_choose",
+        query_mode: patch.plugin?.loop?.query_mode ?? "forge_choose",
       },
       tools: {
         execution_mode: patch.plugin?.tools?.execution_mode ?? "dynamic_both",
@@ -179,8 +179,8 @@ vi.mock("./QueryBar", () => ({
     submitDisabled?: boolean;
   }) => (
     <div data-testid={inputId}>
-      <button onClick={() => onChangeQueryMode?.("agent_choose")} type="button">
-        JuLia chooses
+      <button onClick={() => onChangeQueryMode?.("forge_choose")} type="button">
+        Forge chooses
       </button>
       <button onClick={() => onChangeQueryMode?.("user_choose")} type="button">
         I choose
@@ -458,7 +458,7 @@ describe("AgentChatPanel", () => {
     });
   });
 
-  it("labels OpenCode assistant messages by agent instead of JuLia", async () => {
+  it("labels OpenCode assistant messages by agent instead of Forge", async () => {
     openCodeContextMock.state.messages = [
       { id: "msg-plan", role: "assistant", agent: "plan", time: { created: 1 } },
     ];
@@ -470,7 +470,7 @@ describe("AgentChatPanel", () => {
 
     const authors = Array.from(container.querySelectorAll(".workspace-message-card__author")).map((node) => node.textContent?.trim());
     expect(authors).toContain("Plan");
-    expect(authors).not.toContain("JuLia");
+    expect(authors).not.toContain("Forge");
   });
 
   it("updates reasoning visibility through settings and opens the shared agent tab", async () => {
@@ -542,7 +542,7 @@ describe("AgentChatPanel", () => {
           show_governed_progress: false,
           show_followup_prompt: false,
           thinking_display: "expanded",
-          query_mode: "agent_choose",
+          query_mode: "forge_choose",
         },
         tools: {
           execution_mode: "dynamic_both",
@@ -674,7 +674,7 @@ describe("AgentChatPanel", () => {
     });
   });
 
-  it("sends the selected query mode in JuLia chat context", async () => {
+  it("sends the selected query mode in Forge chat context", async () => {
     render(<AgentChatPanel />);
 
     await screen.findByText("hidden:expanded");
@@ -964,7 +964,7 @@ describe("AgentChatPanel", () => {
     expect(screen.getByText("Workspace failed to load.")).toBeInTheDocument();
   });
 
-  it("passes the selected codex-lb model into JuLia chat submits", async () => {
+  it("passes the selected codex-lb model into Forge chat submits", async () => {
     openCodeContextMock.state.currentModel = "codex-lb/gpt-5.4";
 
     render(<AgentChatPanel />);
@@ -983,7 +983,7 @@ describe("AgentChatPanel", () => {
     );
   });
 
-  it("forwards regular chat file parts into JuLia attachment context", async () => {
+  it("forwards regular chat file parts into Forge attachment context", async () => {
     render(<AgentChatPanel />);
 
     await screen.findByText("hidden:expanded");
@@ -1008,7 +1008,7 @@ describe("AgentChatPanel", () => {
     );
   });
 
-  it("passes normalized NVIDIA models into JuLia chat submits", async () => {
+  it("passes normalized NVIDIA models into Forge chat submits", async () => {
     openCodeContextMock.state.currentModel = "nvidia/openai/gpt-oss-120b";
 
     render(<AgentChatPanel />);
@@ -1027,7 +1027,7 @@ describe("AgentChatPanel", () => {
     );
   });
 
-  it("blocks unsupported provider selections from JuLia chat", async () => {
+  it("blocks unsupported provider selections from Forge chat", async () => {
     openCodeContextMock.state.currentModel = "google/gemini-3-pro-preview";
 
     render(<AgentChatPanel />);
@@ -1038,7 +1038,7 @@ describe("AgentChatPanel", () => {
     expect(juliaAgentMock.sendQuery).not.toHaveBeenCalled();
     expect(
       screen.getByText(
-        "JuLia chat currently supports Codex LB and NVIDIA-backed models only. The selected model connection (google/gemini-3-pro-preview) will not be used in JuLia chat.",
+        "Forge chat currently supports Codex LB and NVIDIA-backed models only. The selected model connection (google/gemini-3-pro-preview) will not be used in Forge chat.",
       ),
     ).toBeInTheDocument();
   });

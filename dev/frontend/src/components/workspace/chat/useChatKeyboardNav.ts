@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { Message } from "@/types/opencode";
 
-export function useChatKeyboardNav(messages: Message[]) {
+export function useChatKeyboardNav(messages: Message[], autoScrollEnabled: boolean = true) {
   const [focusedIndex, setFocusedIndex] = useState<number | null>(null);
   const [isFocusedMode, setIsFocusedMode] = useState(false);
   const messageRefs = useRef<(HTMLDivElement | null)[]>([]);
@@ -73,11 +73,17 @@ export function useChatKeyboardNav(messages: Message[]) {
   }, [messages.length]);
 
   // Scroll to bottom when focusedIndex is null or when a new message is added
+  const latestMessageRef = useRef<Message | null>(null);
+  
   useEffect(() => {
-    if (focusedIndex === null) {
+    const latestMessage = messages[messages.length - 1] ?? null;
+    const isContentUpdated = latestMessageRef.current !== latestMessage;
+    latestMessageRef.current = latestMessage;
+
+    if (focusedIndex === null && autoScrollEnabled && isContentUpdated) {
       messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
     }
-  }, [messages.length, focusedIndex]);
+  }, [messages, focusedIndex, autoScrollEnabled]);
 
   return {
     focusedIndex,

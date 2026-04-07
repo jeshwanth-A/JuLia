@@ -251,7 +251,7 @@ export default function SettingsPage() {
   const emailOtpOnLogin = Boolean(getPathValue(settings, "security.email_otp_on_login"));
   const navigationItems = [
     { href: "/workspace", label: "Launch Workspace", note: "Return to sessions, files, and active work." },
-    { href: "/account", label: "Account Hub", note: "Billing, receipts, usage, and plan controls." },
+    { href: "/projects", label: "Projects", note: "Open the full projects page for search, sorting, and bulk actions." },
     { href: "/settings/personalization", label: "Personalization", note: "Behavior, tone, and learning preferences." },
     ...(user?.is_admin
       ? [{ href: "/admin", label: "Admin Backoffice", note: "Operations, moderation, and marketplace health." }]
@@ -315,7 +315,7 @@ export default function SettingsPage() {
                     </div>
                   </div>
                   <div className="route-inline" style={{ gap: 8 }}>
-                    <Link className="route-btn route-btn--secondary route-btn--small" href="/account">Open account hub</Link>
+                    <Link className="route-btn route-btn--secondary route-btn--small" href="/projects">Open projects</Link>
                     {isAuthenticated ? (
                       <button className="route-btn route-btn--secondary route-btn--small" disabled={isSigningOut} onClick={() => setConfirmSignOutOpen(true)} type="button">
                         {isSigningOut ? "Signing out..." : "Log out"}
@@ -397,7 +397,7 @@ export default function SettingsPage() {
                           <span className="route-chip">{theme}</span>
                           <span className="route-chip">{fontSize}px</span>
                         </div>
-                        <h3 className="settings-preview__title">JuLia workspace defaults</h3>
+                        <h3 className="settings-preview__title">Forge workspace defaults</h3>
                         <p className="settings-preview__copy">Typography, emphasis, and active states update here before the rest of the workspace catches up.</p>
                         <div className="settings-preview__swatch-row">
                           <span className="settings-preview__swatch" />

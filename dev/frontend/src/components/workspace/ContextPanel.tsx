@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 
 import { FilesPanel } from "./FilesPanel";
 import { ProgramsPanel } from "./ProgramsPanel";
+import { ProjectsPanel } from "@/components/workspace/sidebar/ProjectsPanel";
 import { SettingsTab } from "./SettingsTab";
 import { ToolsTab } from "./ToolsTab";
 import { ViewsTab } from "./ViewsTab";
@@ -17,7 +18,7 @@ const RESOURCE_TABS: Array<{ id: ResourceSubTab; label: string }> = [
   { id: "files", label: "Files" },
   { id: "programs", label: "Programs" },
   { id: "tools", label: "Tools" },
-  { id: "agent", label: "Agent" },
+  { id: "agent", label: "Forge" },
   { id: "views", label: "Views" },
 ];
 
@@ -40,6 +41,7 @@ export function ContextPanel({ onCollapse: _onCollapse }: ContextPanelProps) {
   const [mountedTabs, setMountedTabs] = useState<Record<ResourceSubTab, boolean>>({
     files: resourceSubTab === "files",
     programs: resourceSubTab === "programs",
+    "project-hub": false,
     tools: resourceSubTab === "tools",
     agent: resourceSubTab === "agent",
     views: resourceSubTab === "views",
@@ -50,46 +52,81 @@ export function ContextPanel({ onCollapse: _onCollapse }: ContextPanelProps) {
     );
   }, [resourceSubTab]);
 
+  const topRowColumnClass = _onCollapse
+    ? "context-panel-nav-group context-panel-nav-group--three"
+    : "context-panel-nav-group context-panel-nav-group--two";
+
   return (
     <div className="context-tabs-shell" data-active-tab={resourceSubTab}>
-      <div className="context-toolbar">
-        <div className="context-toolbar__tabs" role="tablist" aria-label="Workspace right rail tabs">
-          {RESOURCE_TABS.map((tab) => {
-            const isActive = resourceSubTab === tab.id;
-            return (
+      <div className="context-panel-nav-stack">
+        <nav className="sidebar-nav context-panel-nav-row" role="tablist" aria-label="Workspace right rail top">
+          <div className={topRowColumnClass}>
+            <button className="sidebar-nav-btn context-panel-nav-btn" onClick={() => setStoreOverlayOpen(true)} type="button">
+              <span className="sidebar-nav-label">Store</span>
+            </button>
+            <button className="sidebar-nav-btn context-panel-nav-btn" onClick={() => setSettingsOverlayOpen(true)} type="button">
+              <span className="sidebar-nav-label">Settings</span>
+            </button>
+            {_onCollapse ? (
               <button
-                key={tab.id}
-                aria-controls={`context-panel-${tab.id}`}
-                aria-selected={isActive}
-                className={`context-toolbar__button${isActive ? " context-toolbar__button--active" : ""}`}
-                id={`context-tab-${tab.id}`}
-                onClick={() => setResourceSubTab(tab.id)}
-                role="tab"
-                tabIndex={isActive ? 0 : -1}
+                aria-label="Collapse context panel"
+                className="sidebar-nav-btn context-panel-nav-btn context-panel-nav-close"
+                onClick={_onCollapse}
+                title="Collapse context"
                 type="button"
               >
-                {tab.label}
+                <CloseIcon />
+                <span className="sidebar-nav-label">Close</span>
               </button>
-            );
-          })}
-        </div>
-        <button className="context-toolbar__button context-toolbar__button--action" onClick={() => setSettingsOverlayOpen(true)} type="button">
-          Settings
-        </button>
-        <button className="context-toolbar__button context-toolbar__button--action" onClick={() => setStoreOverlayOpen(true)} type="button">
-          Store
-        </button>
-        {_onCollapse ? (
-          <button
-            aria-label="Collapse context panel"
-            className="workspace-panel-close-btn workspace-panel-close-btn--context"
-            onClick={_onCollapse}
-            title="Collapse context"
-            type="button"
-          >
-            <CloseIcon />
-          </button>
-        ) : null}
+            ) : null}
+          </div>
+        </nav>
+
+        <nav className="sidebar-nav context-panel-nav-row" role="tablist" aria-label="Workspace right rail middle">
+          <div className="context-panel-nav-group context-panel-nav-group--three">
+            {RESOURCE_TABS.slice(2, 5).map((tab) => {
+              const isActive = resourceSubTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  aria-controls={`context-panel-${tab.id}`}
+                  aria-selected={isActive}
+                  className={`sidebar-nav-btn context-panel-nav-btn${isActive ? " sidebar-nav-btn--active" : ""}`}
+                  id={`context-tab-${tab.id}`}
+                  onClick={() => setResourceSubTab(tab.id)}
+                  role="tab"
+                  tabIndex={isActive ? 0 : -1}
+                  type="button"
+                >
+                  <span className="sidebar-nav-label">{tab.label}</span>
+                </button>
+              );
+            })}
+          </div>
+        </nav>
+
+        <nav className="sidebar-nav context-panel-nav-row context-panel-nav-row--last" role="tablist" aria-label="Workspace right rail bottom">
+          <div className="context-panel-nav-group context-panel-nav-group--two">
+            {RESOURCE_TABS.slice(0, 2).map((tab) => {
+              const isActive = resourceSubTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  aria-controls={`context-panel-${tab.id}`}
+                  aria-selected={isActive}
+                  className={`sidebar-nav-btn context-panel-nav-btn${isActive ? " sidebar-nav-btn--active" : ""}`}
+                  id={`context-tab-${tab.id}`}
+                  onClick={() => setResourceSubTab(tab.id)}
+                  role="tab"
+                  tabIndex={isActive ? 0 : -1}
+                  type="button"
+                >
+                  <span className="sidebar-nav-label">{tab.label}</span>
+                </button>
+              );
+            })}
+          </div>
+        </nav>
       </div>
 
       <div className="context-tabs-content">
@@ -124,6 +161,17 @@ export function ContextPanel({ onCollapse: _onCollapse }: ContextPanelProps) {
             role="tabpanel"
           >
             <ProgramsPanel projectId={currentProjectId} />
+          </div>
+        )}
+        {mountedTabs["project-hub"] && (
+          <div
+            aria-labelledby="context-tab-project-hub"
+            className="context-tabs-panel"
+            hidden={resourceSubTab !== "project-hub"}
+            id="context-panel-project-hub"
+            role="tabpanel"
+          >
+            <ProjectsPanel />
           </div>
         )}
         {mountedTabs.agent && (

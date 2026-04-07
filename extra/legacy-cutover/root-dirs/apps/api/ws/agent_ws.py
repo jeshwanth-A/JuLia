@@ -15,7 +15,7 @@ from dev.backend.services.container import (
     get_auth_service,
     get_model_service,
 )
-from JuLia.system.kernel.logging import get_logger, log_event
+from system.kernel.logging import get_logger, log_event
 
 
 SUPPORTED_PROTOCOL_VERSIONS = {"1.0", "1.1"}

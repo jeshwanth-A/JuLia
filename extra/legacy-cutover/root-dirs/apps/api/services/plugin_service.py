@@ -14,8 +14,8 @@ from typing import Any, Dict, List
 from dev.backend.runtime import get_runtime
 from dev.backend.services.persistence_service import PersistenceService
 
-from JuLia.system.packages.plugin_manifest import PluginManifest
-from JuLia.system.kernel.utils import safe_json_load_file
+from system.packages.plugin_manifest import PluginManifest
+from system.kernel.utils import safe_json_load_file
 
 
 def _utc_now() -> str:
@@ -575,4 +575,3 @@ class PluginService:
 
 class PackageService(PluginService):
     """Canonical package service (inherits plugin-compatible behavior)."""
-

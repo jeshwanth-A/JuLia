@@ -12,7 +12,7 @@ from fastapi.routing import APIRoute
 
 from dev.backend.services.container import get_auth_service
 from dev.backend.services.auth_service import resolve_dev_bypass_user
-from JuLia.system.kernel.logging import get_logger, log_event
+from system.kernel.logging import get_logger, log_event
 
 
 logger = get_logger(__name__)
@@ -116,7 +116,7 @@ def get_current_user(
     access_cookie: str | None = Cookie(
         default=None,
         alias="julia_access_token",
-        title="JuLia Access Token",
+        title="Forge Access Token",
     ),
     dev_bypass: str | None = Header(default=None, alias="X-Julia-Dev-Bypass"),
 ) -> Dict[str, Any]:
@@ -138,7 +138,7 @@ def get_current_user_or_dev(
     access_cookie: str | None = Cookie(
         default=None,
         alias="julia_access_token",
-        title="JuLia Access Token",
+        title="Forge Access Token",
     ),
     dev_bypass: str | None = Header(default=None, alias="X-Julia-Dev-Bypass"),
 ) -> Dict[str, Any]:

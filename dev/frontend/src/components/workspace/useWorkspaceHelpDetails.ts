@@ -51,9 +51,9 @@ function formatQueryModeLabel(queryMode: string): string {
   switch (queryMode) {
     case "user_choose":
       return "I choose";
-    case "agent_choose":
+    case "forge_choose":
     default:
-      return "JuLia chooses";
+      return "Forge chooses";
   }
 }
 
@@ -70,7 +70,7 @@ function formatExecutionModeLabel(executionMode: string): string {
 }
 
 function toWorkspaceHelpDetails(settings: unknown, model: string): WorkspaceHelpDetails {
-  const queryMode = String(getAtPath(settings, "plugin.loop.query_mode") ?? "agent_choose").trim().toLowerCase();
+  const queryMode = String(getAtPath(settings, "plugin.loop.query_mode") ?? "forge_choose").trim().toLowerCase();
   const executionMode = String(getAtPath(settings, "plugin.tools.execution_mode") ?? "dynamic_both").trim().toLowerCase();
   const thinkingDisplay = String(getAtPath(settings, "plugin.loop.thinking_display") ?? "collapsible").trim().toLowerCase();
 

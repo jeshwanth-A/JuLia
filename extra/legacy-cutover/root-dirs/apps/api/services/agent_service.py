@@ -13,8 +13,8 @@ from dev.backend.services.query_attachment_service import (
 )
 
 try:
-    from JuLia.agents import AgentContext, AgentDefinition
-    from JuLia.system import CapabilityEnvelope
+    from agents import AgentContext, AgentDefinition
+    from system import CapabilityEnvelope
 except ModuleNotFoundError:  # pragma: no cover - package import fallback
     from agents import AgentContext, AgentDefinition
     from system import CapabilityEnvelope
@@ -49,7 +49,7 @@ _INTERACTION_STATE_DEFAULTS = {
     "refinement_focus": "",
 }
 _EXECUTION_MODES = {"local_files", "ai_tool_live_creation", "dynamic_both"}
-_QUERY_MODES = {"agent_choose", "user_choose"}
+_QUERY_MODES = {"forge_choose", "user_choose"}
 
 
 def _normalize_session_id(value: Any) -> str:
@@ -68,7 +68,7 @@ def _normalize_execution_mode(value: Any) -> str:
 
 def _normalize_query_mode(value: Any) -> str:
     token = str(value or "").strip().lower()
-    return token if token in _QUERY_MODES else "agent_choose"
+    return token if token in _QUERY_MODES else "forge_choose"
 
 
 def _mapping_to_dict(value: Any) -> Dict[str, Any]:
@@ -329,7 +329,7 @@ class AgentService:
         try:
             from agents.runtime.brain_bridge import BrainBridge
         except ModuleNotFoundError:  # pragma: no cover - package import fallback
-            from JuLia.agents.runtime.brain_bridge import BrainBridge
+            from agents.runtime.brain_bridge import BrainBridge
 
         brain_bridge = getattr(runtime, "brain_bridge", None)
         if brain_bridge is None:
@@ -673,8 +673,8 @@ class AgentService:
             if bool(candidate.get("allowed", True))
         ]
         if len(allowed_labels) > 1:
-            return f"Pick the approach JuLia should use for this turn. Suggested first: {allowed_labels[0]}."
-        return "Review JuLia's recommended setup, then continue when you're ready."
+            return f"Pick the approach Forge should use for this turn. Suggested first: {allowed_labels[0]}."
+        return "Review Forge's recommended setup, then continue when you're ready."
 
     def _settings_block(
         self,
@@ -700,7 +700,7 @@ class AgentService:
                     value=_optional_text(base_state.get("next_move")) or None,
                     recommendation=_optional_text(recommended_state.get("next_move"))
                     or None,
-                    description="Choose how JuLia should proceed on the next turn.",
+                    description="Choose how Forge should proceed on the next turn.",
                     options=[
                         InteractionOption(
                             option_id="continue",
@@ -903,7 +903,7 @@ class AgentService:
             title = self._approval_heading(
                 governance_requirement=governance_requirement,
             )
-            subtitle = "JuLia paused at a boundary that needs your approval."
+            subtitle = "Forge paused at a boundary that needs your approval."
             summary_text = self._approval_summary_text(
                 governance_requirement=governance_requirement,
                 tool_ids=relevant_tool_ids,
@@ -936,7 +936,7 @@ class AgentService:
                     block_id="steer.route",
                     block_type="choice_group",
                     label="Route",
-                    description="Choose how JuLia should approach this request.",
+                    description="Choose how Forge should approach this request.",
                     state_key="selected_route_id",
                     mode="single",
                     value=selected_route_id or None,
@@ -958,9 +958,9 @@ class AgentService:
                     block_type="tool_approval" if requires_approval else "choice_group",
                     label="Tools" if not requires_approval else "Confirm tools",
                     description=(
-                        "Approve the tools JuLia should use for this step."
+                        "Approve the tools Forge should use for this step."
                         if requires_approval
-                        else "Choose the tools JuLia should keep for this turn."
+                        else "Choose the tools Forge should keep for this turn."
                     ),
                     state_key="selected_tool_ids",
                     mode="multi",

@@ -1017,11 +1017,11 @@ class MarketplaceAccountServicePort(Protocol):
 
 
 class PersonalizationServicePort(Protocol):
-    """Service boundary for JuLia-owned personalization state.
+    """Service boundary for Forge-owned personalization state.
 
     Phase 1 contract.  Agent brains are consumers of the turn injection
     payload produced by this service.  Brains must never call write
-    methods directly; all writes go through JuLia-owned service routes.
+    methods directly; all writes go through Forge-owned service routes.
     """
 
     # ------------------------------------------------------------------
@@ -1043,7 +1043,7 @@ class PersonalizationServicePort(Protocol):
 
         Only fields present in `changes` are updated.  Fields not
         present retain their current values.  Caller must be authorised
-        by JuLia service layer before invoking this method.
+        by Forge service layer before invoking this method.
         """
         ...
 

@@ -22,7 +22,7 @@ from dev.backend.services.contracts import (
     RuntimeBackboneServicePort,
     ToolsServicePort,
 )
-from JuLia.system.kernel.logging import get_logger, log_event
+from system.kernel.logging import get_logger, log_event
 
 
 router = APIRouter(
@@ -350,7 +350,7 @@ def get_connector_context(
     return {
         "protocol": JULIA_AGENT_CONNECTOR_PROTOCOL,
         "platform": {
-            "authority": "JuLia",
+            "authority": "Forge",
             "tool_execution": "julia_managed",
         },
         "active_agent_id": active_agent_id,

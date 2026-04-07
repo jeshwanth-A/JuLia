@@ -107,7 +107,7 @@ export function ProgramsPanel({ projectId }: { projectId?: string | null }) {
       <div className="flex items-center justify-between gap-2 px-3 py-2 border-b border-app-border-subtle">
         <div>
           <div className="text-sm font-semibold text-app-text">Programs</div>
-          <div className="text-xs text-app-text-muted">Double-click a runnable file to execute it with JuLia&apos;s runtime tools.</div>
+          <div className="text-xs text-app-text-muted">Click a runnable file to execute it with Forge&apos;s runtime tools.</div>
         </div>
         <button
           className="context-toolbar__button context-toolbar__button--action"
@@ -138,9 +138,8 @@ export function ProgramsPanel({ projectId }: { projectId?: string | null }) {
                 key={fileId}
                 className="text-left rounded-lg border border-app-border bg-app-surface p-3 hover:bg-app-surface-hover transition-colors"
                 disabled={isRunning}
-                onDoubleClick={() => void handleRun(file)}
-                title="Double-click to run"
-                onClick={() => undefined}
+                onClick={() => void handleRun(file)}
+                title="Click to run"
                 type="button"
               >
                 <div className="flex items-start justify-between gap-3">

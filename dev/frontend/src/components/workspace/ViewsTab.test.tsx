@@ -116,7 +116,7 @@ describe("ViewsTab", () => {
       },
       plugin: {
         loop: {
-          query_mode: "agent_choose",
+          query_mode: "forge_choose",
           show_thinking: false,
           show_tool_details: false,
           show_governed_progress: false,

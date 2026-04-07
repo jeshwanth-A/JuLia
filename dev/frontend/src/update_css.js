@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-require-imports */
 const fs = require('fs');
-const file = 'c:/Users/jeshw/Downloads/dev/JuLia/dev/frontend/src/app/globals.css';
+const file = 'c:/Users/jeshw/Downloads/dev/Forge/dev/frontend/src/app/globals.css';
 let content = fs.readFileSync(file, 'utf8');
 
 content = content.replace(/\.sidebar-edge-toggle \{[\s\S]*?\.sidebar-edge-toggle--open \{[\s\S]*?\}/, `.sidebar-edge-toggle {

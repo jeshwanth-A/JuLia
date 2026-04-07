@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { useAuth } from "@/hooks/useAuth";
 import { ConfirmDialog } from "@/components/common/ConfirmDialog";
+import { toast } from "@/lib/toast";
 import {
   getSettings,
   getSettingsSchema,
@@ -228,7 +229,7 @@ function AgentPersonalizationPanel() {
           <span className="settings-panel__toggle-icon" aria-hidden="true">▾</span>
           <div className="settings-panel__header-content">
             <h3 className="settings-panel__title">Personalization</h3>
-            <p className="settings-panel__meta">Sign in to tune how JuLia plans, asks, validates, and explains.</p>
+            <p className="settings-panel__meta">Sign in to tune how Forge plans, asks, validates, and explains.</p>
           </div>
         </summary>
         <div className="settings-panel__content settings-panel__content--expanded">
@@ -558,9 +559,12 @@ export function SettingsTab() {
     try {
       await connectProviderApiKey(providerID, openCodeApiKey.trim());
       setOpenCodeApiKey("");
+      toast.success(`Connected ${providerID} successfully.`);
       await refreshOpenCodeProviders();
     } catch (cause) {
-      setOpenCodeError(getErrorMessage(cause, `Failed to connect ${providerID}.`));
+      const message = getErrorMessage(cause, `Failed to connect ${providerID}.`);
+      setOpenCodeError(message);
+      toast.error(message);
     } finally {
       setOpenCodeBusyProviderID(null);
     }
@@ -733,7 +737,21 @@ export function SettingsTab() {
                         {JULIA_RUNTIME_COPY.providerSettingsDescription}
                       </p>
                     </div>
-                    <div className="route-inline">
+                    <div className="route-inline" style={{ gap: 8, alignItems: "center" }}>
+                      <span
+                        className="route-chip"
+                        style={{
+                          background: openCodeState.connected
+                            ? "rgba(34, 197, 94, 0.1)"
+                            : "rgba(239, 68, 68, 0.1)",
+                          color: openCodeState.connected ? "#166534" : "#b91c1c",
+                          borderColor: openCodeState.connected
+                            ? "rgba(34, 197, 94, 0.24)"
+                            : "rgba(239, 68, 68, 0.22)",
+                        }}
+                      >
+                        {openCodeState.connected ? "Runtime Online" : "Runtime Offline"}
+                      </span>
                       <button
                         className="route-btn route-btn--secondary route-btn--small"
                         onClick={() => {
@@ -746,7 +764,16 @@ export function SettingsTab() {
                     </div>
                   </div>
 
-                  {openCodeError && <p className="route-error" style={{ marginTop: 8 }}>{openCodeError}</p>}
+                  {openCodeError && (
+                    <div className="app-border" style={{ marginTop: 8, padding: "10px 12px", background: "rgba(239, 68, 68, 0.06)", borderColor: "rgba(239, 68, 68, 0.18)" }}>
+                      <p className="route-error" style={{ margin: 0 }}>{openCodeError}</p>
+                      {!openCodeState.connected && (
+                        <p className="route-empty" style={{ margin: "6px 0 0", fontSize: "0.78rem" }}>
+                          The Forge runtime engine is not reachable. Make sure it is running, then click Refresh.
+                        </p>
+                      )}
+                    </div>
+                  )}
 
                   <div className="route-grid-2" style={{ marginTop: 8 }}>
                     <label className="route-field">
@@ -871,7 +898,7 @@ export function SettingsTab() {
           <span className="settings-panel__toggle-icon" aria-hidden="true">▾</span>
           <div className="settings-panel__header-content">
             <h3 className="settings-panel__title">Permissions</h3>
-            <p className="settings-panel__meta">Configure default approval modes for JuLia actions.</p>
+            <p className="settings-panel__meta">Configure default approval modes for Forge actions.</p>
           </div>
         </summary>
         <div className="settings-panel__content settings-panel__content--expanded">
@@ -1016,7 +1043,7 @@ export function SettingsTab() {
         <summary className="settings-panel__header settings-panel__toggle">
           <span className="settings-panel__toggle-icon" aria-hidden="true">▾</span>
           <div className="settings-panel__header-content">
-            <h3 className="settings-panel__title">About JuLia</h3>
+            <h3 className="settings-panel__title">About Forge</h3>
             <p className="settings-panel__meta">Provenance and licensing information.</p>
           </div>
         </summary>

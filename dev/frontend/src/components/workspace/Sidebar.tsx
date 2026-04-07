@@ -82,7 +82,6 @@ export function Sidebar({ onCollapse }: SidebarProps) {
             F
           </div>
           <div className="sidebar-brand-copy">
-            <div className="workspace-panel-topbar__eyebrow">Workspace</div>
             <div className="sidebar-brand-title">{title}</div>
           </div>
         </div>

@@ -1,4 +1,4 @@
-"""FastAPI entrypoint for JuLia production backend scaffolding."""
+"""FastAPI entrypoint for Forge production backend scaffolding."""
 
 from __future__ import annotations
 
@@ -39,7 +39,7 @@ from dev.backend.services.opencode_engine_service import (
 )
 from dev.backend.ws.agent_ws import agent_ws_endpoint
 from dev.backend.ws.connector_ws import connector_ws_endpoint
-from JuLia.system.kernel.logging import configure_logging, get_logger, log_event
+from system.kernel.logging import configure_logging, get_logger, log_event
 
 
 validate_auth_guardrails()
@@ -88,9 +88,9 @@ def _allowed_origins() -> List[str]:
 
 
 app = FastAPI(
-    title="JuLia API",
+    title="Forge API",
     version="0.1.0",
-    description="Production-stack backend wrapper around existing JuLia core.",
+    description="Production-stack backend wrapper around existing Forge core.",
 )
 
 

@@ -1,5 +1,5 @@
 import React from "react";
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { JULIA_RUNTIME_COPY } from "@/lib/juliaRuntime";
@@ -87,7 +87,7 @@ vi.mock("@/lib/utils", async () => {
 
 import { SettingsTab } from "./SettingsTab";
 
-describe("SettingsTab — JuLia-first contract", () => {
+describe("SettingsTab — Forge-first contract", () => {
   beforeEach(() => {
     openCodeContextMock.state.connected = true;
     openCodeContextMock.listAvailableProviders.mockResolvedValue({
@@ -104,7 +104,7 @@ describe("SettingsTab — JuLia-first contract", () => {
     });
   });
 
-  it("renders JuLia-first model connection copy and factual About content", async () => {
+  it("renders Forge-first model connection copy and factual About content", async () => {
     render(<SettingsTab />);
 
     await waitFor(() => {
@@ -118,7 +118,7 @@ describe("SettingsTab — JuLia-first contract", () => {
     expect(screen.queryByText("Failed to load OpenCode provider settings.")).not.toBeInTheDocument();
   });
 
-  it("shows JuLia-first offline runtime copy when the embedded runtime is unavailable", async () => {
+  it("shows Forge-first offline runtime copy when the embedded runtime is unavailable", async () => {
     openCodeContextMock.state.connected = false;
 
     render(<SettingsTab />);
@@ -128,7 +128,7 @@ describe("SettingsTab — JuLia-first contract", () => {
     });
   });
 
-  it("shows JuLia-first load failure copy when provider settings cannot be fetched", async () => {
+  it("shows Forge-first load failure copy when provider settings cannot be fetched", async () => {
     openCodeContextMock.listAvailableProviders.mockRejectedValueOnce(new Error("boom"));
 
     render(<SettingsTab />);
@@ -143,5 +143,34 @@ describe("SettingsTab — JuLia-first contract", () => {
 
     expect(await screen.findByRole("button", { name: "Disconnect" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Delete" })).toBeInTheDocument();
+  });
+
+  it("routes connect through the provider handler with the entered API key", async () => {
+    render(<SettingsTab />);
+
+    fireEvent.change(await screen.findByPlaceholderText("sk-..."), {
+      target: { value: "nvidia-test-key" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Connect" }));
+
+    await waitFor(() => {
+      expect(openCodeContextMock.connectProviderApiKey).toHaveBeenCalledWith("anthropic", "nvidia-test-key");
+    });
+  });
+
+  it("routes disconnect and delete actions through the provider handlers", async () => {
+    render(<SettingsTab />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Disconnect" }));
+    await waitFor(() => {
+      expect(openCodeContextMock.disconnectProvider).toHaveBeenCalledWith("anthropic");
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Delete connection" }));
+
+    await waitFor(() => {
+      expect(openCodeContextMock.deleteProviderCredentials).toHaveBeenCalledWith("anthropic");
+    });
   });
 });

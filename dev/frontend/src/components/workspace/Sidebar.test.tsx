@@ -41,7 +41,7 @@ describe("Sidebar", () => {
     workspaceStateMock.setSidebarTab.mockReset();
   });
 
-  it("renders the three-part segmented nav without activity", () => {
+  it("renders the segmented workspace nav with projects intact", () => {
     render(<Sidebar />);
 
     expect(screen.getByText("Forge for Foundry")).toBeInTheDocument();

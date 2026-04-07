@@ -132,7 +132,7 @@ function describeCollection(collectionId: string, type: ToolFilter): string {
     if (token.includes("memory") || token.includes("context") || token.includes("knowledge")) {
       return "Memory, context window, and knowledge management tools.";
     }
-    return `${humanizeToken(collectionId)} controls for the JuLia runtime.`;
+    return `${humanizeToken(collectionId)} controls for the Forge runtime.`;
   }
 
   if (token === "general") return "Shared file actions for assets, references, and workspace attachments.";
@@ -510,10 +510,10 @@ export function ToolsTab() {
 
   return (
     <section className="context-pane context-pane--tools context-pane--solo">
-      <div className="context-tools-subtabs">
+      <div className="context-tools-subtabs pt-3 pb-1 flex gap-2">
         <button
           aria-pressed={activeToolType === "system"}
-          className={`context-subtab-btn${activeToolType === "system" ? " context-subtab-btn--active" : ""}`}
+          className={`context-subtab-btn rounded-sm border ${activeToolType === "system" ? " context-subtab-btn--active" : ""}`}
           onClick={() => setActiveToolType("system")}
           type="button"
         >
@@ -521,7 +521,7 @@ export function ToolsTab() {
         </button>
         <button
           aria-pressed={activeToolType === "file"}
-          className={`context-subtab-btn${activeToolType === "file" ? " context-subtab-btn--active" : ""}`}
+          className={`context-subtab-btn rounded-sm border ${activeToolType === "file" ? " context-subtab-btn--active" : ""}`}
           onClick={() => setActiveToolType("file")}
           type="button"
         >

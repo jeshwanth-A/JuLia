@@ -362,6 +362,7 @@ export function WorkItemsPanel() {
     <div className="sidebar-panel">
       <div className="sidebar-panel-header">
         <h3 className="sidebar-panel-title">Work Items</h3>
+        <div className="text-[10px] uppercase tracking-wider text-[var(--app-text-dim)] mb-[-2px] mt-1">Click an item to view full details</div>
         <div className="sidebar-header-actions">
           <button
             className={`sidebar-icon-btn${selectMode ? " sidebar-icon-btn--active" : ""}`}
@@ -445,10 +446,9 @@ export function WorkItemsPanel() {
                       </button>
                     )}
                     <button
-                      aria-expanded={isExpanded}
                       aria-label={`Work item ${primaryText}`}
                       className="work-item-card-header"
-                      onClick={() => setExpandedId(isExpanded ? null : item.work_item_id)}
+                      onClick={() => setSelectedWorkItem(item)}
                       onDoubleClick={() => setSelectedWorkItem(item)}
                       type="button"
                     >
@@ -457,8 +457,8 @@ export function WorkItemsPanel() {
                       </span>
                       <div className="work-item-card-info" style={{ alignSelf: "stretch" }}>
                         <div className="work-item-card-lead">
-                          <span className="work-item-card-title">{primaryText}</span>
-                          <span className="work-item-card-time">{timeLabel}</span>
+                           <span className="work-item-card-title">{primaryText}</span>
+                           <span className="work-item-card-time">{timeLabel}</span>
                         </div>
                         <span className="work-item-card-meta">
                           <span className="work-item-status-dot" style={{ background: statusDot(item.status) }} />
@@ -468,32 +468,8 @@ export function WorkItemsPanel() {
                         </span>
                         {secondaryText ? <span className="work-item-card-preview">{secondaryText}</span> : null}
                       </div>
-                      <span className={`work-item-chevron${isExpanded ? " work-item-chevron--expanded" : ""}`} aria-hidden="true">
-                        <ChevronDownIcon />
-                      </span>
                     </button>
                   </div>
-
-                  {isExpanded && (
-                    <div className="work-item-card-body">
-                      {item.query_text && item.query_text.trim() && item.query_text.trim() !== primaryText ? (
-                        <p className="work-item-summary">
-                          <span className="work-item-summary-label">Query</span>
-                          {item.query_text}
-                        </p>
-                      ) : null}
-                      {secondaryText ? <p className="work-item-summary">{secondaryText}</p> : null}
-                      {item.tags.length > 0 && (
-                        <div className="work-item-tags">
-                          {item.tags.map((tag) => (
-                            <span key={tag} className="work-item-tag">
-                              {tag}
-                            </span>
-                          ))}
-                        </div>
-                      )}
-                    </div>
-                  )}
                 </div>
               );
             })}
@@ -510,12 +486,12 @@ export function WorkItemsPanel() {
         {selectedWorkItem ? (
           <div className="grid gap-4 lg:grid-cols-[minmax(0,0.95fr)_minmax(280px,0.75fr)]">
             <section className="space-y-4">
-              <div className="rounded-2xl border border-[var(--app-border)] bg-[var(--app-surface,rgba(255,255,255,0.02))] p-4">
-                <div className="mb-2 text-xs font-semibold uppercase tracking-[0.22em] text-[var(--app-text-dim)]">Summary</div>
-                <div className="text-sm leading-6 text-[var(--app-text)]">
-                  {selectedWorkItem.summary || selectedWorkItem.content || "No summary is available for this work item."}
+              {selectedWorkItem.query_text ? (
+                <div className="rounded-2xl border border-[var(--app-border)] bg-[var(--app-surface,rgba(255,255,255,0.02))] p-4">
+                  <div className="mb-2 text-xs font-semibold uppercase tracking-[0.22em] text-[var(--app-text-dim)]">Query</div>
+                  <div className="text-sm leading-6 text-[var(--app-text)]">{selectedWorkItem.query_text}</div>
                 </div>
-              </div>
+              ) : null}
 
               {selectedWorkItem.content ? (
                 <div className="rounded-2xl border border-[var(--app-border)] bg-[var(--app-surface,rgba(255,255,255,0.02))] p-4">
@@ -526,15 +502,40 @@ export function WorkItemsPanel() {
                 </div>
               ) : null}
 
-              {selectedWorkItem.query_text ? (
-                <div className="rounded-2xl border border-[var(--app-border)] bg-[var(--app-surface,rgba(255,255,255,0.02))] p-4">
-                  <div className="mb-2 text-xs font-semibold uppercase tracking-[0.22em] text-[var(--app-text-dim)]">Query</div>
-                  <div className="text-sm leading-6 text-[var(--app-text)]">{selectedWorkItem.query_text}</div>
+              <div className="rounded-2xl border border-[var(--app-border)] bg-[var(--app-surface,rgba(255,255,255,0.02))] p-4">
+                <div className="mb-2 text-xs font-semibold uppercase tracking-[0.22em] text-[var(--app-text-dim)]">Summary</div>
+                <div className="text-sm leading-6 text-[var(--app-text)]">
+                  {selectedWorkItem.summary || "No summary is available for this work item."}
                 </div>
-              ) : null}
+              </div>
             </section>
 
             <aside className="space-y-4">
+              {selectedWorkItemHelp ? (
+                <div className="rounded-2xl border border-[var(--app-border)] bg-[var(--app-surface,rgba(255,255,255,0.02))] p-4">
+                  <div className="mb-3 text-xs font-semibold uppercase tracking-[0.22em] text-[var(--app-text-dim)]">Help Setup</div>
+                  <div className="mb-3 text-xs text-[var(--app-text-dim)]">{selectedWorkItemHelp.source}</div>
+                  <div className="space-y-3">
+                    <div>
+                      <div className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[var(--app-text-dim)]">Model</div>
+                      <div className="mt-1 break-words text-sm text-[var(--app-text)]">{selectedWorkItemHelp.model}</div>
+                    </div>
+                    <div>
+                      <div className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[var(--app-text-dim)]">Thinking</div>
+                      <div className="mt-1 break-words text-sm text-[var(--app-text)]">{selectedWorkItemHelp.thinking}</div>
+                    </div>
+                    <div>
+                      <div className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[var(--app-text-dim)]">Query mode</div>
+                      <div className="mt-1 break-words text-sm text-[var(--app-text)]">{selectedWorkItemHelp.queryMode}</div>
+                    </div>
+                    <div>
+                      <div className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[var(--app-text-dim)]">Tooling</div>
+                      <div className="mt-1 break-words text-sm text-[var(--app-text)]">{selectedWorkItemHelp.executionMode}</div>
+                    </div>
+                  </div>
+                </div>
+              ) : null}
+
               <div className="rounded-2xl border border-[var(--app-border)] bg-[var(--app-surface,rgba(255,255,255,0.02))] p-4">
                 <div className="mb-3 text-xs font-semibold uppercase tracking-[0.22em] text-[var(--app-text-dim)]">Details</div>
                 <div className="space-y-3">
@@ -571,31 +572,6 @@ export function WorkItemsPanel() {
                   <div className="text-sm text-[var(--app-text-dim)]">No tags attached.</div>
                 )}
               </div>
-
-              {selectedWorkItemHelp ? (
-                <div className="rounded-2xl border border-[var(--app-border)] bg-[var(--app-surface,rgba(255,255,255,0.02))] p-4">
-                  <div className="mb-3 text-xs font-semibold uppercase tracking-[0.22em] text-[var(--app-text-dim)]">Help Setup</div>
-                  <div className="mb-3 text-xs text-[var(--app-text-dim)]">{selectedWorkItemHelp.source}</div>
-                  <div className="space-y-3">
-                    <div>
-                      <div className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[var(--app-text-dim)]">Model</div>
-                      <div className="mt-1 break-words text-sm text-[var(--app-text)]">{selectedWorkItemHelp.model}</div>
-                    </div>
-                    <div>
-                      <div className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[var(--app-text-dim)]">Thinking</div>
-                      <div className="mt-1 break-words text-sm text-[var(--app-text)]">{selectedWorkItemHelp.thinking}</div>
-                    </div>
-                    <div>
-                      <div className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[var(--app-text-dim)]">Query mode</div>
-                      <div className="mt-1 break-words text-sm text-[var(--app-text)]">{selectedWorkItemHelp.queryMode}</div>
-                    </div>
-                    <div>
-                      <div className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[var(--app-text-dim)]">Tooling</div>
-                      <div className="mt-1 break-words text-sm text-[var(--app-text)]">{selectedWorkItemHelp.executionMode}</div>
-                    </div>
-                  </div>
-                </div>
-              ) : null}
             </aside>
           </div>
         ) : null}

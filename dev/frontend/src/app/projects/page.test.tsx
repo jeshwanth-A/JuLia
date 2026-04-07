@@ -21,11 +21,16 @@ const deleteProjectMock = vi.hoisted(() => vi.fn(async () => ({ project_id: "pro
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: pushMock }),
+  usePathname: () => "/projects",
   useSearchParams: () => searchParamsMock,
 }));
 
 vi.mock("@/hooks/useGlobalShortcuts", () => ({
   useGlobalShortcuts: vi.fn(),
+}));
+
+vi.mock("@/components/account/RequireForgeName", () => ({
+  RequireForgeName: ({ children }: { children: React.ReactNode }) => <>{children}</>,
 }));
 
 vi.mock("@/components/layout/AppHeader", () => ({

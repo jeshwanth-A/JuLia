@@ -521,8 +521,14 @@ export function OpenCodeProvider({
     if (result.error) {
       throw new Error(getErrorMessage(result.error, `Failed to connect provider ${id}.`));
     }
+    const disposeResult = await opencode.client.instance.dispose({
+      query: directory ? { directory } : undefined,
+    }) as { data?: boolean; error?: unknown };
+    if (disposeResult.error) {
+      throw new Error(getErrorMessage(disposeResult.error, `Failed to refresh provider ${id}.`));
+    }
     await refreshCatalog();
-  }, [directory, opencode.client.auth, refreshCatalog]);
+  }, [directory, opencode.client.auth, opencode.client.instance, refreshCatalog]);
 
   const removeProviderCredentials = useCallback(async (providerID: string): Promise<void> => {
     const id = providerID.trim();
@@ -543,8 +549,14 @@ export function OpenCodeProvider({
     if (!response.ok) {
       throw new Error(`Failed to disconnect provider ${id} (${response.status}).`);
     }
+    const disposeResult = await opencode.client.instance.dispose({
+      query: directory ? { directory } : undefined,
+    }) as { data?: boolean; error?: unknown };
+    if (disposeResult.error) {
+      throw new Error(getErrorMessage(disposeResult.error, `Failed to refresh provider ${id}.`));
+    }
     await refreshCatalog();
-  }, [directory, opencode.baseUrl, refreshCatalog]);
+  }, [directory, opencode.baseUrl, opencode.client.instance, refreshCatalog]);
 
   const disconnectProvider = useCallback(async (providerID: string): Promise<void> => {
     await removeProviderCredentials(providerID);

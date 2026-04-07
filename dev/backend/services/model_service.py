@@ -9,7 +9,7 @@ from typing import Any, Dict
 import numpy as np
 
 from dev.backend.runtime import get_runtime
-from JuLia.system.kernel.utils import resolve_safe_path
+from system.kernel.utils import resolve_safe_path
 
 
 class ModelService:
@@ -19,8 +19,12 @@ class ModelService:
         for name, param in builder.get_params().items():
             params_payload[name] = {
                 "value": float(getattr(param, "value", 0.0)),
-                "min": float(param.min) if isinstance(param.min, (int, float)) else None,
-                "max": float(param.max) if isinstance(param.max, (int, float)) else None,
+                "min": float(param.min)
+                if isinstance(param.min, (int, float))
+                else None,
+                "max": float(param.max)
+                if isinstance(param.max, (int, float))
+                else None,
                 "unit": str(getattr(param, "unit", "")),
                 "description": str(getattr(param, "description", "")),
             }
@@ -152,7 +156,7 @@ class ModelService:
                 target.write_text(
                     json.dumps(
                         {
-                            "asset": {"version": "2.0", "generator": "JuLia"},
+                            "asset": {"version": "2.0", "generator": "Forge"},
                             "scene": 0,
                             "scenes": [{"nodes": [0]}],
                             "nodes": [{"mesh": 0}],
@@ -191,4 +195,3 @@ class ModelService:
                 "message": "Server-side snapshot rendering is not configured in this build.",
                 "model_info": info,
             }
-

@@ -269,8 +269,8 @@ function AuthenticatedAccountPreferencesSection({
           </div>
 
           <div className="route-inline" style={{ gap: 8, flexWrap: "wrap" }}>
-            <Link className="route-btn route-btn--secondary route-btn--small" href="/account">
-              Open account page
+            <Link className="route-btn route-btn--secondary route-btn--small" href="/settings">
+              Open settings page
             </Link>
             <Link className="route-btn route-btn--secondary route-btn--small" href="/login">
               Switch account
@@ -286,7 +286,7 @@ function AuthenticatedAccountPreferencesSection({
         <header className="settings-panel__header">
           <div className="settings-panel__header-content">
             <h3 className="settings-panel__title">Billing & Usage</h3>
-            <p className="settings-panel__meta">Subscriptions, owned marketplace items, JuLia budget usage, and BYOK estimates.</p>
+            <p className="settings-panel__meta">Subscriptions, owned marketplace items, Forge budget usage, and BYOK estimates.</p>
           </div>
         </header>
         <div className="settings-panel__content settings-panel__content--expanded">
@@ -326,13 +326,13 @@ function AuthenticatedAccountPreferencesSection({
 
               <div className="route-grid-2">
                 <MetricCard
-                  label="JuLia billed"
+                  label="Forge billed"
                   note={budget ? `of ${formatCurrency(budget.budget_total_usd)}` : "Usage data unavailable"}
                   value={budget ? formatCurrency(budget.budget_spent_usd) : "$0.00"}
                 />
                 <MetricCard
                   label="Budget remaining"
-                  note="Available JuLia-managed spend this cycle."
+                  note="Available Forge-managed spend this cycle."
                   value={budget ? formatCurrency(budget.budget_remaining_usd) : "$0.00"}
                 />
                 <MetricCard

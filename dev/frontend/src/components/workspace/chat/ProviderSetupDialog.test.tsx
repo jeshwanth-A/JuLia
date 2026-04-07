@@ -31,8 +31,8 @@ vi.mock("@/lib/utils", () => ({
 
 import { ProviderSetupDialog } from "./ProviderSetupDialog";
 
-describe("ProviderSetupDialog — JuLia-first contract", () => {
-  it("renders JuLia-first title and description, not OpenCode branding", async () => {
+describe("ProviderSetupDialog — Forge-first contract", () => {
+  it("renders Forge-first title and description, not OpenCode branding", async () => {
     render(<ProviderSetupDialog onDismiss={vi.fn()} onOpenSettings={vi.fn()} />);
 
     await waitFor(() => {
@@ -43,7 +43,7 @@ describe("ProviderSetupDialog — JuLia-first contract", () => {
     expect(screen.queryByText(/OpenCode is online/i)).not.toBeInTheDocument();
   });
 
-  it("uses JuLia-first loading text", async () => {
+  it("uses Forge-first loading text", async () => {
     render(<ProviderSetupDialog onDismiss={vi.fn()} onOpenSettings={vi.fn()} />);
 
     // The loading text should appear briefly before data loads
@@ -66,7 +66,7 @@ describe("ProviderSetupDialog — JuLia-first contract", () => {
     expect(visibleText).not.toMatch(/OpenCode\s+(is\s+online|providers|engine)/i);
   });
 
-  it("shows JuLia-first error copy when load fails", async () => {
+  it("shows Forge-first error copy when load fails", async () => {
     openCodeContextMock.listAvailableProviders.mockRejectedValueOnce(new Error("Network error"));
 
     render(<ProviderSetupDialog onDismiss={vi.fn()} onOpenSettings={vi.fn()} />);

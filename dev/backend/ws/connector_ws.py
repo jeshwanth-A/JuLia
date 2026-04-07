@@ -1,4 +1,4 @@
-"""WebSocket endpoint for the JuLia external connector protocol."""
+"""WebSocket endpoint for the Forge external connector protocol."""
 
 from __future__ import annotations
 
@@ -18,7 +18,7 @@ from dev.backend.services.connector_service import (
     CONNECTOR_PROTOCOL_ID,
 )
 from dev.backend.services.container import get_auth_service, get_connector_service
-from JuLia.system.kernel.logging import get_logger, log_event
+from system.kernel.logging import get_logger, log_event
 
 WS_IDLE_TIMEOUT_SECONDS = max(
     15,
@@ -281,4 +281,3 @@ async def connector_ws_endpoint(websocket: WebSocket) -> None:
             operation=operation,
             result=result,
         )
-

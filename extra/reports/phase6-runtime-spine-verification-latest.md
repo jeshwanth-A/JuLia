@@ -1,6 +1,6 @@
 # Phase 6 Runtime Spine Verification
 
-- Generated: `2026-04-02T04:18:19+00:00`
+- Generated: `2026-04-07T14:09:19+00:00`
 - Status: `passed`
 - Command: `C:\Users\jeshw\AppData\Local\Programs\Python\Python310\python.exe -m pytest -q dev/tests/test_phase0_orchestration_regression.py dev/tests/test_phase1_visibility_firewall.py dev/tests/test_phase4_response_interaction_contract.py dev/tests/test_phase4_selection_scope.py dev/tests/test_phase5_behavior_regressions.py dev/tests/test_phase6_task_graph_kernel.py`
 
@@ -64,7 +64,7 @@ dev\backend\main.py:218
     @app.on_event("shutdown")
 
 -- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
-56 passed, 5 warnings in 23.28s
+56 passed, 5 warnings in 97.31s (0:01:37)
 ```
 
 ### stderr

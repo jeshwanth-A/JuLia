@@ -11,7 +11,7 @@ from zipfile import ZIP_DEFLATED, ZipFile
 from dev.backend.runtime import SUPPORTED_MODELS, get_runtime
 from dev.backend.services.marketplace_account_service import MarketplaceAccountService
 from dev.backend.services.persistence_service import PersistenceService
-from JuLia.system.kernel.utils import resolve_safe_path
+from system.kernel.utils import resolve_safe_path
 
 
 def _utc_now() -> str:
@@ -47,13 +47,17 @@ class ProjectService:
         if project_state is not None and hasattr(project_state, "to_dict"):
             state["project_state"] = project_state.to_dict()
         view_manager = getattr(runtime, "view_manager", None)
-        if view_manager is not None and hasattr(view_manager, "capture_active_view_state"):
+        if view_manager is not None and hasattr(
+            view_manager, "capture_active_view_state"
+        ):
             state["view_state"] = view_manager.capture_active_view_state(
                 include_transient=False
             )
         return state
 
-    def list_projects(self, user_id: str, include_archived: bool = False) -> Dict[str, Any]:
+    def list_projects(
+        self, user_id: str, include_archived: bool = False
+    ) -> Dict[str, Any]:
         return {
             "projects": self.persistence.list_projects(
                 user_id, include_archived=include_archived
@@ -378,5 +382,3 @@ class ProjectService:
             if not candidate.name.startswith(expected_prefix):
                 raise PermissionError("Project export is not available for this user.")
             return candidate
-
-

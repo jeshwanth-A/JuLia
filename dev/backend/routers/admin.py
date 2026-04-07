@@ -28,8 +28,11 @@ from dev.backend.services.opencode_engine_service import (
     is_opencode_healthy,
     should_autostart_opencode,
 )
-from dev.backend.services.persistence_service import PersistenceService, _persistence_mode
-from JuLia.system.kernel.paths import USER_STATE_ROOT, ensure_canonical_roots
+from dev.backend.services.persistence_service import (
+    PersistenceService,
+    _persistence_mode,
+)
+from system.kernel.paths import USER_STATE_ROOT, ensure_canonical_roots
 
 
 router = APIRouter(
@@ -115,13 +118,17 @@ def _directory_size_bytes(path: Path) -> int:
 def _build_infrastructure_monitor_payload() -> Dict[str, Any]:
     ensure_canonical_roots()
     user_root = USER_STATE_ROOT
-    environment_token = str(
-        os.getenv("JULIA_ENV")
-        or os.getenv("APP_ENV")
-        or os.getenv("ENV")
-        or os.getenv("PYTHON_ENV")
-        or ""
-    ).strip().lower()
+    environment_token = (
+        str(
+            os.getenv("JULIA_ENV")
+            or os.getenv("APP_ENV")
+            or os.getenv("ENV")
+            or os.getenv("PYTHON_ENV")
+            or ""
+        )
+        .strip()
+        .lower()
+    )
     try:
         disk = shutil.disk_usage(user_root)
     except OSError:

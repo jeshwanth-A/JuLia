@@ -171,7 +171,7 @@ export default function PersonalizationPage() {
     <main className="route-shell app-bg">
       <AppHeader
         title="Personalization"
-        subtitle="Customize how JuLia collaborates with you."
+        subtitle="Customize how Forge collaborates with you."
         backLink={{ href: "/settings", label: "Back" }}
       >
         <div className="route-actions">
@@ -223,7 +223,7 @@ export default function PersonalizationPage() {
               <ErrorBoundary fallbackDescription="Personalization crashed.">
                 <div className="settings-panel">
               <header className="settings-panel__header flex justify-between items-center">
-                <h3 className="settings-panel__title">What JuLia Knows</h3>
+                <h3 className="settings-panel__title">What Forge Knows</h3>
                 <button
                   type="button"
                   onClick={() => refetchTurnPayload()}
@@ -235,7 +235,7 @@ export default function PersonalizationPage() {
               </header>
               <div className="settings-panel__content settings-panel__content--expanded">
                 <p className="route-copy" style={{ marginTop: 0 }}>
-                  This panel proves JuLia&apos;s working memory for the active project context. It shows exactly 
+                  This panel proves Forge&apos;s working memory for the active project context. It shows exactly 
                   what policy and constraints are injected into the agent&apos;s runtime context upon tool usage and turn execution.
                 </p>
                 {turnPayloadError ? (
@@ -624,7 +624,7 @@ export default function PersonalizationPage() {
                     Learning guardrails
                   </h4>
                   <p className="route-copy" style={{ margin: 0 }}>
-                    JuLia logs one-off corrections, keeps session-only behavior temporary, and only proposes a
+                    Forge logs one-off corrections, keeps session-only behavior temporary, and only proposes a
                     durable preference after 3 matching corrections. Durable changes still require explicit review.
                   </p>
                 </div>
@@ -744,7 +744,7 @@ export default function PersonalizationPage() {
                     </div>
                     {events.length === 0 ? (
                       <p className="route-copy" style={{ marginTop: 12, marginBottom: 0 }}>
-                        JuLia has not logged any preference learning events yet.
+                        Forge has not logged any preference learning events yet.
                       </p>
                     ) : (
                       <div className="route-stack" style={{ gap: 10, marginTop: 12 }}>

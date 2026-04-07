@@ -64,7 +64,7 @@ function getPublisherName(plugin: PluginRecord): string {
   if (author) {
     return author;
   }
-  return isVerifiedPublisher(plugin) ? "JuLia" : "Independent creator";
+  return isVerifiedPublisher(plugin) ? "Forge" : "Independent creator";
 }
 
 export function StoreTab() {
@@ -298,8 +298,8 @@ export function StoreTab() {
             <Link className="route-btn route-btn--primary route-btn--small" href="/plugins">
               Open Full Store
             </Link>
-            <Link className="route-btn route-btn--secondary route-btn--small" href="/account">
-              Account & Receipts
+            <Link className="route-btn route-btn--secondary route-btn--small" href="/settings">
+              Settings & Billing
             </Link>
             <Link className="route-btn route-btn--secondary route-btn--small" href="/projects">
               Projects

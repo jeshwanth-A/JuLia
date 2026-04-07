@@ -4,8 +4,8 @@ import Link from "next/link";
 import { DiagnosticsPanel } from "@/components/onboarding/DiagnosticsPanel";
 
 export const metadata: Metadata = {
-  title: "Welcome | JuLia",
-  description: "Onboarding, diagnostics, and readiness checks for JuLia workspace.",
+  title: "Welcome | Forge",
+  description: "Onboarding, diagnostics, and readiness checks for Forge workspace.",
 };
 
 export default function WelcomePage() {
@@ -13,7 +13,7 @@ export default function WelcomePage() {
     <main className="welcome-shell">
       <section className="welcome-panel">
         <header className="welcome-header">
-          <h1 className="welcome-title">Welcome to JuLia</h1>
+          <h1 className="welcome-title">Welcome to Forge</h1>
           <p className="welcome-subtitle">
             Complete diagnostics, then continue to your authenticated workspace. You can revisit this page anytime.
           </p>

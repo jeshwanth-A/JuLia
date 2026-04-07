@@ -469,7 +469,7 @@ export function FilesPanel({ projectId }: { projectId?: string | null }) {
         className={`files-panel__row group/filerow flex flex-row items-center justify-between gap-2 px-2 py-1.5 rounded-none transition-all cursor-pointer ${pendingFavoriteId === file.file_id ? "opacity-50" : ""}`}
         draggable
         onDragStart={(event) => setFileDragPayload(event, file)}
-        onDoubleClick={() => setSelectedFile(file)}
+        onClick={() => setSelectedFile(file)}
         title={file.location || displayName}
       >
         <div className="flex items-center gap-3 flex-1 min-w-0 pr-2">
@@ -576,7 +576,6 @@ export function FilesPanel({ projectId }: { projectId?: string | null }) {
         draggable
         onClick={() => setSelectedFile(file)}
         onDragStart={(event) => setFileDragPayload(event, file)}
-        onDoubleClick={() => setSelectedFile(file)}
         onKeyDown={(event) => {
           if (event.key === "Enter" || event.key === " ") {
             event.preventDefault();
@@ -671,7 +670,7 @@ export function FilesPanel({ projectId }: { projectId?: string | null }) {
             </div>
             <div>
               <h3 className="files-panel__empty-title text-sm font-semibold tracking-wide mb-1.5 uppercase">Select a project</h3>
-              <p className="files-panel__empty-copy text-xs max-w-[200px] leading-relaxed">
+              <p className="files-panel__empty-copy text-xs leading-relaxed max-w-[280px]">
                 Pick a project in the left rail to browse, upload, and organize workspace files.
               </p>
             </div>

@@ -122,7 +122,7 @@ describe("SettingsPage", () => {
     render(<SettingsPage />);
 
     expect(await screen.findByText("Settings User")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Open account hub" })).toHaveAttribute("href", "/account");
+    expect(screen.getByRole("link", { name: "Open projects" })).toHaveAttribute("href", "/projects");
     expect(screen.getAllByRole("button", { name: "Log out" }).length).toBeGreaterThan(0);
     expect(
       screen.getAllByRole("link", { name: /Become Seller/ }).some((link) => link.getAttribute("href") === "/seller/onboarding"),

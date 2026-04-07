@@ -46,8 +46,10 @@ const SETTINGS_SAVE_DEBOUNCE_MS = 500;
 
 const RESOURCE_TAB_OPTIONS: Array<{ value: ResourceSubTab; label: string }> = [
   { value: "files", label: "Files" },
+  { value: "programs", label: "Programs" },
+  { value: "project-hub", label: "Project Hub" },
   { value: "tools", label: "Tools" },
-  { value: "agent", label: "Agent" },
+  { value: "agent", label: "Forge" },
   { value: "views", label: "Views" },
 ];
 
@@ -178,6 +180,7 @@ export function ViewsTab() {
       sidebarTab,
       resourceSubTab,
       sidebarWidth,
+      autoScrollEnabled,
     },
     setSplitRatio,
     setChatOpen,
@@ -186,6 +189,7 @@ export function ViewsTab() {
     setSidebarTab,
     setResourceSubTab,
     setSidebarWidth,
+    setAutoScrollEnabled,
   } = useWorkspaceState();
 
   const [settings, setSettings] = useState<SettingsPayload | null>(initialSettings);
@@ -371,9 +375,9 @@ export function ViewsTab() {
   const showToolDetails = readLoopBoolean(settings, "plugin.loop.show_tool_details", false);
   const showGovernedProgress = readLoopBoolean(settings, "plugin.loop.show_governed_progress", false);
   const showFollowUpPrompt = readLoopBoolean(settings, "plugin.loop.show_followup_prompt", true);
-  const queryMode = String(getPathValue(settings, "plugin.loop.query_mode") ?? "agent_choose").trim().toLowerCase() === "user_choose"
+  const queryMode = String(getPathValue(settings, "plugin.loop.query_mode") ?? "forge_choose").trim().toLowerCase() === "user_choose"
     ? "user_choose"
-    : "agent_choose";
+    : "forge_choose";
   const thinkingDisplay = String(getPathValue(settings, "plugin.loop.thinking_display") ?? "collapsible").trim().toLowerCase();
 
   const applyLayoutSnapshot = useCallback(
@@ -489,7 +493,7 @@ export function ViewsTab() {
                 onChange={(event) => queuePathPatch("plugin.loop.query_mode", event.target.value)}
                 value={queryMode}
               >
-                <option value="agent_choose">JuLia chooses</option>
+                <option value="forge_choose">Forge chooses</option>
                 <option value="user_choose">I choose</option>
               </select>
             </label>
@@ -507,6 +511,14 @@ export function ViewsTab() {
             </label>
           </div>
           <div className="route-stack" style={{ gap: 10, marginTop: 10 }}>
+            <label className="views-toggle">
+              <input
+                checked={autoScrollEnabled}
+                onChange={(event) => setAutoScrollEnabled(event.target.checked)}
+                type="checkbox"
+              />
+              <span>Auto-scroll to bottom on new messages</span>
+            </label>
             <label className="views-toggle">
               <input
                 checked={showThinking}

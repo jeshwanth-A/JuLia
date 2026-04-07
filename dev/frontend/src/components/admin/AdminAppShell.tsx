@@ -19,10 +19,10 @@ export function AdminAppShell({ children }: { children: React.ReactNode }) {
       eyebrow="Admin Backoffice"
       footerLink={{ href: "/workspace", label: "Open Workspace" }}
       navLinks={ADMIN_NAV_LINKS}
-      title="JuLia Admin"
+      title="Forge Admin"
       utilityLinks={[
         { href: "/plugins", label: "Store" },
-        { href: "/account", label: "Account" },
+        { href: "/settings", label: "Settings" },
       ]}
     >
       {children}

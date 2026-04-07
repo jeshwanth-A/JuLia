@@ -92,7 +92,7 @@ export function SettingsSidebar({ user, isAuthenticated, isSigningOut = false, o
       items: [
         { href: "/settings", label: "Overview", note: "Account, workspace, and access controls." },
         { href: "/settings/personalization", label: "Personalization", note: "Behavior, tone, and learning preferences." },
-        { href: "/account", label: "Account & Billing", note: "Plan, receipts, limits, and usage." },
+        { href: "/projects", label: "Projects", note: "Open the full projects page for search, sorting, and bulk actions." },
       ],
     },
     ...(roleSection ? [roleSection] : []),

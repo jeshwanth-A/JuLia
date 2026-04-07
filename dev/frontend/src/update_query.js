@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-require-imports */
 const fs = require('fs');
-const file = 'c:/Users/jeshw/Downloads/dev/JuLia/dev/frontend/src/components/workspace/QueryBar.tsx';
+const file = 'c:/Users/jeshw/Downloads/dev/Forge/dev/frontend/src/components/workspace/QueryBar.tsx';
 let content = fs.readFileSync(file, 'utf8');
 
 // Add auto-scroll logic into QueryBar

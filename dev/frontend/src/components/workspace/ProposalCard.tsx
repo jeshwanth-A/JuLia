@@ -71,7 +71,7 @@ export function ProposalCard({
           <span className="proposal-card__header-icon">🛡️</span> Action Proposal
         </div>
         <div className="proposal-card__desc">
-          JuLia is requesting permission to use the following capabilities for this task:
+          Forge is requesting permission to use the following capabilities for this task:
         </div>
         
         {proposedToolIds.length > 0 && (
