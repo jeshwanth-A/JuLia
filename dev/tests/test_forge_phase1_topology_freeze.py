@@ -16,10 +16,6 @@ def _read(relative_path: str) -> str:
 
 def test_founder_email_override_is_frozen() -> None:
     assert forge_config.FORGE_ADMIN_EMAIL == "aiearngrok@gmail.com"
-    founder = forge_config.FORGE_FOUNDING_MEMBERS[0]
-    assert founder.email == "aiearngrok@gmail.com"
-    assert founder.username == "j"
-    assert founder.member_number == 0
 
 
 def test_phase1_topology_constants_are_importable() -> None:

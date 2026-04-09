@@ -17,7 +17,7 @@ export default function SellerLayout({ children }: { children: React.ReactNode }
           { href: "/seller", label: "Overview", note: "Sales, payouts, and recent marketplace activity." },
           { href: "/seller/listings", label: "Listings", note: "Create, edit, and submit packages for review." },
           { href: "/seller/onboarding", label: "Payouts & Tax", note: "Stripe onboarding and readiness checks." },
-          { href: "/seller/settings", label: "Profile", note: "Public identity, links, and seller copy." },
+          { href: "/settings?section=seller", label: "Profile", note: "Public identity, links, and seller copy." },
         ]}
         title="Forge Seller"
         utilityLinks={[

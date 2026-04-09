@@ -8,8 +8,8 @@ import { WorkspaceStateProvider } from "./WorkspaceStateContext";
 
 const getSettingsMock = vi.hoisted(() => vi.fn(async () => ({})));
 
-vi.mock("@/components/workspace/sidebar/ProjectsPanel", () => ({
-  ProjectsPanel: () => <div>Projects body</div>,
+vi.mock("./ProjectHubTab", () => ({
+  ProjectHubTab: () => <div>Projects body</div>,
 }));
 
 vi.mock("@/hooks/OpenCodeProvider", () => ({
@@ -97,6 +97,7 @@ describe("ContextPanel", () => {
 
     expect(screen.getByRole("tab", { name: "Files" })).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: "Programs" })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Project Hub" })).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: "Tools" })).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: "Forge" })).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: "Views" })).toBeInTheDocument();

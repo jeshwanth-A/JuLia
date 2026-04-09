@@ -306,8 +306,8 @@ Replace `<service>` with `web`, `api`, `engine`, or `caddy`.
 ## Founder Auth Notes
 
 - Founder email: `aiearngrok@gmail.com`
-- Founder should claim username `j`
-- Founder should get member `0`
+- Founder should receive the admin role
+- Founder should get the first member number if created before other accounts
 
 If the founder account does not exist yet, use **signup** first, not login.
 

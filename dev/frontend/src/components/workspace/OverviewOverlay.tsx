@@ -29,22 +29,16 @@ export function OverviewOverlay({ title, subtitle, open, onClose, children }: Ov
   }
 
   return (
-    <div className="overlay-backdrop" onClick={onClose} style={{ display: "flex", alignItems: "center", justifyContent: "center" }}>
+    <div className="overlay-backdrop" onClick={onClose}>
       <aside
         aria-label={title}
         aria-modal="true"
+        className="overlay-panel"
         onClick={(event) => event.stopPropagation()}
         role="dialog"
         style={{
           width: "min(1040px, 96vw)",
           height: "min(820px, 92vh)",
-          background: "var(--app-surface-overlay)",
-          borderRadius: 0,
-          display: "flex",
-          flexDirection: "column",
-          boxShadow: "var(--app-shadow-overlay)",
-          border: "1px solid var(--app-border-strong, var(--app-border))",
-          overflow: "hidden",
         }}
       >
         <div

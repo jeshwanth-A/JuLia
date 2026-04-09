@@ -1,6 +1,7 @@
 "use client";
 
 import type { WorkItemRecord } from "@/lib/api";
+import { sanitizeVisibleText } from "@/lib/publicText";
 
 function statusLabel(status: string): string {
   switch (status) {
@@ -50,9 +51,9 @@ export function WorkItemCard({ workItem }: WorkItemCardProps) {
           {statusLabel(workItem.status)}
         </span>
       </div>
-      <h4 className="wi-result-card-title">{workItem.title || "Untitled"}</h4>
+      <h4 className="wi-result-card-title">{sanitizeVisibleText(workItem.title) || "Untitled"}</h4>
       {workItem.summary && (
-        <p className="wi-result-card-summary">{workItem.summary}</p>
+        <p className="wi-result-card-summary">{sanitizeVisibleText(workItem.summary)}</p>
       )}
       {workItem.tags.length > 0 && (
         <div className="wi-result-card-tags">

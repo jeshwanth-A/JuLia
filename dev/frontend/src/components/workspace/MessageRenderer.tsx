@@ -5,6 +5,7 @@ import type { Message, Part } from "@/types/opencode";
 import { ToolPartCard } from "./ToolPartCard";
 import { ProposalCard } from "./ProposalCard";
 import { HighlightedCode } from "@/components/common/HighlightedCode";
+import { isHiddenSyntheticTextPart, sanitizeVisibleText } from "@/lib/publicText";
 import { normalizeCodeLanguage } from "@/lib/syntax";
 import type { InteractionAction, ResponseInteractionCanvas } from "@/types/interaction";
 import { Brain, ChevronRight, CheckCircle2 } from "lucide-react";
@@ -18,38 +19,8 @@ function cn(...inputs: ClassValue[]) {
 
 const CODE_BLOCK_PATTERN = /```([\w+-]*)\n?([\s\S]*?)```/g;
 
-/**
- * Patterns that must never appear in public responses.
- * Matches the visibility firewall from response_envelope_v1.py.
- */
-const HIDDEN_BLOCK_PATTERNS = [
-  /<system-reminder>[\s\S]*?<\/system-reminder>/gi,
-  /<internal-planner>[\s\S]*?<\/internal-planner>/gi,
-];
-
-const FORBIDDEN_PATTERNS = [
-  "<system-reminder>",
-  "</system-reminder>",
-  "SYSTEM REMINDER:",
-  "<internal-planner>",
-  "</internal-planner>",
-];
-
-function sanitizePublicText(text: string): string {
-  let cleaned = text;
-  for (const pattern of HIDDEN_BLOCK_PATTERNS) {
-    cleaned = cleaned.replace(pattern, "");
-  }
-  for (const pattern of FORBIDDEN_PATTERNS) {
-    while (cleaned.includes(pattern)) {
-      cleaned = cleaned.replace(pattern, "");
-    }
-  }
-  return cleaned.trim();
-}
-
 function renderTextWithCodeBlocks(text: string) {
-  const sanitized = sanitizePublicText(text);
+  const sanitized = sanitizeVisibleText(text);
   if (!sanitized) return [];
 
   const segments: Array<{ kind: "text"; value: string } | { kind: "code"; value: string; language: string }> = [];
@@ -188,6 +159,9 @@ export function MessageRenderer({
       )}
       {parts.length === 0 && (!annotations || annotations.length === 0) && <div className="chat-msg__body opacity-50 italic">Empty message.</div>}
       {parts.map((part) => {
+        if (isHiddenSyntheticTextPart(part)) {
+          return null;
+        }
         switch (part.type) {
           case "text":
             return <div key={part.id} className="part-text text-app-text">{renderTextWithCodeBlocks(part.text)}</div>;

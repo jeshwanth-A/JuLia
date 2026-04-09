@@ -3,6 +3,7 @@
 import { useState } from "react";
 import type { Part } from "@/types/opencode";
 import { approveActionLog } from "@/lib/api";
+import { sanitizeVisibleText } from "@/lib/publicText";
 import { Terminal, Edit3, PenTool, Eye, Search, FolderSearch, Settings, Loader2, CheckCircle2, XCircle, AlertTriangle, ChevronDown, Check, X } from "lucide-react";
 import { clsx, type ClassValue } from "clsx";
 import { twMerge } from "tailwind-merge";
@@ -61,9 +62,15 @@ export function ToolPartCard({ part }: ToolPartCardProps) {
 
   const StatusIcon = statusConfig.icon;
 
-  const summaryText = part.tool === "bash" && typeof inputObj.command === "string" ? inputObj.command : 
-             part.tool === "read" && typeof inputObj.filePath === "string" ? inputObj.filePath : 
-             Object.entries(inputObj).map(([k, v]) => `${k}=${String(v)}`).join(", ");
+  const summaryText = sanitizeVisibleText(
+    part.tool === "bash" && typeof inputObj.command === "string"
+      ? inputObj.command
+      : part.tool === "read" && typeof inputObj.filePath === "string"
+        ? inputObj.filePath
+        : Object.entries(inputObj).map(([k, v]) => `${k}=${String(v)}`).join(", "),
+  );
+  const visibleOutput = sanitizeVisibleText(output);
+  const visibleError = sanitizeVisibleText(errorStr);
 
   return (
     <div 
@@ -159,7 +166,9 @@ export function ToolPartCard({ part }: ToolPartCardProps) {
           )}
 
           <div className={cn("whitespace-pre-wrap break-all font-mono text-[11px] leading-relaxed max-h-[400px] overflow-y-auto", isDenied || status === "error" ? "text-app-error" : "text-app-text-muted")}>
-            {isDenied || status === "error" ? errorStr : output || (isPendingObj ? "" : "No output")}
+            {isDenied || status === "error"
+              ? visibleError
+              : visibleOutput || (isPendingObj ? "" : "No output")}
           </div>
         </div>
       )}

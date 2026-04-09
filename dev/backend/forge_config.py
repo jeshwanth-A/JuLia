@@ -71,45 +71,8 @@ def is_excluded_from_beta(route_group: str) -> bool:
     return route_group in FORGE_BETA_EXCLUDED_ROUTES
 
 
-# ---------------------------------------------------------------------------
-# Founding Members and Reserved Accounts
-# ---------------------------------------------------------------------------
-
-
-@dataclass(frozen=True)
-class FoundingMemberReservation:
-    """A frozen founding member reservation."""
-
-    email: str | None
-    username: str
-    member_number: int
-    role: str
-    notes: str
-
-
 FORGE_ADMIN_EMAIL: str = (
     str(os.getenv("FORGE_ADMIN_EMAIL") or "aiearngrok@gmail.com").strip().lower()
-)
-
-FORGE_FOUNDING_MEMBERS: tuple[FoundingMemberReservation, ...] = (
-    FoundingMemberReservation(
-        email=FORGE_ADMIN_EMAIL,
-        username="j",
-        member_number=0,
-        role="admin",
-        notes="Founder. Claimed on first real account creation or first verified login.",
-    ),
-    FoundingMemberReservation(
-        email=None,  # Aishwarya's email is private; matched at claim time.
-        username="a",
-        member_number=1,
-        role="user",
-        notes="Reserved for Aishwarya until claimed by her real account.",
-    ),
-)
-
-FORGE_RESERVED_USERNAMES: FrozenSet[str] = frozenset(
-    m.username for m in FORGE_FOUNDING_MEMBERS
 )
 
 

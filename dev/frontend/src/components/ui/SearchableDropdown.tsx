@@ -163,7 +163,9 @@ export function SearchableDropdown({
   const menuStyle: React.CSSProperties = {
     position: "absolute",
     left: 0,
-    right: 0,
+    minWidth: "100%",
+    width: "max-content",
+    maxWidth: "500px",
     zIndex: 99999,
     background: "var(--app-bg-base, var(--app-surface))",
     border: "1px solid var(--app-border-strong, var(--app-border))",

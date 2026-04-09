@@ -33,7 +33,7 @@ export function PermissionDialog() {
       zIndex: 9999
     }}>
       <div className="permission-dialog-card" style={{
-        background: "var(--app-surface-overlay)",
+        background: "var(--app-surface)",
         borderRadius: 0,
         padding: "24px",
         maxWidth: "480px",

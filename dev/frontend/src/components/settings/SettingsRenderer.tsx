@@ -75,20 +75,7 @@ interface SettingsRendererProps {
 
 export function SettingsRenderer({ schemaGroups, settings, disabled, savingPath, onChange }: SettingsRendererProps) {
   const payload = settings ?? {};
-  const [expandedSections, setExpandedSections] = useState<Set<string>>(new Set(schemaGroups.map(s => s.plugin_id)));
   const [revealedSecrets, setRevealedSecrets] = useState<Set<string>>(new Set());
-
-  const toggleSection = (pluginId: string) => {
-    setExpandedSections(prev => {
-      const next = new Set(prev);
-      if (next.has(pluginId)) {
-        next.delete(pluginId);
-      } else {
-        next.add(pluginId);
-      }
-      return next;
-    });
-  };
 
   const toggleSecretVisibility = (path: string) => {
     setRevealedSecrets((current) => {
@@ -141,29 +128,14 @@ export function SettingsRenderer({ schemaGroups, settings, disabled, savingPath,
           return acc;
         }, {});
 
-        const isExpanded = expandedSections.has(section.plugin_id);
-
         return (
-          <section className="settings-panel" key={section.plugin_id}>
-            <header className="settings-panel__header">
-              <button
-                className="settings-panel__toggle"
-                onClick={() => toggleSection(section.plugin_id)}
-                aria-expanded={isExpanded}
-                type="button"
-              >
-                <span className="settings-panel__toggle-icon" data-expanded={isExpanded}>
-                  <svg suppressHydrationWarning width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
-                    <path d="M4 6L8 10L12 6" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
-                  </svg>
-                </span>
-                <div className="settings-panel__header-content">
-                  <h2 className="settings-panel__title">{section.plugin_name}</h2>
-                </div>
-              </button>
-            </header>
-
-            <div className={`settings-panel__content ${isExpanded ? "settings-panel__content--expanded" : ""}`}>
+          <section className="route-card" key={section.plugin_id}>
+            <div className="route-inline" style={{ justifyContent: "space-between", alignItems: "flex-start", gap: 16, flexWrap: "wrap" }}>
+              <div className="route-stack" style={{ gap: 6 }}>
+                <h3 className="route-card-title" style={{ marginBottom: 0 }}>{section.plugin_name}</h3>
+              </div>
+            </div>
+            <div className="route-stack" style={{ marginTop: 16 }}>
               <div className="route-stack">
                 {Object.entries(grouped).map(([groupName, specs]) => (
                   <div key={`${section.plugin_id}-${groupName}`}>

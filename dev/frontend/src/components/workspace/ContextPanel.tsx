@@ -3,8 +3,8 @@
 import { useEffect, useState } from "react";
 
 import { FilesPanel } from "./FilesPanel";
+import { ProjectHubTab } from "./ProjectHubTab";
 import { ProgramsPanel } from "./ProgramsPanel";
-import { ProjectsPanel } from "@/components/workspace/sidebar/ProjectsPanel";
 import { SettingsTab } from "./SettingsTab";
 import { ToolsTab } from "./ToolsTab";
 import { ViewsTab } from "./ViewsTab";
@@ -17,6 +17,7 @@ interface ContextPanelProps {
 const RESOURCE_TABS: Array<{ id: ResourceSubTab; label: string }> = [
   { id: "files", label: "Files" },
   { id: "programs", label: "Programs" },
+  { id: "project-hub", label: "Project Hub" },
   { id: "tools", label: "Tools" },
   { id: "agent", label: "Forge" },
   { id: "views", label: "Views" },
@@ -41,7 +42,7 @@ export function ContextPanel({ onCollapse: _onCollapse }: ContextPanelProps) {
   const [mountedTabs, setMountedTabs] = useState<Record<ResourceSubTab, boolean>>({
     files: resourceSubTab === "files",
     programs: resourceSubTab === "programs",
-    "project-hub": false,
+    "project-hub": resourceSubTab === "project-hub",
     tools: resourceSubTab === "tools",
     agent: resourceSubTab === "agent",
     views: resourceSubTab === "views",
@@ -84,7 +85,7 @@ export function ContextPanel({ onCollapse: _onCollapse }: ContextPanelProps) {
 
         <nav className="sidebar-nav context-panel-nav-row" role="tablist" aria-label="Workspace right rail middle">
           <div className="context-panel-nav-group context-panel-nav-group--three">
-            {RESOURCE_TABS.slice(2, 5).map((tab) => {
+            {RESOURCE_TABS.slice(3, 6).map((tab) => {
               const isActive = resourceSubTab === tab.id;
               return (
                 <button
@@ -106,8 +107,8 @@ export function ContextPanel({ onCollapse: _onCollapse }: ContextPanelProps) {
         </nav>
 
         <nav className="sidebar-nav context-panel-nav-row context-panel-nav-row--last" role="tablist" aria-label="Workspace right rail bottom">
-          <div className="context-panel-nav-group context-panel-nav-group--two">
-            {RESOURCE_TABS.slice(0, 2).map((tab) => {
+          <div className="context-panel-nav-group context-panel-nav-group--three">
+            {RESOURCE_TABS.slice(0, 3).map((tab) => {
               const isActive = resourceSubTab === tab.id;
               return (
                 <button
@@ -171,7 +172,9 @@ export function ContextPanel({ onCollapse: _onCollapse }: ContextPanelProps) {
             id="context-panel-project-hub"
             role="tabpanel"
           >
-            <ProjectsPanel />
+            <div className="context-tab-scroll-wrap">
+              <ProjectHubTab />
+            </div>
           </div>
         )}
         {mountedTabs.agent && (

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { ConfirmDialog } from "@/components/common/ConfirmDialog";
 import { deleteWorkItem, listWorkItems, type WorkItemRecord } from "@/lib/api";
+import { sanitizeVisibleText } from "@/lib/publicText";
 import { toast } from "@/lib/toast";
 import { OverviewOverlay } from "../OverviewOverlay";
 import { useWorkspaceHelpDetails } from "../useWorkspaceHelpDetails";
@@ -489,7 +490,7 @@ export function WorkItemsPanel() {
               {selectedWorkItem.query_text ? (
                 <div className="rounded-2xl border border-[var(--app-border)] bg-[var(--app-surface,rgba(255,255,255,0.02))] p-4">
                   <div className="mb-2 text-xs font-semibold uppercase tracking-[0.22em] text-[var(--app-text-dim)]">Query</div>
-                  <div className="text-sm leading-6 text-[var(--app-text)]">{selectedWorkItem.query_text}</div>
+                  <div className="text-sm leading-6 text-[var(--app-text)]">{sanitizeVisibleText(selectedWorkItem.query_text)}</div>
                 </div>
               ) : null}
 
@@ -497,7 +498,7 @@ export function WorkItemsPanel() {
                 <div className="rounded-2xl border border-[var(--app-border)] bg-[var(--app-surface,rgba(255,255,255,0.02))] p-4">
                   <div className="mb-2 text-xs font-semibold uppercase tracking-[0.22em] text-[var(--app-text-dim)]">Content</div>
                   <pre className="max-h-[340px] overflow-auto whitespace-pre-wrap rounded-xl border border-[var(--app-border-subtle)] bg-black/20 p-3 text-[12px] leading-6 text-[var(--app-text)]">
-                    {selectedWorkItem.content}
+                    {sanitizeVisibleText(selectedWorkItem.content)}
                   </pre>
                 </div>
               ) : null}
@@ -505,7 +506,7 @@ export function WorkItemsPanel() {
               <div className="rounded-2xl border border-[var(--app-border)] bg-[var(--app-surface,rgba(255,255,255,0.02))] p-4">
                 <div className="mb-2 text-xs font-semibold uppercase tracking-[0.22em] text-[var(--app-text-dim)]">Summary</div>
                 <div className="text-sm leading-6 text-[var(--app-text)]">
-                  {selectedWorkItem.summary || "No summary is available for this work item."}
+                  {sanitizeVisibleText(selectedWorkItem.summary) || "No summary is available for this work item."}
                 </div>
               </div>
             </section>

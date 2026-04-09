@@ -301,8 +301,8 @@ export function StoreTab() {
             <Link className="route-btn route-btn--secondary route-btn--small" href="/settings">
               Settings & Billing
             </Link>
-            <Link className="route-btn route-btn--secondary route-btn--small" href="/projects">
-              Projects
+            <Link className="route-btn route-btn--secondary route-btn--small" href="/workspace?panel=project-hub">
+              Project Hub
             </Link>
           </div>
         </div>
@@ -419,7 +419,7 @@ export function StoreTab() {
             Create a project, then activate packages where the user will actually use them instead of leaving them isolated in account settings.
           </p>
           <div className="route-inline">
-            <Link className="route-btn route-btn--primary route-btn--small" href="/projects?new=1">
+            <Link className="route-btn route-btn--primary route-btn--small" href="/workspace?panel=project-hub&new=1">
               Create Project
             </Link>
             <Link className="route-btn route-btn--secondary route-btn--small" href="/plugins">

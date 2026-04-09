@@ -35,9 +35,9 @@ Environment: `production`
 - [ ] Logout revokes the current session.
 - [ ] Forgot-password email flow sends successfully through the configured Supabase SMTP provider.
 - [ ] Reset-password flow accepts the token from the production email and the new password works.
-- [ ] `aiearngrok@gmail.com` lands as admin with username `j` and member `0`.
-- [ ] The private `FORGE_RESERVED_A_EMAIL` mapping is set before Aishwarya claims her account.
-- [ ] Aishwarya's first real account claims username `a` and member `1`.
+- [ ] `aiearngrok@gmail.com` lands as admin and receives the first member number if created first.
+- [ ] Later accounts receive the next available member number in signup order.
+- [ ] Username and forge-name uniqueness work without any reserved identity exceptions.
 - [ ] The account card shows the correct username, `My name`, member number, plan tier, storage usage, and storage cap.
 - [ ] Public traffic sees `Coming soon` instead of live seller, admin, plugins, packages, or store flows.
 - [ ] Projects, workspace, settings, and account survive a container restart.

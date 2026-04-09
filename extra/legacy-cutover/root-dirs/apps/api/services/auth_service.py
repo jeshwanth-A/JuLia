@@ -22,6 +22,7 @@ import urllib.request
 
 from dev.backend.adapters.supabase_adapter import get_supabase_client
 from dev.backend.forge_config import FORGE_ADMIN_EMAIL
+from dev.backend.runtime import get_runtime
 from dev.backend.services.persistence_service import PersistenceService
 from system.kernel.paths import USER_SETTINGS_ROOT, ensure_canonical_roots
 
@@ -257,8 +258,22 @@ def validate_auth_guardrails() -> None:
 
 
 def _signup_email_otp_required() -> bool:
-    token = str(os.getenv("JULIA_AUTH_REQUIRE_SIGNUP_EMAIL_OTP", "1")).strip().lower()
-    return token not in {"0", "false", "no", "off"}
+    raw = os.getenv("JULIA_AUTH_REQUIRE_SIGNUP_EMAIL_OTP")
+    if raw is not None and str(raw).strip():
+        token = str(raw).strip().lower()
+        return token not in {"0", "false", "no", "off"}
+    try:
+        runtime = get_runtime()
+        with runtime.lock:
+            payload = runtime.settings_registry.load()
+        value = runtime.settings_registry.get_payload_value(
+            payload,
+            "security.signup_email_otp_required",
+            True,
+        )
+        return bool(value)
+    except Exception:
+        return True
 
 
 def _email_otp_ttl_seconds() -> int:

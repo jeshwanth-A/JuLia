@@ -68,6 +68,8 @@ def _normalize_execution_mode(value: Any) -> str:
 
 def _normalize_query_mode(value: Any) -> str:
     token = str(value or "").strip().lower()
+    if token == "agent_choose":
+        token = "forge_choose"
     return token if token in _QUERY_MODES else "forge_choose"
 
 
@@ -617,14 +619,14 @@ class AgentService:
             if token
         }
         if "external_boundary" in reasons:
-            return "Confirm external action"
+            return "Forge needs your go-ahead"
         if "child_agent_delegation" in reasons:
-            return "Confirm delegated work"
+            return "Forge wants to delegate this"
         if bool(governance_requirement.get("proposed_tool_ids")) or bool(
             governance_requirement.get("out_of_scope_tool_ids")
         ):
-            return "Confirm tools"
-        return "Needs approval"
+            return "Approve tools for this step"
+        return "Quick check before continuing"
 
     def _approval_summary_text(
         self,
@@ -654,7 +656,7 @@ class AgentService:
                 "This request would widen the currently approved tools or agents."
             )
         else:
-            lines.append("This request needs approval before execution can continue.")
+            lines.append("This step needs your sign-off before Forge can continue.")
         if tool_ids:
             lines.append(f"Recommended tools: {', '.join(tool_ids[:4])}.")
         if agent_ids:
@@ -673,8 +675,8 @@ class AgentService:
             if bool(candidate.get("allowed", True))
         ]
         if len(allowed_labels) > 1:
-            return f"Pick the approach Forge should use for this turn. Suggested first: {allowed_labels[0]}."
-        return "Review Forge's recommended setup, then continue when you're ready."
+            return f"Pick the approach that works best. Forge would start with {allowed_labels[0]}."
+        return "Forge has the next setup ready. Adjust it if you want, then continue."
 
     def _settings_block(
         self,
@@ -875,6 +877,14 @@ class AgentService:
                 **recommended_state,
             }
         )
+        auto_submit_recommendations = bool(
+            raw_output.get("auto_submit_recommendations", False)
+        )
+        interaction_phase = "continuation"
+        if requires_approval or manual_preflight:
+            interaction_phase = "preflight"
+        elif has_workspace_preview:
+            interaction_phase = "post_execution"
         user_choose_interaction = (
             query_mode == "user_choose"
             and not existing_canvas_payload
@@ -891,6 +901,8 @@ class AgentService:
             and not relevant_tool_ids
             and not relevant_agent_ids
         )
+        if auto_submit_recommendations and not requires_approval:
+            preview_fallback = bool(has_workspace_preview)
         if (
             not requires_approval
             and not manual_preflight
@@ -903,21 +915,21 @@ class AgentService:
             title = self._approval_heading(
                 governance_requirement=governance_requirement,
             )
-            subtitle = "Forge paused at a boundary that needs your approval."
+            subtitle = "This step needs your sign-off before Forge can continue."
             summary_text = self._approval_summary_text(
                 governance_requirement=governance_requirement,
                 tool_ids=relevant_tool_ids,
                 agent_ids=relevant_agent_ids,
             )
         elif manual_preflight:
-            title = "Choose how to proceed"
-            subtitle = "Manual mode is on for this request."
+            title = "How should Forge handle this?"
+            subtitle = "You're steering this one."
             summary_text = self._manual_preflight_summary_text(
                 route_candidates=route_candidates,
             )
         else:
-            title = "Latest workspace preview"
-            subtitle = "Review the latest saved workspace state for this turn."
+            title = "Here's where things stand"
+            subtitle = "Take a look at the current workspace state."
             summary_text = ""
 
         if summary_text:
@@ -925,18 +937,21 @@ class AgentService:
                 InteractionBlock(
                     block_id="summary.interaction",
                     block_type="text_block",
-                    label="Recommendation",
+                    label="Forge's take",
                     description=summary_text,
                     metadata={"variant": "interaction_summary"},
                 )
             )
-        if route_options and (manual_preflight or meaningful_route_choice):
+        if route_options and (
+            manual_preflight
+            or (meaningful_route_choice and not auto_submit_recommendations)
+        ):
             blocks.append(
                 InteractionBlock(
                     block_id="steer.route",
                     block_type="choice_group",
-                    label="Route",
-                    description="Choose how Forge should approach this request.",
+                    label="Approach",
+                    description="Pick the approach that works best.",
                     state_key="selected_route_id",
                     mode="single",
                     value=selected_route_id or None,
@@ -949,14 +964,17 @@ class AgentService:
             selected_tool_ids=relevant_tool_ids,
         )
         show_tool_block = bool(tool_options) and (
-            requires_approval or bool(base_state.get("selected_tool_ids"))
+            requires_approval
+            or (manual_preflight and bool(base_state.get("selected_tool_ids")))
         )
         if show_tool_block:
             blocks.append(
                 InteractionBlock(
                     block_id="steer.tools",
                     block_type="tool_approval" if requires_approval else "choice_group",
-                    label="Tools" if not requires_approval else "Confirm tools",
+                    label="Tools"
+                    if not requires_approval
+                    else "Approve tools for this step",
                     description=(
                         "Approve the tools Forge should use for this step."
                         if requires_approval
@@ -993,11 +1011,28 @@ class AgentService:
                 InteractionBlock(
                     block_id="preview.view",
                     block_type="workspace_preview",
-                    label="Workspace Preview",
+                    label="Here's where things stand",
+                    description="Take a look at the current workspace state.",
                     media={
                         "saved_view_refs": list(saved_view_refs),
                         "viewport_preview_refs": list(viewport_preview_refs),
                     },
+                )
+            )
+
+        actions = [
+            InteractionAction(
+                action_id="action.proceed_with_recommendations",
+                label="Go with Forge's picks",
+                action_type="submit_with_recommendations",
+            )
+        ]
+        if requires_approval or manual_preflight:
+            actions.append(
+                InteractionAction(
+                    action_id="action.submit_changes",
+                    label="Use my selections",
+                    action_type="continue_with_selection",
                 )
             )
 
@@ -1014,18 +1049,7 @@ class AgentService:
             title=title,
             subtitle=subtitle,
             blocks=blocks,
-            actions=[
-                InteractionAction(
-                    action_id="action.proceed_with_recommendations",
-                    label="Proceed with agent recommendations",
-                    action_type="submit_with_recommendations",
-                ),
-                InteractionAction(
-                    action_id="action.submit_changes",
-                    label="Submit changes",
-                    action_type="continue_with_selection",
-                ),
-            ],
+            actions=actions,
             state=interaction_state,
             recommended_state=recommended_state,
             response_bar=ResponseBarView(
@@ -1034,10 +1058,12 @@ class AgentService:
                 saved_view_refs=list(saved_view_refs),
                 viewport_preview_refs=list(viewport_preview_refs),
             ),
+            interaction_phase=interaction_phase,
             metadata={
                 "route_candidates": [dict(item) for item in route_candidates],
                 "execution_mode": base_state.get("execution_mode"),
                 "query_mode": query_mode,
+                "interaction_phase": interaction_phase,
                 "manual_preflight": manual_preflight,
                 "governance_requirement": dict(governance_requirement),
                 "selection_state": dict(selection_state),

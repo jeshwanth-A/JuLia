@@ -92,8 +92,6 @@ Google OAuth ships in beta `0.1` only if `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_S
 
 Start from `dev/deploy/.env.production.example` and keep the real `dev/deploy/.env.production` out of git.
 
-Keep `FORGE_RESERVED_A_EMAIL` empty in git. Fill it only in the live production env file when Aishwarya's reserved `a` / member `1` claim path should be activated.
-
 ## Server Bootstrap Metadata
 
 Start from `dev/deploy/.env.server.example` for non-secret server-side defaults such as:
@@ -144,7 +142,7 @@ The launch gate writes its latest report to `extra/reports/forge-phase6-launch-g
 - `extra/reports/forge-phase6-launch-smoke-checklist.md`
 - `extra/reports/forge-phase6-rollback-steps.md`
 
-Use those artifacts to record the real `forgefora.com` smoke pass, the founder/admin bootstrap check, the reserved `a` claim path, and the rollback target for the currently deployed commit.
+Use those artifacts to record the real `forgefora.com` smoke pass, the founder/admin bootstrap check, and the rollback target for the currently deployed commit.
 
 ## Phase 7 Cutover And Early Operations
 
@@ -170,7 +168,7 @@ Use it to freeze:
 - the uptime monitor target, preferably `https://forgefora.com/health`
 - the exact live config record with domain, server host, branch, and commit hash
 - the founder admin path for `aiearngrok@gmail.com`
-- the reserved `a` / member `1` path for Aishwarya
+- the signup-order account numbering and identity behavior
 - the first `24` hours rollback note and watch list
 
 ## Phase 8 Monetization Contract Freeze

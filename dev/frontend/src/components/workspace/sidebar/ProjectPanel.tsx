@@ -83,11 +83,11 @@ export function ProjectPanel() {
             Start a new project or pick an existing one before adjusting project-level defaults.
           </p>
           <div className="route-inline" style={{ marginTop: 14 }}>
-            <Link className="route-btn route-btn--primary route-btn--small" href="/projects?new=1">
+            <Link className="route-btn route-btn--primary route-btn--small" href="/workspace?panel=project-hub&new=1">
               Create Project
             </Link>
-            <Link className="route-btn route-btn--secondary route-btn--small" href="/projects">
-              Browse Projects
+            <Link className="route-btn route-btn--secondary route-btn--small" href="/workspace?panel=project-hub">
+              Browse Project Hub
             </Link>
           </div>
         </div>
@@ -100,8 +100,8 @@ export function ProjectPanel() {
       <div className="sidebar-panel-header">
         <h3 className="sidebar-panel-title">Project Preferences</h3>
         <div className="route-inline" style={{ gap: 8 }}>
-          <Link className="route-btn route-btn--secondary route-btn--small" href="/projects">
-            Switch
+          <Link className="route-btn route-btn--secondary route-btn--small" href="/workspace?panel=project-hub">
+            Switch Project
           </Link>
           <span style={{ fontSize: 12, color: saveState === "error" ? "var(--app-error)" : "var(--app-text-muted)" }}>
             {saveState === "saving" ? "Saving..." : saveState === "saved" ? "Saved" : saveState === "error" ? "Error" : ""}

@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { listActionLogs, type ActionLogRecord } from "@/lib/api";
+import { sanitizeVisibleText } from "@/lib/publicText";
 
 function formatTime(dateStr: string): string {
   try {
@@ -210,13 +211,13 @@ export function ActivityPanel() {
                     {action.input_summary_text && (
                       <div className="activity-detail">
                         <span className="activity-detail-label">Input</span>
-                        <span className="activity-detail-value">{action.input_summary_text}</span>
+                        <span className="activity-detail-value">{sanitizeVisibleText(action.input_summary_text)}</span>
                       </div>
                     )}
                     {action.output_summary_text && (
                       <div className="activity-detail">
                         <span className="activity-detail-label">Output</span>
-                        <span className="activity-detail-value">{action.output_summary_text}</span>
+                        <span className="activity-detail-value">{sanitizeVisibleText(action.output_summary_text)}</span>
                       </div>
                     )}
                     {action.output_type && (

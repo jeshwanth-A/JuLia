@@ -167,7 +167,7 @@ def _build_report(
         "- App env file: `dev/deploy/.env.production`",
         "- Server env file: `dev/deploy/.env.server`",
         "- Founder admin email: `aiearngrok@gmail.com`",
-        "- Reserved `a` claim path: `FORGE_RESERVED_A_EMAIL` stays private until Aishwarya claims it.",
+        "- Account identity numbering follows actual signup order with no reserved usernames or forge names.",
         f"- First supervised window: `{FORGE_FIRST_WINDOW_HOURS} hours`",
         "",
         "## Public Cutover Checklist",

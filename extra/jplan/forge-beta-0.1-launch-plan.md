@@ -55,9 +55,9 @@ After this plan:
 - The visible profile field label is `My name`.
 - Usernames are globally unique, case-insensitive, stored in normalized lowercase, and changeable only once per `30` days.
 - Founding member numbers are simple integers with no zero padding.
-- `aiearngrok@gmail.com` is the first real admin and founding member `0`.
-- Username `j` is reserved for the admin founder account.
-- Username `a` and founding member `1` are reserved for Aishwarya until claimed by her real account.
+- `aiearngrok@gmail.com` is the founder admin account and gets admin access when that email signs up.
+- Member numbers follow real signup order with no reserved usernames.
+- Forge names are globally unique with no reserved exceptions.
 - Public signup is open to anyone as a normal user.
 - Beta `0.1` is the core user app only and is not a store or seller launch.
 - `store`, `plugins`, `packages`, `seller`, and `admin` stay out of the public beta path and render as `Coming soon` where a route must continue to exist.
@@ -105,9 +105,8 @@ Concrete work:
 - Lock the visible label `My name` for display-name presentation.
 - Lock case-insensitive usernames with a `30` day change cooldown.
 - Lock founding member numbering without zero padding.
-- Lock `aiearngrok@gmail.com` as admin and member `0`.
-- Lock username `j` for the founder account.
-- Lock username `a` and member `1` as reserved for Aishwarya until her account claims them.
+- Lock `aiearngrok@gmail.com` as the founder admin email.
+- Lock member numbers to follow real signup order with no reserved usernames or forge names.
 - Lock the beta `0.1` auth floor to Supabase `email/password` plus `forgot/reset password`.
 - Lock the Google OAuth fallback rule so beta `0.1` does not stall if those credentials are not ready.
 - Lock the free-tier storage cap to `500 MB`.
@@ -197,10 +196,8 @@ Concrete work:
 - Apply the minimum production migrations required for auth, projects, sessions, account state, quotas, and profile data.
 - Replace production mock-auth assumptions with real Supabase-backed auth.
 - Mount and stabilize the account router so `/api/account/*` becomes a real beta `0.1` surface.
-- Implement the founder bootstrap so `aiearngrok@gmail.com` becomes admin and founding member `0` on first real account creation or first verified login.
-- Implement username normalization, uniqueness, reservation, and `30` day change cooldown enforcement.
-- Reserve username `j` for the founder account.
-- Reserve username `a` and member `1` for Aishwarya until claimed.
+- Implement the founder bootstrap so `aiearngrok@gmail.com` becomes admin on first real account creation or first verified login.
+- Implement username normalization, uniqueness, and `30` day change cooldown enforcement.
 - Add durable member numbering that is never re-used and is not zero padded.
 - Implement account-card payload fields needed by the frontend: username, display name, member number, plan tier, storage used, storage cap, roles, and auth provider hints.
 - Enforce the `500 MB` free-tier storage cap in backend quota logic and upload policy checks.
@@ -418,9 +415,9 @@ Concrete work:
 - Build and run all required services.
 - Verify the site loads from `https://forgefora.com`.
 - Verify signup, login, logout, forgot password, and reset password.
-- Verify `aiearngrok@gmail.com` becomes admin and member `0`.
+- Verify `aiearngrok@gmail.com` becomes admin and receives the first member number if created first.
 - Verify the account card shows the correct username, display name, member number, plan tier, and storage limits.
-- Verify the reserved `a` and member `1` path works cleanly when Aishwarya creates her account.
+- Verify later accounts receive the next member number in signup order with no reserved identity path.
 - Verify public users cannot access seller, admin, store, or unfinished marketplace flows.
 - Verify projects, workspace, settings, sessions, and persistence survive restart.
 - Verify the `500 MB` cap actually blocks writes past the limit.
@@ -468,7 +465,7 @@ Concrete work:
 - Record the exact live config, domain, server, and commit hash.
 - Publish the site publicly.
 - Create or invite the founder admin account if it has not been claimed yet.
-- Let Aishwarya claim the reserved `a` account path and member `1` when desired.
+- Confirm later accounts continue to follow signup-order identity allocation after public launch.
 - Watch the first production window closely for auth failures, SMTP issues, quota issues, and storage growth.
 - Keep a first-24-hours rollback note ready.
 

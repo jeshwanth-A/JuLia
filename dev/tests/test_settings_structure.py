@@ -7,7 +7,11 @@ def test_get_set_with_defaults(tmp_path) -> None:
     registry = SettingsRegistry(path=tmp_path / "settings.json")
 
     defaults = registry.load()
-    assert defaults["core"]["font_family"] == SettingsRegistry.CORE_DEFAULTS["font_family"]
+    assert (
+        defaults["core"]["font_family"] == SettingsRegistry.CORE_DEFAULTS["font_family"]
+    )
+    assert defaults["security"]["email_otp_on_login"] is False
+    assert defaults["security"]["signup_email_otp_required"] is True
     assert defaults["plugin"]["tools"]["max_iterations"] == 5
     assert defaults["plugin"]["router"]["active_model"] == "gpt-5.4"
     assert defaults["plugin"]["router"]["presets"]["reasoning"] == "gpt-5.4"

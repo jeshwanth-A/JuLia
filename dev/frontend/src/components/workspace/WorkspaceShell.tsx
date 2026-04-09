@@ -1,5 +1,6 @@
 "use client";
 
+import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 
 import { ErrorBoundary } from "@/components/ErrorBoundary";
@@ -24,7 +25,6 @@ import {
 } from "./WorkspaceStateContext";
 
 const MIN_CONTEXT_PANEL = 280;
-const MAX_CONTEXT_PANEL = 680;
 const MIN_CHAT_WIDTH = 380;
 const COMPACT_BREAKPOINT = 1120;
 
@@ -108,9 +108,11 @@ function WorkspaceShellInner() {
     setSplitRatio,
     setChatOpen,
     setContextOpen,
+    setResourceSubTab,
     setSidebarOpen,
     setSidebarWidth,
   } = useWorkspaceState();
+  const searchParams = useSearchParams();
 
   const [isResizingContext, setIsResizingContext] = useState(false);
   const [isResizingSidebar, setIsResizingSidebar] = useState(false);
@@ -160,6 +162,14 @@ function WorkspaceShellInner() {
     wasCompactLayoutRef.current = true;
     setCompactPanel(chatOpen ? "chat" : contextOpen ? "context" : "sidebar");
   }, [chatOpen, contextOpen, isCompactLayout]);
+
+  useEffect(() => {
+    if (searchParams.get("panel") !== "project-hub") {
+      return;
+    }
+    setContextOpen(true);
+    setResourceSubTab("project-hub");
+  }, [searchParams, setContextOpen, setResourceSubTab]);
 
   useEffect(() => {
     if (!currentProjectId) {
@@ -255,8 +265,9 @@ function WorkspaceShellInner() {
     if (!isContextVisible) {
       return 0;
     }
-    return Math.max(MIN_CONTEXT_PANEL, Math.min(MAX_CONTEXT_PANEL, containerWidth * splitRatio));
-  }, [containerWidth, isContextVisible, splitRatio]);
+    const maxContextPanelWidth = Math.max(MIN_CONTEXT_PANEL, containerWidth - (isSidebarVisible ? sidebarWidth : 0) - (isChatVisible ? MIN_CHAT_WIDTH : 0) - 20);
+    return Math.max(MIN_CONTEXT_PANEL, Math.min(maxContextPanelWidth, containerWidth * splitRatio));
+  }, [containerWidth, isContextVisible, isSidebarVisible, sidebarWidth, isChatVisible, splitRatio]);
 
   const handleContextResizePointerDown = useCallback(
     (event: ReactPointerEvent<HTMLDivElement>) => {
@@ -265,13 +276,13 @@ function WorkspaceShellInner() {
       contextResizeRef.current = {
         pointerId: event.pointerId,
         startX: event.clientX,
-        startWidth: width * splitRatio,
+        startWidth: contextPanelWidth,
         containerWidth: width,
       };
       event.currentTarget.setPointerCapture(event.pointerId);
       setIsResizingContext(true);
     },
-    [containerWidth, splitRatio],
+    [containerWidth, contextPanelWidth],
   );
 
   const handleContextResizePointerMove = useCallback(
@@ -280,11 +291,12 @@ function WorkspaceShellInner() {
       if (!active || active.pointerId !== event.pointerId) {
         return;
       }
+      const maxContextPanelWidth = Math.max(MIN_CONTEXT_PANEL, active.containerWidth - (isSidebarVisible ? sidebarWidth : 0) - (isChatVisible ? MIN_CHAT_WIDTH : 0) - 20);
       const deltaX = event.clientX - active.startX;
-      const nextRight = Math.max(MIN_CONTEXT_PANEL, Math.min(MAX_CONTEXT_PANEL, active.startWidth - deltaX));
+      const nextRight = Math.max(MIN_CONTEXT_PANEL, Math.min(maxContextPanelWidth, active.startWidth - deltaX));
       setSplitRatio(nextRight / active.containerWidth);
     },
-    [setSplitRatio],
+    [isSidebarVisible, sidebarWidth, isChatVisible, setSplitRatio],
   );
 
   const finishContextResize = useCallback((event: ReactPointerEvent<HTMLDivElement>) => {

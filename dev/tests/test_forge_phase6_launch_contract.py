@@ -50,7 +50,7 @@ def test_phase6_artifacts_exist_with_required_sections() -> None:
     assert "## Automated gate" in smoke
     assert "## Production checks" in smoke
     assert "aiearngrok@gmail.com" in smoke
-    assert "Aishwarya" in smoke
+    assert "signup order" in smoke.lower()
     assert "500 MB" in smoke
 
     assert "## Rollback procedure" in rollback
@@ -65,4 +65,4 @@ def test_phase6_verify_entrypoints_reference_launch_gate_runner() -> None:
     assert "--only-forge-launch-gate" in verify_text
     assert "forge_phase6_launch_runner.py" in verify_text
     assert "python dev/scripts/forge_phase6_launch_runner.py" in deploy_readme
-    assert "FORGE_RESERVED_A_EMAIL" in deploy_readme
+    assert "forge_phase7_cutover_runner.py" in deploy_readme

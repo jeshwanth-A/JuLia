@@ -202,6 +202,27 @@ class _RuntimeStub:
         self.model_dirty = True
 
 
+class _SessionOverrideToolManager:
+    def __init__(self) -> None:
+        self.context_store = _TrackingContextStore()
+
+    def get_tool_schemas(self):
+        return []
+
+
+class _SessionOverrideAgentManager:
+    def __init__(self) -> None:
+        self.calls: list[tuple[str, object]] = []
+
+    def respond(self, query: str, context):
+        self.calls.append((query, context))
+        return {
+            "response": "This should not be used for deterministic meta checks.",
+            "status": "complete",
+            "steps": [],
+        }
+
+
 def _build_kernel_bundle(
     root: Path,
 ) -> tuple[TurnKernel, ProposalManager, TaskGraphService]:
@@ -325,8 +346,8 @@ def test_turn_orchestrator_answers_capability_meta_turn_without_looping(
 
     latest_turn = turn_kernel.get_latest_turn("session.phase2.capabilities")
 
-    assert "i'm julia" in payload["public_text"].lower()
-    assert "inspect files" in payload["public_text"].lower()
+    assert "i'm forge" in payload["public_text"].lower()
+    assert "enabled tool" in payload["public_text"].lower()
     assert "i'll ask before i do it" in payload["public_text"].lower()
     assert agent_manager.calls == []
     assert latest_turn is not None
@@ -367,3 +388,65 @@ def test_turn_orchestrator_keeps_normal_info_turns_out_of_governed_ui(
     assert (
         latest_turn.intent_frame["governance_requirement"]["requires_proposal"] is False
     )
+
+
+def test_turn_orchestrator_answers_personal_knowledge_meta_queries_directly(
+    monkeypatch,
+    tmp_path: Path,
+) -> None:
+    turn_kernel, proposal_manager, task_graph_service = _build_kernel_bundle(tmp_path)
+    tool_manager = _CapabilityToolManager()
+    agent_manager = _AnsweringAgentManager()
+    runtime = _RuntimeStub(
+        tool_manager=tool_manager,
+        agent_manager=agent_manager,
+        turn_kernel=turn_kernel,
+        proposal_manager=proposal_manager,
+        task_graph_service=task_graph_service,
+    )
+    monkeypatch.setattr(agent_service_module, "get_runtime", lambda: runtime)
+
+    payload = AgentService(
+        turn_kernel=turn_kernel,
+        proposal_manager=proposal_manager,
+        task_graph_service=task_graph_service,
+    ).query(
+        "do you know my name sir",
+        {"session_id": "session.phase2.meta.name"},
+    )
+
+    assert "don't currently have that information" in payload["public_text"].lower()
+    assert "enabled tool" not in payload["public_text"].lower()
+
+
+def test_turn_orchestrator_uses_session_memory_for_known_name_meta_queries(
+    monkeypatch,
+    tmp_path: Path,
+) -> None:
+    turn_kernel, proposal_manager, task_graph_service = _build_kernel_bundle(tmp_path)
+    tool_manager = _SessionOverrideToolManager()
+    agent_manager = _SessionOverrideAgentManager()
+    runtime = _RuntimeStub(
+        tool_manager=tool_manager,
+        agent_manager=agent_manager,
+        turn_kernel=turn_kernel,
+        proposal_manager=proposal_manager,
+        task_graph_service=task_graph_service,
+    )
+    monkeypatch.setattr(agent_service_module, "get_runtime", lambda: runtime)
+
+    payload = AgentService(
+        turn_kernel=turn_kernel,
+        proposal_manager=proposal_manager,
+        task_graph_service=task_graph_service,
+    ).query(
+        "do you know my name forge",
+        {
+            "session_id": "session.phase2.meta.name.known",
+            "session_overrides": {
+                "chat_memory_notes": ["I am Jeshwanth"],
+            },
+        },
+    )
+
+    assert "your name is jeshwanth" in payload["public_text"].lower()

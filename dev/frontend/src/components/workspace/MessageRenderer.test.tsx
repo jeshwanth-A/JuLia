@@ -53,4 +53,35 @@ describe("MessageRenderer", () => {
     expect(screen.getByText(/Governed Execution/i)).toBeInTheDocument();
     expect(screen.getByText("node.merge")).toBeInTheDocument();
   });
+
+  it("hides synthetic internal reminder and tool-trace text parts", () => {
+    render(
+      <MessageRenderer
+        message={assistantMessage}
+        parts={[
+          {
+            id: "part-hidden-reminder",
+            type: "text",
+            text: "<system-reminder>hidden</system-reminder>",
+            synthetic: true,
+          } as const,
+          {
+            id: "part-hidden-trace",
+            type: "text",
+            text: 'Called the Read tool with the following input: {"filePath":"C:/demo.txt"}',
+            synthetic: true,
+          } as const,
+          {
+            id: "part-visible",
+            type: "text",
+            text: "Visible Forge reply.",
+          } as const,
+        ]}
+      />,
+    );
+
+    expect(screen.getByText("Visible Forge reply.")).toBeInTheDocument();
+    expect(screen.queryByText(/system-reminder/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Called the Read tool/i)).not.toBeInTheDocument();
+  });
 });

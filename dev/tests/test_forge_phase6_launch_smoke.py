@@ -29,8 +29,6 @@ def reset_phase6_launch_state(
         "JULIA_PERSISTENCE_STATE_FILE",
         str(tmp_path / "persistence_state.json"),
     )
-    monkeypatch.delenv("FORGE_RESERVED_A_EMAIL", raising=False)
-    monkeypatch.delenv("FORGE_AISHWARYA_EMAIL", raising=False)
     clear_service_container()
     clear_local_persistence_state()
     auth_module._USERS_BY_EMAIL.clear()
@@ -40,7 +38,9 @@ def reset_phase6_launch_state(
     auth_module._SECURITY_SESSIONS.clear()
 
 
-def _signup(email: str, name: str = "Forge User", password: str = "password123") -> dict[str, str]:
+def _signup(
+    email: str, name: str = "Forge User", password: str = "password123"
+) -> dict[str, str]:
     response = client.post(
         "/api/auth/signup",
         json={"email": email, "password": password, "name": name},
@@ -94,24 +94,25 @@ def test_phase6_auth_smoke_covers_forgot_reset_login_and_logout() -> None:
     assert logout.json()["logged_out"] is True
 
 
-def test_phase6_private_reserved_a_mapping_claims_username_and_member_one(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    reserved_email = f"aishwarya-{uuid.uuid4().hex[:8]}@example.com"
-    monkeypatch.setenv("FORGE_RESERVED_A_EMAIL", reserved_email)
+def test_phase6_sequential_member_numbers_follow_signup_order() -> None:
+    founder_headers = _signup("aiearngrok@gmail.com", name="Founder")
+    user_headers = _signup(
+        f"aishwarya-{uuid.uuid4().hex[:8]}@example.com",
+        name="Aishwarya",
+    )
 
-    headers = _signup(reserved_email, name="Aishwarya")
+    founder_me = client.get("/api/auth/me", headers=founder_headers)
+    assert founder_me.status_code == 200
+    assert founder_me.json()["user"]["member_number"] == 0
 
-    me = client.get("/api/auth/me", headers=headers)
+    me = client.get("/api/auth/me", headers=user_headers)
     assert me.status_code == 200
-    assert me.json()["user"]["username"] == "a"
     assert me.json()["user"]["member_number"] == 1
 
-    profile = client.get("/api/account/profile", headers=headers)
+    profile = client.get("/api/account/profile", headers=user_headers)
     assert profile.status_code == 200
-    assert profile.json()["username"] == "a"
     assert profile.json()["member_number"] == 1
-    assert profile.json()["card_title"] == "Forge for a"
+    assert profile.json()["card_title"] == f"Forge for {profile.json()['username']}"
 
 
 def test_phase6_storage_smoke_blocks_writes_when_free_cap_is_exhausted(
@@ -129,9 +130,9 @@ def test_phase6_storage_smoke_blocks_writes_when_free_cap_is_exhausted(
         "/api/account/uploads/check",
         headers=headers,
         json={
-          "file_name": "quota-proof.txt",
-          "content_type": "text/plain",
-          "size_bytes": 4096,
+            "file_name": "quota-proof.txt",
+            "content_type": "text/plain",
+            "size_bytes": 4096,
         },
     )
     assert response.status_code == 200

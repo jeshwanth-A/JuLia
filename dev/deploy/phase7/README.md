@@ -11,8 +11,8 @@ This runbook operationalizes phase `7` of the Forge beta `0.1` launch plan. It s
 - Preferred uptime target: `https://forgefora.com/health`
 - Backup floor: DigitalOcean automated backups or a pre-launch droplet snapshot
 - Founder admin email: `aiearngrok@gmail.com`
-- Founder identity: username `j`, member `0`
-- Reserved identity: Aishwarya may later claim username `a` and member `1`
+- Founder identity follows normal signup allocation and receives the admin role by email.
+- First member numbers follow actual signup order with no reserved usernames or forge names.
 - First supervised window: `24` hours
 - First-window watch areas: auth failures, SMTP delivery, quota enforcement, storage growth
 
@@ -88,12 +88,11 @@ This writes `extra/reports/forge-phase7-live-ops-latest.md` and bundles:
 - Make the site publicly reachable without invite-only messaging or DNS holdbacks.
 - Keep the monitor running before posting the link publicly.
 
-## 7. Founder and reserved identity checks
+## 7. Founder and identity checks
 
 - Create or invite `aiearngrok@gmail.com` if the founder admin account has not been claimed yet.
-- Confirm the founder path still lands on username `j` and member `0`.
-- Keep the reserved `a` / member `1` path private until Aishwarya wants to claim it.
-- When Aishwarya is ready, fill `FORGE_RESERVED_A_EMAIL` only in the live production env and verify the claim path once.
+- Confirm the founder path receives the admin role and the first available member number when created first.
+- Confirm later accounts receive the next available member number and can choose any non-conflicting username or forge name.
 
 ## 8. Supervise the first production window
 

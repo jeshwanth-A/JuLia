@@ -30,7 +30,7 @@
 - App env file: `dev/deploy/.env.production`
 - Server env file: `dev/deploy/.env.server`
 - Founder admin email: `aiearngrok@gmail.com`
-- Reserved `a` claim path: `FORGE_RESERVED_A_EMAIL` stays private until Aishwarya claims it.
+- Account identity numbering follows actual signup order with no reserved usernames or forge names.
 - First supervised window: `24 hours`
 
 ## Public Cutover Checklist
@@ -51,8 +51,8 @@ Environment: `production`
 - [ ] A basic uptime monitor is active against `https://forgefora.com/health` or `https://forgefora.com/`.
 - [ ] The exact live config record includes the domain, server host, launch tag, release branch, commit hash, and env-file sources.
 - [ ] `https://forgefora.com` is serving the tagged build publicly.
-- [ ] `aiearngrok@gmail.com` exists or has a pending founder-admin invite for username `j` and member `0`.
-- [ ] The reserved `a` / member `1` path remains private until Aishwarya is ready to claim it.
+- [ ] `aiearngrok@gmail.com` exists or has a pending founder-admin invite.
+- [ ] Account member numbers and identity selection follow actual signup order with no reserved exceptions.
 
 ## First Production Window
 
@@ -80,7 +80,7 @@ Use this note during the first `24` hours after Forge beta `0.1` goes public. It
 
 - Login, signup, forgot-password, or reset-password failures for real users.
 - Supabase SMTP delivery degradation or missing auth emails.
-- Founder or reserved-account bootstrap landing on the wrong username or member number.
+- Account identity assignment landing on the wrong member number or conflicting username/forge name.
 - Storage writes failing below the expected free `500 MB` cap, or unbounded storage growth past expectations.
 - Public routing leaking seller, admin, store, packages, or plugins flows instead of the beta `0.1` `Coming soon` state.
 

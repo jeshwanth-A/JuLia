@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 import uuid
 
 import pytest
@@ -9,6 +10,9 @@ from dev.backend.main import app
 from dev.backend.services import auth_service as auth_module
 from dev.backend.services import persistence_service as persistence_module
 from dev.backend.services.persistence_service import PersistenceService
+from dev.backend.services.container import clear_service_container
+from dev.backend.services.settings_service import SettingsService
+from dev.backend.runtime import get_runtime
 
 
 client = TestClient(app)
@@ -26,7 +30,9 @@ def _reset_auth_and_persistence(
         "JULIA_PERSISTENCE_STATE_FILE",
         str(tmp_path / "persistence_state.json"),
     )
+    monkeypatch.delenv("JULIA_AUTH_REQUIRE_SIGNUP_EMAIL_OTP", raising=False)
     client.cookies.clear()
+    clear_service_container()
     auth_module._USERS_BY_EMAIL.clear()
     auth_module._SESSIONS.clear()
     auth_module._REFRESH_SESSIONS.clear()
@@ -37,8 +43,13 @@ def _reset_auth_and_persistence(
         persistence_module._LOCAL_SETTINGS.clear()
         persistence_module._LOCAL_STATE_LOADED = False
         persistence_module._LOCAL_STATE_PATH = None
+    runtime = get_runtime()
+    with runtime.lock:
+        runtime.settings_registry.save(runtime.settings_registry.default_payload())
+    SettingsService().reset_settings("otp-test-user")
     yield
     client.cookies.clear()
+    clear_service_container()
     auth_module._USERS_BY_EMAIL.clear()
     auth_module._SESSIONS.clear()
     auth_module._REFRESH_SESSIONS.clear()
@@ -49,6 +60,39 @@ def _reset_auth_and_persistence(
         persistence_module._LOCAL_SETTINGS.clear()
         persistence_module._LOCAL_STATE_LOADED = False
         persistence_module._LOCAL_STATE_PATH = None
+    runtime = get_runtime()
+    with runtime.lock:
+        runtime.settings_registry.save(runtime.settings_registry.default_payload())
+
+
+def test_signup_email_code_toggle_can_be_disabled_from_settings() -> None:
+    runtime = get_runtime()
+    with runtime.lock:
+        payload = runtime.settings_registry.load()
+        runtime.settings_registry.set_payload_value(
+            payload,
+            "security.signup_email_otp_required",
+            False,
+        )
+        runtime.settings_registry.save(payload)
+
+    email = f"signup-no-otp-{uuid.uuid4().hex[:8]}@example.com"
+
+    signup = client.post(
+        "/api/auth/signup",
+        json={
+            "email": email,
+            "password": "password123",
+            "name": "No OTP User",
+            "username": "no-otp-user",
+        },
+    )
+
+    assert signup.status_code == 200
+    signup_payload = signup.json()
+    assert signup_payload.get("email_otp_required") is not True
+    assert str(signup_payload.get("access_token", "")).strip()
+    assert signup_payload.get("user", {}).get("email") == email
 
 
 def test_signup_email_code_challenge_and_verification(
@@ -60,10 +104,10 @@ def test_signup_email_code_challenge_and_verification(
     signup = client.post(
         "/api/auth/signup",
         json={
-          "email": email,
-          "password": "password123",
-          "name": "OTP User",
-          "username": "otp-user",
+            "email": email,
+            "password": "password123",
+            "name": "OTP User",
+            "username": "otp-user",
         },
     )
     assert signup.status_code == 200
@@ -91,7 +135,10 @@ def test_signup_email_code_challenge_and_verification(
     assert verify_payload.get("user", {}).get("username") == "otp-user"
 
 
-def test_login_email_code_challenge_when_toggle_enabled() -> None:
+def test_login_email_code_challenge_when_toggle_enabled(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("JULIA_AUTH_REQUIRE_SIGNUP_EMAIL_OTP", "0")
     email = f"otp-login-{uuid.uuid4().hex[:8]}@example.com"
 
     signup = client.post(

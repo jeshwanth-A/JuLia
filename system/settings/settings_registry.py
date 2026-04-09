@@ -89,6 +89,10 @@ class SettingsRegistry:
                 "accent_color": cls.CORE_DEFAULTS["accent_color"],
                 "theme": cls.CORE_DEFAULTS["theme"],
             },
+            "security": {
+                "email_otp_on_login": False,
+                "signup_email_otp_required": True,
+            },
             "plugins": {
                 "enabled": list(cls.BASE_PLUGIN_IDS),
                 "disabled": [],
@@ -132,7 +136,7 @@ class SettingsRegistry:
                 },
                 "loop": {
                     "active": "react",
-                    "query_mode": "agent_choose",
+                    "query_mode": "forge_choose",
                     "show_thinking": True,
                     "thinking_display": "collapsible",
                     "planning_for_complex": True,
@@ -507,7 +511,9 @@ class SettingsRegistry:
         if not token.startswith(prefix):
             raise ValueError("settings_ref must start with settings://")
         raw_path = token[len(prefix) :].strip().strip("/")
-        segments = [segment.strip() for segment in raw_path.split("/") if segment.strip()]
+        segments = [
+            segment.strip() for segment in raw_path.split("/") if segment.strip()
+        ]
         if not segments:
             raise ValueError("settings_ref must include at least one path segment")
         invalid = [
@@ -666,7 +672,7 @@ class SettingsRegistry:
         if not isinstance(payload, dict):
             return target
 
-        for root_key in ("core", "plugins", "plugin"):
+        for root_key in ("core", "security", "plugins", "plugin"):
             incoming = payload.get(root_key)
             if isinstance(incoming, dict):
                 self._deep_merge(target[root_key], incoming)
@@ -763,6 +769,28 @@ class SettingsRegistry:
             "core.theme",
             str(self.get_payload_value(target, "core.theme", theme_default)).strip()
             or theme_default,
+        )
+        self.set_payload_value(
+            target,
+            "security.email_otp_on_login",
+            bool(
+                self.get_payload_value(
+                    target,
+                    "security.email_otp_on_login",
+                    False,
+                )
+            ),
+        )
+        self.set_payload_value(
+            target,
+            "security.signup_email_otp_required",
+            bool(
+                self.get_payload_value(
+                    target,
+                    "security.signup_email_otp_required",
+                    True,
+                )
+            ),
         )
 
         # Tool defaults

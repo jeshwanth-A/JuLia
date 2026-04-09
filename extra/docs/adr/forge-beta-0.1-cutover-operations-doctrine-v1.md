@@ -39,11 +39,11 @@ When there is a conflict, follow this order:
 - The preferred monitor target is `https://forgefora.com/health`.
 - If the monitor vendor cannot reach `/health`, the fallback target is `https://forgefora.com/`.
 
-### Founder and Reserved Identity Path
+### Founder and Identity Path
 
 - `aiearngrok@gmail.com` remains the founder admin bootstrap account and must exist or be invited before the public window is left unattended.
-- Username `j` and member `0` remain bound to the founder account.
-- Username `a` and member `1` remain reserved for Aishwarya and are activated only when her real account claims them.
+- The founder account receives the admin role when that email signs up.
+- Member numbers and identity selection follow actual signup order with no reserved exceptions.
 
 ### First Production Window
 

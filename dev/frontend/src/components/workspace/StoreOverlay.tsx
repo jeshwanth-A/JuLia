@@ -27,24 +27,17 @@ export function StoreOverlay() {
   if (!storeOverlayOpen) return null;
 
   return (
-    <div className="overlay-backdrop" onClick={close} style={{ display: "flex", alignItems: "center", justifyContent: "center" }}>
+    <div className="overlay-backdrop" onClick={close}>
       <aside
         ref={panelRef}
+        className="overlay-panel"
         onClick={(e) => e.stopPropagation()}
         role="dialog"
         aria-label="Store"
         aria-modal="true"
         style={{
-          width: "90vw",
-          maxWidth: "1000px",
+          width: "min(1000px, 90vw)",
           height: "85vh",
-          backgroundColor: "var(--app-surface-overlay)",
-          borderRadius: 0,
-          display: "flex",
-          flexDirection: "column",
-          boxShadow: "var(--app-shadow-overlay)",
-          border: "1px solid var(--app-border-strong, var(--border-subtle))",
-          overflow: "hidden"
         }}
       >
         <header style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "16px 24px", borderBottom: "1px solid var(--border-subtle)", flexShrink: 0 }}>

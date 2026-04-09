@@ -745,11 +745,11 @@ export default function PluginsPage() {
               Create a project first, then come back to enable packages inside a real workspace instead of hunting through settings.
             </p>
             <div className="route-inline">
-              <Link className="route-btn route-btn--primary route-btn--small" href="/projects?new=1">
+              <Link className="route-btn route-btn--primary route-btn--small" href="/workspace?panel=project-hub&new=1">
                 Create Project
               </Link>
-              <Link className="route-btn route-btn--secondary route-btn--small" href="/projects">
-                Browse Projects
+              <Link className="route-btn route-btn--secondary route-btn--small" href="/workspace?panel=project-hub">
+                Browse Project Hub
               </Link>
             </div>
           </article>

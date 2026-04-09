@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useActionLogs } from "@/hooks/useActionLogs";
 import type { ActionTruthRecord } from "@/lib/api";
 import { getActionTruth } from "@/lib/api";
+import { sanitizeVisibleText, sanitizeVisibleValue } from "@/lib/publicText";
 
 export function ActionLogsTab() {
   const { logs, loading, error, refetch, approveLog } = useActionLogs({ limit: 100 });
@@ -73,7 +74,7 @@ export function ActionLogsTab() {
                 </span>
               </div>
               <p className="text-xs text-[var(--fg-muted)] line-clamp-2 leading-relaxed">
-                {log.input_summary_text || JSON.stringify(log.input_summary || {})}
+                {sanitizeVisibleText(log.input_summary_text || JSON.stringify(log.input_summary || {}))}
               </p>
               <div className="mt-2 text-[10px] text-[var(--fg-muted)] opacity-70 flex justify-between">
                 <span className="font-mono">{log.action_id.split("-").pop() || log.action_id}</span>
@@ -127,12 +128,12 @@ export function ActionLogsTab() {
               </h4>
               {selectedLog.error ? (
                 <div className="bg-red-50 dark:bg-red-950/20 text-red-600 dark:text-red-400 border border-red-200 dark:border-red-900/30 rounded-md p-4">
-                  <pre className="text-xs font-mono whitespace-pre-wrap">{selectedLog.error}</pre>
+                  <pre className="text-xs font-mono whitespace-pre-wrap">{sanitizeVisibleText(selectedLog.error)}</pre>
                 </div>
               ) : (
                 <div className="bg-[var(--bg-subtle)] border rounded-md p-4 overflow-x-auto">
                   <pre className="text-xs font-mono text-[var(--fg-base)]">
-                    {JSON.stringify(selectedLog.output, null, 2) || "{}"}
+                    {JSON.stringify(sanitizeVisibleValue(selectedLog.output), null, 2) || "{}"}
                   </pre>
                 </div>
               )}
@@ -148,7 +149,7 @@ export function ActionLogsTab() {
               ) : selectedTruth ? (
                 <div className="bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-800 rounded-md p-4 overflow-x-auto">
                   <pre className="text-xs font-mono text-slate-700 dark:text-slate-300">
-                    {JSON.stringify(selectedTruth, null, 2)}
+                    {JSON.stringify(sanitizeVisibleValue(selectedTruth), null, 2)}
                   </pre>
                 </div>
               ) : (

@@ -4,8 +4,16 @@ from pathlib import Path
 
 import pytest
 
-from agents.implementations.react.runtime_agent import AgentConfig, AgentContext, ReactAgent
-from system.collaboration import ActionClassification, ActionContext, CollaborationPolicyEngine
+from agents.implementations.react.runtime_agent import (
+    AgentConfig,
+    AgentContext,
+    ReactAgent,
+)
+from system.collaboration import (
+    ActionClassification,
+    ActionContext,
+    CollaborationPolicyEngine,
+)
 from system.contracts import CollaborationPolicy
 from system.kernel.turn_intent_resolver import TurnClass, TurnIntentResolver
 from tools.runtime.tool_manager import ToolManager
@@ -43,13 +51,15 @@ def test_turn_intent_resolver_classifies_meta_and_retrieval_routes(
     assert retrieval.primary_class == TurnClass.RETRIEVAL
     assert meta.route_candidates
     assert retrieval.route_candidates
-    assert any(item["route_id"] == "local_inspect" for item in retrieval.route_candidates)
-
-
-def test_policy_engine_asks_for_user_exclusive_missing_facts_even_when_infer_first() -> None:
-    engine = CollaborationPolicyEngine(
-        CollaborationPolicy(prefer_infer_over_ask=True)
+    assert any(
+        item["route_id"] == "local_inspect" for item in retrieval.route_candidates
     )
+
+
+def test_policy_engine_asks_for_user_exclusive_missing_facts_even_when_infer_first() -> (
+    None
+):
+    engine = CollaborationPolicyEngine(CollaborationPolicy(prefer_infer_over_ask=True))
 
     decision = engine.evaluate(
         ActionContext(
@@ -72,7 +82,9 @@ def test_tool_manager_route_candidates_surface_fact_fields(tmp_path: Path) -> No
 
     assert candidates
     creative_route = next(
-        candidate for candidate in candidates if candidate["route_id"] == "local_artifact"
+        candidate
+        for candidate in candidates
+        if candidate["route_id"] == "local_artifact"
     )
     assert "allowed" in creative_route
     assert "configured" in creative_route
@@ -103,6 +115,28 @@ def test_react_agent_meta_turn_uses_deterministic_context_answer(
         ),
     )
 
-    assert "I'm JuLia" in output.response
+    assert "I'm Forge" in output.response
     assert "Known right now:" in output.response
     assert output.annotation["turn_intent"]["primary_class"] == TurnClass.META
+
+
+def test_react_agent_meta_turn_uses_ephemeral_chat_memory_for_known_name(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    agent = _build_agent(monkeypatch, tmp_path)
+
+    output = agent.respond(
+        "do you know my name?",
+        AgentContext(
+            personalization={
+                "turn_id": "turn.meta.name",
+                "collaboration_policy": {},
+                "ephemeral_session_hints": {
+                    "chat_memory_notes": ["I am Jeshwanth"],
+                },
+            },
+        ),
+    )
+
+    assert "you told me your name is Jeshwanth" in output.response

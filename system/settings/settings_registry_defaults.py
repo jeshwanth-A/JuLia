@@ -79,7 +79,7 @@ class SettingsRegistryDefaultsMixin:
                 },
                 "loop": {
                     "active": "react",
-                    "query_mode": "agent_choose",
+                    "query_mode": "forge_choose",
                     "show_thinking": True,
                     "thinking_display": "collapsible",
                     "planning_for_complex": True,

@@ -7,7 +7,7 @@ const navItems = [
   { label: "Dashboard", href: "/seller" },
   { label: "Listings", href: "/seller/listings" },
   { label: "Onboarding & Tax", href: "/seller/onboarding" },
-  { label: "Settings", href: "/seller/settings" },
+  { label: "Settings", href: "/settings?section=seller" },
 ];
 
 export function SellerNavigation() {

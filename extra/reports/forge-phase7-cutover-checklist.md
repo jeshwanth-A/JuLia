@@ -14,8 +14,8 @@ Environment: `production`
 - [ ] A basic uptime monitor is active against `https://forgefora.com/health` or `https://forgefora.com/`.
 - [ ] The exact live config record includes the domain, server host, launch tag, release branch, commit hash, and env-file sources.
 - [ ] `https://forgefora.com` is serving the tagged build publicly.
-- [ ] `aiearngrok@gmail.com` exists or has a pending founder-admin invite for username `j` and member `0`.
-- [ ] The reserved `a` / member `1` path remains private until Aishwarya is ready to claim it.
+- [ ] `aiearngrok@gmail.com` exists or has a pending founder-admin invite.
+- [ ] Account member numbers and identity selection follow actual signup order with no reserved exceptions.
 
 ## First Production Window
 

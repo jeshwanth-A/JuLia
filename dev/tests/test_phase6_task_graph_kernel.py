@@ -755,14 +755,15 @@ def test_phase4_agent_service_blocks_destructive_turns_until_governed_scope_exis
 
     assert "approval" in payload["public_text"].lower()
     assert "governed scope is required" not in payload["public_text"].lower()
-    assert payload["response_interaction"]["title"] == "Needs approval"
+    assert payload["response_interaction"]["title"] == "Quick check before continuing"
+    assert payload["response_interaction"]["interaction_phase"] == "preflight"
     assert any(block["block_id"] == "summary.interaction" for block in blocks)
     assert not any(block["block_id"] == "steer.defaults" for block in blocks)
     assert not any(block["block_id"] == "steer.settings" for block in blocks)
     assert payload["response_interaction"]["actions"][0]["label"] == (
-        "Proceed with agent recommendations"
+        "Go with Forge's picks"
     )
-    assert payload["response_interaction"]["actions"][1]["label"] == "Submit changes"
+    assert payload["response_interaction"]["actions"][1]["label"] == "Use my selections"
     assert any(
         node["node_type"] == "approval_wait" for node in payload["task_graph"]["nodes"]
     )

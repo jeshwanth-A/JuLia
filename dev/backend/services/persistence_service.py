@@ -18,9 +18,7 @@ from dev.backend.adapters.supabase_adapter import get_supabase_client
 from dev.backend.forge_config import (
     FORGE_ADMIN_EMAIL,
     FORGE_FREE_STORAGE_CAP_BYTES,
-    FORGE_FOUNDING_MEMBERS,
     FORGE_PRODUCT_NAME,
-    FORGE_RESERVED_USERNAMES,
     FORGE_USERNAME_CHANGE_COOLDOWN_DAYS,
     format_card_title,
 )
@@ -269,40 +267,6 @@ def _suggest_username_candidates(email: str, display_name: str) -> List[str]:
     if not candidates:
         candidates.append("forge-user")
     return candidates
-
-
-def _reserved_member_numbers() -> set[int]:
-    return {int(member.member_number) for member in FORGE_FOUNDING_MEMBERS}
-
-
-def _reserved_email_for_username(username: str) -> str:
-    token = str(username or "").strip().lower()
-    if token == "j":
-        return FORGE_ADMIN_EMAIL
-    if token == "a":
-        return (
-            str(
-                os.getenv("FORGE_RESERVED_A_EMAIL")
-                or os.getenv("FORGE_AISHWARYA_EMAIL")
-                or ""
-            )
-            .strip()
-            .lower()
-        )
-    return ""
-
-
-def _founding_reservation_for_email(email: str):
-    token = str(email or "").strip().lower()
-    if not token:
-        return None
-    for member in FORGE_FOUNDING_MEMBERS:
-        configured_email = str(
-            member.email or ""
-        ).strip().lower() or _reserved_email_for_username(member.username)
-        if configured_email and configured_email == token:
-            return member
-    return None
 
 
 def _identity_payload(value: Any) -> Dict[str, Any]:
@@ -1864,51 +1828,15 @@ class PersistenceService:
         return payload
 
     def _next_available_member_number(self) -> int:
-        reserved = _reserved_member_numbers()
         taken = {
             int(row.get("member_number", -1))
             for row in self._all_identity_records()
             if str(row.get("member_number", "")).strip()
         }
         candidate = 0
-        while candidate in taken or candidate in reserved:
+        while candidate in taken:
             candidate += 1
         return candidate
-
-    def _is_reserved_username_owner(
-        self,
-        user_id: str,
-        username: str,
-        email: str,
-    ) -> bool:
-        token = _normalize_username(username)
-        if token not in FORGE_RESERVED_USERNAMES:
-            return False
-        existing = self._identity_by_username(token)
-        if (
-            existing is not None
-            and str(existing.get("user_id", "")).strip() == str(user_id).strip()
-        ):
-            return True
-        reserved_email = _reserved_email_for_username(token)
-        return bool(reserved_email) and str(email).strip().lower() == reserved_email
-
-    def _can_claim_founding_reservation(self, user_id: str, reservation: Any) -> bool:
-        username = str(getattr(reservation, "username", "")).strip().lower()
-        member_number = int(getattr(reservation, "member_number", -1) or -1)
-        username_owner = self._identity_by_username(username)
-        if (
-            username_owner is not None
-            and str(username_owner.get("user_id", "")).strip() != str(user_id).strip()
-        ):
-            return False
-        member_owner = self._identity_by_member_number(member_number)
-        if (
-            member_owner is not None
-            and str(member_owner.get("user_id", "")).strip() != str(user_id).strip()
-        ):
-            return False
-        return True
 
     def _allocate_username(
         self,
@@ -1934,11 +1862,6 @@ class PersistenceService:
                     and str(existing.get("user_id", "")).strip() != str(user_id).strip()
                 ):
                     continue
-                if (
-                    candidate in FORGE_RESERVED_USERNAMES
-                    and not self._is_reserved_username_owner(user_id, candidate, email)
-                ):
-                    continue
                 return candidate
         raise RuntimeError("Unable to allocate a unique username.")
 
@@ -1949,10 +1872,6 @@ class PersistenceService:
         email: str = "",
     ) -> str:
         desired = _normalize_username(username)
-        if desired in FORGE_RESERVED_USERNAMES and not self._is_reserved_username_owner(
-            "", desired, email
-        ):
-            raise PermissionError(f"Username '{desired}' is reserved.")
         existing = self._identity_by_username(desired)
         if existing is not None:
             raise ValueError("Username is already taken.")
@@ -1975,27 +1894,16 @@ class PersistenceService:
         display_token = str(display_name).strip()
         role_list = _normalize_roles(list(roles or []))
         existing = self._identity_record(token)
-        reservation = _founding_reservation_for_email(email_token)
-        founder = (
-            reservation is not None
-            and str(getattr(reservation, "username", "")).strip().lower() == "j"
-        )
         now = _utc_now()
 
         if existing is None:
-            if reservation is not None and self._can_claim_founding_reservation(
-                token, reservation
-            ):
-                username = str(getattr(reservation, "username", "")).strip().lower()
-                member_number = int(getattr(reservation, "member_number", 0) or 0)
-            else:
-                username = self._allocate_username(
-                    token,
-                    email_token,
-                    display_token,
-                    requested=requested_username,
-                )
-                member_number = self._next_available_member_number()
+            username = self._allocate_username(
+                token,
+                email_token,
+                display_token,
+                requested=requested_username,
+            )
+            member_number = self._next_available_member_number()
             payload = {
                 "user_id": token,
                 "email": email_token,
@@ -2027,7 +1935,7 @@ class PersistenceService:
 
         merged_roles = set(_normalize_roles(payload.get("roles")))
         merged_roles.update(role_list)
-        if founder:
+        if email_token == FORGE_ADMIN_EMAIL:
             merged_roles.add("admin")
         payload["roles"] = _normalize_roles(list(merged_roles))
         persisted = self._persist_identity_record(payload)
@@ -2069,15 +1977,6 @@ class PersistenceService:
         if "username" in changes:
             desired = _normalize_username(changes.get("username"))
             if desired != str(current.get("username", "")).strip():
-                if (
-                    desired in FORGE_RESERVED_USERNAMES
-                    and not self._is_reserved_username_owner(
-                        user_id,
-                        desired,
-                        str(current.get("email", "")).strip().lower(),
-                    )
-                ):
-                    raise PermissionError(f"Username '{desired}' is reserved.")
                 existing = self._identity_by_username(desired)
                 if (
                     existing is not None

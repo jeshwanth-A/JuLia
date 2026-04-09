@@ -50,8 +50,14 @@ def test_phase3_forge_name_migration_exists() -> None:
     migration_path = ROOT / "backend" / "sql" / "supabase_forge_phase3_forge_name.sql"
     text = migration_path.read_text(encoding="utf-8")
     assert "ADD COLUMN IF NOT EXISTS forge_name TEXT NOT NULL DEFAULT ''" in text
-    assert "ADD COLUMN IF NOT EXISTS forge_name_normalized TEXT NOT NULL DEFAULT ''" in text
-    assert "CREATE UNIQUE INDEX IF NOT EXISTS idx_forge_account_identity_forge_name" in text
+    assert (
+        "ADD COLUMN IF NOT EXISTS forge_name_normalized TEXT NOT NULL DEFAULT ''"
+        in text
+    )
+    assert (
+        "CREATE UNIQUE INDEX IF NOT EXISTS idx_forge_account_identity_forge_name"
+        in text
+    )
 
 
 def _signup(
@@ -74,21 +80,19 @@ def _signup(
     return {"Authorization": f"Bearer {token}"}
 
 
-def test_founder_bootstrap_assigns_admin_username_and_member_zero() -> None:
+def test_founder_bootstrap_assigns_admin_role_and_first_member_number() -> None:
     headers = _signup("aiearngrok@gmail.com", name="Founder")
 
     me = client.get("/api/auth/me", headers=headers)
     assert me.status_code == 200
     assert me.json()["user"]["is_admin"] is True
-    assert me.json()["user"]["username"] == "j"
     assert me.json()["user"]["member_number"] == 0
 
     profile = client.get("/api/account/profile", headers=headers)
     assert profile.status_code == 200
     body = profile.json()
-    assert body["username"] == "j"
     assert body["member_number"] == 0
-    assert body["card_title"] == "Forge for j"
+    assert body["card_title"] == f"Forge for {body['username']}"
     assert "admin" in body["roles"]
 
 
@@ -118,7 +122,7 @@ def test_signup_accepts_username_and_marks_forge_setup_as_required() -> None:
     assert body["needs_forge_name"] is True
 
 
-def test_username_rules_are_case_insensitive_reserved_and_on_cooldown() -> None:
+def test_username_rules_are_case_insensitive_and_on_cooldown() -> None:
     first_headers = _signup(
         f"first-{uuid.uuid4().hex[:8]}@example.com", name="First User"
     )
@@ -140,13 +144,6 @@ def test_username_rules_are_case_insensitive_reserved_and_on_cooldown() -> None:
         json={"username": "MAKER"},
     )
     assert duplicate.status_code == 400
-
-    reserved = client.patch(
-        "/api/account/profile",
-        headers=second_headers,
-        json={"username": "J"},
-    )
-    assert reserved.status_code == 403
 
     cooldown = client.patch(
         "/api/account/profile",

@@ -133,14 +133,14 @@ The card is intended to be emotionally personal. It is **not** a public leaderbo
 - No zero padding (not `001`, not `#001`).
 - Member numbers are **never reused** and are assigned in order.
 
-### 5.3  Reserved Accounts
+### 5.3  Founder Account and Numbering
 
 | Email | Username | Member Number | Role | Status |
 |---|---|---|---|---|
-| `aiearngrok@gmail.com` | `j` | `0` | Admin, Founder | Reserved — claimed on first real account creation or first verified login |
-| *(Aishwarya's email)* | `a` | `1` | Normal user | Reserved — held until claimed by her real account |
+| `aiearngrok@gmail.com` | unique username | next available | Admin, Founder | Granted admin role when this email signs up |
+| any other user | unique username | next available | Normal user | Assigned in real signup order with no reserved exceptions |
 
-Public signup is open to anyone as a normal user after these reservations.
+Public signup is open to anyone as a normal user, and member numbers follow actual signup order.
 
 ---
 
@@ -210,7 +210,7 @@ Contains: product name, domain, beta scope (included/excluded route groups), acc
 
 `dev/backend/forge_config.py` — frozen product constants for the backend.
 
-Contains: admin email, founding member registrations, reserved usernames, member-numbering policy, username rules, auth floor, storage cap, beta scope, and BYOK flag.
+Contains: admin email, member-numbering policy, username rules, auth floor, storage cap, beta scope, and BYOK flag.
 
 These files are **import-only configuration** — they declare the frozen decisions. They do not implement features. Later phases import from these files to enforce the frozen rules.
 
@@ -228,9 +228,8 @@ These files are **import-only configuration** — they declare the frozen decisi
 - [x] Display name label `My name` is frozen (§4.2).
 - [x] Case-insensitive usernames with 30-day cooldown are frozen (§5.1).
 - [x] Founding member numbering without zero padding is frozen (§5.2).
-- [x] `aiearngrok@gmail.com` as admin and member 0 is frozen (§5.3).
-- [x] Username `j` reserved for founder is frozen (§5.3).
-- [x] Username `a` and member 1 reserved for Aishwarya is frozen (§5.3).
+- [x] `aiearngrok@gmail.com` as the founder admin email is frozen (§5.3).
+- [x] Member numbers follow actual signup order with no reserved identity exceptions (§5.3).
 - [x] Auth floor (Supabase, email/password, forgot/reset password) is frozen (§6.1).
 - [x] Google OAuth fallback rule is frozen (§6.2).
 - [x] Free-tier storage cap at 500 MB is frozen (§7.1).

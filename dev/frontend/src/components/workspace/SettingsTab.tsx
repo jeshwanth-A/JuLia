@@ -207,32 +207,32 @@ function AgentPersonalizationPanel() {
 
   if (authLoading) {
     return (
-      <details className="settings-panel">
-        <summary className="settings-panel__header settings-panel__toggle">
-          <span className="settings-panel__toggle-icon" aria-hidden="true">▾</span>
-          <div className="settings-panel__header-content">
-            <h3 className="settings-panel__title">Personalization</h3>
-            <p className="settings-panel__meta">Loading collaboration controls.</p>
+      <section className="route-card">
+        <div className="route-inline" style={{ justifyContent: "space-between", alignItems: "flex-start", gap: 16, flexWrap: "wrap" }}>
+          <div className="route-stack" style={{ gap: 6 }}>
+            <h3 className="route-card-title" style={{ marginBottom: 0 }}>Personalization</h3>
+            <p className="route-copy" style={{ margin: 0 }}>Loading collaboration controls.</p>
           </div>
-        </summary>
-        <div className="settings-panel__content settings-panel__content--expanded">
+          
+        </div>
+        <div className="route-stack" style={{ marginTop: 16 }}>
           <p className="route-empty">Loading account state...</p>
         </div>
-      </details>
+      </section>
     );
   }
 
   if (!isAuthenticated || !user) {
     return (
-      <details className="settings-panel">
-        <summary className="settings-panel__header settings-panel__toggle">
-          <span className="settings-panel__toggle-icon" aria-hidden="true">▾</span>
-          <div className="settings-panel__header-content">
-            <h3 className="settings-panel__title">Personalization</h3>
-            <p className="settings-panel__meta">Sign in to tune how Forge plans, asks, validates, and explains.</p>
+      <section className="route-card">
+        <div className="route-inline" style={{ justifyContent: "space-between", alignItems: "flex-start", gap: 16, flexWrap: "wrap" }}>
+          <div className="route-stack" style={{ gap: 6 }}>
+            <h3 className="route-card-title" style={{ marginBottom: 0 }}>Personalization</h3>
+            <p className="route-copy" style={{ margin: 0 }}>Sign in to tune how Forge plans, asks, validates, and explains.</p>
           </div>
-        </summary>
-        <div className="settings-panel__content settings-panel__content--expanded">
+          
+        </div>
+        <div className="route-stack" style={{ marginTop: 16 }}>
           <div className="route-inline" style={{ gap: 8, flexWrap: "wrap" }}>
             <Link className="route-btn route-btn--primary route-btn--small" href="/login?next=/workspace">
               Log in
@@ -242,26 +242,25 @@ function AgentPersonalizationPanel() {
             </Link>
           </div>
         </div>
-      </details>
+      </section>
     );
   }
 
   return (
-    <details className="settings-panel" open>
-      <summary className="settings-panel__header settings-panel__toggle">
-          <span className="settings-panel__toggle-icon" aria-hidden="true">▾</span>
-        <div className="settings-panel__header-content">
-          <h3 className="settings-panel__title">Personalization</h3>
-          <p className="settings-panel__meta">High-signal collaboration defaults for workspace chat.</p>
-        </div>
-        {saveState === "idle" ? null : (
+    <section className="route-card">
+        <div className="route-inline" style={{ justifyContent: "space-between", alignItems: "flex-start", gap: 16, flexWrap: "wrap" }}>
+          <div className="route-stack" style={{ gap: 6 }}>
+            <h3 className="route-card-title" style={{ marginBottom: 0 }}>Personalization</h3>
+            <p className="route-copy" style={{ margin: 0 }}>High-signal collaboration defaults for workspace chat.</p>
+          </div>
+          {saveState === "idle" ? null : (
           <span className={`settings-save-indicator settings-save-indicator--${saveState}`} role="status" aria-live="polite">
             {saveState === "saving" ? "Saving..." : saveState === "saved" ? "Saved" : "Save failed"}
           </span>
         )}
-      </summary>
-      <div className="settings-panel__content settings-panel__content--expanded">
-        {profileError ? <p className="route-error">{profileError.message}</p> : null}
+        </div>
+        <div className="route-stack" style={{ marginTop: 16 }}>
+          {profileError ? <p className="route-error">{profileError.message}</p> : null}
         {saveError ? <p className="route-error">{saveError}</p> : null}
         {profileLoading || !profile ? (
           <p className="route-empty">Loading personalization controls...</p>
@@ -319,8 +318,8 @@ function AgentPersonalizationPanel() {
 
           </div>
         )}
-      </div>
-    </details>
+        </div>
+      </section>
   );
 }
 
@@ -678,15 +677,15 @@ export function SettingsTab() {
     <div className="route-stack">
       <AgentPersonalizationPanel />
 
-      <details className="settings-panel">
-        <summary className="settings-panel__header settings-panel__toggle">
-          <span className="settings-panel__toggle-icon" aria-hidden="true">▾</span>
-          <div className="settings-panel__header-content">
-            <h3 className="settings-panel__title">Compaction</h3>
-            <p className="settings-panel__meta">Configure context window token management limits.</p>
+      <section className="route-card">
+        <div className="route-inline" style={{ justifyContent: "space-between", alignItems: "flex-start", gap: 16, flexWrap: "wrap" }}>
+          <div className="route-stack" style={{ gap: 6 }}>
+            <h3 className="route-card-title" style={{ marginBottom: 0 }}>Compaction</h3>
+            <p className="route-copy" style={{ margin: 0 }}>Configure context window token management limits.</p>
           </div>
-        </summary>
-        <div className="settings-panel__content settings-panel__content--expanded">
+          
+        </div>
+        <div className="route-stack" style={{ marginTop: 16 }}>
           <div className="route-grid-2">
             <label className="route-field">
               <span className="route-label">Auto compaction</span>
@@ -711,21 +710,21 @@ export function SettingsTab() {
             </label>
           </div>
         </div>
-      </details>
+      </section>
 
-      <details className="settings-panel" open>
-        <summary className="settings-panel__header settings-panel__toggle">
-          <span className="settings-panel__toggle-icon" aria-hidden="true">▾</span>
-          <div className="settings-panel__header-content">
-            <h3 className="settings-panel__title">Provider &amp; Model Runtime</h3>
+      <section className="route-card">
+        <div className="route-inline" style={{ justifyContent: "space-between", alignItems: "flex-start", gap: 16, flexWrap: "wrap" }}>
+          <div className="route-stack" style={{ gap: 6 }}>
+            <h3 className="route-card-title" style={{ marginBottom: 0 }}>Provider &amp; Model Runtime</h3>
+            
           </div>
           {saveState === "idle" ? null : (
             <span className={`settings-save-indicator settings-save-indicator--${saveState}`} role="status" aria-live="polite">
               {saveState === "saving" ? "Saving..." : saveState === "saved" ? "Saved" : "Save failed"}
             </span>
           )}
-        </summary>
-        <div className="settings-panel__content settings-panel__content--expanded">
+        </div>
+        <div className="route-stack" style={{ marginTop: 16 }}>
           {error ? <p className="route-error">{error}</p> : null}
           <div className="route-stack">
 
@@ -891,17 +890,17 @@ export function SettingsTab() {
                 </div>
           </div>
         </div>
-      </details>
+      </section>
 
-      <details className="settings-panel">
-        <summary className="settings-panel__header settings-panel__toggle">
-          <span className="settings-panel__toggle-icon" aria-hidden="true">▾</span>
-          <div className="settings-panel__header-content">
-            <h3 className="settings-panel__title">Permissions</h3>
-            <p className="settings-panel__meta">Configure default approval modes for Forge actions.</p>
+      <section className="route-card">
+        <div className="route-inline" style={{ justifyContent: "space-between", alignItems: "flex-start", gap: 16, flexWrap: "wrap" }}>
+          <div className="route-stack" style={{ gap: 6 }}>
+            <h3 className="route-card-title" style={{ marginBottom: 0 }}>Permissions</h3>
+            <p className="route-copy" style={{ margin: 0 }}>Configure default approval modes for Forge actions.</p>
           </div>
-        </summary>
-        <div className="settings-panel__content settings-panel__content--expanded">
+          
+        </div>
+        <div className="route-stack" style={{ marginTop: 16 }}>
           <div className="route-stack">
             <div className="route-inline" style={{ justifyContent: "space-between" }}>
               <span className="route-label" style={{ margin: 0 }}>Default</span>
@@ -947,17 +946,17 @@ export function SettingsTab() {
             )}
           </div>
         </div>
-      </details>
+      </section>
 
-      <details className="settings-panel">
-        <summary className="settings-panel__header settings-panel__toggle">
-          <span className="settings-panel__toggle-icon" aria-hidden="true">▾</span>
-          <div className="settings-panel__header-content">
-            <h3 className="settings-panel__title">MCP Servers</h3>
-            <p className="settings-panel__meta">Connect local and remote servers for extended Agent context.</p>
+      <section className="route-card">
+        <div className="route-inline" style={{ justifyContent: "space-between", alignItems: "flex-start", gap: 16, flexWrap: "wrap" }}>
+          <div className="route-stack" style={{ gap: 6 }}>
+            <h3 className="route-card-title" style={{ marginBottom: 0 }}>MCP Servers</h3>
+            <p className="route-copy" style={{ margin: 0 }}>Connect local and remote servers for extended Agent context.</p>
           </div>
-        </summary>
-        <div className="settings-panel__content settings-panel__content--expanded">
+          
+        </div>
+        <div className="route-stack" style={{ marginTop: 16 }}>
           <div className="route-stack">
                 {mcpEntries.length === 0 ? (
                   <p className="route-empty">No MCP servers configured.</p>
@@ -1037,17 +1036,17 @@ export function SettingsTab() {
                 </button>
               </div>
         </div>
-      </details>
+      </section>
 
-      <details className="settings-panel">
-        <summary className="settings-panel__header settings-panel__toggle">
-          <span className="settings-panel__toggle-icon" aria-hidden="true">▾</span>
-          <div className="settings-panel__header-content">
-            <h3 className="settings-panel__title">About Forge</h3>
-            <p className="settings-panel__meta">Provenance and licensing information.</p>
+      <section className="route-card">
+        <div className="route-inline" style={{ justifyContent: "space-between", alignItems: "flex-start", gap: 16, flexWrap: "wrap" }}>
+          <div className="route-stack" style={{ gap: 6 }}>
+            <h3 className="route-card-title" style={{ marginBottom: 0 }}>About Forge</h3>
+            <p className="route-copy" style={{ margin: 0 }}>Provenance and licensing information.</p>
           </div>
-        </summary>
-        <div className="settings-panel__content settings-panel__content--expanded">
+          
+        </div>
+        <div className="route-stack" style={{ marginTop: 16 }}>
           <div className="route-stack">
             <p className="route-copy" style={{ margin: 0 }}>
               {JULIA_RUNTIME_COPY.aboutSummary}
@@ -1057,7 +1056,7 @@ export function SettingsTab() {
             </p>
           </div>
         </div>
-      </details>
+      </section>
 
       <ConfirmDialog
         cancelLabel="Keep connection"

@@ -33,6 +33,13 @@ class SettingsPatchRequest(BaseModel):
         return self
 
 
+def _contains_signup_email_otp_patch(settings: Dict[str, Any]) -> bool:
+    security = settings.get("security")
+    if not isinstance(security, dict):
+        return False
+    return "signup_email_otp_required" in security
+
+
 @router.get("")
 def get_settings(
     current_user: Dict[str, Any] = Depends(get_current_user_or_dev),
@@ -58,6 +65,13 @@ def update_settings(
     service: SettingsServicePort = Depends(get_settings_service),
 ) -> Dict[str, Any]:
     try:
+        if _contains_signup_email_otp_patch(payload.settings) and not bool(
+            current_user.get("is_admin")
+        ):
+            raise HTTPException(
+                status_code=403,
+                detail="Only admins can change signup email verification.",
+            )
         return service.update_settings(current_user["id"], payload.settings)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
@@ -74,4 +88,3 @@ def reset_settings(
         return service.reset_settings(current_user["id"])
     except RuntimeError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
-

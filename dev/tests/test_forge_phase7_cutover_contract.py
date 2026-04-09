@@ -92,7 +92,7 @@ def test_phase7_checklist_and_rollback_note_cover_launch_window_risks() -> None:
     assert "DigitalOcean" in checklist
     assert "uptime monitor" in checklist.lower()
     assert "aiearngrok@gmail.com" in checklist
-    assert "Aishwarya" in checklist
+    assert "signup order" in checklist.lower()
     assert "500 MB" in checklist
 
     assert "## First 24 hours rollback triggers" in rollback
@@ -122,7 +122,7 @@ def test_phase7_docs_and_entrypoints_reference_cutover_workflow() -> None:
     assert "git tag -a forge-beta-0.1-launch" in phase7_readme
     assert "DigitalOcean" in phase7_readme
     assert "https://forgefora.com/health" in phase7_readme
-    assert "FORGE_RESERVED_A_EMAIL" in phase7_readme
+    assert "signup order" in phase7_readme.lower()
 
     assert "--only-forge-cutover" in verify_text
     assert "forge_phase7_cutover_runner.py" in verify_text

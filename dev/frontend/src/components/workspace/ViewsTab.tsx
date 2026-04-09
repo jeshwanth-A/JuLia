@@ -474,16 +474,15 @@ export function ViewsTab() {
   return (
     <div className="route-stack">
       {/* ── 1. Chat View ── */}
-      <details className="settings-panel" open>
-        <summary className="settings-panel__header settings-panel__toggle">
-          <span className="settings-panel__toggle-icon" aria-hidden="true">▾</span>
-          <div className="settings-panel__header-content">
-            <h3 className="settings-panel__title">Chat View</h3>
-            <p className="settings-panel__meta">Live chat display controls that update the transcript and composer immediately.</p>
+      <section className="route-card">
+        <div className="route-inline" style={{ justifyContent: "space-between", alignItems: "flex-start", gap: 16, flexWrap: "wrap" }}>
+          <div className="route-stack" style={{ gap: 6 }}>
+            <h3 className="route-card-title" style={{ marginBottom: 0 }}>Chat View</h3>
+            <p className="route-copy" style={{ margin: 0 }}>Live chat display controls that update the transcript and composer immediately.</p>
           </div>
           <SaveIndicator state={settingsSaveState} />
-        </summary>
-        <div className="settings-panel__content settings-panel__content--expanded">
+        </div>
+        <div className="route-stack" style={{ marginTop: 16 }}>
           {settingsError ? <p className="route-error">{settingsError}</p> : null}
           <div className="route-grid-2">
             <label className="route-field">
@@ -553,18 +552,18 @@ export function ViewsTab() {
             </label>
           </div>
         </div>
-      </details>
+      </section>
 
       {/* ── 2. View Actions ── */}
-      <details className="settings-panel">
-        <summary className="settings-panel__header settings-panel__toggle">
-          <span className="settings-panel__toggle-icon" aria-hidden="true">▾</span>
-          <div className="settings-panel__header-content">
-            <h3 className="settings-panel__title">View Actions</h3>
-            <p className="settings-panel__meta">Save one reusable workspace snapshot, apply it later, or restore defaults.</p>
+      <section className="route-card">
+        <div className="route-inline" style={{ justifyContent: "space-between", alignItems: "flex-start", gap: 16, flexWrap: "wrap" }}>
+          <div className="route-stack" style={{ gap: 6 }}>
+            <h3 className="route-card-title" style={{ marginBottom: 0 }}>View Actions</h3>
+            <p className="route-copy" style={{ margin: 0 }}>Save one reusable workspace snapshot, apply it later, or restore defaults.</p>
           </div>
-        </summary>
-        <div className="settings-panel__content settings-panel__content--expanded">
+          
+        </div>
+        <div className="route-stack" style={{ marginTop: 16 }}>
           <div className="route-stack">
             <div className="route-inline" style={{ gap: 8, flexWrap: "wrap" }}>
               <button className="route-btn route-btn--primary route-btn--small" onClick={saveCurrentView} type="button">
@@ -592,19 +591,18 @@ export function ViewsTab() {
             </p>
           </div>
         </div>
-      </details>
+      </section>
 
       {/* ── 3. Appearance ── */}
-      <details className="settings-panel">
-        <summary className="settings-panel__header settings-panel__toggle">
-          <span className="settings-panel__toggle-icon" aria-hidden="true">▾</span>
-          <div className="settings-panel__header-content">
-            <h3 className="settings-panel__title">Appearance</h3>
-            <p className="settings-panel__meta">Workspace presentation and typography defaults for this account.</p>
+      <section className="route-card">
+        <div className="route-inline" style={{ justifyContent: "space-between", alignItems: "flex-start", gap: 16, flexWrap: "wrap" }}>
+          <div className="route-stack" style={{ gap: 6 }}>
+            <h3 className="route-card-title" style={{ marginBottom: 0 }}>Appearance</h3>
+            <p className="route-copy" style={{ margin: 0 }}>Workspace presentation and typography defaults for this account.</p>
           </div>
           <SaveIndicator state={settingsSaveState} />
-        </summary>
-        <div className="settings-panel__content settings-panel__content--expanded">
+        </div>
+        <div className="route-stack" style={{ marginTop: 16 }}>
           {settingsError ? <p className="route-error">{settingsError}</p> : null}
           <div className="route-stack">
             {settingsLoading ? (
@@ -678,18 +676,18 @@ export function ViewsTab() {
             )}
           </div>
         </div>
-      </details>
+      </section>
 
       {/* ── 4. Layout ── */}
-      <details className="settings-panel">
-        <summary className="settings-panel__header settings-panel__toggle">
-          <span className="settings-panel__toggle-icon" aria-hidden="true">▾</span>
-          <div className="settings-panel__header-content">
-            <h3 className="settings-panel__title">Layout</h3>
-            <p className="settings-panel__meta">Persisted panel layout for this browser session and future workspace loads.</p>
+      <section className="route-card">
+        <div className="route-inline" style={{ justifyContent: "space-between", alignItems: "flex-start", gap: 16, flexWrap: "wrap" }}>
+          <div className="route-stack" style={{ gap: 6 }}>
+            <h3 className="route-card-title" style={{ marginBottom: 0 }}>Layout</h3>
+            <p className="route-copy" style={{ margin: 0 }}>Persisted panel layout for this browser session and future workspace loads.</p>
           </div>
-        </summary>
-        <div className="settings-panel__content settings-panel__content--expanded">
+          
+        </div>
+        <div className="route-stack" style={{ marginTop: 16 }}>
           <div className="route-stack">
             <div className="route-grid-2">
               <label className="route-field">
@@ -734,7 +732,7 @@ export function ViewsTab() {
             </div>
           </div>
         </div>
-      </details>
+      </section>
 
     </div>
   );
