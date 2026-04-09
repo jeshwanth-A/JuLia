@@ -17,6 +17,7 @@ import {
 import { OverviewOverlay } from "./OverviewOverlay";
 import { useWorkspaceHelpDetails } from "./useWorkspaceHelpDetails";
 import { WorkspaceSigil } from "./WorkspaceSigil";
+import { useWorkspaceState } from "./WorkspaceStateContext";
 
 type FilesViewMode = "tree" | "folders" | "grid";
 type FileCategory = "all" | "image" | "video" | "document" | "code" | "other";
@@ -39,6 +40,10 @@ interface FolderGroup {
 }
 
 const VIEW_MODE_STORAGE_PREFIX = "julia.files-panel.view-mode";
+
+function normalizeLocation(value: string): string {
+  return String(value || "").trim().replace(/\\+/g, "/").replace(/\/+/g, "/");
+}
 
 // ----------------------------------------------------------------------------
 // Crisp Tailwind Icons
@@ -284,6 +289,10 @@ function summarizeFolderGroup(directory: string, files: RuntimeFileRecord[]): Fo
 export function FilesPanel({ projectId }: { projectId?: string | null }) {
   const { files, loading, error, refreshFiles, toggleFavorite, createFile } = useRuntimeFiles(projectId);
   const { requestDrawOpen } = useAgentContext();
+  const {
+    state: { interactionFileRequest },
+    setInteractionFileRequest,
+  } = useWorkspaceState();
   const helpDetails = useWorkspaceHelpDetails();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [searchTerm, setSearchTerm] = useState("");
@@ -642,6 +651,27 @@ export function FilesPanel({ projectId }: { projectId?: string | null }) {
         { label: "Storage", value: selectedFile.storage_mode || "-" },
       ]
     : [];
+
+  useEffect(() => {
+    if (!interactionFileRequest?.path || files.length === 0) {
+      return;
+    }
+    const targetPath = normalizeLocation(interactionFileRequest.path);
+    const matchedFile = files.find((file) => {
+      const location = normalizeLocation(file.location || "");
+      const title = normalizeLocation(file.title || "");
+      return location === targetPath || title === targetPath;
+    });
+    if (!matchedFile) {
+      return;
+    }
+    setSelectedFile((current) =>
+      current?.file_id === matchedFile.file_id ? current : matchedFile,
+    );
+    setInteractionFileRequest((current) =>
+      current?.requestId === interactionFileRequest.requestId ? null : current,
+    );
+  }, [files, interactionFileRequest, setInteractionFileRequest]);
 
   return (
     <section className="files-panel flex flex-col h-full shadow-2xl relative overflow-hidden group/container">

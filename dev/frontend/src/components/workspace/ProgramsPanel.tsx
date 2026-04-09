@@ -1,11 +1,12 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import { runAgentTool, type RuntimeFileRecord } from "@/lib/api";
 import { toast } from "@/lib/toast";
 
 import { useRuntimeFiles } from "@/hooks/useRuntimeFiles";
+import { useWorkspaceState } from "./WorkspaceStateContext";
 
 const RUNNABLE_EXTENSIONS = [".bat", ".cmd", ".py", ".js", ".mjs", ".cjs", ".sh"];
 
@@ -69,6 +70,10 @@ function summarizeProgramResult(result: unknown): string {
 
 export function ProgramsPanel({ projectId }: { projectId?: string | null }) {
   const { files, loading, error, refreshFiles } = useRuntimeFiles(projectId);
+  const {
+    state: { interactionProgramRequest },
+    setInteractionProgramRequest,
+  } = useWorkspaceState();
   const [runningFileId, setRunningFileId] = useState<string | null>(null);
   const [lastResultByFileId, setLastResultByFileId] = useState<Record<string, string>>({});
 
@@ -101,6 +106,26 @@ export function ProgramsPanel({ projectId }: { projectId?: string | null }) {
       setRunningFileId(null);
     }
   };
+
+  useEffect(() => {
+    if (!interactionProgramRequest || runnableFiles.length === 0) {
+      return;
+    }
+    const targetPath = normalizeLocation(interactionProgramRequest.path || "");
+    const targetProgramId = String(interactionProgramRequest.programId || "").trim();
+    const matchedFile = runnableFiles.find((file) => {
+      const filePath = normalizeLocation(file.location || "");
+      const fileId = String(file.file_id || "").trim();
+      return (targetPath && filePath === targetPath) || (targetProgramId && fileId === targetProgramId);
+    });
+    if (!matchedFile) {
+      return;
+    }
+    void handleRun(matchedFile);
+    setInteractionProgramRequest((current) =>
+      current?.requestId === interactionProgramRequest.requestId ? null : current,
+    );
+  }, [handleRun, interactionProgramRequest, runnableFiles, setInteractionProgramRequest]);
 
   return (
     <div className="context-tab-scroll-wrap">

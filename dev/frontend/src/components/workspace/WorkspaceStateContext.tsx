@@ -108,12 +108,25 @@ export interface DurableWorkspaceState {
   autoScrollEnabled: boolean;
 }
 
+export interface InteractionFileRequest {
+  path: string;
+  requestId: number;
+}
+
+export interface InteractionProgramRequest {
+  requestId: number;
+  path?: string | null;
+  programId?: string | null;
+}
+
 export interface WorkspaceState extends DurableWorkspaceState {
   isLoading: boolean;
   error: string | null;
   settingsOverlayOpen: boolean;
   storeOverlayOpen: boolean;
   actionLogsOverlayOpen: boolean;
+  interactionFileRequest: InteractionFileRequest | null;
+  interactionProgramRequest: InteractionProgramRequest | null;
 }
 
 interface WorkspaceStateContextValue {
@@ -133,6 +146,8 @@ interface WorkspaceStateContextValue {
   setSettingsOverlayOpen: Dispatch<SetStateAction<boolean>>;
   setStoreOverlayOpen: Dispatch<SetStateAction<boolean>>;
   setActionLogsOverlayOpen: Dispatch<SetStateAction<boolean>>;
+  setInteractionFileRequest: Dispatch<SetStateAction<InteractionFileRequest | null>>;
+  setInteractionProgramRequest: Dispatch<SetStateAction<InteractionProgramRequest | null>>;
   applyOptimistic: <T>(apply: () => Promise<T>, rollback: () => void) => Promise<T>;
 }
 
@@ -154,6 +169,8 @@ export function WorkspaceStateProvider({ children }: { children: React.ReactNode
   const [settingsOverlayOpen, setSettingsOverlayOpen] = useState(false);
   const [storeOverlayOpen, setStoreOverlayOpen] = useState(false);
   const [actionLogsOverlayOpen, setActionLogsOverlayOpen] = useState(false);
+  const [interactionFileRequest, setInteractionFileRequest] = useState<InteractionFileRequest | null>(null);
+  const [interactionProgramRequest, setInteractionProgramRequest] = useState<InteractionProgramRequest | null>(null);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -264,8 +281,10 @@ export function WorkspaceStateProvider({ children }: { children: React.ReactNode
       settingsOverlayOpen,
       storeOverlayOpen,
       actionLogsOverlayOpen,
+      interactionFileRequest,
+      interactionProgramRequest,
     }),
-    [chatOpen, contextOpen, contextTab, currentProjectId, error, isLoading, resourceSubTab, settingsOverlayOpen, sidebarOpen, sidebarTab, sidebarWidth, splitRatio, storeOverlayOpen, actionLogsOverlayOpen, autoScrollEnabled],
+    [actionLogsOverlayOpen, autoScrollEnabled, chatOpen, contextOpen, contextTab, currentProjectId, error, interactionFileRequest, interactionProgramRequest, isLoading, resourceSubTab, settingsOverlayOpen, sidebarOpen, sidebarTab, sidebarWidth, splitRatio, storeOverlayOpen],
   );
 
   const value = useMemo<WorkspaceStateContextValue>(
@@ -286,6 +305,8 @@ export function WorkspaceStateProvider({ children }: { children: React.ReactNode
       setSettingsOverlayOpen,
       setStoreOverlayOpen,
       setActionLogsOverlayOpen,
+      setInteractionFileRequest,
+      setInteractionProgramRequest,
       applyOptimistic,
     }),
     [applyOptimistic, state],
