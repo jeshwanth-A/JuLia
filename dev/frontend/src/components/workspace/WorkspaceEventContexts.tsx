@@ -25,6 +25,8 @@ export const TOOLS_STATE_STORAGE_KEY = "julia-tools-enabled-map-v1";
 export const QUERY_ATTACH_TOKEN_EVENT = "julia:query-attach-token";
 export const SETTINGS_CHANGED_EVENT = "julia:settings-changed";
 export const RUNTIME_FILES_CHANGED_EVENT = "julia:runtime-files-changed";
+export const RIC_OPEN_FILE_EVENT = "ric:open-file";
+export const RIC_RUN_PROGRAM_EVENT = "ric:run-program";
 
 export interface ViewportFilePayload {
   id?: string;
@@ -40,6 +42,17 @@ export interface SettingsChangedDetail {
 
 export interface RuntimeFilesChangedDetail {
   projectId?: string | null;
+}
+
+export interface RicOpenFileDetail {
+  path?: string;
+  block_id?: string;
+}
+
+export interface RicRunProgramDetail {
+  program_id?: string;
+  path?: string;
+  block_id?: string;
 }
 
 type SubmitHandler = (value: string) => void;
@@ -171,4 +184,3 @@ export function useAgentContext() {
 export function useViewportContext() {
   return useRequiredContext(useContext(ViewportContext), "ViewportContext");
 }
-

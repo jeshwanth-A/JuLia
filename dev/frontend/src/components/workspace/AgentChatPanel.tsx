@@ -3,6 +3,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import {
+  RIC_OPEN_FILE_EVENT,
+  RIC_RUN_PROGRAM_EVENT,
   RUNTIME_FILES_CHANGED_EVENT,
   SETTINGS_CHANGED_EVENT,
   type SettingsChangedDetail,
@@ -14,7 +16,6 @@ import { useOpenCodeContext } from "@/hooks/OpenCodeProvider";
 import type { OpenCodePartInput } from "@/hooks/useOpenCode";
 import { useAgent } from "@/hooks/useAgent";
 import { MessageRenderer } from "./MessageRenderer";
-import { ResponseInteractionView } from "./ResponseInteractionView";
 import { PermissionDialog } from "./PermissionDialog";
 import { DrawModal } from "./chat/DrawModal";
 import { ProviderSetupDialog } from "./chat/ProviderSetupDialog";
@@ -53,6 +54,11 @@ interface DisplayRecord {
   message: Message;
   parts: Part[];
   annotations?: Record<string, unknown>[];
+}
+
+interface SavedChatMemoryEntry {
+  messageId: string;
+  text: string;
 }
 
 interface JuLiaModelSelection {
@@ -626,6 +632,8 @@ export function AgentChatPanel({
       autoScrollEnabled,
     },
     setContextOpen,
+    setInteractionFileRequest,
+    setInteractionProgramRequest,
     setResourceSubTab,
     setSidebarOpen,
     setSidebarTab,
@@ -643,7 +651,7 @@ export function AgentChatPanel({
   const [defaultQueryMode, setDefaultQueryMode] = useState<QueryMode>("forge_choose");
   const [queryModeOverride, setQueryModeOverride] = useState<QueryMode | null>(null);
   const [activeInteraction, setActiveInteraction] = useState<ResponseInteractionCanvas | null>(null);
-  const [chatMemoryNotes, setChatMemoryNotes] = useState<string[]>([]);
+  const [savedChatMemoryEntries, setSavedChatMemoryEntries] = useState<SavedChatMemoryEntry[]>([]);
 
   /* Phase 5: track the most recent active canvas for continuation binding */
   const lastCanvasRef = useRef<ResponseInteractionCanvas | null>(null);
@@ -802,8 +810,55 @@ export function AgentChatPanel({
   }, [activeInteraction]);
 
   useEffect(() => {
-    setChatMemoryNotes([]);
+    setSavedChatMemoryEntries([]);
   }, [currentProjectId, opencode.session?.id]);
+
+  const chatMemoryNotes = useMemo(
+    () => savedChatMemoryEntries.map((entry) => entry.text),
+    [savedChatMemoryEntries],
+  );
+
+  const getSavedChatMemoryNotesForMessage = useCallback((messageId: string) => {
+    return savedChatMemoryEntries
+      .filter((entry) => entry.messageId === messageId)
+      .map((entry) => entry.text);
+  }, [savedChatMemoryEntries]);
+
+  useEffect(() => {
+    const handleOpenFile = (event: Event) => {
+      const detail = (event as CustomEvent<{ path?: unknown }>).detail;
+      const path = String(detail?.path ?? "").trim();
+      if (!path) {
+        return;
+      }
+      setContextOpen(true);
+      setResourceSubTab("files");
+      setInteractionFileRequest({ path, requestId: Date.now() });
+    };
+
+    const handleRunProgram = (event: Event) => {
+      const detail = (event as CustomEvent<{ path?: unknown; program_id?: unknown }>).detail;
+      const path = String(detail?.path ?? "").trim();
+      const programId = String(detail?.program_id ?? "").trim();
+      if (!path && !programId) {
+        return;
+      }
+      setContextOpen(true);
+      setResourceSubTab("programs");
+      setInteractionProgramRequest({
+        path: path || null,
+        programId: programId || null,
+        requestId: Date.now(),
+      });
+    };
+
+    window.addEventListener(RIC_OPEN_FILE_EVENT, handleOpenFile as EventListener);
+    window.addEventListener(RIC_RUN_PROGRAM_EVENT, handleRunProgram as EventListener);
+    return () => {
+      window.removeEventListener(RIC_OPEN_FILE_EVENT, handleOpenFile as EventListener);
+      window.removeEventListener(RIC_RUN_PROGRAM_EVENT, handleRunProgram as EventListener);
+    };
+  }, [setContextOpen, setInteractionFileRequest, setInteractionProgramRequest, setResourceSubTab]);
 
   const hasConversation = displayRecords.length > 0;
   const isGenerating = opencode.streaming || juliaAgent.isStreaming;
@@ -1168,7 +1223,7 @@ export function AgentChatPanel({
       };
       const actionType = String(action.action_type || "").trim().toLowerCase();
 
-      if (actionType === "continue_with_selection") {
+      if (actionType === "continue_with_selection" || actionType === "submit_with_recommendations") {
         const response = await continueResponseInteraction(payload);
         if (response.response_interaction) {
           lastCanvasRef.current = response.response_interaction as ResponseInteractionCanvas;
@@ -1204,35 +1259,61 @@ export function AgentChatPanel({
     };
   }, []);
 
-  const handleSaveFollowUpMemory = useCallback(async (value: string) => {
+  const handleSaveFollowUpMemory = useCallback(async (messageId: string, value: string) => {
+    const messageToken = messageId.trim();
     const trimmed = value.trim();
-    if (!trimmed) {
+    if (!messageToken || !trimmed) {
       return;
     }
 
     let created = false;
-    setChatMemoryNotes((current) => {
-      if (current.includes(trimmed)) {
+    setSavedChatMemoryEntries((current) => {
+      if (current.some((entry) => entry.messageId === messageToken && entry.text === trimmed)) {
         return current;
       }
       created = true;
-      return [...current, trimmed];
+      return [...current, { messageId: messageToken, text: trimmed }];
     });
     toast.success(created ? "Saved in this chat memory." : "Already saved in this chat memory.");
   }, []);
 
-  const handleClearFollowUpMemory = useCallback(() => {
-    setChatMemoryNotes((current) => {
-      if (current.length === 0) {
+  const handleClearFollowUpMemory = useCallback((messageId: string) => {
+    const messageToken = messageId.trim();
+    if (!messageToken) {
+      return;
+    }
+    setSavedChatMemoryEntries((current) => {
+      if (!current.some((entry) => entry.messageId === messageToken)) {
         return current;
       }
       toast.success("Cleared saved chat memory.");
-      return [];
+      return current.filter((entry) => entry.messageId !== messageToken);
+    });
+  }, []);
+
+  const handleDeleteFollowUpMemory = useCallback((messageId: string, index: number) => {
+    const messageToken = messageId.trim();
+    if (!messageToken || index < 0) {
+      return;
+    }
+    setSavedChatMemoryEntries((current) => {
+      let matchedIndex = -1;
+      const next = current.filter((entry) => {
+        if (entry.messageId !== messageToken) {
+          return true;
+        }
+        matchedIndex += 1;
+        return matchedIndex !== index;
+      });
+      if (next.length !== current.length) {
+        toast.success("Removed saved chat memory.");
+      }
+      return next;
     });
   }, []);
 
   const handleSubmit = useCallback(
-    async (value: string) => {
+    async (value: string, options?: { followUpMessageId?: string | null }) => {
       const parsedPayload = parseStructuredQueryPayload(value);
       const structuredText = parsedPayload?.text?.trim() ?? "";
       const rawText = value.trim();
@@ -1283,11 +1364,21 @@ export function AgentChatPanel({
         }
 
         setActiveInteraction(null);
+        const followUpMessageId = String(options?.followUpMessageId ?? "").trim();
         const chatMemoryContext =
-          chatMemoryNotes.length > 0
+          chatMemoryNotes.length > 0 || followUpMessageId
             ? {
                 session_overrides: {
-                  chat_memory_notes: chatMemoryNotes,
+                  ...(chatMemoryNotes.length > 0
+                    ? { chat_memory_notes: chatMemoryNotes }
+                    : {}),
+                  ...(followUpMessageId
+                    ? {
+                        follow_up_anchor: {
+                          message_id: followUpMessageId,
+                        },
+                      }
+                    : {}),
                 },
               }
             : {};
@@ -1368,6 +1459,8 @@ export function AgentChatPanel({
           submitDisabled={isGenerating}
           onSubmit={(value) => void handleSubmit(value)}
           searchFiles={opencode.connected ? searchFiles : undefined}
+          activeInteraction={activeInteraction}
+          onInteractionSubmit={(canvas, action, state) => void handleInteractionSubmit(canvas, action, state)}
         />
         {isGenerating && (
           <div className="flex items-center gap-2 mt-1.5 text-xs text-[var(--app-foreground-muted)]">
@@ -1473,12 +1566,18 @@ export function AgentChatPanel({
                     />
                     {/* Follow-up bar on every assistant response when enabled */}
                     {showFollowUpPrompt && record.message.role === "assistant" && !isGenerating && (
-                      <FollowUpBar
-                        savedChatMemoryNotes={chatMemoryNotes}
-                        onClearSaved={handleClearFollowUpMemory}
-                        onSave={(text) => void handleSaveFollowUpMemory(text)}
-                        onSubmit={(text) => void handleSubmit(text)}
-                      />
+                      <div className="workspace-message-card__followup">
+                        <FollowUpBar
+                          messageId={record.id}
+                          savedChatMemoryNotes={getSavedChatMemoryNotesForMessage(record.id)}
+                          onClearSaved={(messageId) => handleClearFollowUpMemory(messageId)}
+                          onDeleteSaved={(messageId, index) => handleDeleteFollowUpMemory(messageId, index)}
+                          onSave={(messageId, text) => void handleSaveFollowUpMemory(messageId, text)}
+                          onSubmit={(messageId, text) =>
+                            void handleSubmit(text, { followUpMessageId: messageId })
+                          }
+                        />
+                      </div>
                     )}
                   </div>
                 );
@@ -1530,16 +1629,6 @@ export function AgentChatPanel({
           )}
 
 
-
-          {activeInteraction && (
-            <div className="mb-3 rounded-2xl border border-[var(--app-border)] bg-[var(--app-surface)]/95 p-4 shadow-sm">
-              <ResponseInteractionView
-                canvas={activeInteraction}
-                onSubmit={(action, state) => void handleInteractionSubmit(activeInteraction, action, state)}
-              />
-            </div>
-          )}
-
           <div className="workspace-command-deck__composer">
             <QueryBar
               enableOpenCodeAutocomplete={opencode.connected}
@@ -1565,6 +1654,8 @@ export function AgentChatPanel({
               onDraw={openDrawModal}
               searchFiles={opencode.connected ? searchFiles : undefined}
               showModeTabs={true}
+              activeInteraction={activeInteraction}
+              onInteractionSubmit={(canvas, action, state) => void handleInteractionSubmit(canvas, action, state)}
             />
           </div>
         </div>
@@ -1594,15 +1685,19 @@ export function AgentChatPanel({
 /* ------------------------------------------------------------------ */
 
 function FollowUpBar({
+  messageId,
   savedChatMemoryNotes,
   onClearSaved,
+  onDeleteSaved,
   onSave,
   onSubmit,
 }: {
+  messageId: string;
   savedChatMemoryNotes: string[];
-  onClearSaved: () => void;
-  onSave: (text: string) => Promise<void> | void;
-  onSubmit: (text: string) => void;
+  onClearSaved: (messageId: string) => void;
+  onDeleteSaved: (messageId: string, index: number) => void;
+  onSave: (messageId: string, text: string) => Promise<void> | void;
+  onSubmit: (messageId: string, text: string) => void;
 }) {
   const [text, setText] = useState("");
   const [expanded, setExpanded] = useState(false);
@@ -1614,7 +1709,7 @@ function FollowUpBar({
   const handleSubmit = () => {
     const trimmed = text.trim();
     if (!trimmed) return;
-    onSubmit(trimmed);
+    onSubmit(messageId, trimmed);
     setText("");
     setExpanded(false);
   };
@@ -1624,7 +1719,7 @@ function FollowUpBar({
     if (!trimmed || saving) return;
     try {
       setSaving(true);
-      await onSave(trimmed);
+      await onSave(messageId, trimmed);
       setText("");
       requestAnimationFrame(() => inputRef.current?.focus());
     } finally {
@@ -1675,17 +1770,19 @@ function FollowUpBar({
     }
   };
 
+  const savedSummaryLabel = savedChatMemoryNotes.length === 1
+    ? "Saved in this chat"
+    : `${savedChatMemoryNotes.length} saved in this chat`;
+
   const savedMemoryStatus = savedChatMemoryNotes.length > 0 ? (
     <>
       <span className="ric-followup__memory-pill" title={savedChatMemoryNotes.join("\n")}>
-        {savedChatMemoryNotes.length === 1
-          ? "Saved in this chat"
-          : `${savedChatMemoryNotes.length} saved in this chat`}
+        {savedSummaryLabel}
       </span>
       <button
         type="button"
         className="ric-followup__clear"
-        onClick={onClearSaved}
+        onClick={() => onClearSaved(messageId)}
       >
         Clear saved
       </button>
@@ -1694,7 +1791,7 @@ function FollowUpBar({
 
   if (!expanded) {
     return (
-      <div className={`ric-followup${savedMemoryStatus ? " ric-followup--collapsed" : ""}`}>
+      <div className={`ric-followup${savedMemoryStatus ? " ric-followup--collapsed" : ""}`} data-followup-message-id={messageId}>
         <button
           type="button"
           className="ric-followup__trigger"
@@ -1712,7 +1809,8 @@ function FollowUpBar({
   }
 
   return (
-    <div className="ric-followup">
+    <div className="ric-followup ric-followup--expanded" data-followup-message-id={messageId}>
+      <div className="ric-followup__composer">
       <input
         ref={inputRef}
         type="text"
@@ -1735,7 +1833,6 @@ function FollowUpBar({
       >
         {saving ? "Saving..." : "Save"}
       </button>
-      {savedMemoryStatus}
       <button
         ref={submitButtonRef}
         type="button"
@@ -1746,6 +1843,27 @@ function FollowUpBar({
       >
         Send
       </button>
+      </div>
+      {savedChatMemoryNotes.length > 0 && (
+        <div className="ric-followup__saved">
+          <div className="ric-followup__saved-header">
+            <div className="ric-followup__saved-summary">
+              <span className="ric-followup__saved-title">Saved follow-ups</span>
+              <span className="ric-followup__saved-count">{savedSummaryLabel}</span>
+            </div>
+            <button type="button" className="ric-followup__clear" onClick={() => onClearSaved(messageId)}>Clear saved</button>
+          </div>
+          <ul className="ric-followup__saved-list">
+            {savedChatMemoryNotes.map((note, index) => (
+              <li key={`${messageId}-saved-${index}`} className="ric-followup__saved-item">
+                <span className="ric-followup__saved-order">{index + 1}.</span>
+                <span className="ric-followup__saved-text">{note}</span>
+                <button type="button" aria-label={`Delete saved follow-up ${index + 1}`} className="ric-followup__delete" onClick={() => onDeleteSaved(messageId, index)}>×</button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
     </div>
   );
 }

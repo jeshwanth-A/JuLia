@@ -35,7 +35,9 @@ class _InteractiveAgentManager:
         self.calls: list[dict[str, object]] = []
 
     def respond(self, query: str, context):
-        interaction_state = dict(getattr(context, "response_interaction_state", {}) or {})
+        interaction_state = dict(
+            getattr(context, "response_interaction_state", {}) or {}
+        )
         selected_tool_ids = list(getattr(context, "selected_tool_ids", []) or [])
         self.calls.append(
             {
@@ -45,7 +47,9 @@ class _InteractiveAgentManager:
                 "continuation": dict(getattr(context, "continuation", {}) or {}),
             }
         )
-        response_text = "Follow-up response." if interaction_state else "Initial response."
+        response_text = (
+            "Follow-up response." if interaction_state else "Initial response."
+        )
         return {
             "response": response_text,
             "status": "complete",
@@ -55,7 +59,9 @@ class _InteractiveAgentManager:
 
 
 class _ToolManagerStub:
-    def __init__(self, context_store: ContextStore, *, tool_ids: list[str] | None = None) -> None:
+    def __init__(
+        self, context_store: ContextStore, *, tool_ids: list[str] | None = None
+    ) -> None:
         self.context_store = context_store
         self._tool_ids = list(tool_ids or [])
 
@@ -123,7 +129,9 @@ def test_phase4_agent_service_query_persists_response_interaction(
     )
 
     latest_turn = runtime.turn_kernel.get_latest_turn("session.phase4.response")
-    work_item = runtime.tool_manager.context_store.get_work_item(payload["work_item_id"])
+    work_item = runtime.tool_manager.context_store.get_work_item(
+        payload["work_item_id"]
+    )
     interaction = payload["response_interaction"]
     continuity = runtime.turn_kernel.build_turn_continuity("session.phase4.response")
 
@@ -133,21 +141,22 @@ def test_phase4_agent_service_query_persists_response_interaction(
     assert interaction["work_item_id"] == payload["work_item_id"]
     assert interaction["work_item_ref"] == payload["work_item_ref"]
     assert interaction["state"]["selected_tool_ids"] == ["alpha"]
-    assert interaction["title"] == "Choose how to proceed"
+    assert interaction["title"] == "How should Forge handle this?"
+    assert interaction["interaction_phase"] == "preflight"
     assert interaction["rehydrate"]["work_item_ref"] == payload["work_item_ref"]
-    assert any(
-        block["block_id"] == "steer.tools" for block in interaction["blocks"]
-    )
+    assert any(block["block_id"] == "steer.tools" for block in interaction["blocks"])
     assert work_item is not None
     assert work_item.response_interaction["work_item_id"] == payload["work_item_id"]
     assert latest_turn is not None
     assert latest_turn.status == TurnStatus.COMPLETE
-    assert latest_turn.intent_frame["turn_outcome"]["response_interaction"][
-        "work_item_id"
-    ] == payload["work_item_id"]
-    assert continuity["latest_response_interaction"]["work_item_id"] == payload[
-        "work_item_id"
-    ]
+    assert (
+        latest_turn.intent_frame["turn_outcome"]["response_interaction"]["work_item_id"]
+        == payload["work_item_id"]
+    )
+    assert (
+        continuity["latest_response_interaction"]["work_item_id"]
+        == payload["work_item_id"]
+    )
     assert continuity["latest_response_interaction_state"]["selected_tool_ids"] == [
         "alpha"
     ]
@@ -189,7 +198,9 @@ def test_phase4_api_routes_apply_and_continue_response_interaction(
     )
     assert current_response.status_code == 200, current_response.text
     current_payload = current_response.json()
-    assert current_payload["response_interaction"]["schema"] == "response_interaction_v1"
+    assert (
+        current_payload["response_interaction"]["schema"] == "response_interaction_v1"
+    )
 
     apply_response = client.post(
         "/api/agent/interactions/apply",
@@ -208,7 +219,9 @@ def test_phase4_api_routes_apply_and_continue_response_interaction(
     assert apply_response.status_code == 200, apply_response.text
     apply_payload = apply_response.json()
     assert apply_payload["response_interaction"]["state"]["response_detail"] == "deep"
-    assert apply_payload["response_interaction"]["state"]["refinement_focus"] == "shorter"
+    assert (
+        apply_payload["response_interaction"]["state"]["refinement_focus"] == "shorter"
+    )
 
     continue_response = client.post(
         "/api/agent/interactions/continue",
@@ -253,5 +266,39 @@ def test_phase4_api_routes_apply_and_continue_response_interaction(
         "manual_preflight_applied": True,
         "prompt_supplied": False,
     }
+
+
+def test_phase4_continue_with_recommendations_resumes_execution(
+    monkeypatch,
+    tmp_path: Path,
+) -> None:
+    runtime = _RuntimeStub(tmp_path, tool_ids=["alpha"])
+    monkeypatch.setattr(agent_service_module, "get_runtime", lambda: runtime)
+    service = AgentService(
+        turn_kernel=runtime.turn_kernel,
+        proposal_manager=runtime.proposal_manager,
+        task_graph_service=runtime.task_graph_service,
+    )
+
+    payload = service.query(
+        "Draft the next step.",
+        {
+            "session_id": "session.phase4.recommend",
+            "selected_tool_ids": ["alpha"],
+            "query_mode": "user_choose",
+        },
+    )
+
+    continue_payload = service.continue_response_interaction(
+        {
+            "session_id": "session.phase4.recommend",
+            "turn_id": payload["turn_id"],
+            "action_id": "action.proceed_with_recommendations",
+            "state": payload["response_interaction"]["recommended_state"],
+        }
+    )
+
+    assert continue_payload["response_interaction"] is None
+    assert runtime.agent_manager.calls[-1]["query"] == "Draft the next step."
 
     clear_service_container()

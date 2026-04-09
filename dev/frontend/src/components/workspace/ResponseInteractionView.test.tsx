@@ -6,13 +6,13 @@ import { ResponseInteractionView } from "./ResponseInteractionView";
 import type { ResponseInteractionCanvas } from "@/types/interaction";
 
 describe("ResponseInteractionView", () => {
-  it("shows Submit changes only after the user edits the recommended state and resets on canvas changes", () => {
+  it("shows Use my selections only after the user edits the recommended state and resets on canvas changes", () => {
     const onSubmit = vi.fn();
     const canvas: ResponseInteractionCanvas = {
       canvas_id: "canvas.dirty",
       session_id: "session.dirty",
       turn_id: "turn.dirty",
-      title: "Confirm tools",
+      title: "Approve tools for this step",
       blocks: [
         {
           block_id: "tools",
@@ -30,12 +30,12 @@ describe("ResponseInteractionView", () => {
       actions: [
         {
           action_id: "action.recommend",
-          label: "Proceed with agent recommendations",
+          label: "Go with Forge's picks",
           action_type: "submit_with_recommendations",
         },
         {
           action_id: "action.continue",
-          label: "Submit changes",
+          label: "Use my selections",
           action_type: "continue_with_selection",
         },
       ],
@@ -45,11 +45,11 @@ describe("ResponseInteractionView", () => {
 
     const { rerender } = render(<ResponseInteractionView canvas={canvas} onSubmit={onSubmit} />);
 
-    expect(screen.queryByRole("button", { name: "Submit changes" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Use my selections" })).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "beta" }));
 
-    expect(screen.getByRole("button", { name: "Submit changes" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Use my selections" })).toBeInTheDocument();
 
     rerender(
       <ResponseInteractionView
@@ -62,7 +62,7 @@ describe("ResponseInteractionView", () => {
       />,
     );
 
-    expect(screen.queryByRole("button", { name: "Submit changes" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Use my selections" })).not.toBeInTheDocument();
   });
 
   it("toggles canonical multi-select choice groups as array state", () => {
@@ -112,7 +112,7 @@ describe("ResponseInteractionView", () => {
       canvas_id: "canvas.recommend",
       session_id: "session.recommend",
       turn_id: "turn.recommend",
-      title: "Needs approval",
+      title: "Quick check before continuing",
       blocks: [
         {
           block_id: "tools",
@@ -130,12 +130,12 @@ describe("ResponseInteractionView", () => {
       actions: [
         {
           action_id: "action.recommend",
-          label: "Proceed with agent recommendations",
+          label: "Go with Forge's picks",
           action_type: "submit_with_recommendations",
         },
         {
           action_id: "action.continue",
-          label: "Submit changes",
+          label: "Use my selections",
           action_type: "continue_with_selection",
         },
       ],
@@ -147,7 +147,7 @@ describe("ResponseInteractionView", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "beta" }));
     fireEvent.click(
-      screen.getByRole("button", { name: "Proceed with agent recommendations" }),
+      screen.getByRole("button", { name: "Go with Forge's picks" }),
     );
 
     expect(onSubmit).toHaveBeenCalledWith(
@@ -177,5 +177,38 @@ describe("ResponseInteractionView", () => {
     render(<ResponseInteractionView canvas={canvas} />);
 
     expect(screen.getByText("3 refs")).toBeInTheDocument();
+  });
+
+  it("does not render hidden reminder text from the interaction canvas", () => {
+    const canvas: ResponseInteractionCanvas = {
+      canvas_id: "canvas.hidden",
+      session_id: "session.hidden",
+      turn_id: "turn.hidden",
+      title: "<system-reminder>Plan Mode</system-reminder>",
+      subtitle: 'Called the Read tool with the following input: {"filePath":"C:/demo.txt"}',
+      blocks: [
+        {
+          block_id: "text.hidden",
+          block_type: "text_block",
+          label: "<system-reminder>hidden</system-reminder>",
+          description: 'Called the Read tool with the following input: {"filePath":"C:/demo.txt"}',
+          content: "Safe visible text.",
+        },
+      ],
+      actions: [
+        {
+          action_id: "action.hidden",
+          label: '<system-reminder>Apply</system-reminder>',
+          action_type: "continue_with_selection",
+        },
+      ],
+      state: {},
+    };
+
+    render(<ResponseInteractionView canvas={canvas} />);
+
+    expect(screen.getByText("Safe visible text.")).toBeInTheDocument();
+    expect(screen.queryByText(/Plan Mode/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Called the Read tool/i)).not.toBeInTheDocument();
   });
 });

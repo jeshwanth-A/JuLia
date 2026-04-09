@@ -42,7 +42,7 @@ _INTERACTION_STATE_DEFAULTS = {
     "refinement_focus": "",
 }
 _EXECUTION_MODES = {"local_files", "ai_tool_live_creation", "dynamic_both"}
-_QUERY_MODES = {"agent_choose", "user_choose"}
+_QUERY_MODES = {"forge_choose", "user_choose"}
 
 _FIRST_PARTY_CRUD_PREFIXES = (
     "create_",
@@ -73,6 +73,10 @@ _CONTINUATION_VERB_PATTERN = re.compile(
     r"widen|wider|narrow|narrower|bigger|smaller|adjust|refine|shift|move)\b",
     re.IGNORECASE,
 )
+_NAME_MEMORY_PATTERN = re.compile(
+    r"\b(?:i am|i'm|my name is|call me)\s+([A-Za-z][A-Za-z .'-]{0,60})",
+    re.IGNORECASE,
+)
 
 
 def _normalize_session_id(value: Any) -> str:
@@ -91,7 +95,9 @@ def _normalize_execution_mode(value: Any) -> str:
 
 def _normalize_query_mode(value: Any) -> str:
     token = str(value or "").strip().lower()
-    return token if token in _QUERY_MODES else "agent_choose"
+    if token == "agent_choose":
+        token = "forge_choose"
+    return token if token in _QUERY_MODES else "forge_choose"
 
 
 def _looks_like_continuation_query(query: str) -> bool:
@@ -121,6 +127,33 @@ def _dedupe_strings(values: Sequence[Any]) -> list[str]:
         seen.add(token)
         rows.append(token)
     return rows
+
+
+def _humanize_token(value: Any) -> str:
+    token = str(value or "").strip()
+    if not token:
+        return ""
+    parts = [part for part in re.split(r"[-_./]+", token) if part]
+    if not parts:
+        return token
+    return " ".join(
+        part.upper() if len(part) <= 3 else part.capitalize() for part in parts
+    )
+
+
+def _remembered_name_from_session_overrides(
+    session_overrides: Mapping[str, Any],
+) -> str:
+    notes = list(session_overrides.get("chat_memory_notes") or [])
+    for note in reversed(notes):
+        match = _NAME_MEMORY_PATTERN.search(str(note or "").strip())
+        if not match:
+            continue
+        candidate = re.split(r"[,.!?;]|\s+(?:and|but|because)\b", match.group(1))[0]
+        remembered = " ".join(candidate.split()).strip(" .,-")
+        if remembered:
+            return remembered
+    return ""
 
 
 def _normalize_output(value: Any) -> Dict[str, Any]:
@@ -882,6 +915,7 @@ class TurnOrchestrator:
                         query=cleaned,
                         turn_intent=decision.turn_intent,
                         capability_snapshot=capability_snapshot,
+                        session_overrides=session_overrides,
                     )
                 payload = {
                     **_mapping_to_dict(decision.direct_output),
@@ -1481,8 +1515,23 @@ class TurnOrchestrator:
         query: str,
         turn_intent: TurnIntent,
         capability_snapshot: Mapping[str, Any],
+        session_overrides: Mapping[str, Any] | None = None,
     ) -> str:
         lowered = str(query or "").strip().lower()
+        remembered_name = _remembered_name_from_session_overrides(
+            _mapping_to_dict(session_overrides)
+        )
+        asks_personal_knowledge = any(
+            token in lowered
+            for token in (
+                "do you know my name",
+                "what is my name",
+                "what's my name",
+                "do you know me",
+                "what do you know about me",
+                "what do you remember about me",
+            )
+        )
         mentions_name = any(
             token in lowered
             for token in (
@@ -1502,11 +1551,51 @@ class TurnOrchestrator:
                 "capabilities",
             )
         ) or lowered in {"help", "/help"}
-        identity_prompt = "I'm JuLia, the agent working inside this workspace."
-        capability_prompt = "I can inspect files, answer questions, make changes in the workspace, and use tools when the task needs them."
+        enabled_tools = _dedupe_strings(
+            list(capability_snapshot.get("enabled_tools") or [])
+        )
+        tool_count = len(enabled_tools)
+        tool_examples = ", ".join(f"`{name}`" for name in enabled_tools[:3])
+        availability = _mapping_to_dict(capability_snapshot.get("current_availability"))
+        tools_available = bool(
+            _mapping_to_dict(availability.get("tools")).get(
+                "available", bool(enabled_tools)
+            )
+        )
+        crud_surfaces = [
+            _humanize_token(
+                item.get("category") or item.get("tool_type") or item.get("name")
+            )
+            for item in list(capability_snapshot.get("first_party_crud_surfaces") or [])
+            if isinstance(item, Mapping)
+        ]
+        crud_surfaces = [item for item in _dedupe_strings(crud_surfaces) if item]
+        identity_prompt = "I'm Forge, the intelligence working inside this workspace."
+        if tools_available and tool_count > 0:
+            capability_prompt = (
+                "Right now I can inspect the workspace, answer questions, and take local action with "
+                f"{tool_count} enabled tool(s)"
+                + (f" like {tool_examples}" if tool_examples else "")
+                + "."
+            )
+        else:
+            capability_prompt = "Right now I can inspect the workspace and answer questions, but no action tools are enabled for this turn."
+        if crud_surfaces:
+            capability_prompt += (
+                " I can also work with built-in workspace records like "
+                + ", ".join(crud_surfaces[:3])
+                + "."
+            )
         approval_prompt = "If something needs approval, like a destructive action, an external action, or delegated work, I'll ask before I do it."
         if lowered in {"hi", "hello", "hey"}:
-            return f"Hi. {identity_prompt} {capability_prompt}"
+            return "Hi. I'm Forge."
+        if asks_personal_knowledge:
+            if remembered_name:
+                return f"Yes. You told me your name is {remembered_name}."
+            return (
+                "Not yet. I only know your name or personal details if you tell me in this workspace, "
+                "and I don't currently have that information."
+            )
         if mentions_name and mentions_capabilities:
             return f"{identity_prompt} {capability_prompt} {approval_prompt}"
         if mentions_name:
@@ -1514,7 +1603,7 @@ class TurnOrchestrator:
         if mentions_capabilities:
             return f"{identity_prompt} {capability_prompt} {approval_prompt}"
         if turn_intent.primary_class == TurnClass.META:
-            return f"{identity_prompt} {capability_prompt} Tell me what you want to do and I'll take the next useful step."
+            return identity_prompt
         return "I can help. Tell me the outcome you want and I'll take the next useful step."
 
     def _proposal_required_response_text(

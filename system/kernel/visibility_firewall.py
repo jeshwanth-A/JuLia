@@ -20,6 +20,19 @@ _SYSTEM_REMINDER_BLOCK_RE = re.compile(
     r"<system-reminder>[\s\S]*?</system-reminder>",
     re.IGNORECASE,
 )
+_INTERNAL_PLANNER_BLOCK_RE = re.compile(
+    r"<internal-planner>[\s\S]*?</internal-planner>",
+    re.IGNORECASE,
+)
+_INTERNAL_TRACE_LINE_RE = re.compile(
+    r"^\s*Called the [\w .-]+ tool with the following input:.*$",
+    re.IGNORECASE | re.MULTILINE,
+)
+_PLAN_MODE_LINE_RE = re.compile(r"^\s*PLAN MODE:.*$", re.IGNORECASE | re.MULTILINE)
+_INTERNAL_NOTE_LINE_RE = re.compile(
+    r"^\s*\[(?:SYSTEM NOTE|INTERNAL)\].*$",
+    re.IGNORECASE | re.MULTILINE,
+)
 _WHITESPACE_RE = re.compile(r"[ \t]+")
 _BLANK_LINE_RE = re.compile(r"\n{3,}")
 
@@ -34,9 +47,16 @@ class VisibilityFirewall:
         """Strip hidden reminders and normalize user-visible text."""
         text = str(value or "")
         text = _SYSTEM_REMINDER_BLOCK_RE.sub("", text)
+        text = _INTERNAL_PLANNER_BLOCK_RE.sub("", text)
+        text = _INTERNAL_TRACE_LINE_RE.sub("", text)
+        text = _PLAN_MODE_LINE_RE.sub("", text)
+        text = _INTERNAL_NOTE_LINE_RE.sub("", text)
         text = text.replace("<system-reminder>", "").replace("</system-reminder>", "")
+        text = text.replace("<internal-planner>", "").replace("</internal-planner>", "")
         text = text.replace("\r\n", "\n").replace("\r", "\n")
-        text = "\n".join(_WHITESPACE_RE.sub(" ", line).rstrip() for line in text.split("\n"))
+        text = "\n".join(
+            _WHITESPACE_RE.sub(" ", line).rstrip() for line in text.split("\n")
+        )
         text = _BLANK_LINE_RE.sub("\n\n", text)
         return text.strip()
 
@@ -62,7 +82,11 @@ class VisibilityFirewall:
             tool_calls = self._coerce_object_list(raw_step.get("tool_calls"))
             observations = self._coerce_object_list(raw_step.get("observations"))
             tool_name = self._primary_tool_name(tool_calls, observations)
-            status = "failed" if any(not bool(obs.get("success")) for obs in observations) else "completed"
+            status = (
+                "failed"
+                if any(not bool(obs.get("success")) for obs in observations)
+                else "completed"
+            )
             description = self._step_description(tool_name, observations)
             result_type = self._result_type(tool_name, observations)
             metadata = self._step_metadata(tool_calls, observations)
@@ -85,7 +109,10 @@ class VisibilityFirewall:
             observations = self._coerce_object_list(raw_step.get("observations"))
             fallback_tool_name = self._primary_tool_name(tool_calls, observations)
             for observation in observations:
-                tool_name = str(observation.get("tool_name", "") or fallback_tool_name).strip() or fallback_tool_name
+                tool_name = (
+                    str(observation.get("tool_name", "") or fallback_tool_name).strip()
+                    or fallback_tool_name
+                )
                 result = observation.get("result")
                 payload: Dict[str, Any] = {
                     "step_id": f"step_{index}",
@@ -126,15 +153,21 @@ class VisibilityFirewall:
         for index, raw_step in enumerate(self._coerce_object_list(raw_steps), start=1):
             tool_calls = self._coerce_object_list(raw_step.get("tool_calls"))
             observations = self._coerce_object_list(raw_step.get("observations"))
-            public_step = public_steps[index - 1] if index - 1 < len(public_steps) else None
+            public_step = (
+                public_steps[index - 1] if index - 1 < len(public_steps) else None
+            )
             compat_steps.append(
                 self.sanitize_mapping(
                     {
                         "step_id": f"step_{index}",
-                        "tool_name": public_step.tool_name if public_step else self._primary_tool_name(tool_calls, observations),
+                        "tool_name": public_step.tool_name
+                        if public_step
+                        else self._primary_tool_name(tool_calls, observations),
                         "status": public_step.status if public_step else "completed",
                         "description": public_step.description if public_step else "",
-                        "result_type": public_step.result_type.value if public_step else StepResultType.DATA.value,
+                        "result_type": public_step.result_type.value
+                        if public_step
+                        else StepResultType.DATA.value,
                         "tool_calls": [
                             {"name": str(call.get("name", "")).strip()}
                             for call in tool_calls
@@ -142,11 +175,15 @@ class VisibilityFirewall:
                         ],
                         "observations": [
                             {
-                                "tool_name": str(observation.get("tool_name", "")).strip()
+                                "tool_name": str(
+                                    observation.get("tool_name", "")
+                                ).strip()
                                 or self._primary_tool_name(tool_calls, observations),
                                 "success": bool(observation.get("success")),
                                 "error": self._short_error(observation.get("error")),
-                                "result": self._safe_result_snapshot(observation.get("result")),
+                                "result": self._safe_result_snapshot(
+                                    observation.get("result")
+                                ),
                             }
                             for observation in observations
                         ],
@@ -246,11 +283,21 @@ class VisibilityFirewall:
             if isinstance(result, Mapping):
                 if any(key in result for key in ("file_id", "path", "download_url")):
                     return StepResultType.FILE
-                if any(key in result for key in ("vision_id", "image_url", "thumbnail_url")):
+                if any(
+                    key in result for key in ("vision_id", "image_url", "thumbnail_url")
+                ):
                     return StepResultType.VISION
                 if any(
                     key in result
-                    for key in ("deleted", "created", "updated", "applied", "registered", "enabled", "disabled")
+                    for key in (
+                        "deleted",
+                        "created",
+                        "updated",
+                        "applied",
+                        "registered",
+                        "enabled",
+                        "disabled",
+                    )
                 ):
                     return StepResultType.STATUS
 
@@ -274,8 +321,14 @@ class VisibilityFirewall:
         metadata: Dict[str, Any] = {
             "tool_names": tool_names,
             "observation_count": len(observations),
-            "success_count": sum(1 for observation in observations if bool(observation.get("success"))),
-            "failure_count": sum(1 for observation in observations if not bool(observation.get("success"))),
+            "success_count": sum(
+                1 for observation in observations if bool(observation.get("success"))
+            ),
+            "failure_count": sum(
+                1
+                for observation in observations
+                if not bool(observation.get("success"))
+            ),
         }
         for observation in observations:
             result = observation.get("result")
@@ -290,8 +343,11 @@ class VisibilityFirewall:
             return None
         for key in ("count", "total_count", "total"):
             if key in result:
+                raw_count = result.get(key)
+                if raw_count is None:
+                    continue
                 try:
-                    return int(result.get(key))
+                    return int(raw_count)
                 except Exception:
                     return None
         for key in ("tools", "agents", "files", "visions", "views", "items"):

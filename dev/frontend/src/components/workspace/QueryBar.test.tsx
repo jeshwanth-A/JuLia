@@ -366,4 +366,108 @@ describe("QueryBar", () => {
     expect(await screen.findByText(/Unsupported file type: archive\.zip\./)).toBeInTheDocument();
     expect(onSubmit).not.toHaveBeenCalled();
   });
+
+  it("shows interaction phase and response-bar preview chips inside the dock", async () => {
+    const onSubmit = vi.fn();
+    const openFileListener = vi.fn();
+    const runProgramListener = vi.fn();
+    window.addEventListener("ric:open-file", openFileListener as EventListener);
+    window.addEventListener("ric:run-program", runProgramListener as EventListener);
+
+    render(
+      <QueryBar
+        activeInteraction={{
+          canvas_id: "canvas.preview",
+          title: "Turn continuation",
+          subtitle: "Use quick actions below.",
+          interaction_phase: "post_execution",
+          blocks: [
+            {
+              block_id: "file.preview",
+              block_type: "file_preview",
+              label: "File",
+              description: "src/main.py",
+              metadata: { path: "src/main.py" },
+            },
+            {
+              block_id: "program.preview",
+              block_type: "program_preview",
+              label: "Program",
+              description: "scripts/build.sh",
+              metadata: { path: "scripts/build.sh", program_id: "program-1" },
+            },
+          ],
+          response_bar: {
+            workspace_preview_refs: ["workspace/previews/latest"],
+            saved_view_refs: ["saved-view-1"],
+            viewport_preview_refs: ["viewport-preview-1"],
+          },
+        }}
+        onSubmit={onSubmit}
+      />,
+    );
+
+    await waitFor(() => expect(mockedListTools).toHaveBeenCalled());
+
+    expect(screen.getByText("Here's where things stand")).toBeInTheDocument();
+    expect(screen.getByText("Workspace preview")).toBeInTheDocument();
+    expect(screen.getByText("Saved view")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByTitle("src/main.py"));
+    fireEvent.click(screen.getByTitle("scripts/build.sh"));
+
+    expect(openFileListener).toHaveBeenCalledTimes(1);
+    const openFileEvent = openFileListener.mock.calls[0]?.[0] as CustomEvent;
+    expect(openFileEvent.detail).toMatchObject({ path: "src/main.py" });
+
+    expect(runProgramListener).toHaveBeenCalledTimes(1);
+    const runProgramEvent = runProgramListener.mock.calls[0]?.[0] as CustomEvent;
+    expect(runProgramEvent.detail).toMatchObject({ path: "scripts/build.sh", program_id: "program-1" });
+
+    window.removeEventListener("ric:open-file", openFileListener as EventListener);
+    window.removeEventListener("ric:run-program", runProgramListener as EventListener);
+  });
+
+  it("collapses and expands dock interaction details", async () => {
+    render(
+      <QueryBar
+        activeInteraction={{
+          canvas_id: "canvas.collapse",
+          title: "How should Forge handle this?",
+          subtitle: "You're steering this one.",
+          interaction_phase: "preflight",
+          blocks: [
+            {
+              block_id: "summary.interaction",
+              block_type: "text_block",
+              label: "Forge's take",
+              description: "Pick the approach that works best.",
+            },
+          ],
+          actions: [
+            {
+              action_id: "action.proceed_with_recommendations",
+              label: "Go with Forge's picks",
+              action_type: "submit_with_recommendations",
+            },
+          ],
+          state: {},
+          recommended_state: {},
+        }}
+        onSubmit={vi.fn()}
+      />,
+    );
+
+    await waitFor(() => expect(mockedListTools).toHaveBeenCalled());
+
+    expect(screen.getByRole("button", { name: "Hide details" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Go with Forge's picks" })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Hide details" }));
+    expect(screen.getByRole("button", { name: "Show details" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Go with Forge's picks" })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Show details" }));
+    expect(screen.getByRole("button", { name: "Go with Forge's picks" })).toBeInTheDocument();
+  });
 });

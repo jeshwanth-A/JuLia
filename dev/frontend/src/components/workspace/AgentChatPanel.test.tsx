@@ -10,6 +10,8 @@ const setResourceSubTabMock = vi.hoisted(() => vi.fn());
 const setSidebarOpenMock = vi.hoisted(() => vi.fn());
 const setSidebarTabMock = vi.hoisted(() => vi.fn());
 const setStoreOverlayOpenMock = vi.hoisted(() => vi.fn());
+const setInteractionFileRequestMock = vi.hoisted(() => vi.fn());
+const setInteractionProgramRequestMock = vi.hoisted(() => vi.fn());
 const bindSessionToProjectMock = vi.hoisted(() => vi.fn());
 const workspaceStateMock = vi.hoisted(() => ({
   currentProjectId: null as string | null,
@@ -145,6 +147,8 @@ vi.mock("@/hooks/useAgent", () => ({
 }));
 
 vi.mock("./WorkspaceEventContexts", () => ({
+  RIC_OPEN_FILE_EVENT: "ric:open-file",
+  RIC_RUN_PROGRAM_EVENT: "ric:run-program",
   RUNTIME_FILES_CHANGED_EVENT: "julia:runtime-files-changed",
   SETTINGS_CHANGED_EVENT: "julia:settings-changed",
   useAgentContext: () => ({ registerDrawHandler: () => () => {} }),
@@ -159,6 +163,8 @@ vi.mock("./WorkspaceStateContext", () => ({
     setSidebarOpen: setSidebarOpenMock,
     setSidebarTab: setSidebarTabMock,
     setStoreOverlayOpen: setStoreOverlayOpenMock,
+    setInteractionFileRequest: setInteractionFileRequestMock,
+    setInteractionProgramRequest: setInteractionProgramRequestMock,
   }),
 }));
 
@@ -172,13 +178,51 @@ vi.mock("./QueryBar", () => ({
     onSubmit,
     onChangeQueryMode,
     submitDisabled,
+    activeInteraction,
+    onInteractionSubmit,
   }: {
     inputId: string;
     onSubmit: (value: string) => void;
     onChangeQueryMode?: (mode: string) => void;
     submitDisabled?: boolean;
+    activeInteraction?: {
+      title?: string;
+      state?: Record<string, unknown>;
+      recommended_state?: Record<string, unknown>;
+      actions?: Array<{ action_id: string; action_type?: string; label?: string }>;
+    } | null;
+    onInteractionSubmit?: (
+      canvas: {
+        title?: string;
+        state?: Record<string, unknown>;
+        recommended_state?: Record<string, unknown>;
+        actions?: Array<{ action_id: string; action_type?: string; label?: string }>;
+      },
+      action: { action_id: string; action_type?: string; label?: string },
+      state: Record<string, unknown>,
+    ) => void;
   }) => (
     <div data-testid={inputId}>
+      {activeInteraction?.title ? <div>{activeInteraction.title}</div> : null}
+      {Array.isArray(activeInteraction?.actions)
+        ? activeInteraction.actions.map((action) => (
+            <button
+              key={`dock-${action.action_id}`}
+              type="button"
+              onClick={() =>
+                onInteractionSubmit?.(
+                  activeInteraction,
+                  action,
+                  action.action_type === "submit_with_recommendations"
+                    ? { ...(activeInteraction.recommended_state || {}) }
+                    : { selected_route_id: "recovery" },
+                )
+              }
+            >
+              {action.label || action.action_id}
+            </button>
+          ))
+        : null}
       <button onClick={() => onChangeQueryMode?.("forge_choose")} type="button">
         Forge chooses
       </button>
@@ -374,6 +418,46 @@ vi.mock("./MessageRenderer", () => ({
   },
 }));
 
+vi.mock("./ResponseInteractionView", () => ({
+  ResponseInteractionView: ({
+    canvas,
+    onSubmit,
+  }: {
+    canvas: {
+      title?: string;
+      session_id?: string;
+      turn_id?: string;
+      work_item_id?: string;
+      state?: Record<string, unknown>;
+      recommended_state?: Record<string, unknown>;
+      actions?: Array<{ action_id: string; action_type?: string; label?: string }>;
+    };
+    onSubmit?: (action: { action_id: string; action_type?: string }, state: Record<string, unknown>) => void;
+  }) => (
+    <div>
+      {canvas.title ? <div>{canvas.title}</div> : null}
+      {Array.isArray(canvas.actions)
+        ? canvas.actions.map((action) => (
+            <button
+              key={action.action_id}
+              type="button"
+              onClick={() =>
+                onSubmit?.(
+                  action,
+                  action.action_type === "submit_with_recommendations"
+                    ? { ...(canvas.recommended_state || {}) }
+                    : { selected_route_id: "recovery" },
+                )
+              }
+            >
+              {action.label || action.action_id}
+            </button>
+          ))
+        : null}
+    </div>
+  ),
+}));
+
 vi.mock("./PermissionDialog", () => ({
   PermissionDialog: () => null,
 }));
@@ -445,6 +529,8 @@ describe("AgentChatPanel", () => {
     setSidebarOpenMock.mockClear();
     setSidebarTabMock.mockClear();
     setStoreOverlayOpenMock.mockClear();
+    setInteractionFileRequestMock.mockClear();
+    setInteractionProgramRequestMock.mockClear();
     bindSessionToProjectMock.mockClear();
     workspaceStateMock.currentProjectId = null;
   });
@@ -575,6 +661,37 @@ describe("AgentChatPanel", () => {
     expect(screen.getAllByRole("button", { name: /Add a follow-up/i })).toHaveLength(2);
   });
 
+  it("keeps saved follow-ups scoped to the assistant message they were added from", async () => {
+    openCodeContextMock.state.messages = [
+      { id: "msg-1", role: "assistant", agent: "build", time: { created: 1 } },
+      { id: "msg-2", role: "assistant", agent: "build", time: { created: 2 } },
+    ];
+    openCodeContextMock.state.parts = new Map([
+      ["msg-1", []],
+      ["msg-2", []],
+    ]);
+
+    render(<AgentChatPanel />);
+
+    await screen.findAllByText("hidden:expanded");
+
+    const followUpTriggers = screen.getAllByRole("button", { name: /Add a follow-up/i });
+    fireEvent.click(followUpTriggers[0]);
+    fireEvent.change(screen.getByPlaceholderText("Add context, ask a follow-up, or refine..."), {
+      target: { value: "Remember I prefer short summaries." },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+
+    await waitFor(() => {
+      expect(screen.getByText("Saved in this chat")).toBeInTheDocument();
+    });
+
+    const messageBars = Array.from(document.querySelectorAll("[data-followup-message-id]"));
+    expect(messageBars).toHaveLength(2);
+    expect(messageBars[0]?.textContent).toContain("Saved in this chat");
+    expect(messageBars[1]?.textContent).not.toContain("Saved in this chat");
+  });
+
   it("opens the sessions sidebar for /sessions", async () => {
     render(<AgentChatPanel />);
 
@@ -674,6 +791,60 @@ describe("AgentChatPanel", () => {
     });
   });
 
+  it("continues with recommended interaction state when proceeding with agent recommendations", async () => {
+    juliaAgentMock.messages = [
+      {
+        id: "assistant-approval",
+        queryId: 1,
+        role: "assistant",
+        text: "Approval needed.",
+        createdAt: "2026-03-31T00:00:00.000Z",
+        annotations: [
+          {
+            schema: "response_interaction_v1",
+            canvas_id: "canvas-approval",
+            session_id: "session-interaction",
+            turn_id: "turn-interaction",
+            work_item_id: "work-item-interaction",
+            title: "Quick check before continuing",
+            blocks: [],
+            actions: [
+              {
+                action_id: "action.proceed_with_recommendations",
+                label: "Go with Forge's picks",
+                action_type: "submit_with_recommendations",
+              },
+            ],
+            state: { selected_route_id: "local_artifact" },
+            recommended_state: { selected_route_id: "local_artifact" },
+          },
+        ],
+      },
+    ];
+    continueResponseInteractionMock.mockResolvedValueOnce({
+      response: "Recommended follow-up.",
+      steps: [],
+      response_interaction: null,
+    });
+
+    render(<AgentChatPanel />);
+
+    await screen.findByText("Quick check before continuing");
+
+    fireEvent.click(screen.getByRole("button", { name: "Go with Forge's picks" }));
+
+    await waitFor(() => {
+      expect(continueResponseInteractionMock).toHaveBeenCalledWith({
+        session_id: "session-interaction",
+        turn_id: "turn-interaction",
+        work_item_id: "work-item-interaction",
+        action_id: "action.proceed_with_recommendations",
+        state: { selected_route_id: "local_artifact" },
+      });
+      expect(applyResponseInteractionMock).not.toHaveBeenCalled();
+    });
+  });
+
   it("sends the selected query mode in Forge chat context", async () => {
     render(<AgentChatPanel />);
 
@@ -693,7 +864,7 @@ describe("AgentChatPanel", () => {
     );
   });
 
-  it("keeps saved follow-up notes active across later sends until cleared", async () => {
+  it("applies saved follow-ups only when sending from that message bar", async () => {
     render(<AgentChatPanel />);
 
     await screen.findByText("hidden:expanded");
@@ -720,12 +891,13 @@ describe("AgentChatPanel", () => {
         expect.objectContaining({
           session_overrides: expect.objectContaining({
             chat_memory_notes: ["Remember I prefer short summaries."],
+            follow_up_anchor: expect.objectContaining({
+              message_id: "msg-1",
+            }),
           }),
         }),
       );
     });
-
-    expect(screen.getByText("Saved in this chat")).toBeInTheDocument();
 
     fireEvent.click(screen.getByLabelText("workspace-query-input-submit"));
 
@@ -742,7 +914,7 @@ describe("AgentChatPanel", () => {
     });
   });
 
-  it("lets the user clear saved follow-up notes before the next send", async () => {
+  it("lets the user clear saved follow-up notes for one message", async () => {
     render(<AgentChatPanel />);
 
     await screen.findByText("hidden:expanded");
@@ -775,7 +947,7 @@ describe("AgentChatPanel", () => {
     expect(context.session_overrides?.chat_memory_notes).toBeUndefined();
   });
 
-  it("sends all saved follow-up notes alongside the current message", async () => {
+  it("shows saved follow-up items in append order and sends them together", async () => {
     render(<AgentChatPanel />);
 
     await screen.findByText("hidden:expanded");
@@ -799,6 +971,11 @@ describe("AgentChatPanel", () => {
       expect(screen.getByText("2 saved in this chat")).toBeInTheDocument();
     });
 
+    expect(screen.getByText("1.")).toBeInTheDocument();
+    expect(screen.getByText("Remember I prefer short summaries.")).toBeInTheDocument();
+    expect(screen.getByText("2.")).toBeInTheDocument();
+    expect(screen.getByText("Keep the tone direct.")).toBeInTheDocument();
+
     fireEvent.change(screen.getByPlaceholderText("Add context, ask a follow-up, or refine..."), {
       target: { value: "Use that for this answer." },
     });
@@ -813,10 +990,48 @@ describe("AgentChatPanel", () => {
               "Remember I prefer short summaries.",
               "Keep the tone direct.",
             ],
+            follow_up_anchor: expect.objectContaining({
+              message_id: "msg-1",
+            }),
           }),
         }),
       );
     });
+  });
+
+  it("lets the user delete a single saved follow-up item", async () => {
+    render(<AgentChatPanel />);
+
+    await screen.findByText("hidden:expanded");
+
+    fireEvent.click(screen.getByRole("button", { name: /Add a follow-up/i }));
+    fireEvent.change(screen.getByPlaceholderText("Add context, ask a follow-up, or refine..."), {
+      target: { value: "Remember I prefer short summaries." },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+
+    await waitFor(() => {
+      expect(screen.getByText("Saved in this chat")).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Save" })).toBeInTheDocument();
+    });
+
+    fireEvent.change(screen.getByPlaceholderText("Add context, ask a follow-up, or refine..."), {
+      target: { value: "Keep the tone direct." },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+
+    await waitFor(() => {
+      expect(screen.getByText("2 saved in this chat")).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByLabelText("Delete saved follow-up 1"));
+
+    await waitFor(() => {
+      expect(screen.getByText("Saved in this chat")).toBeInTheDocument();
+    });
+
+    expect(screen.queryByText("Remember I prefer short summaries.")).not.toBeInTheDocument();
+    expect(screen.getByText("Keep the tone direct.")).toBeInTheDocument();
   });
 
   it("uses Me for user-authored chat messages", async () => {
@@ -859,12 +1074,12 @@ describe("AgentChatPanel", () => {
             session_id: "session-interaction",
             turn_id: "turn-interaction",
             work_item_id: "work-item-interaction",
-            title: "Needs approval",
+            title: "Quick check before continuing",
             blocks: [
               {
                 block_id: "route",
                 block_type: "choice_group",
-                label: "Route",
+                label: "Approach",
                 state_key: "selected_route_id",
                 value: "local_artifact",
                 options: [
@@ -875,8 +1090,13 @@ describe("AgentChatPanel", () => {
             ],
             actions: [
               {
+                action_id: "action.proceed_with_recommendations",
+                label: "Go with Forge's picks",
+                action_type: "submit_with_recommendations",
+              },
+              {
                 action_id: "action.continue",
-                label: "Submit changes",
+                label: "Use my selections",
                 action_type: "continue_with_selection",
               },
             ],
@@ -896,12 +1116,12 @@ describe("AgentChatPanel", () => {
         session_id: "session-interaction",
         turn_id: "turn-interaction",
         work_item_id: "work-item-interaction",
-        title: "Confirm delegated work",
+        title: "Forge wants to delegate this",
         blocks: [],
         actions: [
           {
             action_id: "action.recommend",
-            label: "Proceed with agent recommendations",
+            label: "Go with Forge's picks",
             action_type: "submit_with_recommendations",
           },
         ],
@@ -911,13 +1131,12 @@ describe("AgentChatPanel", () => {
 
     render(<AgentChatPanel />);
 
-    await screen.findByText("Needs approval");
+    await screen.findByText("Quick check before continuing");
 
-    expect(screen.getAllByText("Needs approval")).toHaveLength(1);
+    expect(screen.getAllByText("Quick check before continuing")).toHaveLength(1);
     expect(messageRendererPropsMock.mock.calls[0]?.[0]?.annotations).toBeUndefined();
 
-    fireEvent.click(screen.getByRole("button", { name: "Delegate" }));
-    fireEvent.click(screen.getAllByLabelText("continue-interaction").at(-1)!);
+    fireEvent.click(screen.getByRole("button", { name: "Use my selections" }));
 
     await waitFor(() => {
       expect(continueResponseInteractionMock).toHaveBeenCalledWith({
@@ -927,10 +1146,10 @@ describe("AgentChatPanel", () => {
         action_id: "action.continue",
         state: { selected_route_id: "recovery" },
       });
-      expect(screen.getByRole("button", { name: "Proceed with agent recommendations" })).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Go with Forge's picks" })).toBeInTheDocument();
     });
 
-    expect(screen.queryByText("Needs approval")).not.toBeInTheDocument();
+    expect(screen.queryByText("Quick check before continuing")).not.toBeInTheDocument();
   });
 
   it("renders the workspace transcript and command composer surfaces", async () => {
@@ -949,6 +1168,69 @@ describe("AgentChatPanel", () => {
     expect(screen.getByText("Build")).toBeInTheDocument();
     expect(screen.getByTestId("workspace-query-input")).toBeInTheDocument();
     expect(screen.getByLabelText("workspace-query-input-submit")).toBeInTheDocument();
+  });
+
+  it("routes file preview events into the files panel", async () => {
+    render(<AgentChatPanel />);
+
+    window.dispatchEvent(new CustomEvent("ric:open-file", {
+      detail: { path: "src/app/page.tsx" },
+    }));
+
+    await waitFor(() => {
+      expect(setContextOpenMock).toHaveBeenCalledWith(true);
+      expect(setResourceSubTabMock).toHaveBeenCalledWith("files");
+      expect(setInteractionFileRequestMock).toHaveBeenCalledWith(
+        expect.objectContaining({ path: "src/app/page.tsx" }),
+      );
+    });
+  });
+
+  it("routes program preview events into the programs panel", async () => {
+    render(<AgentChatPanel />);
+
+    window.dispatchEvent(new CustomEvent("ric:run-program", {
+      detail: { path: "scripts/build.js", program_id: "file-123" },
+    }));
+
+    await waitFor(() => {
+      expect(setContextOpenMock).toHaveBeenCalledWith(true);
+      expect(setResourceSubTabMock).toHaveBeenCalledWith("programs");
+      expect(setInteractionProgramRequestMock).toHaveBeenCalledWith(
+        expect.objectContaining({ path: "scripts/build.js", programId: "file-123" }),
+      );
+    });
+  });
+
+  it("renders the integrated interaction dock inside the composer region", async () => {
+    juliaAgentMock.messages = [
+      {
+        id: "assistant-interaction-dock",
+        queryId: 1,
+        role: "assistant",
+        text: "Review this.",
+        createdAt: "2026-03-31T00:00:00.000Z",
+        annotations: [
+          {
+            schema: "response_interaction_v1",
+            canvas_id: "canvas-dock",
+            session_id: "session-dock",
+            turn_id: "turn-dock",
+            work_item_id: "work-item-dock",
+            interaction_phase: "post_execution",
+            title: "Here's where things stand",
+            blocks: [],
+            actions: [],
+            state: {},
+          },
+        ],
+      },
+    ];
+
+    render(<AgentChatPanel />);
+
+    await screen.findByText("Here's where things stand");
+    expect(screen.getByText("Here's where things stand")).toBeInTheDocument();
   });
 
   it("surfaces project-loading and workspace errors in the command deck", async () => {

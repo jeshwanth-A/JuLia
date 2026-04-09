@@ -80,6 +80,10 @@ _MULTIMODAL_UNSUPPORTED_ERROR_TOKENS = (
     "does not support images",
     "media type",
 )
+_NAME_MEMORY_PATTERN = re.compile(
+    r"\b(?:i am|i'm|my name is|call me)\s+([A-Za-z][A-Za-z .'-]{0,60})",
+    re.IGNORECASE,
+)
 
 
 @dataclass
@@ -1203,8 +1207,29 @@ class ReactAgent:
             if isinstance(project_profile.get("project_conventions"), dict)
             else {}
         )
+        ephemeral_hints = (
+            dict(personalization.get("ephemeral_session_hints"))
+            if isinstance(personalization.get("ephemeral_session_hints"), dict)
+            else {}
+        )
+        chat_memory_notes = [
+            str(note).strip()
+            for note in list(ephemeral_hints.get("chat_memory_notes") or [])
+            if str(note).strip()
+        ]
+        remembered_name = ""
+        for note in reversed(chat_memory_notes):
+            match = _NAME_MEMORY_PATTERN.search(note)
+            if not match:
+                continue
+            candidate = re.split(r"[,.!?;]|\s+(?:and|but|because)\b", match.group(1))[0]
+            remembered_name = " ".join(candidate.split()).strip(" .,-")
+            if remembered_name:
+                break
 
         known: List[str] = []
+        if remembered_name:
+            known.append(f"you told me your name is {remembered_name}")
         language = str(user_profile.get("language", "") or "").strip()
         if language:
             known.append(f"your visible response language is {language}")
@@ -1227,12 +1252,15 @@ class ReactAgent:
             likely.append("the attached files are probably relevant to the next step")
 
         unknown = [
-            "your personal name or private details unless you tell me",
-            "the exact next outcome you want beyond the visible workspace context",
+            "the exact next outcome you want beyond the visible workspace context"
         ]
+        if not remembered_name:
+            unknown.insert(
+                0, "your personal name or private details unless you tell me"
+            )
 
         lines = [
-            "I'm JuLia, the workspace runtime for this project.",
+            "I'm Forge, the intelligence working inside this workspace.",
             "",
             "Known right now:",
         ]
@@ -1574,7 +1602,7 @@ class ReactAgent:
         return "\n".join(
             [
                 "IDENTITY_BLOCK (julia_identity_v2):",
-                "You are JuLia, a workspace operator for this local JuLia workspace, not a generic assistant.",
+                "You are Forge, the workspace intelligence for this local Forge workspace, not a generic assistant.",
                 "Convert user intent into bounded local actions and durable outputs.",
                 "Inspect first, act locally when intent is clear, and stop at destructive, external, or policy boundaries.",
                 "Prefer current local state, exact paths, and concrete runtime facts over generic advice.",
@@ -1800,7 +1828,7 @@ class ReactAgent:
                 last_error = exc
                 self.last_error = str(exc)
                 if self._is_provider_availability_error(exc):
-                    break
+                    continue
 
         text, clarifiers, test_proposals, custom_tests = self._deterministic_response(
             query=self._latest_user_text(messages),
@@ -2972,8 +3000,8 @@ class ReactAgent:
     ) -> Tuple[str, List[str], List[Dict[str, Any]], List[Dict[str, Any]]]:
         clarifiers = self._build_clarifiers(query)
         response_lines = [
-            "Model providers are unavailable, so I switched to local fallback mode.",
-            "I kept your context and can continue once providers recover.",
+            "Forge could not reach a compatible model provider, so I switched to local fallback mode.",
+            "I kept the current workspace context and can continue while provider access is unavailable.",
         ]
         test_proposals: List[Dict[str, Any]] = []
         custom_tests: List[Dict[str, Any]] = []

@@ -304,9 +304,7 @@ class ResponseBarView:
                 if isinstance(item, Mapping)
             ],
             workspace_state_refs=_string_list(source.get("workspace_state_refs")),
-            workspace_preview_refs=_string_list(
-                source.get("workspace_preview_refs")
-            ),
+            workspace_preview_refs=_string_list(source.get("workspace_preview_refs")),
             saved_view_refs=_string_list(source.get("saved_view_refs")),
             viewport_preview_refs=_string_list(source.get("viewport_preview_refs")),
             reload_behavior=str(
@@ -334,6 +332,7 @@ class ResponseInteractionCanvas:
     state: Dict[str, Any] = field(default_factory=dict)
     recommended_state: Dict[str, Any] = field(default_factory=dict)
     response_bar: ResponseBarView = field(default_factory=ResponseBarView)
+    interaction_phase: str = "continuation"
     metadata: Dict[str, Any] = field(default_factory=dict)
     updated_at: str = field(default_factory=_utc_now)
 
@@ -361,6 +360,7 @@ class ResponseInteractionCanvas:
             "state": _mapping_to_dict(self.state),
             "recommended_state": _mapping_to_dict(self.recommended_state),
             "response_bar": self.response_bar.to_dict(),
+            "interaction_phase": str(self.interaction_phase or "continuation"),
             "rehydrate": {
                 "canvas_id": str(self.canvas_id or "").strip(),
                 "session_id": str(self.session_id or ""),
@@ -389,11 +389,7 @@ class ResponseInteractionCanvas:
         work_item_id = str(source.get("work_item_id", "") or "").strip() or None
         work_item_ref = str(source.get("work_item_ref", "") or "").strip() or None
         raw_rehydrate = source.get("rehydrate")
-        rehydrate = (
-            dict(raw_rehydrate)
-            if isinstance(raw_rehydrate, Mapping)
-            else {}
-        )
+        rehydrate = dict(raw_rehydrate) if isinstance(raw_rehydrate, Mapping) else {}
         if not session_id:
             session_id = _optional_text(rehydrate.get("session_id"))
         if not turn_id:
@@ -406,7 +402,9 @@ class ResponseInteractionCanvas:
         if not canvas_id:
             canvas_id = _optional_text(rehydrate.get("canvas_id"))
         if not canvas_id:
-            basis = work_item_id or work_item_ref or turn_id or session_id or "response_bar"
+            basis = (
+                work_item_id or work_item_ref or turn_id or session_id or "response_bar"
+            )
             canvas_id = f"canvas.{basis}"
         raw_response_bar = source.get("response_bar")
         return cls(
@@ -434,6 +432,9 @@ class ResponseInteractionCanvas:
                 ResponseBarView.from_dict(raw_response_bar)
                 if isinstance(raw_response_bar, Mapping)
                 else ResponseBarView()
+            ),
+            interaction_phase=str(
+                source.get("interaction_phase", "continuation") or "continuation"
             ),
             metadata=_mapping_to_dict(source.get("metadata")),
             updated_at=str(source.get("updated_at", "") or _utc_now()),

@@ -2,6 +2,11 @@
 /* eslint-disable @next/next/no-img-element */
 
 import React, { useState, useCallback, useMemo, useEffect } from "react";
+import { sanitizeVisibleText } from "@/lib/publicText";
+import {
+  RIC_OPEN_FILE_EVENT,
+  RIC_RUN_PROGRAM_EVENT,
+} from "./WorkspaceEventContexts";
 import type {
   ResponseInteractionCanvas,
   InteractionAction,
@@ -9,13 +14,6 @@ import type {
   InteractionField,
   InteractionOption,
 } from "@/types/interaction";
-
-/* ------------------------------------------------------------------ */
-/*  Events for interactable blocks                                     */
-/* ------------------------------------------------------------------ */
-
-export const RIC_OPEN_FILE_EVENT = "ric:open-file";
-export const RIC_RUN_PROGRAM_EVENT = "ric:run-program";
 
 function dispatchRicEvent(eventName: string, detail: Record<string, unknown>) {
   if (typeof window !== "undefined") {
@@ -38,6 +36,8 @@ export interface ResponseInteractionViewProps {
 
 export function ResponseInteractionView({ canvas, onSubmit }: ResponseInteractionViewProps) {
   const [formState, setFormState] = useState<Record<string, unknown>>(canvas.state || {});
+  const visibleTitle = sanitizeVisibleText(canvas.title);
+  const visibleSubtitle = sanitizeVisibleText(canvas.subtitle);
 
   const recommendedState = useMemo(() => canvas.recommended_state || {}, [canvas.recommended_state]);
   const recommendedBaseline = useMemo(
@@ -74,7 +74,7 @@ export function ResponseInteractionView({ canvas, onSubmit }: ResponseInteractio
   const blocks = canvas.blocks || [];
   const actions = canvas.actions || [];
   const isBoilerplateSteering =
-    canvas.title === "Continue This Work" &&
+    visibleTitle === "Continue This Work" &&
     blocks.length <= 1 &&
     blocks.every((b) => b.block_type === "choice_group" && b.state_key === "selected_tool_ids") &&
     !hasRecommendations &&
@@ -83,8 +83,8 @@ export function ResponseInteractionView({ canvas, onSubmit }: ResponseInteractio
 
   return (
     <div className="ric">
-      {canvas.title && <h3 className="ric__title">{canvas.title}</h3>}
-      {canvas.subtitle && <p className="ric__subtitle">{canvas.subtitle}</p>}
+      {visibleTitle && <h3 className="ric__title">{visibleTitle}</h3>}
+      {visibleSubtitle && <p className="ric__subtitle">{visibleSubtitle}</p>}
 
       <div className="ric__blocks">
         {(canvas.blocks || []).map((block) => (
@@ -123,7 +123,7 @@ export function ResponseInteractionView({ canvas, onSubmit }: ResponseInteractio
                 className={cls}
                 onClick={() => handleAction(action)}
               >
-                {action.label}
+                {sanitizeVisibleText(action.label)}
               </button>
             );
           })}
@@ -197,6 +197,8 @@ function ToolApprovalBlock({
   const tools = block.options || [];
   const stateKey = block.state_key || "approved_tools";
   const currentApproved = Array.isArray(formState[stateKey]) ? (formState[stateKey] as string[]) : [];
+  const visibleLabel = sanitizeVisibleText(block.label || "Tools Require Approval");
+  const visibleDescription = sanitizeVisibleText(block.description);
 
   const toggleTool = (toolId: string) => {
     const next = currentApproved.includes(toolId)
@@ -218,8 +220,8 @@ function ToolApprovalBlock({
       <div className="ric-tool-approval__header">
         <span className="ric-tool-approval__icon">🛡️</span>
         <div>
-          <div className="ric-tool-approval__title">{block.label || "Tools Require Approval"}</div>
-          {block.description && <div className="ric-tool-approval__desc">{block.description}</div>}
+          <div className="ric-tool-approval__title">{visibleLabel}</div>
+          {visibleDescription && <div className="ric-tool-approval__desc">{visibleDescription}</div>}
         </div>
       </div>
       <div className="ric-tool-approval__list">
@@ -231,8 +233,8 @@ function ToolApprovalBlock({
               className={`ric-tool-approval__item ${isApproved ? "ric-tool-approval__item--approved" : ""} ${tool.disabled ? "ric-tool-approval__item--disabled" : ""}`}
             >
               <div className="ric-tool-approval__item-info">
-                <span className="ric-tool-approval__item-name">{tool.label}</span>
-                {tool.description && <span className="ric-tool-approval__item-desc">{tool.description}</span>}
+                <span className="ric-tool-approval__item-name">{sanitizeVisibleText(tool.label)}</span>
+                {tool.description && <span className="ric-tool-approval__item-desc">{sanitizeVisibleText(tool.description)}</span>}
               </div>
               <button
                 type="button"
@@ -263,12 +265,13 @@ function ToolApprovalBlock({
 /* ------------------------------------------------------------------ */
 
 function TextBlock({ block }: { block: InteractionBlock }) {
-  const text = block.content || block.description || "";
-  if (!text && !block.label) return null;
+  const visibleLabel = sanitizeVisibleText(block.label);
+  const text = sanitizeVisibleText(block.content || block.description || "");
+  if (!text && !visibleLabel) return null;
 
   return (
     <div className="ric-block ric-text-block">
-      {block.label && <div className="ric-text-block__heading">{block.label}</div>}
+      {visibleLabel && <div className="ric-text-block__heading">{visibleLabel}</div>}
       {text && <div className="ric-text-block__body">{text}</div>}
     </div>
   );
@@ -287,6 +290,8 @@ function ChoiceGroupBlock({
   formState: Record<string, unknown>;
   patchState: (key: string, value: unknown) => void;
 }) {
+  const visibleLabel = sanitizeVisibleText(block.label);
+  const visibleDescription = sanitizeVisibleText(block.description);
   const selected = block.state_key ? formState[block.state_key] ?? block.value : block.value;
   const multiSelect = String(block.mode || "").trim().toLowerCase() === "multi";
   const selectedValues = Array.isArray(selected)
@@ -311,8 +316,8 @@ function ChoiceGroupBlock({
 
   return (
     <div className="ric-block">
-      {block.label && <div className="ric-block__label">{block.label}</div>}
-      {block.description && <div className="ric-block__desc">{block.description}</div>}
+      {visibleLabel && <div className="ric-block__label">{visibleLabel}</div>}
+      {visibleDescription && <div className="ric-block__desc">{visibleDescription}</div>}
       <div className="ric-choice-group__options">
         {(block.options || []).map((opt) => {
           const isSelected = multiSelect
@@ -333,7 +338,7 @@ function ChoiceGroupBlock({
               disabled={opt.disabled}
               onClick={() => toggleOption(opt.option_id)}
             >
-              {opt.label}
+              {sanitizeVisibleText(opt.label)}
             </button>
           );
         })}
@@ -356,6 +361,7 @@ function ToggleBlock({
   patchState: (key: string, value: unknown) => void;
 }) {
   const checked = Boolean(block.state_key ? formState[block.state_key] ?? block.value : block.value);
+  const visibleLabel = sanitizeVisibleText(block.label);
 
   return (
     <label
@@ -365,7 +371,7 @@ function ToggleBlock({
       <div className={`ric-toggle__track${checked ? " ric-toggle__track--on" : ""}`}>
         <div className="ric-toggle__thumb" />
       </div>
-      <span>{block.label}</span>
+      <span>{visibleLabel}</span>
     </label>
   );
 }
@@ -386,10 +392,11 @@ function ConfigFormBlock({
   recommendedState: Record<string, unknown>;
 }) {
   const fields = block.fields || [];
+  const visibleLabel = sanitizeVisibleText(block.label);
 
   return (
     <div className="ric-block ric-config-form">
-      {block.label && <div className="ric-block__label">{block.label}</div>}
+      {visibleLabel && <div className="ric-block__label">{visibleLabel}</div>}
       {fields.map((field) => (
         <ConfigField
           key={field.field_id}
@@ -417,8 +424,14 @@ function ConfigField({
   const key = field.field_id;
   const value = formState[key] ?? field.value ?? field.default ?? "";
   const recommendation = field.recommendation ?? recommendedState[key];
-  const hasReco = recommendation !== undefined && recommendation !== null && recommendation !== "";
-  const isUsingReco = hasReco && String(value) === String(recommendation);
+  const recommendationText = sanitizeVisibleText(
+    recommendation === undefined || recommendation === null ? "" : String(recommendation),
+  );
+  const hasReco = recommendationText.length > 0;
+  const isUsingReco = hasReco && sanitizeVisibleText(String(value)) === recommendationText;
+  const visibleLabel = sanitizeVisibleText(field.label);
+  const visibleDescription = sanitizeVisibleText(field.description);
+  const visiblePlaceholder = sanitizeVisibleText(field.placeholder || "");
 
   const applyRecommendation = () => {
     if (hasReco) {
@@ -435,10 +448,10 @@ function ConfigField({
             <div className={`ric-toggle__track${checked ? " ric-toggle__track--on" : ""}`}>
               <div className="ric-toggle__thumb" />
             </div>
-            <span>{field.label}</span>
+            <span>{visibleLabel}</span>
           </label>
           {hasReco && !isUsingReco && (
-            <button type="button" className="ric-field-recommendation__btn" onClick={applyRecommendation} title={`AI recommends: ${String(recommendation)}`}>
+            <button type="button" className="ric-field-recommendation__btn" onClick={applyRecommendation} title={`Forge recommends: ${recommendationText}`}>
               Use AI ↗
             </button>
           )}
@@ -458,9 +471,9 @@ function ConfigField({
     return (
       <div className="ric-config-field">
         <div className="ric-config-field__header">
-          <label className="ric-config-field__label">{field.label}{field.required ? " *" : ""}</label>
+          <label className="ric-config-field__label">{visibleLabel}{field.required ? " *" : ""}</label>
           {hasReco && !isUsingReco && (
-            <button type="button" className="ric-field-recommendation__btn" onClick={applyRecommendation} title={`AI recommends: ${String(recommendation)}`}>
+            <button type="button" className="ric-field-recommendation__btn" onClick={applyRecommendation} title={`Forge recommends: ${recommendationText}`}>
               Use AI ↗
             </button>
           )}
@@ -482,14 +495,14 @@ function ConfigField({
           {!multiSelect && <option value="">— Select —</option>}
           {(field.options || []).map((opt) => (
             <option key={opt.option_id} value={opt.option_id} disabled={opt.disabled}>
-              {opt.label}
+              {sanitizeVisibleText(opt.label)}
             </option>
           ))}
         </select>
         {hasReco && !isUsingReco && (
-          <div className="ric-field-recommendation__hint">AI recommends: {String(recommendation)}</div>
+          <div className="ric-field-recommendation__hint">Forge recommends: {recommendationText}</div>
         )}
-        {field.description && <div className="ric-config-field__desc">{field.description}</div>}
+        {visibleDescription && <div className="ric-config-field__desc">{visibleDescription}</div>}
       </div>
     );
   }
@@ -498,9 +511,9 @@ function ConfigField({
     return (
       <div className="ric-config-field">
         <div className="ric-config-field__header">
-          <label className="ric-config-field__label">{field.label}{field.required ? " *" : ""}</label>
+          <label className="ric-config-field__label">{visibleLabel}{field.required ? " *" : ""}</label>
           {hasReco && !isUsingReco && (
-            <button type="button" className="ric-field-recommendation__btn" onClick={applyRecommendation} title={`AI recommends: ${String(recommendation)}`}>
+            <button type="button" className="ric-field-recommendation__btn" onClick={applyRecommendation} title={`Forge recommends: ${recommendationText}`}>
               Use AI ↗
             </button>
           )}
@@ -510,13 +523,13 @@ function ConfigField({
           className="ric-config-field__input"
           type="number"
           value={String(value)}
-          placeholder={hasReco ? `AI: ${String(recommendation)}` : (field.placeholder || "")}
+          placeholder={hasReco ? `Forge: ${recommendationText}` : visiblePlaceholder}
           onChange={(e) => patchState(key, e.target.valueAsNumber)}
         />
         {hasReco && !isUsingReco && (
-          <div className="ric-field-recommendation__hint">AI recommends: {String(recommendation)}</div>
+          <div className="ric-field-recommendation__hint">Forge recommends: {recommendationText}</div>
         )}
-        {field.description && <div className="ric-config-field__desc">{field.description}</div>}
+        {visibleDescription && <div className="ric-config-field__desc">{visibleDescription}</div>}
       </div>
     );
   }
@@ -525,9 +538,9 @@ function ConfigField({
   return (
     <div className="ric-config-field">
       <div className="ric-config-field__header">
-        <label className="ric-config-field__label">{field.label}{field.required ? " *" : ""}</label>
+        <label className="ric-config-field__label">{visibleLabel}{field.required ? " *" : ""}</label>
         {hasReco && !isUsingReco && (
-          <button type="button" className="ric-field-recommendation__btn" onClick={applyRecommendation} title={`AI recommends: ${String(recommendation)}`}>
+          <button type="button" className="ric-field-recommendation__btn" onClick={applyRecommendation} title={`Forge recommends: ${recommendationText}`}>
             Use AI ↗
           </button>
         )}
@@ -537,13 +550,13 @@ function ConfigField({
         className="ric-config-field__input"
         type="text"
         value={String(value)}
-        placeholder={hasReco ? `AI: ${String(recommendation)}` : (field.placeholder || "")}
+        placeholder={hasReco ? `Forge: ${recommendationText}` : visiblePlaceholder}
         onChange={(e) => patchState(key, e.target.value)}
       />
       {hasReco && !isUsingReco && (
-        <div className="ric-field-recommendation__hint">AI recommends: {String(recommendation)}</div>
+        <div className="ric-field-recommendation__hint">Forge recommends: {recommendationText}</div>
       )}
-      {field.description && <div className="ric-config-field__desc">{field.description}</div>}
+      {visibleDescription && <div className="ric-config-field__desc">{visibleDescription}</div>}
     </div>
   );
 }
@@ -554,14 +567,15 @@ function ConfigField({
 
 function MediaBlock({ block }: { block: InteractionBlock }) {
   const url = typeof block.media?.url === "string" ? block.media.url : "";
-  if (!url && !block.label) return null;
+  const visibleLabel = sanitizeVisibleText(block.label || "Media");
+  if (!url && !visibleLabel) return null;
 
   return (
     <div className="ric-block ric-media">
       {url && (
-        <img src={url} alt={block.label || "Media"} className="ric-media__img" />
+        <img src={url} alt={visibleLabel} className="ric-media__img" />
       )}
-      {block.label && <div className="ric-media__caption">{block.label}</div>}
+      {visibleLabel && <div className="ric-media__caption">{visibleLabel}</div>}
     </div>
   );
 }
@@ -572,6 +586,9 @@ function MediaBlock({ block }: { block: InteractionBlock }) {
 
 function FilePreviewBlock({ block }: { block: InteractionBlock }) {
   const filePath = typeof block.metadata?.path === "string" ? block.metadata.path : "";
+  const visibleFilePath = sanitizeVisibleText(filePath);
+  const visibleLabel = sanitizeVisibleText(block.label || "File");
+  const visibleDescription = sanitizeVisibleText(block.description);
   const handleDoubleClick = () => {
     if (filePath) {
       dispatchRicEvent(RIC_OPEN_FILE_EVENT, { path: filePath, block_id: block.block_id });
@@ -586,11 +603,11 @@ function FilePreviewBlock({ block }: { block: InteractionBlock }) {
     >
       <div className="ric-preview__icon">📄</div>
       <div className="ric-preview__body">
-        <div className="ric-preview__title">{block.label || "File"}</div>
-        {block.description && <div className="ric-preview__meta">{block.description}</div>}
-        {filePath && (
+        <div className="ric-preview__title">{visibleLabel}</div>
+        {visibleDescription && <div className="ric-preview__meta">{visibleDescription}</div>}
+        {visibleFilePath && (
           <div className="ric-preview__meta" style={{ fontFamily: "monospace", fontSize: "0.74rem" }}>
-            {filePath}
+            {visibleFilePath}
           </div>
         )}
       </div>
@@ -606,7 +623,10 @@ function FilePreviewBlock({ block }: { block: InteractionBlock }) {
 function ProgramPreviewBlock({ block }: { block: InteractionBlock }) {
   const programId = typeof block.metadata?.program_id === "string" ? block.metadata.program_id : "";
   const programPath = typeof block.metadata?.path === "string" ? block.metadata.path : "";
+  const visibleProgramPath = sanitizeVisibleText(programPath);
   const status = typeof block.metadata?.status === "string" ? block.metadata.status : "";
+  const visibleLabel = sanitizeVisibleText(block.label || "Program");
+  const visibleDescription = sanitizeVisibleText(block.description);
 
   const handleDoubleClick = () => {
     dispatchRicEvent(RIC_RUN_PROGRAM_EVENT, {
@@ -624,11 +644,11 @@ function ProgramPreviewBlock({ block }: { block: InteractionBlock }) {
     >
       <div className="ric-preview__icon ric-program-preview__icon">▶</div>
       <div className="ric-preview__body">
-        <div className="ric-preview__title">{block.label || "Program"}</div>
-        {block.description && <div className="ric-preview__meta">{block.description}</div>}
-        {programPath && (
+        <div className="ric-preview__title">{visibleLabel}</div>
+        {visibleDescription && <div className="ric-preview__meta">{visibleDescription}</div>}
+        {visibleProgramPath && (
           <div className="ric-preview__meta" style={{ fontFamily: "monospace", fontSize: "0.74rem" }}>
-            {programPath}
+            {visibleProgramPath}
           </div>
         )}
         {status && (
@@ -649,20 +669,23 @@ function ProgramPreviewBlock({ block }: { block: InteractionBlock }) {
 function ModelPreviewBlock({ block }: { block: InteractionBlock }) {
   const url = typeof block.media?.url === "string" ? block.media.url : "";
   const modelType = typeof block.metadata?.model_type === "string" ? block.metadata.model_type : "";
+  const visibleModelType = sanitizeVisibleText(modelType);
   const status = typeof block.metadata?.status === "string" ? block.metadata.status : "";
+  const visibleLabel = sanitizeVisibleText(block.label || "Model");
+  const visibleDescription = sanitizeVisibleText(block.description);
 
   return (
     <div className="ric-block ric-preview">
       {url ? (
-        <img src={url} alt={block.label || "Model"} className="ric-preview__thumb" />
+        <img src={url} alt={visibleLabel} className="ric-preview__thumb" />
       ) : (
         <div className="ric-preview__icon">🧊</div>
       )}
       <div className="ric-preview__body">
-        <div className="ric-preview__title">{block.label || "Model"}</div>
-        {block.description && <div className="ric-preview__meta">{block.description}</div>}
+        <div className="ric-preview__title">{visibleLabel}</div>
+        {visibleDescription && <div className="ric-preview__meta">{visibleDescription}</div>}
         <div className="ric-preview__tags">
-          {modelType && <span className="ric-badge ric-badge--pending">{modelType}</span>}
+          {visibleModelType && <span className="ric-badge ric-badge--pending">{visibleModelType}</span>}
           {status && <StatusBadge status={status} />}
         </div>
       </div>
@@ -684,13 +707,15 @@ function WorkspacePreviewBlock({ block }: { block: InteractionBlock }) {
     ? (block.media?.viewport_preview_refs as string[])
     : [];
   const refCount = refs.length + savedViewRefs.length + viewportPreviewRefs.length;
+  const visibleLabel = sanitizeVisibleText(block.label || "Workspace State");
+  const visibleDescription = sanitizeVisibleText(block.description);
 
   return (
     <div className="ric-block ric-preview">
       <div className="ric-preview__icon">🗂️</div>
       <div className="ric-preview__body">
-        <div className="ric-preview__title">{block.label || "Workspace State"}</div>
-        {block.description && <div className="ric-preview__meta">{block.description}</div>}
+        <div className="ric-preview__title">{visibleLabel}</div>
+        {visibleDescription && <div className="ric-preview__meta">{visibleDescription}</div>}
         <div className="ric-preview__tags">
           {status && <StatusBadge status={status} />}
           {refCount > 0 && (
@@ -709,20 +734,24 @@ function WorkspacePreviewBlock({ block }: { block: InteractionBlock }) {
 function ArtifactPreviewBlock({ block }: { block: InteractionBlock }) {
   const status = typeof block.metadata?.status === "string" ? block.metadata.status : "";
   const kind = typeof block.metadata?.kind === "string" ? block.metadata.kind : "";
+  const visibleKind = sanitizeVisibleText(kind);
   const tags = Array.isArray(block.metadata?.tags) ? (block.metadata.tags as string[]) : [];
   const filesCount =
     typeof block.metadata?.related_files_count === "number" ? block.metadata.related_files_count : 0;
+  const visibleLabel = sanitizeVisibleText(block.label || "Artifact");
+  const visibleDescription = sanitizeVisibleText(block.description);
+  const visibleTags = tags.map((tag) => sanitizeVisibleText(tag)).filter(Boolean);
 
   return (
     <div className="ric-block ric-preview">
       <div className="ric-preview__icon">📦</div>
       <div className="ric-preview__body">
-        <div className="ric-preview__title">{block.label || "Artifact"}</div>
-        {block.description && <div className="ric-preview__meta">{block.description}</div>}
+        <div className="ric-preview__title">{visibleLabel}</div>
+        {visibleDescription && <div className="ric-preview__meta">{visibleDescription}</div>}
         <div className="ric-preview__tags">
-          {kind && <span className="ric-badge ric-badge--pending">{kind}</span>}
+          {visibleKind && <span className="ric-badge ric-badge--pending">{visibleKind}</span>}
           {status && <StatusBadge status={status} />}
-          {tags.map((tag) => (
+          {visibleTags.map((tag) => (
             <span key={tag} className="ric-badge ric-badge--pending">
               {tag}
             </span>
@@ -744,16 +773,19 @@ function ArtifactPreviewBlock({ block }: { block: InteractionBlock }) {
 
 function CardBlock({ block }: { block: InteractionBlock }) {
   const url = typeof block.media?.url === "string" ? block.media.url : "";
+  const visibleLabel = sanitizeVisibleText(block.label || "Card");
+  const visibleDescription = sanitizeVisibleText(block.description);
+  const visibleContent = sanitizeVisibleText(block.content);
 
   return (
     <div className="ric-block ric-card">
       {url && (
-        <img src={url} alt={block.label || "Card"} className="ric-card__media" />
+        <img src={url} alt={visibleLabel} className="ric-card__media" />
       )}
       <div className="ric-card__body">
-        {block.label && <div className="ric-card__title">{block.label}</div>}
-        {block.description && <div className="ric-card__desc">{block.description}</div>}
-        {block.content && <div className="ric-card__desc">{block.content}</div>}
+        {visibleLabel && <div className="ric-card__title">{visibleLabel}</div>}
+        {visibleDescription && <div className="ric-card__desc">{visibleDescription}</div>}
+        {visibleContent && <div className="ric-card__desc">{visibleContent}</div>}
       </div>
     </div>
   );
@@ -777,11 +809,13 @@ function SectionBlock({
   recommendedState: Record<string, unknown>;
 }) {
   const childBlocks = resolveChildren(block, allBlocks);
+  const visibleLabel = sanitizeVisibleText(block.label);
+  const visibleDescription = sanitizeVisibleText(block.description);
 
   return (
     <div className="ric-block ric-section">
-      {block.label && <div className="ric-section__heading">{block.label}</div>}
-      {block.description && <div className="ric-block__desc">{block.description}</div>}
+      {visibleLabel && <div className="ric-section__heading">{visibleLabel}</div>}
+      {visibleDescription && <div className="ric-block__desc">{visibleDescription}</div>}
       {childBlocks.map((child) => (
         <BlockRenderer key={child.block_id} block={child} allBlocks={allBlocks} formState={formState} patchState={patchState} recommendedState={recommendedState} />
       ))}
@@ -824,14 +858,17 @@ function ContainerBlock({
 /* ------------------------------------------------------------------ */
 
 function FallbackBlock({ block }: { block: InteractionBlock }) {
-  if (!block.label && !block.description && !block.content) return null;
+  const visibleLabel = sanitizeVisibleText(block.label);
+  const visibleDescription = sanitizeVisibleText(block.description);
+  const visibleContent = sanitizeVisibleText(block.content);
+  if (!visibleLabel && !visibleDescription && !visibleContent) return null;
 
   return (
     <div className="ric-block ric-preview">
       <div className="ric-preview__body">
-        {block.label && <div className="ric-preview__title">{block.label}</div>}
-        {block.description && <div className="ric-preview__meta">{block.description}</div>}
-        {block.content && <div className="ric-preview__meta">{block.content}</div>}
+        {visibleLabel && <div className="ric-preview__title">{visibleLabel}</div>}
+        {visibleDescription && <div className="ric-preview__meta">{visibleDescription}</div>}
+        {visibleContent && <div className="ric-preview__meta">{visibleContent}</div>}
       </div>
     </div>
   );
@@ -842,7 +879,11 @@ function FallbackBlock({ block }: { block: InteractionBlock }) {
 /* ------------------------------------------------------------------ */
 
 function StatusBadge({ status }: { status: string }) {
-  const s = status.toLowerCase();
+  const visibleStatus = sanitizeVisibleText(status);
+  if (!visibleStatus) {
+    return null;
+  }
+  const s = visibleStatus.toLowerCase();
   const cls =
     s === "completed" || s === "done" || s === "success"
       ? "ric-badge--success"
@@ -852,7 +893,7 @@ function StatusBadge({ status }: { status: string }) {
           ? "ric-badge--error"
           : "ric-badge--pending";
 
-  return <span className={`ric-badge ${cls}`}>{status}</span>;
+  return <span className={`ric-badge ${cls}`}>{visibleStatus}</span>;
 }
 
 function resolveChildren(block: InteractionBlock, allBlocks: InteractionBlock[]): InteractionBlock[] {

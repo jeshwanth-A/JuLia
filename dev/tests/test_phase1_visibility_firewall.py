@@ -157,6 +157,37 @@ def test_presentation_composer_builds_user_safe_envelope() -> None:
     assert "thought" not in payload
 
 
+def test_presentation_composer_strips_internal_tool_trace_lines() -> None:
+    composer = PresentationComposer()
+
+    envelope = composer.compose_response_envelope(
+        turn_id="turn.phase1.trace",
+        response_text=(
+            'Called the Read tool with the following input: {"filePath":"C:/demo.txt"}\n'
+            "Forge is ready with the actual result."
+        ),
+    )
+
+    assert envelope.public_text == "Forge is ready with the actual result."
+
+
+def test_presentation_composer_strips_plan_mode_and_internal_note_lines() -> None:
+    composer = PresentationComposer()
+
+    envelope = composer.compose_response_envelope(
+        turn_id="turn.phase1.notes",
+        response_text=(
+            "PLAN MODE: gather internal context\n"
+            "[SYSTEM NOTE] this line is private\n"
+            "[INTERNAL] another private line\n"
+            "<system-reminder>hidden</system-reminder>\n"
+            "Forge is ready with the user-safe output."
+        ),
+    )
+
+    assert envelope.public_text == "Forge is ready with the user-safe output."
+
+
 def test_agent_service_query_returns_safe_public_payload_and_safe_compat_steps(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -184,7 +215,11 @@ def test_agent_service_query_returns_safe_public_payload_and_safe_compat_steps(
     created_work_item = runtime.tool_manager.context_store.created_work_items[0]
     assert created_work_item["content"] == "Saved the view."
     assert created_work_item["steps"] == payload["public_steps"]
-    assert all("thought" not in step for step in created_work_item["steps"])
+    created_steps = created_work_item.get("steps")
+    assert isinstance(created_steps, list)
+    assert all(
+        isinstance(step, dict) and "thought" not in step for step in created_steps
+    )
 
 
 def test_agent_service_dual_shape_payload_keeps_legacy_fields_in_sync_with_canonical_envelope(
@@ -201,9 +236,10 @@ def test_agent_service_dual_shape_payload_keeps_legacy_fields_in_sync_with_canon
     assert payload["schema"] == "response_envelope_v1"
     assert payload["response"] == payload["public_text"]
     assert len(payload["steps"]) == len(payload["public_steps"]) == 1
-    assert payload["steps"][0]["tool_calls"][0]["name"] == payload["public_steps"][0][
-        "tool_name"
-    ]
+    assert (
+        payload["steps"][0]["tool_calls"][0]["name"]
+        == payload["public_steps"][0]["tool_name"]
+    )
     assert payload["response_interaction"]["schema"] == "response_interaction_v1"
     assert payload["response_interaction"]["turn_id"] == payload["turn_id"]
     assert payload["response_interaction"]["work_item_id"] == payload["work_item_id"]

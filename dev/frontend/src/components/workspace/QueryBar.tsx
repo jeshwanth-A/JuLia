@@ -14,12 +14,17 @@ import {
 
 import { SearchableDropdown } from "@/components/ui/SearchableDropdown";
 import { JULIA_RUNTIME_COPY, formatModelLabel } from "@/lib/juliaRuntime";
+import { sanitizeVisibleText } from "@/lib/publicText";
 import { hasContextDragPayload, readContextDragPayload } from "./contextDrag";
 import {
   QUERY_ATTACH_TOKEN_EVENT,
+  RIC_OPEN_FILE_EVENT,
+  RIC_RUN_PROGRAM_EVENT,
   WorkspaceContext,
 } from "./WorkspaceEventContexts";
 import { listRuntimeFiles, listTools, type RuntimeFileRecord } from "@/lib/api";
+import { ResponseInteractionView } from "./ResponseInteractionView";
+import type { InteractionAction, ResponseInteractionCanvas } from "@/types/interaction";
 
 const OPEN_CODE_BASE_URL = (process.env.NEXT_PUBLIC_OPENCODE_URL ?? "http://localhost:4096").trim().replace(/\/$/, "");
 const SUPPORTED_ATTACHMENT_EXTENSIONS = new Set([
@@ -147,6 +152,16 @@ interface SuggestionOption {
   badge: string;
   detail?: string;
   reference?: AttachedReference;
+}
+
+interface DockPreviewChip {
+  key: string;
+  label: string;
+  detail?: string;
+  tone: "neutral" | "interactive";
+  path?: string;
+  programId?: string;
+  eventName?: string;
 }
 
 function isEditableTarget(target: EventTarget | null): boolean {
@@ -305,6 +320,26 @@ function mergeCommandOptions(options: CommandOption[]): CommandOption[] {
   return merged;
 }
 
+function compactRefLabel(value: string, fallback: string): string {
+  const token = String(value ?? "").trim();
+  if (!token) {
+    return fallback;
+  }
+  const normalized = token.replace(/\\/g, "/");
+  const segments = normalized.split("/").filter(Boolean);
+  return segments[segments.length - 1] || token;
+}
+
+function interactionPhaseLabel(activeInteraction?: ResponseInteractionCanvas | null): string {
+  if (activeInteraction?.interaction_phase === "preflight") {
+    return "Forge needs your go-ahead";
+  }
+  if (activeInteraction?.interaction_phase === "post_execution") {
+    return "Here's where things stand";
+  }
+  return "Forge is waiting for your input";
+}
+
 function isSupportedAttachmentFile(file: File): boolean {
   const token = file.name.trim().toLowerCase();
   const extension = token.includes(".") ? token.split(".").pop() ?? "" : "";
@@ -358,6 +393,8 @@ interface QueryBarProps {
   onChangeExecutionMode?: (mode: string) => void;
   projectId?: string | null;
   showModeTabs?: boolean;
+  activeInteraction?: ResponseInteractionCanvas | null;
+  onInteractionSubmit?: (canvas: ResponseInteractionCanvas, action: InteractionAction, state: Record<string, unknown>) => void;
 }
 
 export function QueryBar({
@@ -387,6 +424,8 @@ export function QueryBar({
   onChangeExecutionMode,
   projectId,
   showModeTabs = true,
+  activeInteraction,
+  onInteractionSubmit,
 }: QueryBarProps) {
   const [value, setValue] = useState("");
   const [cursorPosition, setCursorPosition] = useState(0);
@@ -400,6 +439,7 @@ export function QueryBar({
   const [history, setHistory] = useState<string[]>([]);
   const [historyIndex, setHistoryIndex] = useState(-1);
   const [pendingAttachments, setPendingAttachments] = useState<PendingAttachment[]>([]);
+  const [interactionExpanded, setInteractionExpanded] = useState(true);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const commandsLoadedRef = useRef(false);
@@ -451,6 +491,10 @@ export function QueryBar({
   useEffect(() => {
     pendingAttachmentsRef.current = pendingAttachments;
   }, [pendingAttachments]);
+
+  useEffect(() => {
+    setInteractionExpanded(true);
+  }, [activeInteraction?.canvas_id, activeInteraction?.updated_at]);
 
   useEffect(() => {
     if (!workspaceContext) {
@@ -848,6 +892,94 @@ export function QueryBar({
     }
   }, [selectedIndex, showSuggestions]);
 
+  const dockInteraction = useMemo<ResponseInteractionCanvas | null>(() => {
+    if (!activeInteraction) {
+      return null;
+    }
+    const blocks = (activeInteraction.blocks || []).filter(
+      (block) => block.block_type !== "file_preview" && block.block_type !== "program_preview",
+    );
+    return {
+      ...activeInteraction,
+      blocks,
+    };
+  }, [activeInteraction]);
+
+  const dockPreviewChips = useMemo<DockPreviewChip[]>(() => {
+    if (!activeInteraction) {
+      return [];
+    }
+
+    const chips: DockPreviewChip[] = [];
+    const responseBar = activeInteraction.response_bar;
+
+    for (const ref of responseBar?.workspace_preview_refs || []) {
+      chips.push({
+        key: `workspace-preview:${ref}`,
+        label: "Workspace preview",
+        detail: compactRefLabel(ref, "preview"),
+        tone: "neutral",
+      });
+    }
+    for (const ref of responseBar?.saved_view_refs || []) {
+      chips.push({
+        key: `saved-view:${ref}`,
+        label: "Saved view",
+        detail: compactRefLabel(ref, "view"),
+        tone: "neutral",
+      });
+    }
+    for (const ref of responseBar?.viewport_preview_refs || []) {
+      chips.push({
+        key: `viewport-preview:${ref}`,
+        label: "Preview",
+        detail: compactRefLabel(ref, "preview"),
+        tone: "neutral",
+      });
+    }
+
+    for (const block of activeInteraction.blocks || []) {
+      if (block.block_type === "file_preview") {
+        const path = typeof block.metadata?.path === "string" ? block.metadata.path.trim() : "";
+        chips.push({
+          key: `file:${block.block_id}`,
+          label: sanitizeVisibleText(block.label || "File"),
+          detail: sanitizeVisibleText(block.description || compactRefLabel(path, path || "Open file")),
+          tone: path ? "interactive" : "neutral",
+          path: path || undefined,
+          eventName: path ? RIC_OPEN_FILE_EVENT : undefined,
+        });
+      }
+      if (block.block_type === "program_preview") {
+        const path = typeof block.metadata?.path === "string" ? block.metadata.path.trim() : "";
+        const programId = typeof block.metadata?.program_id === "string" ? block.metadata.program_id.trim() : "";
+        chips.push({
+          key: `program:${block.block_id}`,
+          label: sanitizeVisibleText(block.label || "Program"),
+          detail: sanitizeVisibleText(block.description || compactRefLabel(path, programId || "Run program")),
+          tone: path || programId ? "interactive" : "neutral",
+          path: path || undefined,
+          programId: programId || undefined,
+          eventName: path || programId ? RIC_RUN_PROGRAM_EVENT : undefined,
+        });
+      }
+    }
+
+    return chips;
+  }, [activeInteraction]);
+
+  const handleDockPreviewChipClick = useCallback((chip: DockPreviewChip) => {
+    if (typeof window === "undefined" || !chip.eventName) {
+      return;
+    }
+    window.dispatchEvent(new CustomEvent(chip.eventName, {
+      detail: {
+        path: chip.path,
+        program_id: chip.programId,
+      },
+    }));
+  }, []);
+
   const buildValueWithSuggestion = useCallback((option: SuggestionOption) => {
     if (!activeToken) return;
     const prefix = value.slice(0, activeToken.start);
@@ -1065,7 +1197,55 @@ export function QueryBar({
   const shellExpanded = showSuggestions || Boolean(dropNotice) || isDragOver;
 
   return (
-    <div className={`query-shell${shellExpanded ? " query-shell--expanded" : ""}`}>
+    <div className={`query-shell${shellExpanded ? " query-shell--expanded" : ""}${activeInteraction ? " query-shell--has-interaction" : ""}`}>
+      {activeInteraction && dockInteraction && (
+        <div className="query-shell__interaction-dock">
+          <div className="query-shell__interaction-phase">
+            <div className="query-shell__interaction-phase-status">
+              <span className="query-shell__interaction-phase-dot" />
+              <span className="query-shell__interaction-phase-label">
+                {interactionPhaseLabel(activeInteraction)}
+              </span>
+            </div>
+            <button
+              type="button"
+              className="query-shell__interaction-toggle"
+              onClick={() => setInteractionExpanded((current) => !current)}
+            >
+              {interactionExpanded ? "Hide details" : "Show details"}
+            </button>
+          </div>
+          {interactionExpanded ? (
+            <ResponseInteractionView
+              canvas={dockInteraction}
+              onSubmit={(action, state) => onInteractionSubmit?.(activeInteraction, action, state)}
+            />
+          ) : null}
+          {dockPreviewChips.length > 0 ? (
+            <div className="query-shell__response-bar-chips">
+              {dockPreviewChips.map((chip) =>
+                chip.tone === "interactive" ? (
+                  <button
+                    key={chip.key}
+                    type="button"
+                    className="query-shell__preview-chip query-shell__preview-chip--interactive"
+                    onClick={() => handleDockPreviewChipClick(chip)}
+                    title={chip.detail || chip.label}
+                  >
+                    <span className="query-shell__preview-chip-label">{chip.label}</span>
+                    {chip.detail ? <span className="query-shell__preview-chip-detail">{chip.detail}</span> : null}
+                  </button>
+                ) : (
+                  <span key={chip.key} className="query-shell__preview-chip" title={chip.detail || chip.label}>
+                    <span className="query-shell__preview-chip-label">{chip.label}</span>
+                    {chip.detail ? <span className="query-shell__preview-chip-detail">{chip.detail}</span> : null}
+                  </span>
+                ),
+              )}
+            </div>
+          ) : null}
+        </div>
+      )}
       {showKeyboardHint && (
         <div className="query-hint-text query-hint-text--fade" style={{ marginBottom: "6px", textAlign: "left", paddingLeft: "4px", fontSize: "0.7rem", opacity: 0.7, fontWeight: 500, letterSpacing: "0.02em" }}>
           <span style={{ marginRight: "6px" }}>Tab switches Build/Plan</span>·

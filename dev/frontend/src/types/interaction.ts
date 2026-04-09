@@ -110,5 +110,7 @@ export interface ResponseInteractionCanvas {
   response_bar?: ResponseBarView;
   rehydrate?: Record<string, unknown>;
   metadata?: Record<string, unknown>;
+  /** Indicates the lifecycle phase of this interaction surface */
+  interaction_phase?: "preflight" | "post_execution" | "continuation";
   updated_at?: string;
 }

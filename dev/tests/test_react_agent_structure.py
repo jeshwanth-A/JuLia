@@ -4,6 +4,7 @@ from copy import deepcopy
 import json
 
 import pytest
+import system
 
 from agents.implementations.react.react_agent import (
     DEFAULT_PROXY_MODEL,
@@ -14,8 +15,10 @@ from agents.implementations.react.react_agent import (
     ReactAgent,
     ToolCall,
 )
-from system import RUNTIME_SCHEMA_NAMES_V1
 from tools.runtime.tool_manager import ToolDefinition, ToolManager
+
+
+RUNTIME_SCHEMA_NAMES_V1 = getattr(system, "RUNTIME_SCHEMA_NAMES_V1")
 
 
 def _build_agent(monkeypatch: pytest.MonkeyPatch, tmp_path) -> ReactAgent:
@@ -51,6 +54,33 @@ def test_codex_lb_defaults_prefer_gpt_5_4() -> None:
     assert config.active_model == "gpt-5.4"
     assert config.model_presets["reasoning"] == "gpt-5.4"
     assert FALLBACK_CHAIN[0] == "gpt-5.4"
+
+
+def test_call_llm_with_fallback_tries_next_provider_candidate(
+    monkeypatch: pytest.MonkeyPatch, tmp_path
+) -> None:
+    agent = _build_agent(monkeypatch, tmp_path)
+    attempts: list[str] = []
+
+    def fake_call_llm_single(*, messages, model, tools, context):
+        del messages, tools, context
+        attempts.append(model)
+        if model in {"gpt-5.4", "gpt-5.3-codex"}:
+            raise RuntimeError("connection error")
+        return LLMResponse(text="provider-ok", tool_calls=[], raw={}, model=model)
+
+    monkeypatch.setattr(agent, "_call_llm_single", fake_call_llm_single)
+
+    response = agent._call_llm_with_fallback(
+        messages=[{"role": "user", "content": "hello"}],
+        model="gpt-5.4",
+        tools=[],
+        context=AgentContext(),
+    )
+
+    assert attempts == ["gpt-5.4", "gpt-5.3-codex", "gpt-5.3-codex-spark"]
+    assert response.text == "provider-ok"
+    assert response.model == "gpt-5.3-codex-spark"
 
 
 def test_post_messages_rejects_non_http_proxy_urls(

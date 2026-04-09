@@ -57,7 +57,10 @@ def _build_turn_kernel(root: Path) -> TurnKernel:
 
 def _find_block(response_interaction: dict, block_id: str) -> dict:
     for block in list(response_interaction.get("blocks") or []):
-        if isinstance(block, dict) and str(block.get("block_id", "")).strip() == block_id:
+        if (
+            isinstance(block, dict)
+            and str(block.get("block_id", "")).strip() == block_id
+        ):
             return dict(block)
     raise AssertionError(f"Missing block {block_id}")
 
@@ -335,7 +338,9 @@ def test_phase5_agent_continues_after_tool_failure_with_adjacent_recovery(
             name="write_file",
             description="Write a file",
             parameters={},
-            handler=lambda _args: (_ for _ in ()).throw(RuntimeError("disk is read-only")),
+            handler=lambda _args: (_ for _ in ()).throw(
+                RuntimeError("disk is read-only")
+            ),
         )
     )
     agent.tool_manager.register(
@@ -378,7 +383,10 @@ def test_phase5_agent_continues_after_tool_failure_with_adjacent_recovery(
 
     output = agent.respond("save this so I can reuse it later", AgentContext())
 
-    assert output.response == "I recovered by creating a reusable item instead of stopping."
+    assert (
+        output.response
+        == "I recovered by creating a reusable item instead of stopping."
+    )
     assert executions
     assert len(output.steps) >= 2
     first_step = output.steps[0]
@@ -464,7 +472,9 @@ class _Phase5InteractiveAgentManager:
                 "session_overrides": dict(
                     getattr(context, "session_overrides", {}) or {}
                 ),
-                "selected_tool_ids": list(getattr(context, "selected_tool_ids", []) or []),
+                "selected_tool_ids": list(
+                    getattr(context, "selected_tool_ids", []) or []
+                ),
             }
         )
         return {
@@ -532,7 +542,8 @@ def test_phase5_response_interaction_rehydrates_media_and_continues_after_user_s
     tool_block = _find_block(interaction, "steer.tools")
 
     assert interaction["schema"] == "response_interaction_v1"
-    assert interaction["title"] == "Choose how to proceed"
+    assert interaction["title"] == "How should Forge handle this?"
+    assert interaction["interaction_phase"] == "preflight"
     assert interaction["state"]["selected_route_id"] == "local_artifact"
     assert interaction["work_item_ref"] == payload["work_item_ref"]
     assert interaction["rehydrate"]["work_item_id"] == payload["work_item_id"]
@@ -567,9 +578,10 @@ def test_phase5_response_interaction_rehydrates_media_and_continues_after_user_s
         "selected_route_id": "recovery",
         "selected_tool_ids": ["alpha"],
     }
-    assert runtime.agent_manager.calls[-1]["session_overrides"][
-        "selected_route_id"
-    ] == "recovery"
+    assert (
+        runtime.agent_manager.calls[-1]["session_overrides"]["selected_route_id"]
+        == "recovery"
+    )
     assert runtime.agent_manager.calls[-1]["query"] == "Draft the next step."
     assert runtime.agent_manager.calls[-1]["continuation"] == {
         "source": "response_interaction",
@@ -589,3 +601,28 @@ def test_phase5_response_interaction_rehydrates_media_and_continues_after_user_s
         "manual_preflight_applied": True,
         "prompt_supplied": False,
     }
+
+
+def test_phase5_forge_choose_skips_manual_preflight_for_safe_turn(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    runtime = _Phase5RuntimeStub(tmp_path)
+    monkeypatch.setattr(agent_service_module, "get_runtime", lambda: runtime)
+    service = AgentService(
+        turn_kernel=runtime.turn_kernel,
+        proposal_manager=runtime.proposal_manager,
+        task_graph_service=runtime.task_graph_service,
+    )
+
+    payload = service.query(
+        "Draft the next step.",
+        {
+            "session_id": "session.phase5.forge-choose",
+            "selected_tool_ids": ["alpha"],
+            "query_mode": "forge_choose",
+        },
+    )
+
+    assert payload["response_interaction"] is None
+    assert runtime.agent_manager.calls

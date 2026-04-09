@@ -1,6 +1,7 @@
 import { API_PROTOCOL_VERSION, type ApiErrorEnvelope, type ApiPath } from "./generated/contracts";
 
 import { isPublicOrAuthPathname } from "@/lib/authRoutes";
+import { sanitizeVisibleText, sanitizeVisibleValue } from "@/lib/publicText";
 
 export interface AgentBudget {
   budget_total_usd: number;
@@ -1565,6 +1566,7 @@ export interface ResponseInteractionCanvas {
   response_bar: ResponseBarView;
   rehydrate: Record<string, unknown>;
   metadata: Record<string, unknown>;
+  interaction_phase?: "preflight" | "post_execution" | "continuation";
   updated_at: string;
 }
 
@@ -1580,12 +1582,12 @@ function normalizeResponseInteractionOption(value: unknown): ResponseInteraction
   const record = asRecord(value);
   return {
     option_id: asString(record.option_id),
-    label: asString(record.label),
-    value: record.value,
-    description: asString(record.description),
+    label: sanitizeVisibleText(record.label),
+    value: sanitizeVisibleValue(record.value),
+    description: sanitizeVisibleText(record.description),
     selected: Boolean(record.selected),
     disabled: Boolean(record.disabled),
-    metadata: asRecord(record.metadata),
+    metadata: asRecord(sanitizeVisibleValue(record.metadata)),
   };
 }
 
@@ -1593,16 +1595,16 @@ function normalizeResponseInteractionField(value: unknown): ResponseInteractionF
   const record = asRecord(value);
   return {
     field_id: asString(record.field_id),
-    label: asString(record.label),
+    label: sanitizeVisibleText(record.label),
     field_type: asString(record.field_type),
-    value: record.value,
-    default: record.default,
-    recommendation: record.recommendation,
+    value: sanitizeVisibleValue(record.value),
+    default: sanitizeVisibleValue(record.default),
+    recommendation: sanitizeVisibleValue(record.recommendation),
     required: Boolean(record.required),
-    description: asString(record.description),
-    placeholder: asString(record.placeholder),
+    description: sanitizeVisibleText(record.description),
+    placeholder: sanitizeVisibleText(record.placeholder),
     options: Array.isArray(record.options) ? record.options.map(normalizeResponseInteractionOption) : [],
-    metadata: asRecord(record.metadata),
+    metadata: asRecord(sanitizeVisibleValue(record.metadata)),
   };
 }
 
@@ -1610,11 +1612,11 @@ function normalizeResponseInteractionAction(value: unknown): ResponseInteraction
   const record = asRecord(value);
   return {
     action_id: asString(record.action_id),
-    label: asString(record.label),
+    label: sanitizeVisibleText(record.label),
     action_type: asString(record.action_type),
-    prompt: asString(record.prompt),
+    prompt: sanitizeVisibleText(record.prompt),
     state_patch: asRecord(record.state_patch),
-    metadata: asRecord(record.metadata),
+    metadata: asRecord(sanitizeVisibleValue(record.metadata)),
   };
 }
 
@@ -1623,16 +1625,16 @@ function normalizeResponseInteractionBlock(value: unknown): ResponseInteractionB
   return {
     block_id: asString(record.block_id),
     block_type: asString(record.block_type),
-    label: asString(record.label),
-    description: asString(record.description),
+    label: sanitizeVisibleText(record.label),
+    description: sanitizeVisibleText(record.description),
     state_key: typeof record.state_key === "string" ? record.state_key : null,
     mode: asString(record.mode),
-    value: record.value,
+    value: sanitizeVisibleValue(record.value),
     options: Array.isArray(record.options) ? record.options.map(normalizeResponseInteractionOption) : [],
     fields: Array.isArray(record.fields) ? record.fields.map(normalizeResponseInteractionField) : [],
-    media: asRecord(record.media),
+    media: asRecord(sanitizeVisibleValue(record.media)),
     children: asStringArray(record.children),
-    metadata: asRecord(record.metadata),
+    metadata: asRecord(sanitizeVisibleValue(record.metadata)),
   };
 }
 
@@ -1641,14 +1643,14 @@ function normalizeResponseBarView(value: unknown): ResponseBarView {
   return {
     schema: asString(record.schema),
     region: asString(record.region),
-    layout: Array.isArray(record.layout) ? record.layout.map(asRecord) : [],
+    layout: Array.isArray(record.layout) ? record.layout.map((item) => asRecord(sanitizeVisibleValue(item))) : [],
     workspace_state_refs: asStringArray(record.workspace_state_refs),
     workspace_preview_refs: asStringArray(record.workspace_preview_refs),
     saved_view_refs: asStringArray(record.saved_view_refs),
     viewport_preview_refs: asStringArray(record.viewport_preview_refs),
     reload_behavior: asString(record.reload_behavior),
     relaunch_behavior: asString(record.relaunch_behavior),
-    metadata: asRecord(record.metadata),
+    metadata: asRecord(sanitizeVisibleValue(record.metadata)),
   };
 }
 
@@ -1665,15 +1667,21 @@ function normalizeResponseInteractionCanvas(value: unknown): ResponseInteraction
     work_item_id: typeof record.work_item_id === "string" ? record.work_item_id : null,
     work_item_ref: typeof record.work_item_ref === "string" ? record.work_item_ref : null,
     status: asString(record.status),
-    title: asString(record.title),
-    subtitle: asString(record.subtitle),
+    title: sanitizeVisibleText(record.title),
+    subtitle: sanitizeVisibleText(record.subtitle),
     blocks: Array.isArray(record.blocks) ? record.blocks.map(normalizeResponseInteractionBlock) : [],
     actions: Array.isArray(record.actions) ? record.actions.map(normalizeResponseInteractionAction) : [],
-    state: asRecord(record.state),
-    recommended_state: asRecord(record.recommended_state),
+    state: asRecord(sanitizeVisibleValue(record.state)),
+    recommended_state: asRecord(sanitizeVisibleValue(record.recommended_state)),
     response_bar: normalizeResponseBarView(record.response_bar),
-    rehydrate: asRecord(record.rehydrate),
-    metadata: asRecord(record.metadata),
+    rehydrate: asRecord(sanitizeVisibleValue(record.rehydrate)),
+    metadata: asRecord(sanitizeVisibleValue(record.metadata)),
+    interaction_phase:
+      record.interaction_phase === "preflight" ||
+      record.interaction_phase === "post_execution" ||
+      record.interaction_phase === "continuation"
+        ? record.interaction_phase
+        : undefined,
     updated_at: asString(record.updated_at),
   };
 }
