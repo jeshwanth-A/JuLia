@@ -83,6 +83,112 @@ def test_call_llm_with_fallback_tries_next_provider_candidate(
     assert response.model == "gpt-5.3-codex-spark"
 
 
+def test_call_llm_with_fallback_hides_internal_provider_error_details(
+    monkeypatch: pytest.MonkeyPatch, tmp_path
+) -> None:
+    agent = _build_agent(monkeypatch, tmp_path)
+
+    def fail_provider(*, messages, model, tools, context):
+        del messages, model, tools, context
+        raise RuntimeError("connection error")
+
+    monkeypatch.setattr(agent, "_call_llm_single", fail_provider)
+
+    response = agent._call_llm_with_fallback(
+        messages=[{"role": "user", "content": "hello"}],
+        model="gpt-5.4",
+        tools=[],
+        context=AgentContext(),
+    )
+
+    assert response.model == "deterministic"
+    assert "LLM fallback reason:" not in response.text
+    assert "compatible model provider" not in response.text
+
+
+def test_call_llm_single_falls_back_to_proxy_when_codex_lb_unavailable(
+    monkeypatch: pytest.MonkeyPatch, tmp_path
+) -> None:
+    agent = _build_agent(monkeypatch, tmp_path)
+
+    def fake_get_setting(path: str, default=None):
+        values = {
+            "plugin.providers.active": ["codex_lb"],
+            "plugin.providers.codex_lb.base_url": "http://127.0.0.1:2455/v1",
+            "plugin.providers.codex_lb.api_key": "",
+            "plugin.providers.codex_lb.reasoning_effort": "medium",
+        }
+        return values.get(path, default)
+
+    calls: list[str] = []
+
+    def fake_openai_compatible(**kwargs):
+        calls.append(str(kwargs.get("provider_name", "")))
+        raise RuntimeError("connection error")
+
+    def fake_via_proxy(*, messages, model, tools, context):
+        del messages, model, tools, context
+        return LLMResponse(text="proxy-ok", tool_calls=[], raw={}, model="proxy")
+
+    monkeypatch.setattr(agent.plugin_manager, "get_setting", fake_get_setting)
+    monkeypatch.setattr(agent, "_call_openai_compatible", fake_openai_compatible)
+    monkeypatch.setattr(agent, "_call_via_proxy", fake_via_proxy)
+
+    response = agent._call_llm_single(
+        messages=[{"role": "user", "content": "hello"}],
+        model="gpt-5.4",
+        tools=[],
+        context=AgentContext(),
+    )
+
+    assert response.text == "proxy-ok"
+    assert calls == ["codex-lb"]
+
+
+def test_call_llm_single_uses_openai_after_codex_lb_failure_when_active(
+    monkeypatch: pytest.MonkeyPatch, tmp_path
+) -> None:
+    agent = _build_agent(monkeypatch, tmp_path)
+
+    def fake_get_setting(path: str, default=None):
+        values = {
+            "plugin.providers.active": ["codex_lb", "openai"],
+            "plugin.providers.codex_lb.base_url": "http://127.0.0.1:2455/v1",
+            "plugin.providers.codex_lb.api_key": "",
+            "plugin.providers.codex_lb.reasoning_effort": "medium",
+            "plugin.providers.openai.api_key": "openai-key",
+            "plugin.providers.openai.base_url": "https://api.openai.com/v1",
+        }
+        return values.get(path, default)
+
+    calls: list[str] = []
+
+    def fake_openai_compatible(**kwargs):
+        provider_name = str(kwargs.get("provider_name", ""))
+        calls.append(provider_name)
+        if provider_name == "codex-lb":
+            raise RuntimeError("connection error")
+        return LLMResponse(text="openai-ok", tool_calls=[], raw={}, model="openai")
+
+    def fail_proxy(*, messages, model, tools, context):
+        del messages, model, tools, context
+        raise AssertionError("proxy should not be used when OpenAI succeeds")
+
+    monkeypatch.setattr(agent.plugin_manager, "get_setting", fake_get_setting)
+    monkeypatch.setattr(agent, "_call_openai_compatible", fake_openai_compatible)
+    monkeypatch.setattr(agent, "_call_via_proxy", fail_proxy)
+
+    response = agent._call_llm_single(
+        messages=[{"role": "user", "content": "hello"}],
+        model="gpt-5.4",
+        tools=[],
+        context=AgentContext(),
+    )
+
+    assert response.text == "openai-ok"
+    assert calls == ["codex-lb", "OpenAI"]
+
+
 def test_post_messages_rejects_non_http_proxy_urls(
     monkeypatch: pytest.MonkeyPatch, tmp_path
 ) -> None:

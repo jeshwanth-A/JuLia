@@ -1842,8 +1842,6 @@ class ReactAgent:
             test_proposals,
             custom_tests,
         )
-        if last_error is not None:
-            text = text + f"\n\n(LLM fallback reason: {last_error})"
         return LLMResponse(text=text, tool_calls=[], raw={}, model="deterministic")
 
     @staticmethod
@@ -1867,6 +1865,31 @@ class ReactAgent:
             "failed to establish a new connection",
         )
         return any(marker in message for marker in provider_error_markers)
+
+    def _active_provider_ids(self) -> List[str]:
+        raw = self.plugin_manager.get_setting("plugin.providers.active", ["codex_lb"])
+        if not isinstance(raw, list):
+            return ["codex_lb"]
+        tokens = [str(item).strip().lower() for item in raw if str(item).strip()]
+        return tokens or ["codex_lb"]
+
+    @staticmethod
+    def _append_provider_once(providers: List[str], provider_id: str) -> None:
+        token = str(provider_id).strip().lower()
+        if token and token not in providers:
+            providers.append(token)
+
+    def _provider_sequence_for_model(self, model: str) -> List[str]:
+        providers: List[str] = []
+        for provider_id in self._active_provider_ids():
+            if provider_id in {"codex_lb", "openai", "nvidia_nim", "netmind_nim"}:
+                self._append_provider_once(providers, provider_id)
+
+        if model in NVIDIA_MODELS or model.startswith("deepseek-ai/"):
+            self._append_provider_once(providers, "nvidia_nim")
+
+        self._append_provider_once(providers, "proxy")
+        return providers
 
     def _call_llm_single(
         self,
@@ -1905,43 +1928,134 @@ class ReactAgent:
         if codex_lb_reasoning_effort not in {"low", "medium", "high", "xhigh"}:
             codex_lb_reasoning_effort = "medium"
 
-        active_providers = self.plugin_manager.get_setting(
-            "plugin.providers.active", ["codex_lb"]
+        openai_api_key = str(
+            os.getenv("OPENAI_API_KEY")
+            or self.plugin_manager.get_setting("plugin.providers.openai.api_key", "")
+        ).strip()
+        openai_base_url = (
+            str(
+                os.getenv("OPENAI_BASE_URL")
+                or self.plugin_manager.get_setting(
+                    "plugin.providers.openai.base_url",
+                    "https://api.openai.com/v1",
+                )
+            ).strip()
+            or "https://api.openai.com/v1"
         )
-        provider_is_active = True
-        if isinstance(active_providers, list):
-            provider_is_active = any(
-                str(item).strip() == "codex_lb" for item in active_providers
-            )
 
-        if provider_is_active and codex_lb_base_url:
-            return self._call_openai_compatible(
-                base_url=codex_lb_base_url,
-                api_key=codex_lb_api_key or "codex-lb-public",
-                provider_name="codex-lb",
-                missing_api_key_message="codex-lb API key is required. Set CODEX_LB_API_KEY or update Settings > APIs > codex-lb API key.",
-                no_choices_message="codex-lb returned no choices",
-                empty_response_message="codex-lb returned an empty response",
-                messages=messages,
-                model=model,
-                tools=tools,
-                context=context,
-                reasoning_effort=codex_lb_reasoning_effort,
+        nvidia_api_key = str(
+            self.config.nvidia_api_key
+            or os.getenv("NVIDIA_NIM_API_KEY")
+            or os.getenv("NVIDIA_API_KEY")
+            or os.getenv("JULIA_NVIDIA_API_KEY")
+            or self.plugin_manager.get_setting(
+                "plugin.providers.nvidia_nim.api_key", ""
             )
-
-        if model in NVIDIA_MODELS or model.startswith("deepseek-ai/"):
-            return self._call_via_nvidia(
-                messages=messages,
-                model=model,
-                tools=tools,
-                context=context,
-            )
-        return self._call_via_proxy(
-            messages=messages,
-            model=model,
-            tools=tools,
-            context=context,
+        ).strip()
+        nvidia_base_url = (
+            str(
+                self.plugin_manager.get_setting(
+                    "plugin.providers.nvidia_nim.base_url",
+                    NVIDIA_BASE_URL,
+                )
+            ).strip()
+            or NVIDIA_BASE_URL
         )
+
+        netmind_api_key = str(
+            os.getenv("NETMIND_API_KEY")
+            or os.getenv("JULIA_NETMIND_API_KEY")
+            or self.plugin_manager.get_setting(
+                "plugin.providers.netmind_nim.api_key", ""
+            )
+        ).strip()
+        netmind_base_url = str(
+            os.getenv("NETMIND_BASE_URL")
+            or self.plugin_manager.get_setting(
+                "plugin.providers.netmind_nim.base_url", ""
+            )
+        ).strip()
+
+        last_error: Optional[Exception] = None
+        for provider_id in self._provider_sequence_for_model(model):
+            try:
+                if provider_id == "codex_lb" and codex_lb_base_url:
+                    return self._call_openai_compatible(
+                        base_url=codex_lb_base_url,
+                        api_key=codex_lb_api_key or "codex-lb-public",
+                        provider_name="codex-lb",
+                        missing_api_key_message="codex-lb API key is required. Set CODEX_LB_API_KEY or update Settings > APIs > codex-lb API key.",
+                        no_choices_message="codex-lb returned no choices",
+                        empty_response_message="codex-lb returned an empty response",
+                        messages=messages,
+                        model=model,
+                        tools=tools,
+                        context=context,
+                        reasoning_effort=codex_lb_reasoning_effort,
+                    )
+
+                if provider_id == "openai":
+                    return self._call_openai_compatible(
+                        base_url=openai_base_url,
+                        api_key=openai_api_key,
+                        provider_name="OpenAI",
+                        missing_api_key_message="OpenAI API key is required. Set OPENAI_API_KEY or update Settings > APIs > OpenAI API key.",
+                        no_choices_message="OpenAI returned no choices",
+                        empty_response_message="OpenAI returned an empty response",
+                        messages=messages,
+                        model=model,
+                        tools=tools,
+                        context=context,
+                    )
+
+                if provider_id == "nvidia_nim":
+                    return self._call_openai_compatible(
+                        base_url=nvidia_base_url,
+                        api_key=nvidia_api_key,
+                        provider_name="NVIDIA",
+                        missing_api_key_message="NVIDIA API key is required. Set NVIDIA_NIM_API_KEY/NVIDIA_API_KEY or update Settings > APIs > NVIDIA API key.",
+                        no_choices_message="NVIDIA NIM returned no choices",
+                        empty_response_message="NVIDIA NIM returned an empty response",
+                        messages=messages,
+                        model=model,
+                        tools=tools,
+                        context=context,
+                    )
+
+                if provider_id == "netmind_nim":
+                    if not netmind_base_url:
+                        raise RuntimeError(
+                            "NetMind base URL is required. Set NETMIND_BASE_URL or update Settings > APIs > NetMind base URL."
+                        )
+                    return self._call_openai_compatible(
+                        base_url=netmind_base_url,
+                        api_key=netmind_api_key,
+                        provider_name="NetMind",
+                        missing_api_key_message="NetMind API key is required. Set NETMIND_API_KEY or update Settings > APIs > NetMind API key.",
+                        no_choices_message="NetMind returned no choices",
+                        empty_response_message="NetMind returned an empty response",
+                        messages=messages,
+                        model=model,
+                        tools=tools,
+                        context=context,
+                    )
+
+                if provider_id == "proxy":
+                    return self._call_via_proxy(
+                        messages=messages,
+                        model=model,
+                        tools=tools,
+                        context=context,
+                    )
+            except Exception as exc:
+                last_error = exc
+                if self._is_provider_availability_error(exc):
+                    continue
+                continue
+
+        if last_error is not None:
+            raise last_error
+        raise RuntimeError("No compatible model provider is configured.")
 
     def _call_via_proxy(
         self,
@@ -3000,8 +3114,7 @@ class ReactAgent:
     ) -> Tuple[str, List[str], List[Dict[str, Any]], List[Dict[str, Any]]]:
         clarifiers = self._build_clarifiers(query)
         response_lines = [
-            "Forge could not reach a compatible model provider, so I switched to local fallback mode.",
-            "I kept the current workspace context and can continue while provider access is unavailable.",
+            "I can continue in local guidance mode using the current workspace context.",
         ]
         test_proposals: List[Dict[str, Any]] = []
         custom_tests: List[Dict[str, Any]] = []

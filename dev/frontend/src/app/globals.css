@@ -2042,11 +2042,11 @@ textarea:focus-visible,
 .workspace-message-card__followup {
   width: 100%;
   display: flex;
-  justify-content: flex-start;
+  justify-content: center;
 }
 
 .workspace-message-card__followup .ric-followup {
-  width: 100%;
+  width: min(100%, 700px);
   max-width: 100%;
 }
 
