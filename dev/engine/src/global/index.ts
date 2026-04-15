@@ -8,10 +8,31 @@ const app = "opencode"
 const sourceDir = path.dirname(fileURLToPath(import.meta.url))
 const projectRoot = path.resolve(sourceDir, "../../../..")
 const localProfileRoot = path.join(projectRoot, "user", "profiles", "local")
-const data = path.join(localProfileRoot, "state", app)
-const cache = path.join(localProfileRoot, "cache", app)
-const config = path.join(localProfileRoot, "settings", app)
-const state = path.join(localProfileRoot, "state", app)
+const localProfileAvailable = await fs
+  .stat(path.join(localProfileRoot, "state"))
+  .then((entry) => entry.isDirectory())
+  .catch(() => false)
+
+function xdgPath(envKey: string, fallbackParts: string[]) {
+  const explicit = process.env[envKey]
+  if (explicit && explicit.trim()) {
+    return explicit.trim()
+  }
+  return path.join(Global.Path.home, ...fallbackParts)
+}
+
+const data = localProfileAvailable
+  ? path.join(localProfileRoot, "state", app)
+  : path.join(xdgPath("XDG_DATA_HOME", [".local", "share"]), app)
+const cache = localProfileAvailable
+  ? path.join(localProfileRoot, "cache", app)
+  : path.join(xdgPath("XDG_CACHE_HOME", [".cache"]), app)
+const config = localProfileAvailable
+  ? path.join(localProfileRoot, "settings", app)
+  : path.join(xdgPath("XDG_CONFIG_HOME", [".config"]), app)
+const state = localProfileAvailable
+  ? path.join(localProfileRoot, "state", app)
+  : path.join(xdgPath("XDG_STATE_HOME", [".local", "state"]), app)
 
 export namespace Global {
   export const Path = {
