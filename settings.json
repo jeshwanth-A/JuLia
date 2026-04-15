@@ -5,6 +5,10 @@
     "accent_color": "#4e9ec7",
     "theme": "julia"
   },
+  "security": {
+    "email_otp_on_login": false,
+    "signup_email_otp_required": true
+  },
   "plugins": {
     "enabled": [
       "base-tools",
@@ -83,26 +87,36 @@
     },
     "loop": {
       "active": "react",
+      "query_mode": "agent_choose",
       "show_thinking": false,
+      "thinking_display": "collapsible",
+      "planning_for_complex": true,
+      "routing_headings": [
+        {
+          "name": "Frontend",
+          "default_model": "openai/gpt-5"
+        },
+        {
+          "name": "Backend",
+          "default_model": "openai/gpt-5"
+        },
+        {
+          "name": "Architecture",
+          "default_model": "openai/gpt-5"
+        }
+      ],
       "show_tool_details": false,
       "show_governed_progress": false,
-      "show_followup_prompt": true,
-      "thinking_display": "collapsible",
-      "query_mode": "agent_choose",
-      "planning_for_complex": true
+      "show_followup_prompt": true
     },
     "providers": {
       "active": [
-        "codex_lb"
+        "openai",
+        "nvidia_nim"
       ],
-      "codex_lb": {
-        "api_key": "",
-        "base_url": "http://127.0.0.1:2455/v1",
-        "reasoning_effort": "medium"
-      },
       "nvidia_nim": {
-        "api_key": "",
-        "base_url": ""
+        "api_key": "your-nvidia-api-key-here",
+        "base_url": "https://integrate.api.nvidia.com/v1"
       },
       "netmind_nim": {
         "api_key": "",

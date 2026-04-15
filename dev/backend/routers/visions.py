@@ -68,13 +68,14 @@ def list_visions(
     limit: int = Query(default=50, ge=1, le=200),
     kind: str | None = Query(default=None),
     favorite: bool | None = Query(default=None),
-    _: Dict[str, Any] = Depends(get_current_user_or_dev),
+    current_user: Dict[str, Any] = Depends(get_current_user_or_dev),
     service: VisionsServicePort = Depends(get_visions_service),
 ) -> Dict[str, Any]:
     return service.list_visions(
         limit=limit,
         kind=kind,
         favorite=favorite,
+        user_id=str(current_user.get("id", "")).strip() or None,
         project_id=project_id,
     )
 
@@ -82,11 +83,12 @@ def list_visions(
 @router.post("")
 def create_vision(
     payload: CreateVisionRequest,
-    _: Dict[str, Any] = Depends(get_current_user_or_dev),
+    current_user: Dict[str, Any] = Depends(get_current_user_or_dev),
     service: VisionsServicePort = Depends(get_visions_service),
 ) -> Dict[str, Any]:
     return service.create_vision(
         payload.model_dump(exclude_none=True),
+        user_id=str(current_user.get("id", "")).strip() or None,
         project_id=payload.project_id,
     )
 
@@ -95,10 +97,14 @@ def create_vision(
 def get_vision(
     vision_id: str,
     project_id: str | None = Query(default=None),
-    _: Dict[str, Any] = Depends(get_current_user_or_dev),
+    current_user: Dict[str, Any] = Depends(get_current_user_or_dev),
     service: VisionsServicePort = Depends(get_visions_service),
 ) -> Dict[str, Any]:
-    return service.get_vision(vision_id, project_id=project_id)
+    return service.get_vision(
+        vision_id,
+        user_id=str(current_user.get("id", "")).strip() or None,
+        project_id=project_id,
+    )
 
 
 @router.patch("/{vision_id}")
@@ -106,12 +112,13 @@ def update_vision(
     vision_id: str,
     payload: VisionMetadataPatchRequest,
     project_id: str | None = Query(default=None),
-    _: Dict[str, Any] = Depends(get_current_user_or_dev),
+    current_user: Dict[str, Any] = Depends(get_current_user_or_dev),
     service: VisionsServicePort = Depends(get_visions_service),
 ) -> Dict[str, Any]:
     return service.update_vision(
         vision_id,
         payload.model_dump(exclude_none=True),
+        user_id=str(current_user.get("id", "")).strip() or None,
         project_id=project_id,
     )
 
@@ -121,12 +128,13 @@ def delete_vision(
     vision_id: str,
     project_id: str | None = Query(default=None),
     delete_file: bool = Query(default=True),
-    _: Dict[str, Any] = Depends(get_current_user_or_dev),
+    current_user: Dict[str, Any] = Depends(get_current_user_or_dev),
     service: VisionsServicePort = Depends(get_visions_service),
 ) -> Dict[str, Any]:
     return service.delete_vision(
         vision_id,
         delete_file=delete_file,
+        user_id=str(current_user.get("id", "")).strip() or None,
         project_id=project_id,
     )
 
@@ -134,7 +142,10 @@ def delete_vision(
 @router.post("/promote")
 def promote_item(
     payload: PromoteItemRequest,
-    _: Dict[str, Any] = Depends(get_current_user_or_dev),
+    current_user: Dict[str, Any] = Depends(get_current_user_or_dev),
     service: VisionsServicePort = Depends(get_visions_service),
 ) -> Dict[str, Any]:
-    return service.promote_item(payload.model_dump(exclude_none=True))
+    return service.promote_item(
+        payload.model_dump(exclude_none=True),
+        user_id=str(current_user.get("id", "")).strip() or None,
+    )

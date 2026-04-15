@@ -14,6 +14,11 @@ from system.kernel.utils import resolve_safe_path
 
 class ModelService:
     @staticmethod
+    def _runtime(*, user_id: str | None = None) -> Any:
+        token = str(user_id or "").strip()
+        return get_runtime(user_id=token or None)
+
+    @staticmethod
     def _serialize_info(model_id: str, builder: Any) -> Dict[str, Any]:
         params_payload: Dict[str, Any] = {}
         for name, param in builder.get_params().items():
@@ -90,28 +95,40 @@ class ModelService:
             "faces": faces_array.reshape(-1).astype(int).tolist(),
         }
 
-    def list_models(self) -> Dict[str, Any]:
-        runtime = get_runtime()
+    def list_models(self, *, user_id: str | None = None) -> Dict[str, Any]:
+        runtime = self._runtime(user_id=user_id)
         with runtime.lock:
             return {"models": runtime.list_models()}
 
-    def get_model(self, model_id: str) -> Dict[str, Any]:
-        runtime = get_runtime()
+    def get_model(self, model_id: str, *, user_id: str | None = None) -> Dict[str, Any]:
+        runtime = self._runtime(user_id=user_id)
         with runtime.lock:
             builder = runtime.activate_model(model_id)
             return self._serialize_info(runtime.active_model_id, builder)
 
-    def get_mesh(self, model_id: str, tolerance: float = 0.1) -> Dict[str, Any]:
-        runtime = get_runtime()
+    def get_mesh(
+        self,
+        model_id: str,
+        tolerance: float = 0.1,
+        *,
+        user_id: str | None = None,
+    ) -> Dict[str, Any]:
+        runtime = self._runtime(user_id=user_id)
         with runtime.lock:
             builder = runtime.activate_model(model_id)
             return self._mesh_payload(builder, tolerance=tolerance)
 
-    def update_params(self, model_id: str, params: Dict[str, Any]) -> Dict[str, Any]:
+    def update_params(
+        self,
+        model_id: str,
+        params: Dict[str, Any],
+        *,
+        user_id: str | None = None,
+    ) -> Dict[str, Any]:
         if not isinstance(params, dict) or not params:
             raise ValueError("params payload is required.")
 
-        runtime = get_runtime()
+        runtime = self._runtime(user_id=user_id)
         with runtime.lock:
             builder = runtime.activate_model(model_id)
             for name, value in params.items():
@@ -128,12 +145,14 @@ class ModelService:
         model_id: str,
         export_format: str,
         filename: str | None = None,
+        *,
+        user_id: str | None = None,
     ) -> Dict[str, Any]:
         token = str(export_format).strip().lower()
         if token not in {"step", "stl", "obj", "gltf"}:
             raise ValueError("format must be one of: step, stl, obj, gltf")
 
-        runtime = get_runtime()
+        runtime = self._runtime(user_id=user_id)
         with runtime.lock:
             builder = runtime.activate_model(model_id)
             safe_name = filename.strip() if isinstance(filename, str) else ""
@@ -175,8 +194,14 @@ class ModelService:
                 "download_url": f"/api/models/{runtime.active_model_id}/exports/{target.name}",
             }
 
-    def resolve_export_file(self, model_id: str, file_name: str) -> Path:
-        runtime = get_runtime()
+    def resolve_export_file(
+        self,
+        model_id: str,
+        file_name: str,
+        *,
+        user_id: str | None = None,
+    ) -> Path:
+        runtime = self._runtime(user_id=user_id)
         with runtime.lock:
             runtime.activate_model(model_id)
             candidate = resolve_safe_path(runtime.exports_root, file_name)
@@ -184,8 +209,8 @@ class ModelService:
                 raise FileNotFoundError(f"Export not found: {file_name}")
             return candidate
 
-    def snapshot(self, model_id: str) -> Dict[str, Any]:
-        runtime = get_runtime()
+    def snapshot(self, model_id: str, *, user_id: str | None = None) -> Dict[str, Any]:
+        runtime = self._runtime(user_id=user_id)
         with runtime.lock:
             builder = runtime.activate_model(model_id)
             info = self._serialize_info(runtime.active_model_id, builder)

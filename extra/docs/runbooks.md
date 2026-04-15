@@ -20,19 +20,24 @@ Install dependencies:
 python dev/scripts/dev.py install
 ```
 
-Start the stack in three terminals:
+Start the default local stack in two terminals:
 
 ```bash
 python dev/scripts/dev.py api
 python dev/scripts/dev.py web
-python dev/scripts/dev.py engine
 ```
 
 The wrapper maps directly to:
 
 - `python -m uvicorn dev.backend.main:app --reload --host 0.0.0.0 --port 8000`
 - `npm run dev` in `dev/frontend`
-- `bun run serve.ts` in `dev/engine`
+
+Local runtime note:
+
+- in local dev, the Forge API auto-starts the embedded engine on `http://localhost:4096`
+- use `python dev/scripts/dev.py engine` only when you want to debug the embedded engine separately
+- do not start the manual engine command if `http://127.0.0.1:4096/global/health` is already healthy
+- if you disable API autostart, the manual engine command still maps to `bun run serve.ts` in `dev/engine`
 
 Common maintenance commands:
 

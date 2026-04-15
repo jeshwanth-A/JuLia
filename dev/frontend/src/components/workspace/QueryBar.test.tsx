@@ -99,11 +99,11 @@ describe("QueryBar", () => {
     await waitFor(() => expect(mockedListTools).toHaveBeenCalled());
 
     const input = screen.getByLabelText("Agent query input");
-    expect(screen.getByText("Tab switches Build/Plan")).toBeInTheDocument();
+    expect(screen.getByRole("note", { name: /Query keyboard helpers/i })).toBeInTheDocument();
 
     fireEvent.change(input, { target: { value: "build the header" } });
 
-    expect(screen.getByText("Tab switches Build/Plan")).toBeInTheDocument();
+    expect(screen.getByRole("note", { name: /Query keyboard helpers/i })).toBeInTheDocument();
   });
 
   it("replaces the keyboard hint with suggestions when autocomplete opens", async () => {
@@ -112,12 +112,12 @@ describe("QueryBar", () => {
     await waitFor(() => expect(mockedListTools).toHaveBeenCalled());
 
     const input = screen.getByLabelText("Agent query input");
-    expect(screen.getByText("Tab switches Build/Plan")).toBeInTheDocument();
+    expect(screen.getByRole("note", { name: /Query keyboard helpers/i })).toBeInTheDocument();
 
     fireEvent.change(input, { target: { value: "/mod", selectionStart: 4 } });
 
     expect(await screen.findByText("/models")).toBeInTheDocument();
-    expect(screen.queryByText("Tab switches Build/Plan")).not.toBeInTheDocument();
+    expect(screen.queryByRole("note", { name: /Query keyboard helpers/i })).not.toBeInTheDocument();
   });
 
   it("shows runtime files and searched files for @ search", async () => {
@@ -206,6 +206,48 @@ describe("QueryBar", () => {
     expect(submitted.text).toBe("@src/app/index.tsx");
     expect(submitted.references).toEqual([
       { trigger: "@", kind: "file", token: "src/app/index.tsx", label: "index.tsx" },
+    ]);
+  });
+
+  it("accepts dropped external files and submits them as attachments", async () => {
+    const onSubmit = vi.fn();
+    const { container } = render(<QueryBar onSubmit={onSubmit} />);
+
+    await waitFor(() => expect(mockedListTools).toHaveBeenCalled());
+
+    const queryBar = container.querySelector(".query-bar");
+    expect(queryBar).not.toBeNull();
+
+    const file = new File(["# hello\n"], "notes.md", { type: "text/markdown" });
+    const dataTransfer = {
+      files: [file],
+      types: ["Files"],
+      getData: () => "",
+    };
+
+    fireEvent.drop(queryBar as Element, { dataTransfer });
+
+    expect(await screen.findByText("Dropped 1 file reference.")).toBeInTheDocument();
+    expect(screen.getByText("@notes.md")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByLabelText("Send query"));
+
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+
+    const payload = JSON.parse(String(onSubmit.mock.calls[0]?.[0] ?? "{}")) as {
+      text: string;
+      parts: Array<{ type: string; text?: string; mime?: string; filename?: string }>;
+      references: Array<{ trigger: string; kind: string; token: string; label: string }>;
+    };
+    expect(payload.text).toBe("@notes.md");
+    expect(payload.parts[0]).toEqual({ type: "text", text: "@notes.md" });
+    expect(payload.parts[1]).toMatchObject({
+      type: "file",
+      mime: "text/markdown",
+      filename: "notes.md",
+    });
+    expect(payload.references).toEqual([
+      { trigger: "@", kind: "file", token: "notes.md", label: "notes.md" },
     ]);
   });
 
@@ -313,6 +355,39 @@ describe("QueryBar", () => {
     fireEvent.keyDown(input, { key: "Enter" });
 
     expect(onSubmit).not.toHaveBeenCalled();
+  });
+
+  it("allows slash commands while submit is temporarily blocked", async () => {
+    const onSubmit = vi.fn();
+    render(<QueryBar onSubmit={onSubmit} submitDisabled={true} />);
+
+    await waitFor(() => expect(mockedListTools).toHaveBeenCalled());
+
+    const input = screen.getByLabelText("Agent query input") as HTMLTextAreaElement;
+    const sendButton = screen.getByLabelText("Send query") as HTMLButtonElement;
+
+    fireEvent.change(input, { target: { value: "/models" } });
+
+    expect(input.value).toBe("/models");
+    expect(sendButton.disabled).toBe(false);
+
+    fireEvent.click(sendButton);
+
+    expect(onSubmit).toHaveBeenCalledWith("/models");
+  });
+
+  it("submits slash commands with Enter while submit is temporarily blocked", async () => {
+    const onSubmit = vi.fn();
+    render(<QueryBar onSubmit={onSubmit} submitDisabled={true} />);
+
+    await waitFor(() => expect(mockedListTools).toHaveBeenCalled());
+
+    const input = screen.getByLabelText("Agent query input") as HTMLTextAreaElement;
+
+    fireEvent.change(input, { target: { value: "/help" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+
+    expect(onSubmit).toHaveBeenCalledWith("/help");
   });
 
   it("accepts supported attachments and limits the file picker to readable types", async () => {

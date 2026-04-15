@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from pathlib import Path
+
 import pytest
 
 from system import resolve_storage_ownership
@@ -75,6 +77,38 @@ def test_context_store_isolates_visions_per_project(tmp_path) -> None:
     assert reloaded_beta.get_vision_record(alpha_vision.id) is None
 
 
+def test_context_store_persists_work_item_project_identity(tmp_path) -> None:
+    alpha_store = ContextStore(root=tmp_path, project_id="alpha")
+    beta_store = ContextStore(root=tmp_path, project_id="beta")
+
+    alpha_item = alpha_store.create_work_item(
+        title="Alpha task",
+        kind="assistant_response",
+        content="alpha result",
+    )
+    beta_item = beta_store.create_work_item(
+        title="Beta task",
+        kind="assistant_response",
+        content="beta result",
+    )
+
+    reloaded_alpha = ContextStore(root=tmp_path, project_id="alpha")
+    reloaded_beta = ContextStore(root=tmp_path, project_id="beta")
+
+    alpha_record = reloaded_alpha.get_work_item(alpha_item.work_item_id)
+    beta_record = reloaded_beta.get_work_item(beta_item.work_item_id)
+
+    assert alpha_record is not None
+    assert alpha_record.project_id == "alpha"
+    assert alpha_record.storage_ref.startswith("projects/alpha/state/artifacts/")
+    assert reloaded_alpha.get_work_item(beta_item.work_item_id) is None
+
+    assert beta_record is not None
+    assert beta_record.project_id == "beta"
+    assert beta_record.storage_ref.startswith("projects/beta/state/artifacts/")
+    assert reloaded_beta.get_work_item(alpha_item.work_item_id) is None
+
+
 def test_dynamic_tools_are_isolated_per_project_and_keep_builtins(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path,
@@ -141,3 +175,60 @@ def test_global_scope_remains_backward_compatible(
     assert storage_roots["dynamic_tools"].endswith(
         "user/profiles/local/state/dynamic_tools"
     )
+
+
+def test_tool_manager_access_scope_enforces_project_boundary(tmp_path) -> None:
+    scoped_store = ContextStore(root=tmp_path, project_id="alpha")
+    manager = ToolManager(
+        working_dir=tmp_path,
+        project_id="alpha",
+        context_store=scoped_store,
+    )
+
+    with manager.access_scope_binding(access_scope="project", project_id="alpha"):
+        written = manager.execute(
+            "write_file",
+            {"path": "notes/spec.txt", "content": "alpha scoped"},
+        )
+        scoped_path = tmp_path / "projects" / "alpha" / "notes" / "spec.txt"
+        assert Path(written["path"]) == scoped_path.resolve()
+        assert scoped_path.read_text(encoding="utf-8") == "alpha scoped"
+        with pytest.raises(PermissionError, match="outside the active project scope"):
+            manager.execute(
+                "write_file",
+                {"path": "../outside.txt", "content": "blocked"},
+            )
+
+    with manager.access_scope_binding(access_scope="workspace", project_id="alpha"):
+        workspace_written = manager.execute(
+            "write_file",
+            {"path": "workspace.txt", "content": "workspace scoped"},
+        )
+    workspace_path = tmp_path / "workspace.txt"
+    assert Path(workspace_written["path"]) == workspace_path.resolve()
+    assert workspace_path.read_text(encoding="utf-8") == "workspace scoped"
+
+
+def test_project_scope_register_file_imports_workspace_file(tmp_path) -> None:
+    scoped_store = ContextStore(root=tmp_path, project_id="alpha")
+    manager = ToolManager(
+        working_dir=tmp_path,
+        project_id="alpha",
+        context_store=scoped_store,
+    )
+    workspace_file = tmp_path / "workspace-shared.txt"
+    workspace_file.write_text("shared payload", encoding="utf-8")
+
+    with manager.access_scope_binding(access_scope="project", project_id="alpha"):
+        registered = manager.execute("register_file", {"path": str(workspace_file)})
+
+    record = scoped_store.get_file_record(registered["file_id"])
+    assert record is not None
+    imported_path = scoped_store.resolve_file_location(record)
+
+    assert imported_path is not None
+    assert imported_path != workspace_file.resolve()
+    assert imported_path.parent == scoped_store.files_dir
+    assert imported_path.read_text(encoding="utf-8") == "shared payload"
+    assert record.project_id == "alpha"
+    assert record.location.startswith("files/")

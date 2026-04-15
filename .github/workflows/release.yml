@@ -1,0 +1,107 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+      - "forge-*"
+
+permissions:
+  contents: write
+  packages: write
+
+jobs:
+  publish:
+    name: Publish Immutable Release
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set release metadata
+        id: meta
+        run: |
+          IMAGE_NAMESPACE="ghcr.io/${GITHUB_REPOSITORY,,}"
+          echo "release_tag=${GITHUB_REF_NAME}" >> "${GITHUB_OUTPUT}"
+          echo "image_namespace=${IMAGE_NAMESPACE}" >> "${GITHUB_OUTPUT}"
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push API image
+        id: api
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: dev/backend/Dockerfile
+          pull: true
+          push: true
+          tags: |
+            ${{ steps.meta.outputs.image_namespace }}/api:${{ steps.meta.outputs.release_tag }}
+            ${{ steps.meta.outputs.image_namespace }}/api:${{ github.sha }}
+
+      - name: Build and push web image
+        id: web
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: dev/frontend/Dockerfile
+          pull: true
+          push: true
+          build-args: |
+            NEXT_PUBLIC_API_BASE_URL=https://forgefora.com
+            NEXT_PUBLIC_API_URL=https://forgefora.com
+            NEXT_PUBLIC_WS_URL=wss://forgefora.com
+            NEXT_PUBLIC_OPENCODE_URL=https://forgefora.com/opencode
+            NEXT_PUBLIC_SITE_URL=https://forgefora.com
+            NEXT_PUBLIC_GOOGLE_OAUTH_ENABLED=false
+            NEXT_PUBLIC_JULIA_DEV_MODE=false
+          tags: |
+            ${{ steps.meta.outputs.image_namespace }}/web:${{ steps.meta.outputs.release_tag }}
+            ${{ steps.meta.outputs.image_namespace }}/web:${{ github.sha }}
+
+      - name: Build and push engine image
+        id: engine
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: dev/engine/Dockerfile
+          pull: true
+          push: true
+          tags: |
+            ${{ steps.meta.outputs.image_namespace }}/engine:${{ steps.meta.outputs.release_tag }}
+            ${{ steps.meta.outputs.image_namespace }}/engine:${{ github.sha }}
+
+      - name: Write release manifest
+        run: |
+          cat > /tmp/release-manifest.env <<EOF
+          FORGE_RELEASE_TAG=${{ steps.meta.outputs.release_tag }}
+          FORGE_IMAGE_NAMESPACE=${{ steps.meta.outputs.image_namespace }}
+          FORGE_API_IMAGE=${{ steps.meta.outputs.image_namespace }}/api@${{ steps.api.outputs.digest }}
+          FORGE_WEB_IMAGE=${{ steps.meta.outputs.image_namespace }}/web@${{ steps.web.outputs.digest }}
+          FORGE_ENGINE_IMAGE=${{ steps.meta.outputs.image_namespace }}/engine@${{ steps.engine.outputs.digest }}
+          EOF
+
+      - name: Package release bundle
+        run: |
+          bash dev/deploy/package-release.sh \
+            "${{ steps.meta.outputs.release_tag }}" \
+            /tmp/release-manifest.env \
+            "/tmp/forge-release-${{ steps.meta.outputs.release_tag }}.tar.gz"
+
+      - name: Publish GitHub release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            /tmp/release-manifest.env
+            /tmp/forge-release-${{ steps.meta.outputs.release_tag }}.tar.gz
+          generate_release_notes: true

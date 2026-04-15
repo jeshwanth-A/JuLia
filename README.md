@@ -156,6 +156,7 @@ remains unchanged in this pass.
 | `JULIA_AUTOSTART_OPENCODE` | Optional | Auto-start the local embedded engine from FastAPI startup |
 | `JULIA_OPENCODE_HOST` / `JULIA_OPENCODE_PORT` | Optional | Host/port used by the API auto-start health check for the embedded engine |
 | `JULIA_AUTH_MODE` | Yes | `mock` for local-only flows, `supabase` for production/staging |
+| `JULIA_AUTH_SHARED_STATE_MODE` | Optional | `auto` (default) uses shared auth state only in `supabase` mode; `memory` forces local fallback; `supabase` forces shared auth state even in mock/dev |
 | `JULIA_DEV_MODE` | Optional | Enables relaxed auth fallback behavior in development |
 | `NEXT_PUBLIC_JULIA_DEV_MODE` | Optional | Enables frontend-only dev bypass controls; keep `false` outside local dev |
 | `JULIA_TOKEN_TTL_SECONDS` | Optional | Access token cookie TTL |
@@ -163,9 +164,10 @@ remains unchanged in this pass.
 | `SUPABASE_URL` | Required in `supabase` mode | Supabase project URL |
 | `SUPABASE_SERVICE_ROLE_KEY` / `SUPABASE_SERVICE_KEY` | Required in `supabase` mode | Server-side auth and persistence integration |
 | `CORS_ALLOW_ORIGINS` | Required in production | Comma-separated allowlist; no wildcard |
+| `JULIA_LOG_LEVEL` | Optional | Backend log verbosity; the API emits structured JSON logs |
+| `JULIA_SENTRY_DSN` | Optional | Enables Sentry error tracking for unexpected backend failures |
+| `JULIA_SLO_AVAILABILITY_TARGET` / `JULIA_SLO_P95_LATENCY_MS` / `JULIA_SLO_ERROR_RATE_TARGET` | Optional | Declares the API availability, latency, and error-budget targets surfaced in health and metrics |
 | `NVIDIA_NIM_API_KEY` / `NETMIND_API_KEY` | Optional | Provider credentials |
-| `CODEX_LB_API_KEY` | Optional | API key used by JuLia's embedded engine for codex-lb model connections |
-
 The `OPENCODE` names in these variables are compatibility identifiers for the
 embedded engine wiring and are intentionally unchanged in this pass.
 
@@ -207,7 +209,7 @@ JuLia workspace chat depends on the embedded engine for:
 
 ## Development workflow
 
-1. Run API, web, and engine while implementing changes.
+1. Run the API and web app while implementing changes. Start the embedded engine separately only when you are debugging it directly or when API autostart is disabled.
 2. If the API surface changes, regenerate shared contracts:
 
     ```bash
@@ -283,13 +285,19 @@ git remote add origin git@github.com:<owner>/<repo>.git
 git push -u origin main
 ```
 
-Normal production deploys stay manual for beta `0.1` and always come from `main`:
+Normal production deploys stay manual for beta `0.1`, but they now come from immutable tagged releases instead of a mutable server checkout:
 
 ```bash
-bash dev/deploy/deploy-main.sh
+/srv/forge/bin/deploy-release.sh <release-tag>
 ```
 
-Keep the repository private during development and beta, and never commit real `dev/deploy/.env.production` or `dev/deploy/.env.server` files.
+Roll back with:
+
+```bash
+/srv/forge/bin/rollback-release.sh [release-tag]
+```
+
+Keep the repository private during development and beta, and never commit real server env files.
 
 After the Phase `6` launch gate is green, capture the public cutover record with:
 
@@ -317,6 +325,17 @@ Phase `8` artifacts live in:
 - `extra/docs/forge-beta-0.2-pricing-and-billing.md`
 - `extra/reports/forge-phase8-monetization-freeze-latest.md`
 
+## Observability
+
+The backend now exposes a production observability surface:
+
+- `X-Request-ID` is accepted or generated on every HTTP response.
+- `/health` is liveness-only; `/ready` is the production readiness gate; `/api/health` returns detailed dependency and SLO metadata.
+- `/metrics` exports Prometheus metrics for request rate, latency, error ratio, inflight load, and dependency health.
+- `dev/deploy/observability/` provisions Prometheus, Loki, Promtail, Grafana, and alert rules for the production stack.
+
+Operator details and alerting conventions live in [extra/docs/observability-runbook.md](/C:/Users/jeshw/Downloads/dev/JuLia/extra/docs/observability-runbook.md).
+
 ## Documentation
 
 - Runtime architecture contract: `extra/docs/julia.md`
@@ -324,6 +343,7 @@ Phase `8` artifacts live in:
 - External connector guide: `extra/docs/external-connector.md`
 - Package development guide: `extra/docs/plugin-development.md`
 - Design system docs: `extra/docs/design-system.md`
+- Observability runbook: `extra/docs/observability-runbook.md`
 - Architecture decision records: `extra/docs/adr/`
 - Security checklist: `extra/reports/prod1-security.md`
 - Verification report: `extra/reports/prod1-verification.md`

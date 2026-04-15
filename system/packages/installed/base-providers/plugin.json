@@ -19,33 +19,8 @@
         "label": "Active providers",
         "description": "Which providers are available for routing",
         "choices_from": "registered_providers",
-        "default": ["codex_lb"],
+        "default": ["openai", "nvidia_nim"],
         "group": "General"
-      },
-      {
-        "key": "codex_lb.api_key",
-        "type": "secret",
-        "label": "codex-lb API key",
-        "description": "Dashboard key for codex-lb (optional when codex-lb auth is disabled)",
-        "default": "",
-        "group": "codex-lb"
-      },
-      {
-        "key": "codex_lb.base_url",
-        "type": "string",
-        "label": "codex-lb base URL",
-        "description": "OpenAI-compatible codex-lb endpoint",
-        "default": "http://127.0.0.1:2455/v1",
-        "group": "codex-lb"
-      },
-      {
-        "key": "codex_lb.reasoning_effort",
-        "type": "choice",
-        "label": "codex-lb reasoning effort",
-        "description": "Reasoning depth for codex-lb model calls",
-        "choices": ["low", "medium", "high", "xhigh"],
-        "default": "xhigh",
-        "group": "codex-lb"
       },
       {
         "key": "nvidia_nim.api_key",

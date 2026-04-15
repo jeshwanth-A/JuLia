@@ -85,6 +85,13 @@ class _FakeAgentManager:
         }
 
 
+class _FailingMetaAgentManager:
+    def respond(self, _query: str, _context):
+        raise AssertionError(
+            "LLM-backed agent should not be called for meta chat-only turns"
+        )
+
+
 class _FakeRuntime:
     def __init__(self) -> None:
         self.agent_lock = _NullLock()
@@ -94,6 +101,14 @@ class _FakeRuntime:
 
     def mark_model_dirty(self) -> None:
         self.model_dirty = True
+
+
+class _MetaRuntime(_FakeRuntime):
+    def __init__(self) -> None:
+        self.agent_lock = _NullLock()
+        self.agent_manager = _FailingMetaAgentManager()
+        self.tool_manager = _FakeToolManager()
+        self.model_dirty = False
 
 
 def _build_agent(monkeypatch: pytest.MonkeyPatch, tmp_path) -> ReactAgent:
@@ -254,6 +269,25 @@ def test_react_agent_final_response_fallback_does_not_surface_internal_thought(
     agent.steps = [AgentStep(thought="I should inspect the inventory first.")]
 
     assert agent._final_response_from_steps("inspect tools") == "Done."
+
+
+def test_agent_service_query_short_circuits_meta_chat_without_live_agent(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    runtime = _MetaRuntime()
+    monkeypatch.setattr(agent_service_module, "get_runtime", lambda: runtime)
+
+    payload = agent_service_module.AgentService().query(
+        "what's your name?",
+        {"session_id": "session.phase1.meta"},
+    )
+
+    assert (
+        payload["public_text"]
+        == "I'm Forge, the intelligence working inside this workspace."
+    )
+    assert payload["response"] == payload["public_text"]
+    assert payload["steps"] == []
 
 
 def test_engine_read_tool_keeps_system_reminders_out_of_renderable_output() -> None:

@@ -1,0 +1,31 @@
+{
+  "id": "phase10-queued-ded64626",
+  "name": "Phase10 Queued Ded64626",
+  "version": "0.1.0",
+  "description": "phase10-queued-ded64626 listing for Phase 10 release-gate coverage.",
+  "type": "tool",
+  "author": "730248d9-71c7-4097-b959-94866cd910b0",
+  "entry": "main.py",
+  "auto_install": false,
+  "removable": true,
+  "requires": [],
+  "python_requires": [],
+  "settings": {},
+  "hooks": {},
+  "overrides": {},
+  "icon": "",
+  "price_cents": 1800,
+  "currency": "usd",
+  "download_url": "",
+  "marketplace": {
+    "price_cents": 1800,
+    "currency": "usd",
+    "download_url": "",
+    "uploaded_by": "730248d9-71c7-4097-b959-94866cd910b0",
+    "uploaded_at": "2026-04-11T14:08:32+00:00",
+    "signature_sha256": "f378daadefb3c2a22575a4c91deb934f9d260637a02950368353e6cdef60bb44",
+    "compatibility": {
+      "min_julia_version": "0.1.0"
+    }
+  }
+}

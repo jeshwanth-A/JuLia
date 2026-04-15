@@ -52,9 +52,11 @@ When there is a conflict, follow this order:
   - `forge_user_data`
   - `forge_engine_home`
 - Server directories required for operator control and backup staging:
-  - `/srv/forge/app`
+  - `/srv/forge/releases`
   - `/srv/forge/config`
   - `/srv/forge/backups`
+  - `/srv/forge/state`
+  - `/srv/forge/bin`
 
 ### TLS
 

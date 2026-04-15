@@ -6,6 +6,10 @@ import { Filesystem } from "../util/filesystem"
 export const OAUTH_DUMMY_KEY = "opencode-oauth-dummy-key"
 
 export namespace Auth {
+  const Disconnected = z.object({
+    disconnected: z.boolean().optional(),
+  })
+
   export const Oauth = z
     .object({
       type: z.literal("oauth"),
@@ -15,6 +19,7 @@ export namespace Auth {
       accountId: z.string().optional(),
       enterpriseUrl: z.string().optional(),
     })
+    .merge(Disconnected)
     .meta({ ref: "OAuth" })
 
   export const Api = z
@@ -22,6 +27,7 @@ export namespace Auth {
       type: z.literal("api"),
       key: z.string(),
     })
+    .merge(Disconnected)
     .meta({ ref: "ApiAuth" })
 
   export const WellKnown = z
@@ -30,6 +36,7 @@ export namespace Auth {
       key: z.string(),
       token: z.string(),
     })
+    .merge(Disconnected)
     .meta({ ref: "WellKnownAuth" })
 
   export const Info = z.discriminatedUnion("type", [Oauth, Api, WellKnown]).meta({ ref: "Auth" })
@@ -42,12 +49,16 @@ export namespace Auth {
     return auth[providerID]
   }
 
-  export async function all(): Promise<Record<string, Info>> {
+  export async function all(options: { includeDisconnected?: boolean } = {}): Promise<Record<string, Info>> {
+    const includeDisconnected = options.includeDisconnected ?? false
     const data = await Filesystem.readJson<Record<string, unknown>>(filepath).catch(() => ({}))
     return Object.entries(data).reduce(
       (acc, [key, value]) => {
         const parsed = Info.safeParse(value)
         if (!parsed.success) return acc
+        if (!includeDisconnected && parsed.data.disconnected) {
+          return acc
+        }
         acc[key] = parsed.data
         return acc
       },
@@ -56,13 +67,22 @@ export namespace Auth {
   }
 
   export async function set(key: string, info: Info) {
-    const data = await all()
-    await Filesystem.writeJson(filepath, { ...data, [key]: info }, 0o600)
+    const data = await all({ includeDisconnected: true })
+    await Filesystem.writeJson(filepath, { ...data, [key]: { ...info, disconnected: false } }, 0o600)
   }
 
   export async function remove(key: string) {
-    const data = await all()
+    const data = await all({ includeDisconnected: true })
     delete data[key]
     await Filesystem.writeJson(filepath, data, 0o600)
+  }
+
+  export async function disconnect(key: string): Promise<boolean> {
+    const data = await all({ includeDisconnected: true })
+    const existing = data[key]
+    if (!existing) return false
+
+    await Filesystem.writeJson(filepath, { ...data, [key]: { ...existing, disconnected: true } }, 0o600)
+    return true
   }
 }

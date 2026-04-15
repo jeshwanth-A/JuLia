@@ -1,12 +1,15 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  filterJuLiaCompatibleProviders,
   filterJuLiaCompatibleModels,
   formatModelLabel,
   isJuLiaCompatibleModel,
+  isJuLiaSupportedProviderID,
   JULIA_RUNTIME_COPY,
   parseModelToken,
   pickPreferredModelToken,
+  resolveJuLiaProviderConnectionState,
 } from "./juliaRuntime";
 
 describe("juliaRuntime", () => {
@@ -25,24 +28,91 @@ describe("juliaRuntime", () => {
   it("filters to the current Forge-compatible providers", () => {
     expect(
       filterJuLiaCompatibleModels([
-        { id: "gpt-5.4", providerID: "codex-lb" },
+        { id: "gpt-5", providerID: "openai" },
         { id: "gemini-2.5-pro", providerID: "google" },
         { id: "openai/gpt-oss-120b", providerID: "nvidia" },
       ]),
     ).toEqual([
-      { id: "gpt-5.4", providerID: "codex-lb" },
+      { id: "gpt-5", providerID: "openai" },
       { id: "openai/gpt-oss-120b", providerID: "nvidia" },
     ]);
     expect(isJuLiaCompatibleModel("google/gemini-2.5-pro")).toBe(false);
   });
 
+  it("filters Forge-compatible provider entries", () => {
+    expect(
+      filterJuLiaCompatibleProviders([
+        { id: "openai", name: "OpenAI" },
+        { id: "nvidia", name: "NVIDIA" },
+        { id: "nvidia 2", name: "NVIDIA 2" },
+        { id: "anthropic", name: "Anthropic" },
+      ]),
+    ).toEqual([
+      { id: "openai", name: "OpenAI" },
+      { id: "nvidia", name: "NVIDIA" },
+      { id: "nvidia 2", name: "NVIDIA 2" },
+    ]);
+    expect(isJuLiaSupportedProviderID("openai")).toBe(true);
+    expect(isJuLiaSupportedProviderID("nvidia 2")).toBe(true);
+    expect(isJuLiaSupportedProviderID("anthropic")).toBe(false);
+  });
+
   it("prefers the default Forge model when available", () => {
     expect(
       pickPreferredModelToken(
-        ["nvidia/openai/gpt-oss-120b", "codex-lb/gpt-5.4"],
+        ["nvidia/openai/gpt-oss-120b", "openai/gpt-5"],
         "",
       ),
-    ).toBe("codex-lb/gpt-5.4");
+    ).toBe("openai/gpt-5");
+  });
+
+  it("distinguishes manageable and external provider connections", () => {
+    expect(
+      resolveJuLiaProviderConnectionState(
+        { id: "nvidia", name: "NVIDIA", source: "api", key: "nvapi-test" },
+        new Set<string>(),
+      ),
+    ).toEqual({
+      connected: true,
+      manageable: true,
+      detail: "Saved in Forge settings.",
+    });
+
+    expect(
+      resolveJuLiaProviderConnectionState(
+        { id: "openai", name: "OpenAI", source: "custom" },
+        new Set<string>(["openai"]),
+        1,
+      ),
+    ).toEqual({
+      connected: true,
+      manageable: true,
+      detail: "Saved connection.",
+    });
+
+    expect(
+      resolveJuLiaProviderConnectionState(
+        { id: "nvidia", name: "NVIDIA", source: "config" },
+        new Set<string>(["nvidia"]),
+        0,
+      ),
+    ).toEqual({
+      connected: true,
+      manageable: true,
+      detail: "Saved connection.",
+    });
+
+    expect(
+      resolveJuLiaProviderConnectionState(
+        { id: "nvidia", name: "NVIDIA", source: "custom", disconnected: true },
+        new Set<string>(),
+        1,
+      ),
+    ).toEqual({
+      connected: false,
+      manageable: true,
+      detail: "Saved connection available.",
+    });
   });
 });
 

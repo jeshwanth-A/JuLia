@@ -515,6 +515,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/agent/memory": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Scoped Memory */
+        get: operations["list_scoped_memory_api_agent_memory_get"];
+        put?: never;
+        /** Create Scoped Memory */
+        post: operations["create_scoped_memory_api_agent_memory_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/agent/memory/{memory_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete Scoped Memory */
+        delete: operations["delete_scoped_memory_api_agent_memory__memory_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/models": {
         parameters: {
             query?: never;
@@ -804,6 +839,194 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/packages/seller/listings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Seller Listings */
+        get: operations["list_seller_listings_api_packages_seller_listings_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/packages/{plugin_id}/submit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Submit Plugin For Review */
+        post: operations["submit_plugin_for_review_api_packages__plugin_id__submit_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/packages/{plugin_id}/moderation-feedback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Moderation Feedback */
+        get: operations["get_moderation_feedback_api_packages__plugin_id__moderation_feedback_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/packages/{plugin_id}/appeal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Request Listing Appeal */
+        post: operations["request_listing_appeal_api_packages__plugin_id__appeal_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/packages/{plugin_id}/reviews": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Reviews */
+        get: operations["list_reviews_api_packages__plugin_id__reviews_get"];
+        put?: never;
+        /** Submit Review */
+        post: operations["submit_review_api_packages__plugin_id__reviews_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/packages/reviews/{review_id}/report": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Report Review */
+        post: operations["report_review_api_packages_reviews__review_id__report_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/packages/admin/submissions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Pending Submissions */
+        get: operations["list_pending_submissions_api_packages_admin_submissions_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/packages/admin/submissions/{submission_id}/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Review Submission */
+        post: operations["review_submission_api_packages_admin_submissions__submission_id__review_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/packages/admin/review-reports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Review Reports */
+        get: operations["list_review_reports_api_packages_admin_review_reports_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/packages/admin/reviews/{review_id}/moderate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Moderate Review */
+        post: operations["moderate_review_api_packages_admin_reviews__review_id__moderate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/packages/admin/listings/{plugin_id}/moderate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Moderate Listing */
+        post: operations["moderate_listing_api_packages_admin_listings__plugin_id__moderate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/plugins/marketplace": {
         parameters: {
             query?: never;
@@ -1038,23 +1261,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/compute/tests/custom": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Run Custom */
-        post: operations["run_custom_api_compute_tests_custom_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/compute/tests/jobs": {
         parameters: {
             query?: never;
@@ -1066,23 +1272,6 @@ export interface paths {
         put?: never;
         /** Submit Test Job */
         post: operations["submit_test_job_api_compute_tests_jobs_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/compute/tests/custom/jobs": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Submit Custom Test Job */
-        post: operations["submit_custom_test_job_api_compute_tests_custom_jobs_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1278,6 +1467,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/billing/seller/onboarding": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Seller Onboarding */
+        get: operations["get_seller_onboarding_api_billing_seller_onboarding_get"];
+        put?: never;
+        /** Create Seller Onboarding */
+        post: operations["create_seller_onboarding_api_billing_seller_onboarding_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/billing/plugins/{plugin_id}/checkout": {
         parameters: {
             query?: never;
@@ -1309,6 +1516,23 @@ export interface paths {
         put?: never;
         /** Checkout Plugin */
         post: operations["checkout_plugin_api_billing_packages__plugin_id__checkout_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/billing/webhooks/stripe": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Stripe Webhook */
+        post: operations["stripe_webhook_api_billing_webhooks_stripe_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1878,6 +2102,24 @@ export interface paths {
         patch: operations["update_view_state_api_runtime_view_state_patch"];
         trace?: never;
     };
+    "/api/runtime/workspace-state": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Workspace State */
+        get: operations["get_workspace_state_api_runtime_workspace_state_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update Workspace State */
+        patch: operations["update_workspace_state_api_runtime_workspace_state_patch"];
+        trace?: never;
+    };
     "/api/runtime/views": {
         parameters: {
             query?: never;
@@ -1942,7 +2184,8 @@ export interface paths {
         /** List Files */
         get: operations["list_files_api_runtime_files_get"];
         put?: never;
-        post?: never;
+        /** Create File */
+        post: operations["create_file_api_runtime_files_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1966,6 +2209,23 @@ export interface paths {
         head?: never;
         /** Update File */
         patch: operations["update_file_api_runtime_files__file_id__patch"];
+        trace?: never;
+    };
+    "/api/runtime/files/{file_id}/transfer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Transfer File */
+        post: operations["transfer_file_api_runtime_files__file_id__transfer_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/runtime/files/{file_id}/promote-to-vision": {
@@ -2098,10 +2358,12 @@ export interface paths {
         get: operations["get_work_item_api_runtime_work_items__work_item_id__get"];
         put?: never;
         post?: never;
-        delete?: never;
+        /** Delete Work Item */
+        delete: operations["delete_work_item_api_runtime_work_items__work_item_id__delete"];
         options?: never;
         head?: never;
-        patch?: never;
+        /** Update Work Item */
+        patch: operations["update_work_item_api_runtime_work_items__work_item_id__patch"];
         trace?: never;
     };
     "/api/runtime/visions": {
@@ -2139,6 +2401,587 @@ export interface paths {
         head?: never;
         /** Update Vision */
         patch: operations["update_vision_api_runtime_visions__vision_id__patch"];
+        trace?: never;
+    };
+    "/api/seller/profile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Seller Profile */
+        get: operations["get_seller_profile_api_seller_profile_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update Seller Profile */
+        patch: operations["update_seller_profile_api_seller_profile_patch"];
+        trace?: never;
+    };
+    "/api/seller/onboarding": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Seller Onboarding */
+        get: operations["get_seller_onboarding_api_seller_onboarding_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/seller/listings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Seller Listings */
+        get: operations["list_seller_listings_api_seller_listings_get"];
+        put?: never;
+        /** Create Seller Listing */
+        post: operations["create_seller_listing_api_seller_listings_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/seller/listings/{listing_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update Seller Listing */
+        patch: operations["update_seller_listing_api_seller_listings__listing_id__patch"];
+        trace?: never;
+    };
+    "/api/seller/listings/{listing_id}/versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create Seller Listing Version */
+        post: operations["create_seller_listing_version_api_seller_listings__listing_id__versions_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/seller/listings/{listing_id}/submit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Submit Seller Listing */
+        post: operations["submit_seller_listing_api_seller_listings__listing_id__submit_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/seller/listings/{listing_id}/moderation-feedback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Seller Listing Moderation Feedback */
+        get: operations["get_seller_listing_moderation_feedback_api_seller_listings__listing_id__moderation_feedback_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/seller/analytics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Seller Analytics */
+        get: operations["get_seller_analytics_api_seller_analytics_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/seller/finance-summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Seller Finance Summary */
+        get: operations["get_seller_finance_summary_api_seller_finance_summary_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/seller/payouts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Seller Payout Status */
+        get: operations["get_seller_payout_status_api_seller_payouts_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/seller/tax-readiness": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Seller Tax Readiness */
+        get: operations["get_seller_tax_readiness_api_seller_tax_readiness_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/seller/notifications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Seller Notifications */
+        get: operations["list_seller_notifications_api_seller_notifications_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/submissions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Pending Submissions */
+        get: operations["list_pending_submissions_api_admin_submissions_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/submissions/{submission_id}/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Review Submission */
+        post: operations["review_submission_api_admin_submissions__submission_id__review_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/sellers/{seller_id}/manage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Manage Seller */
+        post: operations["manage_seller_api_admin_sellers__seller_id__manage_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/refunds": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Refunds */
+        get: operations["list_refunds_api_admin_refunds_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/refunds/{refund_case_id}/process": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Process Refund */
+        post: operations["process_refund_api_admin_refunds__refund_case_id__process_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/disputes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Disputes */
+        get: operations["list_disputes_api_admin_disputes_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/disputes/{dispute_case_id}/manage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Manage Dispute */
+        post: operations["manage_dispute_api_admin_disputes__dispute_case_id__manage_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/review-reports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Review Reports */
+        get: operations["list_review_reports_api_admin_review_reports_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/reviews/{review_id}/moderate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Moderate Review */
+        post: operations["moderate_review_api_admin_reviews__review_id__moderate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/finance/reconciliation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Finance Reconciliation */
+        get: operations["get_finance_reconciliation_api_admin_finance_reconciliation_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/finance/reconciliation/run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Run Finance Reconciliation */
+        post: operations["run_finance_reconciliation_api_admin_finance_reconciliation_run_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/support/orders/{order_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Lookup Order */
+        get: operations["lookup_order_api_admin_support_orders__order_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/support/entitlements/repair": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Repair Entitlement */
+        post: operations["repair_entitlement_api_admin_support_entitlements_repair_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/support/listings/{plugin_id}/emergency-action": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Emergency Listing Action */
+        post: operations["emergency_listing_action_api_admin_support_listings__plugin_id__emergency_action_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/platform-health": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Platform Health */
+        get: operations["get_platform_health_api_admin_platform_health_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/infrastructure-monitor": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Infrastructure Monitor */
+        get: operations["get_infrastructure_monitor_api_admin_infrastructure_monitor_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/audit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Export Audit */
+        get: operations["export_audit_api_admin_audit_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/notifications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Admin Notifications */
+        get: operations["list_admin_notifications_api_admin_notifications_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/accounts/abuse-queue": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Abuse Queue */
+        get: operations["list_abuse_queue_api_admin_accounts_abuse_queue_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/accounts/{target_user_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Account Operations */
+        get: operations["get_account_operations_api_admin_accounts__target_user_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update Account Operations */
+        patch: operations["update_account_operations_api_admin_accounts__target_user_id__patch"];
+        trace?: never;
+    };
+    "/api/admin/accounts/{target_user_id}/storage-cleanup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Cleanup Storage */
+        post: operations["cleanup_storage_api_admin_accounts__target_user_id__storage_cleanup_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/accounts/{target_user_id}/usage-repair": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Repair Usage */
+        post: operations["repair_usage_api_admin_accounts__target_user_id__usage_repair_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/settings": {
@@ -2308,7 +3151,8 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /** Get Item */
+        get: operations["get_item_api_items__item_id__get"];
         put?: never;
         post?: never;
         /** Delete Item */
@@ -2380,23 +3224,6 @@ export interface paths {
         put?: never;
         /** Run Test */
         post: operations["run_test_api_tests_run_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/tests/custom": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Run Custom */
-        post: operations["run_custom_api_tests_custom_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2899,6 +3726,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/ready": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Ready */
+        get: operations["ready_ready_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/health": {
         parameters: {
             query?: never;
@@ -2920,8 +3764,29 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** AccountOperationsPatchRequest */
+        AccountOperationsPatchRequest: {
+            /** Plan Tier */
+            plan_tier?: string | null;
+            /** Billing Status */
+            billing_status?: string | null;
+            /** Abuse State */
+            abuse_state?: string | null;
+            /** Abuse Reason */
+            abuse_reason?: string | null;
+            /** Quota Overrides */
+            quota_overrides?: {
+                [key: string]: unknown;
+            } | null;
+            /** Upload Policy Overrides */
+            upload_policy_overrides?: {
+                [key: string]: unknown;
+            } | null;
+        };
         /** ActionApprovalRequest */
         ActionApprovalRequest: {
+            /** Project Id */
+            project_id?: string | null;
             /**
              * Approved
              * @default true
@@ -3032,6 +3897,14 @@ export interface components {
         AgentLifecycleRequest: {
             /** Agent Id */
             agent_id: string;
+        };
+        /** AppealRequest */
+        AppealRequest: {
+            /**
+             * Reason
+             * @default
+             */
+            reason: string;
         };
         /** AppendConversationRequest */
         AppendConversationRequest: {
@@ -3174,6 +4047,44 @@ export interface components {
             /** Source Tool Name */
             source_tool_name?: string | null;
         };
+        /** DisputeManageRequest */
+        DisputeManageRequest: {
+            /** Action */
+            action: string;
+            /**
+             * Reason
+             * @default
+             */
+            reason: string;
+            /** Evidence */
+            evidence?: {
+                [key: string]: unknown;
+            };
+        };
+        /** EmergencyListingActionRequest */
+        EmergencyListingActionRequest: {
+            /** Action */
+            action: string;
+            /**
+             * Reason
+             * @default
+             */
+            reason: string;
+        };
+        /** EntitlementRepairRequest */
+        EntitlementRepairRequest: {
+            /** Buyer User Id */
+            buyer_user_id: string;
+            /** Listing Id */
+            listing_id: string;
+            /** Action */
+            action: string;
+            /**
+             * Reason
+             * @default
+             */
+            reason: string;
+        };
         /** ExportRequest */
         ExportRequest: {
             /**
@@ -3184,8 +4095,25 @@ export interface components {
             /** Filename */
             filename?: string | null;
         };
-        /** FileMetadataPatchRequest */
-        FileMetadataPatchRequest: {
+        /** FileCreateRequest */
+        FileCreateRequest: {
+            /** Project Id */
+            project_id?: string | null;
+            /** Path */
+            path?: string | null;
+            /** Filename */
+            filename?: string | null;
+            /** Content */
+            content?: string | null;
+            /** Content Base64 */
+            content_base64?: string | null;
+            /** Media Type */
+            media_type?: string | null;
+            /**
+             * Source
+             * @default local
+             */
+            source: string | null;
             /** Title */
             title?: string | null;
             /** Description */
@@ -3200,6 +4128,47 @@ export interface components {
             favorite?: boolean | null;
             /** Archived */
             archived?: boolean | null;
+            /** Query Id */
+            query_id?: string | null;
+            /** Related Vision Ids */
+            related_vision_ids?: string[] | null;
+            /** Source Tool Name */
+            source_tool_name?: string | null;
+        };
+        /** FileMetadataPatchRequest */
+        FileMetadataPatchRequest: {
+            /** Project Id */
+            project_id?: string | null;
+            /** Path */
+            path?: string | null;
+            /** Title */
+            title?: string | null;
+            /** Description */
+            description?: string | null;
+            /** Notes */
+            notes?: string | null;
+            /** Tags */
+            tags?: string[] | null;
+            /** Role */
+            role?: string | null;
+            /** Favorite */
+            favorite?: boolean | null;
+            /** Archived */
+            archived?: boolean | null;
+        };
+        /** FileTransferRequest */
+        FileTransferRequest: {
+            /** Source Project Id */
+            source_project_id?: string | null;
+            /** Target Project Id */
+            target_project_id: string;
+            /** Path */
+            path?: string | null;
+            /**
+             * Mode
+             * @default copy
+             */
+            mode: string;
         };
         /** ForgeNameRequest */
         ForgeNameRequest: {
@@ -3253,6 +4222,16 @@ export interface components {
             session_id: string;
             /** Project Id */
             project_id?: string | null;
+        };
+        /** ListingModerationRequest */
+        ListingModerationRequest: {
+            /** Action */
+            action: string;
+            /**
+             * Reason
+             * @default
+             */
+            reason: string;
         };
         /** LoginRequest */
         LoginRequest: {
@@ -3340,6 +4319,8 @@ export interface components {
         };
         /** PromoteFileRequest */
         PromoteFileRequest: {
+            /** Project Id */
+            project_id?: string | null;
             /** Kind */
             kind?: string | null;
             /** Title */
@@ -3429,6 +4410,10 @@ export interface components {
             conversation_id?: string | null;
             /** Session Id */
             session_id?: string | null;
+            /** Memory Scope */
+            memory_scope?: string | null;
+            /** Access Scope */
+            access_scope?: string | null;
             /**
              * Context Type
              * @default coding
@@ -3443,6 +4428,16 @@ export interface components {
              * @default true
              */
             persist: boolean;
+        };
+        /** RefundProcessRequest */
+        RefundProcessRequest: {
+            /** Decision */
+            decision: string;
+            /**
+             * Reason
+             * @default
+             */
+            reason: string;
         };
         /** RegisterAgentRequest */
         RegisterAgentRequest: {
@@ -3588,29 +4583,40 @@ export interface components {
              */
             project_id: string;
         };
-        /** RunCustomTestRequest */
-        RunCustomTestRequest: {
-            /** Code */
-            code: string;
+        /** ReviewCreateRequest */
+        ReviewCreateRequest: {
+            /** Order Id */
+            order_id: string;
+            /** Rating */
+            rating: number;
             /**
-             * Name
-             * @default Custom Test
+             * Title
+             * @default
              */
-            name: string;
-            /** Parameters */
-            parameters?: {
-                [key: string]: unknown;
-            };
+            title: string;
             /**
-             * Model Data
-             * @default bbox
-             * @enum {string}
+             * Body
+             * @default
              */
-            model_data: "bbox" | "mesh";
-            /** Compute */
-            compute?: string | null;
-            /** Model Id */
-            model_id?: string | null;
+            body: string;
+        };
+        /** ReviewModerationRequest */
+        ReviewModerationRequest: {
+            /** Action */
+            action: string;
+            /**
+             * Reason
+             * @default
+             */
+            reason: string;
+        };
+        /** ReviewReportRequest */
+        ReviewReportRequest: {
+            /**
+             * Reason
+             * @default
+             */
+            reason: string;
         };
         /** RunTestRequest */
         RunTestRequest: {
@@ -3632,6 +4638,8 @@ export interface components {
         };
         /** SaveViewRequest */
         SaveViewRequest: {
+            /** Project Id */
+            project_id?: string | null;
             /** Name */
             name?: string | null;
             /**
@@ -3647,6 +4655,28 @@ export interface components {
             state?: {
                 [key: string]: unknown;
             } | null;
+        };
+        /** ScopedMemoryCreateRequest */
+        ScopedMemoryCreateRequest: {
+            /**
+             * Scope
+             * @default conversation
+             */
+            scope: string;
+            /** Project Id */
+            project_id?: string | null;
+            /** Session Id */
+            session_id?: string | null;
+            /** Text */
+            text: string;
+            /** Source */
+            source?: string | null;
+            /** Anchor Message Id */
+            anchor_message_id?: string | null;
+            /** Metadata */
+            metadata?: {
+                [key: string]: unknown;
+            };
         };
         /** SelectionLockRequest */
         SelectionLockRequest: {
@@ -3695,6 +4725,141 @@ export interface components {
             execution_scope?: {
                 [key: string]: unknown;
             } | null;
+        };
+        /** SellerListingCreateRequest */
+        SellerListingCreateRequest: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Description */
+            description: string;
+            /**
+             * Type
+             * @default tool
+             */
+            type: string;
+            /**
+             * Version
+             * @default 0.1.0
+             */
+            version: string;
+            /** Author */
+            author?: string | null;
+            /**
+             * Entry
+             * @default main.py
+             */
+            entry: string;
+            /** Requires */
+            requires?: string[];
+            /** Python Requires */
+            python_requires?: string[];
+            /** Settings */
+            settings?: {
+                [key: string]: unknown;
+            };
+            /** Hooks */
+            hooks?: {
+                [key: string]: unknown;
+            };
+            /** Overrides */
+            overrides?: {
+                [key: string]: unknown;
+            };
+            /**
+             * Icon
+             * @default
+             */
+            icon: string;
+            /**
+             * Price Cents
+             * @default 0
+             */
+            price_cents: number;
+            /**
+             * Currency
+             * @default usd
+             */
+            currency: string;
+            /**
+             * Download Url
+             * @default
+             */
+            download_url: string;
+            /** Compatibility */
+            compatibility?: {
+                [key: string]: unknown;
+            };
+        };
+        /** SellerListingUpdateRequest */
+        SellerListingUpdateRequest: {
+            /** Name */
+            name?: string | null;
+            /** Description */
+            description?: string | null;
+            /** Icon */
+            icon?: string | null;
+            /** Price Cents */
+            price_cents?: number | null;
+            /** Currency */
+            currency?: string | null;
+            /** Download Url */
+            download_url?: string | null;
+            /** Compatibility */
+            compatibility?: {
+                [key: string]: unknown;
+            } | null;
+        };
+        /** SellerManageRequest */
+        SellerManageRequest: {
+            /** Action */
+            action: string;
+            /**
+             * Reason
+             * @default
+             */
+            reason: string;
+        };
+        /** SellerOnboardingRequest */
+        SellerOnboardingRequest: Record<string, never>;
+        /** SellerProfilePatchRequest */
+        SellerProfilePatchRequest: {
+            /** Display Name */
+            display_name?: string | null;
+            /** Bio */
+            bio?: string | null;
+            /** Website */
+            website?: string | null;
+        };
+        /** SellerVersionCreateRequest */
+        SellerVersionCreateRequest: {
+            /** Version */
+            version: string;
+            /**
+             * Changelog
+             * @default
+             */
+            changelog: string;
+            /**
+             * Package Hash
+             * @default
+             */
+            package_hash: string;
+            /**
+             * Download Url
+             * @default
+             */
+            download_url: string;
+            /** Compatibility */
+            compatibility?: {
+                [key: string]: unknown;
+            };
+            /**
+             * File Size Bytes
+             * @default 0
+             */
+            file_size_bytes: number;
         };
         /** SettingsPatchRequest */
         SettingsPatchRequest: {
@@ -3752,6 +4917,16 @@ export interface components {
              * @default gpu-pro
              */
             plan_id: string;
+        };
+        /** SubmissionDecisionRequest */
+        SubmissionDecisionRequest: {
+            /** Decision */
+            decision: string;
+            /**
+             * Reason
+             * @default
+             */
+            reason: string;
         };
         /** ToolCreateRequest */
         ToolCreateRequest: {
@@ -3918,6 +5093,8 @@ export interface components {
         };
         /** UpdateSavedViewRequest */
         UpdateSavedViewRequest: {
+            /** Project Id */
+            project_id?: string | null;
             /** Name */
             name?: string | null;
             /** Description */
@@ -4002,6 +5179,20 @@ export interface components {
              */
             download_url: string;
         };
+        /** UsageRepairRequest */
+        UsageRepairRequest: {
+            /** Storage Used Bytes */
+            storage_used_bytes?: number | null;
+            /** Active Project Count */
+            active_project_count?: number | null;
+            /** Daily Upload Bytes */
+            daily_upload_bytes?: number | null;
+            /**
+             * Recompute
+             * @default false
+             */
+            recompute: boolean;
+        };
         /** ValidationError */
         ValidationError: {
             /** Location */
@@ -4041,6 +5232,8 @@ export interface components {
         };
         /** ViewStatePatchRequest */
         ViewStatePatchRequest: {
+            /** Project Id */
+            project_id?: string | null;
             /** State */
             state?: {
                 [key: string]: unknown;
@@ -4058,6 +5251,8 @@ export interface components {
         };
         /** VisionCreateRequest */
         VisionCreateRequest: {
+            /** Project Id */
+            project_id?: string | null;
             /** Kind */
             kind?: string | null;
             /** Title */
@@ -4115,8 +5310,76 @@ export interface components {
              */
             source_tool_name: string;
         };
+        /** WorkItemPatchRequest */
+        WorkItemPatchRequest: {
+            /** Project Id */
+            project_id?: string | null;
+            /** Title */
+            title?: string | null;
+            /** Status */
+            status?: string | null;
+            /** Query Text */
+            query_text?: string | null;
+            /** Content */
+            content?: string | null;
+            /** Tags */
+            tags?: string[] | null;
+            /** Clarifying Questions */
+            clarifying_questions?: string[] | null;
+            /** Test Proposals */
+            test_proposals?: {
+                [key: string]: unknown;
+            }[] | null;
+            /** Custom Tests */
+            custom_tests?: {
+                [key: string]: unknown;
+            }[] | null;
+            /** Steps */
+            steps?: {
+                [key: string]: unknown;
+            }[] | null;
+            /** Related Vision Ids */
+            related_vision_ids?: string[] | null;
+            /** Related File Ids */
+            related_file_ids?: string[] | null;
+            /** Related Tool Ids */
+            related_tool_ids?: string[] | null;
+            /** Related Action Ids */
+            related_action_ids?: string[] | null;
+            /** Task */
+            task?: {
+                [key: string]: unknown;
+            } | null;
+            /** Response Interaction */
+            response_interaction?: {
+                [key: string]: unknown;
+            } | null;
+        };
         /** VisionMetadataPatchRequest */
-        VisionMetadataPatchRequest: {
+        dev__backend__routers__runtime_backbone__VisionMetadataPatchRequest: {
+            /** Project Id */
+            project_id?: string | null;
+            /** Title */
+            title?: string | null;
+            /** Description */
+            description?: string | null;
+            /** Notes */
+            notes?: string | null;
+            /** Tags */
+            tags?: string[] | null;
+            /** Role */
+            role?: string | null;
+            /** Preview */
+            preview?: string | null;
+            /** Thumbnail Ref */
+            thumbnail_ref?: string | null;
+            /** Favorite */
+            favorite?: boolean | null;
+            /** Archived */
+            archived?: boolean | null;
+        };
+        /** VisionMetadataPatchRequest */
+        dev__backend__routers__visions__VisionMetadataPatchRequest: {
             /** Title */
             title?: string | null;
             /** Description */
@@ -4150,7 +5413,6 @@ export interface operations {
             query?: never;
             header?: {
                 Authorization?: string | null;
-                "X-Julia-Dev-Bypass"?: string | null;
             };
             path?: never;
             cookie?: {
@@ -4184,7 +5446,6 @@ export interface operations {
             query?: never;
             header?: {
                 Authorization?: string | null;
-                "X-Julia-Dev-Bypass"?: string | null;
             };
             path: {
                 adapter_id: string;
@@ -4222,7 +5483,6 @@ export interface operations {
             };
             header?: {
                 Authorization?: string | null;
-                "X-Julia-Dev-Bypass"?: string | null;
             };
             path?: never;
             cookie?: {
@@ -4262,7 +5522,6 @@ export interface operations {
             };
             header?: {
                 Authorization?: string | null;
-                "X-Julia-Dev-Bypass"?: string | null;
             };
             path?: never;
             cookie?: {
@@ -4298,7 +5557,6 @@ export interface operations {
             query?: never;
             header?: {
                 Authorization?: string | null;
-                "X-Julia-Dev-Bypass"?: string | null;
             };
             path?: never;
             cookie?: {
@@ -4334,7 +5592,6 @@ export interface operations {
             query?: never;
             header?: {
                 Authorization?: string | null;
-                "X-Julia-Dev-Bypass"?: string | null;
             };
             path?: never;
             cookie?: {
@@ -4368,7 +5625,6 @@ export interface operations {
             query?: never;
             header?: {
                 Authorization?: string | null;
-                "X-Julia-Dev-Bypass"?: string | null;
             };
             path?: never;
             cookie?: {
@@ -4408,7 +5664,6 @@ export interface operations {
             query?: never;
             header?: {
                 Authorization?: string | null;
-                "X-Julia-Dev-Bypass"?: string | null;
             };
             path: {
                 agent_id: string;
@@ -4446,7 +5701,6 @@ export interface operations {
             query?: never;
             header?: {
                 Authorization?: string | null;
-                "X-Julia-Dev-Bypass"?: string | null;
             };
             path: {
                 agent_id: string;
@@ -4488,7 +5742,6 @@ export interface operations {
             query?: never;
             header?: {
                 Authorization?: string | null;
-                "X-Julia-Dev-Bypass"?: string | null;
             };
             path?: never;
             cookie?: {
@@ -4528,7 +5781,6 @@ export interface operations {
             query?: never;
             header?: {
                 Authorization?: string | null;
-                "X-Julia-Dev-Bypass"?: string | null;
             };
             path?: never;
             cookie?: {
@@ -4568,7 +5820,6 @@ export interface operations {
             query?: never;
             header?: {
                 Authorization?: string | null;
-                "X-Julia-Dev-Bypass"?: string | null;
             };
             path?: never;
             cookie?: {
@@ -4608,7 +5859,6 @@ export interface operations {
             query?: never;
             header?: {
                 Authorization?: string | null;
-                "X-Julia-Dev-Bypass"?: string | null;
             };
             path: {
                 action: string;
@@ -4653,7 +5903,6 @@ export interface operations {
             };
             header?: {
                 Authorization?: string | null;
-                "X-Julia-Dev-Bypass"?: string | null;
             };
             path?: never;
             cookie?: {
@@ -4690,7 +5939,6 @@ export interface operations {
             };
             header?: {
                 Authorization?: string | null;
-                "X-Julia-Dev-Bypass"?: string | null;
             };
             path?: never;
             cookie?: {
@@ -4727,7 +5975,6 @@ export interface operations {
             };
             header?: {
                 Authorization?: string | null;
-                "X-Julia-Dev-Bypass"?: string | null;
             };
             path?: never;
             cookie?: {
@@ -4761,7 +6008,6 @@ export interface operations {
             query?: never;
             header?: {
                 Authorization?: string | null;
-                "X-Julia-Dev-Bypass"?: string | null;
             };
             path?: never;
             cookie?: {
@@ -4799,7 +6045,6 @@ export interface operations {
             query?: never;
             header?: {
                 Authorization?: string | null;
-                "X-Julia-Dev-Bypass"?: string | null;
             };
             path?: never;
             cookie?: {
@@ -4837,7 +6082,6 @@ export interface operations {
             query?: never;
             header?: {
                 Authorization?: string | null;
-                "X-Julia-Dev-Bypass"?: string | null;
             };
             path?: never;
             cookie?: {
@@ -4879,7 +6123,6 @@ export interface operations {
             };
             header?: {
                 Authorization?: string | null;
-                "X-Julia-Dev-Bypass"?: string | null;
             };
             path?: never;
             cookie?: {
@@ -4917,7 +6160,6 @@ export interface operations {
             };
             header?: {
                 Authorization?: string | null;
-                "X-Julia-Dev-Bypass"?: string | null;
             };
             path?: never;
             cookie?: {
@@ -4951,7 +6193,6 @@ export interface operations {
             query?: never;
             header?: {
                 Authorization?: string | null;
-                "X-Julia-Dev-Bypass"?: string | null;
             };
             path?: never;
             cookie?: {
@@ -4989,7 +6230,6 @@ export interface operations {
             query?: never;
             header?: {
                 Authorization?: string | null;
-                "X-Julia-Dev-Bypass"?: string | null;
             };
             path?: never;
             cookie?: {
@@ -5027,7 +6267,6 @@ export interface operations {
             query?: never;
             header?: {
                 Authorization?: string | null;
-                "X-Julia-Dev-Bypass"?: string | null;
             };
             path?: never;
             cookie?: {
@@ -5067,7 +6306,6 @@ export interface operations {
             query?: never;
             header?: {
                 Authorization?: string | null;
-                "X-Julia-Dev-Bypass"?: string | null;
             };
             path?: never;
             cookie?: {
@@ -5107,7 +6345,6 @@ export interface operations {
             query?: never;
             header?: {
                 Authorization?: string | null;
-                "X-Julia-Dev-Bypass"?: string | null;
             };
             path?: never;
             cookie?: {
@@ -5147,7 +6384,6 @@ export interface operations {
             query?: never;
             header?: {
                 Authorization?: string | null;
-                "X-Julia-Dev-Bypass"?: string | null;
             };
             path?: never;
             cookie?: {
@@ -5187,7 +6423,6 @@ export interface operations {
             query?: never;
             header?: {
                 Authorization?: string | null;
-                "X-Julia-Dev-Bypass"?: string | null;
             };
             path?: never;
             cookie?: {
@@ -5227,7 +6462,6 @@ export interface operations {
             query?: never;
             header?: {
                 Authorization?: string | null;
-                "X-Julia-Dev-Bypass"?: string | null;
             };
             path?: never;
             cookie?: {
@@ -5267,7 +6501,6 @@ export interface operations {
             query?: never;
             header?: {
                 Authorization?: string | null;
-                "X-Julia-Dev-Bypass"?: string | null;
             };
             path?: never;
             cookie?: {
@@ -5303,9 +6536,125 @@ export interface operations {
             query?: never;
             header?: {
                 Authorization?: string | null;
-                "X-Julia-Dev-Bypass"?: string | null;
             };
             path?: never;
+            cookie?: {
+                julia_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_scoped_memory_api_agent_memory_get: {
+        parameters: {
+            query?: {
+                scope?: string;
+                project_id?: string | null;
+                session_id?: string | null;
+                include_inherited?: boolean;
+                limit?: number;
+            };
+            header?: {
+                Authorization?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                julia_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_scoped_memory_api_agent_memory_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                julia_access_token?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ScopedMemoryCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_scoped_memory_api_agent_memory__memory_id__delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path: {
+                memory_id: string;
+            };
             cookie?: {
                 julia_access_token?: string | null;
             };
@@ -5339,7 +6688,6 @@ export interface operations {
             query?: never;
             header?: {
                 Authorization?: string | null;
-                "X-Julia-Dev-Bypass"?: string | null;
             };
             path?: never;
             cookie?: {
@@ -5375,7 +6723,6 @@ export interface operations {
             query?: never;
             header?: {
                 Authorization?: string | null;
-                "X-Julia-Dev-Bypass"?: string | null;
             };
             path: {
                 model_id: string;
@@ -5413,7 +6760,6 @@ export interface operations {
             query?: never;
             header?: {
                 Authorization?: string | null;
-                "X-Julia-Dev-Bypass"?: string | null;
             };
             path: {
                 model_id: string;
@@ -5451,7 +6797,6 @@ export interface operations {
             query?: never;
             header?: {
                 Authorization?: string | null;
-                "X-Julia-Dev-Bypass"?: string | null;
             };
             path: {
                 model_id: string;
@@ -5493,7 +6838,6 @@ export interface operations {
             query?: never;
             header?: {
                 Authorization?: string | null;
-                "X-Julia-Dev-Bypass"?: string | null;
             };
             path: {
                 model_id: string;
@@ -5535,7 +6879,6 @@ export interface operations {
             query?: never;
             header?: {
                 Authorization?: string | null;
-                "X-Julia-Dev-Bypass"?: string | null;
             };
             path: {
                 model_id: string;
@@ -5572,7 +6915,6 @@ export interface operations {
             query?: never;
             header?: {
                 Authorization?: string | null;
-                "X-Julia-Dev-Bypass"?: string | null;
             };
             path: {
                 model_id: string;
@@ -5613,7 +6955,6 @@ export interface operations {
             };
             header?: {
                 Authorization?: string | null;
-                "X-Julia-Dev-Bypass"?: string | null;
             };
             path?: never;
             cookie?: {
@@ -5649,7 +6990,6 @@ export interface operations {
             query?: never;
             header?: {
                 Authorization?: string | null;
-                "X-Julia-Dev-Bypass"?: string | null;
             };
             path: {
                 preset_id: string;
@@ -5687,7 +7027,6 @@ export interface operations {
             query?: never;
             header?: {
                 Authorization?: string | null;
-                "X-Julia-Dev-Bypass"?: string | null;
             };
             path?: never;
             cookie?: {
@@ -5723,7 +7062,6 @@ export interface operations {
             query?: never;
             header?: {
                 Authorization?: string | null;
-                "X-Julia-Dev-Bypass"?: string | null;
             };
             path?: never;
             cookie?: {
@@ -5763,7 +7101,6 @@ export interface operations {
             query?: never;
             header?: {
                 Authorization?: string | null;
-                "X-Julia-Dev-Bypass"?: string | null;
             };
             path: {
                 plugin_id: string;
@@ -5801,7 +7138,6 @@ export interface operations {
             query?: never;
             header?: {
                 Authorization?: string | null;
-                "X-Julia-Dev-Bypass"?: string | null;
             };
             path: {
                 plugin_id: string;
@@ -5839,7 +7175,6 @@ export interface operations {
             query?: never;
             header?: {
                 Authorization?: string | null;
-                "X-Julia-Dev-Bypass"?: string | null;
             };
             path: {
                 plugin_id: string;
@@ -5877,7 +7212,6 @@ export interface operations {
             query?: never;
             header?: {
                 Authorization?: string | null;
-                "X-Julia-Dev-Bypass"?: string | null;
             };
             path: {
                 plugin_id: string;
@@ -5915,7 +7249,6 @@ export interface operations {
             query?: never;
             header?: {
                 Authorization?: string | null;
-                "X-Julia-Dev-Bypass"?: string | null;
             };
             path: {
                 plugin_id: string;
@@ -5955,7 +7288,6 @@ export interface operations {
             };
             header?: {
                 Authorization?: string | null;
-                "X-Julia-Dev-Bypass"?: string | null;
             };
             path: {
                 plugin_id: string;
@@ -5988,6 +7320,477 @@ export interface operations {
             };
         };
     };
+    list_seller_listings_api_packages_seller_listings_get: {
+        parameters: {
+            query?: {
+                status?: string | null;
+            };
+            header?: {
+                Authorization?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                julia_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    submit_plugin_for_review_api_packages__plugin_id__submit_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path: {
+                plugin_id: string;
+            };
+            cookie?: {
+                julia_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_moderation_feedback_api_packages__plugin_id__moderation_feedback_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path: {
+                plugin_id: string;
+            };
+            cookie?: {
+                julia_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    request_listing_appeal_api_packages__plugin_id__appeal_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path: {
+                plugin_id: string;
+            };
+            cookie?: {
+                julia_access_token?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AppealRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_reviews_api_packages__plugin_id__reviews_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path: {
+                plugin_id: string;
+            };
+            cookie?: {
+                julia_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    submit_review_api_packages__plugin_id__reviews_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path: {
+                plugin_id: string;
+            };
+            cookie?: {
+                julia_access_token?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReviewCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    report_review_api_packages_reviews__review_id__report_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path: {
+                review_id: string;
+            };
+            cookie?: {
+                julia_access_token?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReviewReportRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_pending_submissions_api_packages_admin_submissions_get: {
+        parameters: {
+            query?: {
+                page?: number;
+                per_page?: number;
+            };
+            header?: {
+                Authorization?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                julia_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    review_submission_api_packages_admin_submissions__submission_id__review_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path: {
+                submission_id: string;
+            };
+            cookie?: {
+                julia_access_token?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SubmissionDecisionRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_review_reports_api_packages_admin_review_reports_get: {
+        parameters: {
+            query?: {
+                page?: number;
+                per_page?: number;
+                status?: string | null;
+            };
+            header?: {
+                Authorization?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                julia_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    moderate_review_api_packages_admin_reviews__review_id__moderate_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path: {
+                review_id: string;
+            };
+            cookie?: {
+                julia_access_token?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReviewModerationRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    moderate_listing_api_packages_admin_listings__plugin_id__moderate_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path: {
+                plugin_id: string;
+            };
+            cookie?: {
+                julia_access_token?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ListingModerationRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     marketplace_api_plugins_marketplace_get: {
         parameters: {
             query?: {
@@ -5996,7 +7799,6 @@ export interface operations {
             };
             header?: {
                 Authorization?: string | null;
-                "X-Julia-Dev-Bypass"?: string | null;
             };
             path?: never;
             cookie?: {
@@ -6032,7 +7834,6 @@ export interface operations {
             query?: never;
             header?: {
                 Authorization?: string | null;
-                "X-Julia-Dev-Bypass"?: string | null;
             };
             path: {
                 preset_id: string;
@@ -6070,7 +7871,6 @@ export interface operations {
             query?: never;
             header?: {
                 Authorization?: string | null;
-                "X-Julia-Dev-Bypass"?: string | null;
             };
             path?: never;
             cookie?: {
@@ -6106,7 +7906,6 @@ export interface operations {
             query?: never;
             header?: {
                 Authorization?: string | null;
-                "X-Julia-Dev-Bypass"?: string | null;
             };
             path?: never;
             cookie?: {
@@ -6146,7 +7945,6 @@ export interface operations {
             query?: never;
             header?: {
                 Authorization?: string | null;
-                "X-Julia-Dev-Bypass"?: string | null;
             };
             path: {
                 plugin_id: string;
@@ -6184,7 +7982,6 @@ export interface operations {
             query?: never;
             header?: {
                 Authorization?: string | null;
-                "X-Julia-Dev-Bypass"?: string | null;
             };
             path: {
                 plugin_id: string;
@@ -6222,7 +8019,6 @@ export interface operations {
             query?: never;
             header?: {
                 Authorization?: string | null;
-                "X-Julia-Dev-Bypass"?: string | null;
             };
             path: {
                 plugin_id: string;
@@ -6260,7 +8056,6 @@ export interface operations {
             query?: never;
             header?: {
                 Authorization?: string | null;
-                "X-Julia-Dev-Bypass"?: string | null;
             };
             path: {
                 plugin_id: string;
@@ -6298,7 +8093,6 @@ export interface operations {
             query?: never;
             header?: {
                 Authorization?: string | null;
-                "X-Julia-Dev-Bypass"?: string | null;
             };
             path: {
                 plugin_id: string;
@@ -6338,7 +8132,6 @@ export interface operations {
             };
             header?: {
                 Authorization?: string | null;
-                "X-Julia-Dev-Bypass"?: string | null;
             };
             path: {
                 plugin_id: string;
@@ -6376,7 +8169,6 @@ export interface operations {
             query?: never;
             header?: {
                 Authorization?: string | null;
-                "X-Julia-Dev-Bypass"?: string | null;
             };
             path?: never;
             cookie?: {
@@ -6412,7 +8204,6 @@ export interface operations {
             query?: never;
             header?: {
                 Authorization?: string | null;
-                "X-Julia-Dev-Bypass"?: string | null;
             };
             path?: never;
             cookie?: {
@@ -6422,46 +8213,6 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["RunTestRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    run_custom_api_compute_tests_custom_post: {
-        parameters: {
-            query?: never;
-            header?: {
-                Authorization?: string | null;
-                "X-Julia-Dev-Bypass"?: string | null;
-            };
-            path?: never;
-            cookie?: {
-                julia_access_token?: string | null;
-            };
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["RunCustomTestRequest"];
             };
         };
         responses: {
@@ -6492,7 +8243,6 @@ export interface operations {
             query?: never;
             header?: {
                 Authorization?: string | null;
-                "X-Julia-Dev-Bypass"?: string | null;
             };
             path?: never;
             cookie?: {
@@ -6527,52 +8277,11 @@ export interface operations {
             };
         };
     };
-    submit_custom_test_job_api_compute_tests_custom_jobs_post: {
-        parameters: {
-            query?: never;
-            header?: {
-                Authorization?: string | null;
-                "X-Julia-Dev-Bypass"?: string | null;
-            };
-            path?: never;
-            cookie?: {
-                julia_access_token?: string | null;
-            };
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["RunCustomTestRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
     submit_simulation_job_api_compute_simulations_jobs_post: {
         parameters: {
             query?: never;
             header?: {
                 Authorization?: string | null;
-                "X-Julia-Dev-Bypass"?: string | null;
             };
             path?: never;
             cookie?: {
@@ -6614,7 +8323,6 @@ export interface operations {
             };
             header?: {
                 Authorization?: string | null;
-                "X-Julia-Dev-Bypass"?: string | null;
             };
             path?: never;
             cookie?: {
@@ -6652,7 +8360,6 @@ export interface operations {
             };
             header?: {
                 Authorization?: string | null;
-                "X-Julia-Dev-Bypass"?: string | null;
             };
             path?: never;
             cookie?: {
@@ -6688,7 +8395,6 @@ export interface operations {
             query?: never;
             header?: {
                 Authorization?: string | null;
-                "X-Julia-Dev-Bypass"?: string | null;
             };
             path: {
                 job_id: string;
@@ -6726,7 +8432,6 @@ export interface operations {
             query?: never;
             header?: {
                 Authorization?: string | null;
-                "X-Julia-Dev-Bypass"?: string | null;
             };
             path: {
                 job_id: string;
@@ -6764,7 +8469,6 @@ export interface operations {
             query?: never;
             header?: {
                 Authorization?: string | null;
-                "X-Julia-Dev-Bypass"?: string | null;
             };
             path: {
                 job_id: string;
@@ -6802,7 +8506,6 @@ export interface operations {
             query?: never;
             header?: {
                 Authorization?: string | null;
-                "X-Julia-Dev-Bypass"?: string | null;
             };
             path: {
                 job_id: string;
@@ -6840,7 +8543,6 @@ export interface operations {
             query?: never;
             header?: {
                 Authorization?: string | null;
-                "X-Julia-Dev-Bypass"?: string | null;
             };
             path: {
                 job_id: string;
@@ -6882,7 +8584,6 @@ export interface operations {
             query?: never;
             header?: {
                 Authorization?: string | null;
-                "X-Julia-Dev-Bypass"?: string | null;
             };
             path: {
                 job_id: string;
@@ -6920,7 +8621,6 @@ export interface operations {
             query?: never;
             header?: {
                 Authorization?: string | null;
-                "X-Julia-Dev-Bypass"?: string | null;
             };
             path: {
                 job_id: string;
@@ -6959,7 +8659,6 @@ export interface operations {
             query?: never;
             header?: {
                 Authorization?: string | null;
-                "X-Julia-Dev-Bypass"?: string | null;
             };
             path?: never;
             cookie?: {
@@ -6995,7 +8694,6 @@ export interface operations {
             query?: never;
             header?: {
                 Authorization?: string | null;
-                "X-Julia-Dev-Bypass"?: string | null;
             };
             path?: never;
             cookie?: {
@@ -7035,7 +8733,6 @@ export interface operations {
             query?: never;
             header?: {
                 Authorization?: string | null;
-                "X-Julia-Dev-Bypass"?: string | null;
             };
             path?: never;
             cookie?: {
@@ -7066,12 +8763,85 @@ export interface operations {
             };
         };
     };
+    get_seller_onboarding_api_billing_seller_onboarding_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                julia_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_seller_onboarding_api_billing_seller_onboarding_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                julia_access_token?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SellerOnboardingRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     checkout_plugin_api_billing_plugins__plugin_id__checkout_post: {
         parameters: {
             query?: never;
             header?: {
                 Authorization?: string | null;
-                "X-Julia-Dev-Bypass"?: string | null;
             };
             path: {
                 plugin_id: string;
@@ -7109,7 +8879,6 @@ export interface operations {
             query?: never;
             header?: {
                 Authorization?: string | null;
-                "X-Julia-Dev-Bypass"?: string | null;
             };
             path: {
                 plugin_id: string;
@@ -7142,12 +8911,44 @@ export interface operations {
             };
         };
     };
+    stripe_webhook_api_billing_webhooks_stripe_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Stripe-Signature"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_user_profile_api_preferences_user_get: {
         parameters: {
             query?: never;
             header?: {
                 Authorization?: string | null;
-                "X-Julia-Dev-Bypass"?: string | null;
             };
             path?: never;
             cookie?: {
@@ -7183,7 +8984,6 @@ export interface operations {
             query?: never;
             header?: {
                 Authorization?: string | null;
-                "X-Julia-Dev-Bypass"?: string | null;
             };
             path?: never;
             cookie?: {
@@ -7223,7 +9023,6 @@ export interface operations {
             query?: never;
             header?: {
                 Authorization?: string | null;
-                "X-Julia-Dev-Bypass"?: string | null;
             };
             path?: never;
             cookie?: {
@@ -7259,7 +9058,6 @@ export interface operations {
             query?: never;
             header?: {
                 Authorization?: string | null;
-                "X-Julia-Dev-Bypass"?: string | null;
             };
             path: {
                 project_id: string;
@@ -7297,7 +9095,6 @@ export interface operations {
             query?: never;
             header?: {
                 Authorization?: string | null;
-                "X-Julia-Dev-Bypass"?: string | null;
             };
             path: {
                 project_id: string;
@@ -7339,7 +9136,6 @@ export interface operations {
             query?: never;
             header?: {
                 Authorization?: string | null;
-                "X-Julia-Dev-Bypass"?: string | null;
             };
             path: {
                 project_id: string;
@@ -7377,7 +9173,6 @@ export interface operations {
             query?: never;
             header?: {
                 Authorization?: string | null;
-                "X-Julia-Dev-Bypass"?: string | null;
             };
             path?: never;
             cookie?: {
@@ -7420,7 +9215,6 @@ export interface operations {
             };
             header?: {
                 Authorization?: string | null;
-                "X-Julia-Dev-Bypass"?: string | null;
             };
             path?: never;
             cookie?: {
@@ -7456,7 +9250,6 @@ export interface operations {
             query?: never;
             header?: {
                 Authorization?: string | null;
-                "X-Julia-Dev-Bypass"?: string | null;
             };
             path?: never;
             cookie?: {
@@ -7492,7 +9285,6 @@ export interface operations {
             query?: never;
             header?: {
                 Authorization?: string | null;
-                "X-Julia-Dev-Bypass"?: string | null;
             };
             path: {
                 proposal_id: string;
@@ -7530,7 +9322,6 @@ export interface operations {
             query?: never;
             header?: {
                 Authorization?: string | null;
-                "X-Julia-Dev-Bypass"?: string | null;
             };
             path: {
                 proposal_id: string;
@@ -7570,7 +9361,6 @@ export interface operations {
             };
             header?: {
                 Authorization?: string | null;
-                "X-Julia-Dev-Bypass"?: string | null;
             };
             path?: never;
             cookie?: {
@@ -7606,7 +9396,6 @@ export interface operations {
             query?: never;
             header?: {
                 Authorization?: string | null;
-                "X-Julia-Dev-Bypass"?: string | null;
             };
             path: {
                 event_id: string;
@@ -7644,7 +9433,6 @@ export interface operations {
             query?: never;
             header?: {
                 Authorization?: string | null;
-                "X-Julia-Dev-Bypass"?: string | null;
             };
             path?: never;
             cookie?: {
@@ -7684,7 +9472,6 @@ export interface operations {
             query?: never;
             header?: {
                 Authorization?: string | null;
-                "X-Julia-Dev-Bypass"?: string | null;
             };
             path?: never;
             cookie?: {
@@ -7779,7 +9566,6 @@ export interface operations {
             query?: never;
             header?: {
                 Authorization?: string | null;
-                "X-Julia-Dev-Bypass"?: string | null;
             };
             path: {
                 preset_id: string;
@@ -7821,7 +9607,6 @@ export interface operations {
             query?: never;
             header?: {
                 Authorization?: string | null;
-                "X-Julia-Dev-Bypass"?: string | null;
             };
             path?: never;
             cookie?: {
@@ -7861,7 +9646,6 @@ export interface operations {
             query?: never;
             header?: {
                 Authorization?: string | null;
-                "X-Julia-Dev-Bypass"?: string | null;
             };
             path?: never;
             cookie?: {
@@ -7903,7 +9687,6 @@ export interface operations {
             };
             header?: {
                 Authorization?: string | null;
-                "X-Julia-Dev-Bypass"?: string | null;
             };
             path?: never;
             cookie?: {
@@ -7939,7 +9722,6 @@ export interface operations {
             query?: never;
             header?: {
                 Authorization?: string | null;
-                "X-Julia-Dev-Bypass"?: string | null;
             };
             path?: never;
             cookie?: {
@@ -7979,7 +9761,6 @@ export interface operations {
             query?: never;
             header?: {
                 Authorization?: string | null;
-                "X-Julia-Dev-Bypass"?: string | null;
             };
             path: {
                 project_id: string;
@@ -8017,7 +9798,6 @@ export interface operations {
             query?: never;
             header?: {
                 Authorization?: string | null;
-                "X-Julia-Dev-Bypass"?: string | null;
             };
             path: {
                 project_id: string;
@@ -8055,7 +9835,6 @@ export interface operations {
             query?: never;
             header?: {
                 Authorization?: string | null;
-                "X-Julia-Dev-Bypass"?: string | null;
             };
             path: {
                 project_id: string;
@@ -8097,7 +9876,6 @@ export interface operations {
             query?: never;
             header?: {
                 Authorization?: string | null;
-                "X-Julia-Dev-Bypass"?: string | null;
             };
             path: {
                 project_id: string;
@@ -8135,7 +9913,6 @@ export interface operations {
             query?: never;
             header?: {
                 Authorization?: string | null;
-                "X-Julia-Dev-Bypass"?: string | null;
             };
             path: {
                 project_id: string;
@@ -8173,7 +9950,6 @@ export interface operations {
             query?: never;
             header?: {
                 Authorization?: string | null;
-                "X-Julia-Dev-Bypass"?: string | null;
             };
             path: {
                 project_id: string;
@@ -8215,7 +9991,6 @@ export interface operations {
             query?: never;
             header?: {
                 Authorization?: string | null;
-                "X-Julia-Dev-Bypass"?: string | null;
             };
             path: {
                 project_id: string;
@@ -8253,7 +10028,6 @@ export interface operations {
             query?: never;
             header?: {
                 Authorization?: string | null;
-                "X-Julia-Dev-Bypass"?: string | null;
             };
             path: {
                 project_id: string;
@@ -8291,7 +10065,6 @@ export interface operations {
             query?: never;
             header?: {
                 Authorization?: string | null;
-                "X-Julia-Dev-Bypass"?: string | null;
             };
             path: {
                 project_id: string;
@@ -8333,7 +10106,6 @@ export interface operations {
             query?: never;
             header?: {
                 Authorization?: string | null;
-                "X-Julia-Dev-Bypass"?: string | null;
             };
             path: {
                 project_id: string;
@@ -8376,7 +10148,6 @@ export interface operations {
             query?: never;
             header?: {
                 Authorization?: string | null;
-                "X-Julia-Dev-Bypass"?: string | null;
             };
             path: {
                 project_id: string;
@@ -8414,7 +10185,6 @@ export interface operations {
             query?: never;
             header?: {
                 Authorization?: string | null;
-                "X-Julia-Dev-Bypass"?: string | null;
             };
             path: {
                 file_name: string;
@@ -8447,10 +10217,11 @@ export interface operations {
     };
     get_capability_matrix_api_runtime_capability_matrix_get: {
         parameters: {
-            query?: never;
+            query?: {
+                project_id?: string | null;
+            };
             header?: {
                 Authorization?: string | null;
-                "X-Julia-Dev-Bypass"?: string | null;
             };
             path?: never;
             cookie?: {
@@ -8483,10 +10254,11 @@ export interface operations {
     };
     get_confirmation_policy_api_runtime_confirmation_policy_get: {
         parameters: {
-            query?: never;
+            query?: {
+                project_id?: string | null;
+            };
             header?: {
                 Authorization?: string | null;
-                "X-Julia-Dev-Bypass"?: string | null;
             };
             path?: never;
             cookie?: {
@@ -8519,10 +10291,11 @@ export interface operations {
     };
     get_view_state_api_runtime_view_state_get: {
         parameters: {
-            query?: never;
+            query?: {
+                project_id?: string | null;
+            };
             header?: {
                 Authorization?: string | null;
-                "X-Julia-Dev-Bypass"?: string | null;
             };
             path?: never;
             cookie?: {
@@ -8558,7 +10331,82 @@ export interface operations {
             query?: never;
             header?: {
                 Authorization?: string | null;
-                "X-Julia-Dev-Bypass"?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                julia_access_token?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ViewStatePatchRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_workspace_state_api_runtime_workspace_state_get: {
+        parameters: {
+            query?: {
+                project_id?: string | null;
+            };
+            header?: {
+                Authorization?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                julia_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_workspace_state_api_runtime_workspace_state_patch: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
             };
             path?: never;
             cookie?: {
@@ -8597,10 +10445,10 @@ export interface operations {
         parameters: {
             query?: {
                 limit?: number;
+                project_id?: string | null;
             };
             header?: {
                 Authorization?: string | null;
-                "X-Julia-Dev-Bypass"?: string | null;
             };
             path?: never;
             cookie?: {
@@ -8636,7 +10484,6 @@ export interface operations {
             query?: never;
             header?: {
                 Authorization?: string | null;
-                "X-Julia-Dev-Bypass"?: string | null;
             };
             path?: never;
             cookie?: {
@@ -8673,10 +10520,11 @@ export interface operations {
     };
     get_saved_view_api_runtime_views__view_id__get: {
         parameters: {
-            query?: never;
+            query?: {
+                project_id?: string | null;
+            };
             header?: {
                 Authorization?: string | null;
-                "X-Julia-Dev-Bypass"?: string | null;
             };
             path: {
                 view_id: string;
@@ -8711,10 +10559,11 @@ export interface operations {
     };
     delete_saved_view_api_runtime_views__view_id__delete: {
         parameters: {
-            query?: never;
+            query?: {
+                project_id?: string | null;
+            };
             header?: {
                 Authorization?: string | null;
-                "X-Julia-Dev-Bypass"?: string | null;
             };
             path: {
                 view_id: string;
@@ -8752,7 +10601,6 @@ export interface operations {
             query?: never;
             header?: {
                 Authorization?: string | null;
-                "X-Julia-Dev-Bypass"?: string | null;
             };
             path: {
                 view_id: string;
@@ -8791,10 +10639,11 @@ export interface operations {
     };
     apply_saved_view_api_runtime_views__view_id__apply_post: {
         parameters: {
-            query?: never;
+            query?: {
+                project_id?: string | null;
+            };
             header?: {
                 Authorization?: string | null;
-                "X-Julia-Dev-Bypass"?: string | null;
             };
             path: {
                 view_id: string;
@@ -8831,12 +10680,12 @@ export interface operations {
         parameters: {
             query?: {
                 limit?: number;
+                project_id?: string | null;
                 role?: string | null;
                 favorite?: boolean | null;
             };
             header?: {
                 Authorization?: string | null;
-                "X-Julia-Dev-Bypass"?: string | null;
             };
             path?: never;
             cookie?: {
@@ -8867,12 +10716,52 @@ export interface operations {
             };
         };
     };
-    get_file_api_runtime_files__file_id__get: {
+    create_file_api_runtime_files_post: {
         parameters: {
             query?: never;
             header?: {
                 Authorization?: string | null;
-                "X-Julia-Dev-Bypass"?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                julia_access_token?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FileCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_file_api_runtime_files__file_id__get: {
+        parameters: {
+            query?: {
+                project_id?: string | null;
+            };
+            header?: {
+                Authorization?: string | null;
             };
             path: {
                 file_id: string;
@@ -8908,11 +10797,11 @@ export interface operations {
     delete_file_api_runtime_files__file_id__delete: {
         parameters: {
             query?: {
+                project_id?: string | null;
                 delete_file?: boolean;
             };
             header?: {
                 Authorization?: string | null;
-                "X-Julia-Dev-Bypass"?: string | null;
             };
             path: {
                 file_id: string;
@@ -8950,7 +10839,6 @@ export interface operations {
             query?: never;
             header?: {
                 Authorization?: string | null;
-                "X-Julia-Dev-Bypass"?: string | null;
             };
             path: {
                 file_id: string;
@@ -8987,12 +10875,52 @@ export interface operations {
             };
         };
     };
+    transfer_file_api_runtime_files__file_id__transfer_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path: {
+                file_id: string;
+            };
+            cookie?: {
+                julia_access_token?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FileTransferRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     promote_file_to_vision_api_runtime_files__file_id__promote_to_vision_post: {
         parameters: {
             query?: never;
             header?: {
                 Authorization?: string | null;
-                "X-Julia-Dev-Bypass"?: string | null;
             };
             path: {
                 file_id: string;
@@ -9036,10 +10964,10 @@ export interface operations {
                 tool_name?: string | null;
                 status?: string | null;
                 job_id?: string | null;
+                project_id?: string | null;
             };
             header?: {
                 Authorization?: string | null;
-                "X-Julia-Dev-Bypass"?: string | null;
             };
             path?: never;
             cookie?: {
@@ -9072,10 +11000,11 @@ export interface operations {
     };
     get_action_log_api_runtime_action_logs__action_id__get: {
         parameters: {
-            query?: never;
+            query?: {
+                project_id?: string | null;
+            };
             header?: {
                 Authorization?: string | null;
-                "X-Julia-Dev-Bypass"?: string | null;
             };
             path: {
                 action_id: string;
@@ -9113,7 +11042,6 @@ export interface operations {
             query?: never;
             header?: {
                 Authorization?: string | null;
-                "X-Julia-Dev-Bypass"?: string | null;
             };
             path: {
                 action_id: string;
@@ -9152,10 +11080,11 @@ export interface operations {
     };
     list_job_checkpoints_api_runtime_job_checkpoints__job_id__get: {
         parameters: {
-            query?: never;
+            query?: {
+                project_id?: string | null;
+            };
             header?: {
                 Authorization?: string | null;
-                "X-Julia-Dev-Bypass"?: string | null;
             };
             path: {
                 job_id: string;
@@ -9190,10 +11119,11 @@ export interface operations {
     };
     get_job_checkpoint_api_runtime_job_checkpoints_record__checkpoint_id__get: {
         parameters: {
-            query?: never;
+            query?: {
+                project_id?: string | null;
+            };
             header?: {
                 Authorization?: string | null;
-                "X-Julia-Dev-Bypass"?: string | null;
             };
             path: {
                 checkpoint_id: string;
@@ -9232,10 +11162,10 @@ export interface operations {
                 limit?: number;
                 status?: string | null;
                 kind?: string | null;
+                project_id?: string | null;
             };
             header?: {
                 Authorization?: string | null;
-                "X-Julia-Dev-Bypass"?: string | null;
             };
             path?: never;
             cookie?: {
@@ -9268,10 +11198,11 @@ export interface operations {
     };
     get_work_item_api_runtime_work_items__work_item_id__get: {
         parameters: {
-            query?: never;
+            query?: {
+                project_id?: string | null;
+            };
             header?: {
                 Authorization?: string | null;
-                "X-Julia-Dev-Bypass"?: string | null;
             };
             path: {
                 work_item_id: string;
@@ -9304,16 +11235,96 @@ export interface operations {
             };
         };
     };
+    delete_work_item_api_runtime_work_items__work_item_id__delete: {
+        parameters: {
+            query?: {
+                project_id?: string | null;
+            };
+            header?: {
+                Authorization?: string | null;
+            };
+            path: {
+                work_item_id: string;
+            };
+            cookie?: {
+                julia_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_work_item_api_runtime_work_items__work_item_id__patch: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path: {
+                work_item_id: string;
+            };
+            cookie?: {
+                julia_access_token?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkItemPatchRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_visions_api_runtime_visions_get: {
         parameters: {
             query?: {
                 limit?: number;
                 kind?: string | null;
                 favorite?: boolean | null;
+                project_id?: string | null;
             };
             header?: {
                 Authorization?: string | null;
-                "X-Julia-Dev-Bypass"?: string | null;
             };
             path?: never;
             cookie?: {
@@ -9349,7 +11360,6 @@ export interface operations {
             query?: never;
             header?: {
                 Authorization?: string | null;
-                "X-Julia-Dev-Bypass"?: string | null;
             };
             path?: never;
             cookie?: {
@@ -9386,10 +11396,11 @@ export interface operations {
     };
     get_vision_api_runtime_visions__vision_id__get: {
         parameters: {
-            query?: never;
+            query?: {
+                project_id?: string | null;
+            };
             header?: {
                 Authorization?: string | null;
-                "X-Julia-Dev-Bypass"?: string | null;
             };
             path: {
                 vision_id: string;
@@ -9426,10 +11437,10 @@ export interface operations {
         parameters: {
             query?: {
                 delete_file?: boolean;
+                project_id?: string | null;
             };
             header?: {
                 Authorization?: string | null;
-                "X-Julia-Dev-Bypass"?: string | null;
             };
             path: {
                 vision_id: string;
@@ -9467,7 +11478,6 @@ export interface operations {
             query?: never;
             header?: {
                 Authorization?: string | null;
-                "X-Julia-Dev-Bypass"?: string | null;
             };
             path: {
                 vision_id: string;
@@ -9478,7 +11488,1419 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["VisionMetadataPatchRequest"];
+                "application/json": components["schemas"]["dev__backend__routers__runtime_backbone__VisionMetadataPatchRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_seller_profile_api_seller_profile_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                julia_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_seller_profile_api_seller_profile_patch: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                julia_access_token?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SellerProfilePatchRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_seller_onboarding_api_seller_onboarding_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                julia_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_seller_listings_api_seller_listings_get: {
+        parameters: {
+            query?: {
+                status?: string | null;
+            };
+            header?: {
+                Authorization?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                julia_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_seller_listing_api_seller_listings_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                julia_access_token?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SellerListingCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_seller_listing_api_seller_listings__listing_id__patch: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path: {
+                listing_id: string;
+            };
+            cookie?: {
+                julia_access_token?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SellerListingUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_seller_listing_version_api_seller_listings__listing_id__versions_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path: {
+                listing_id: string;
+            };
+            cookie?: {
+                julia_access_token?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SellerVersionCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    submit_seller_listing_api_seller_listings__listing_id__submit_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path: {
+                listing_id: string;
+            };
+            cookie?: {
+                julia_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_seller_listing_moderation_feedback_api_seller_listings__listing_id__moderation_feedback_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path: {
+                listing_id: string;
+            };
+            cookie?: {
+                julia_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_seller_analytics_api_seller_analytics_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                julia_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_seller_finance_summary_api_seller_finance_summary_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                julia_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_seller_payout_status_api_seller_payouts_get: {
+        parameters: {
+            query?: {
+                page?: number;
+                per_page?: number;
+            };
+            header?: {
+                Authorization?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                julia_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_seller_tax_readiness_api_seller_tax_readiness_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                julia_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_seller_notifications_api_seller_notifications_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header?: {
+                Authorization?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                julia_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_pending_submissions_api_admin_submissions_get: {
+        parameters: {
+            query?: {
+                page?: number;
+                per_page?: number;
+            };
+            header?: {
+                Authorization?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                julia_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    review_submission_api_admin_submissions__submission_id__review_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path: {
+                submission_id: string;
+            };
+            cookie?: {
+                julia_access_token?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SubmissionDecisionRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    manage_seller_api_admin_sellers__seller_id__manage_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path: {
+                seller_id: string;
+            };
+            cookie?: {
+                julia_access_token?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SellerManageRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_refunds_api_admin_refunds_get: {
+        parameters: {
+            query?: {
+                page?: number;
+                per_page?: number;
+                status?: string | null;
+            };
+            header?: {
+                Authorization?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                julia_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    process_refund_api_admin_refunds__refund_case_id__process_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path: {
+                refund_case_id: string;
+            };
+            cookie?: {
+                julia_access_token?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RefundProcessRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_disputes_api_admin_disputes_get: {
+        parameters: {
+            query?: {
+                page?: number;
+                per_page?: number;
+                status?: string | null;
+            };
+            header?: {
+                Authorization?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                julia_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    manage_dispute_api_admin_disputes__dispute_case_id__manage_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path: {
+                dispute_case_id: string;
+            };
+            cookie?: {
+                julia_access_token?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DisputeManageRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_review_reports_api_admin_review_reports_get: {
+        parameters: {
+            query?: {
+                page?: number;
+                per_page?: number;
+                status?: string | null;
+            };
+            header?: {
+                Authorization?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                julia_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    moderate_review_api_admin_reviews__review_id__moderate_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path: {
+                review_id: string;
+            };
+            cookie?: {
+                julia_access_token?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReviewModerationRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_finance_reconciliation_api_admin_finance_reconciliation_get: {
+        parameters: {
+            query?: {
+                run_id?: string | null;
+            };
+            header?: {
+                Authorization?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                julia_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    run_finance_reconciliation_api_admin_finance_reconciliation_run_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                julia_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    lookup_order_api_admin_support_orders__order_id__get: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path: {
+                order_id: string;
+            };
+            cookie?: {
+                julia_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    repair_entitlement_api_admin_support_entitlements_repair_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                julia_access_token?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EntitlementRepairRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    emergency_listing_action_api_admin_support_listings__plugin_id__emergency_action_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path: {
+                plugin_id: string;
+            };
+            cookie?: {
+                julia_access_token?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EmergencyListingActionRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_platform_health_api_admin_platform_health_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                julia_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_infrastructure_monitor_api_admin_infrastructure_monitor_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                julia_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    export_audit_api_admin_audit_get: {
+        parameters: {
+            query?: {
+                page?: number;
+                per_page?: number;
+                actor_id?: string | null;
+                action_type?: string | null;
+            };
+            header?: {
+                Authorization?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                julia_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_admin_notifications_api_admin_notifications_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header?: {
+                Authorization?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                julia_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_abuse_queue_api_admin_accounts_abuse_queue_get: {
+        parameters: {
+            query?: {
+                state?: string | null;
+                page?: number;
+                per_page?: number;
+            };
+            header?: {
+                Authorization?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                julia_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_account_operations_api_admin_accounts__target_user_id__get: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path: {
+                target_user_id: string;
+            };
+            cookie?: {
+                julia_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_account_operations_api_admin_accounts__target_user_id__patch: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path: {
+                target_user_id: string;
+            };
+            cookie?: {
+                julia_access_token?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AccountOperationsPatchRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    cleanup_storage_api_admin_accounts__target_user_id__storage_cleanup_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path: {
+                target_user_id: string;
+            };
+            cookie?: {
+                julia_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    repair_usage_api_admin_accounts__target_user_id__usage_repair_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path: {
+                target_user_id: string;
+            };
+            cookie?: {
+                julia_access_token?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UsageRepairRequest"];
             };
         };
         responses: {
@@ -9509,7 +12931,6 @@ export interface operations {
             query?: never;
             header?: {
                 Authorization?: string | null;
-                "X-Julia-Dev-Bypass"?: string | null;
             };
             path?: never;
             cookie?: {
@@ -9545,7 +12966,6 @@ export interface operations {
             query?: never;
             header?: {
                 Authorization?: string | null;
-                "X-Julia-Dev-Bypass"?: string | null;
             };
             path?: never;
             cookie?: {
@@ -9607,7 +13027,6 @@ export interface operations {
             query?: never;
             header?: {
                 Authorization?: string | null;
-                "X-Julia-Dev-Bypass"?: string | null;
             };
             path?: never;
             cookie?: {
@@ -9645,7 +13064,6 @@ export interface operations {
             };
             header?: {
                 Authorization?: string | null;
-                "X-Julia-Dev-Bypass"?: string | null;
             };
             path?: never;
             cookie?: {
@@ -9683,7 +13101,6 @@ export interface operations {
             };
             header?: {
                 Authorization?: string | null;
-                "X-Julia-Dev-Bypass"?: string | null;
             };
             path?: never;
             cookie?: {
@@ -9725,7 +13142,6 @@ export interface operations {
             };
             header?: {
                 Authorization?: string | null;
-                "X-Julia-Dev-Bypass"?: string | null;
             };
             path: {
                 tool_id: string;
@@ -9765,7 +13181,6 @@ export interface operations {
             };
             header?: {
                 Authorization?: string | null;
-                "X-Julia-Dev-Bypass"?: string | null;
             };
             path: {
                 tool_id: string;
@@ -9812,7 +13227,6 @@ export interface operations {
             };
             header?: {
                 Authorization?: string | null;
-                "X-Julia-Dev-Bypass"?: string | null;
             };
             path?: never;
             cookie?: {
@@ -9848,7 +13262,6 @@ export interface operations {
             query?: never;
             header?: {
                 Authorization?: string | null;
-                "X-Julia-Dev-Bypass"?: string | null;
             };
             path?: never;
             cookie?: {
@@ -9890,7 +13303,6 @@ export interface operations {
             };
             header?: {
                 Authorization?: string | null;
-                "X-Julia-Dev-Bypass"?: string | null;
             };
             path: {
                 vision_id: string;
@@ -9931,7 +13343,6 @@ export interface operations {
             };
             header?: {
                 Authorization?: string | null;
-                "X-Julia-Dev-Bypass"?: string | null;
             };
             path: {
                 vision_id: string;
@@ -9971,7 +13382,6 @@ export interface operations {
             };
             header?: {
                 Authorization?: string | null;
-                "X-Julia-Dev-Bypass"?: string | null;
             };
             path: {
                 vision_id: string;
@@ -9982,7 +13392,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["VisionMetadataPatchRequest"];
+                "application/json": components["schemas"]["dev__backend__routers__visions__VisionMetadataPatchRequest"];
             };
         };
         responses: {
@@ -10013,7 +13423,6 @@ export interface operations {
             query?: never;
             header?: {
                 Authorization?: string | null;
-                "X-Julia-Dev-Bypass"?: string | null;
             };
             path?: never;
             cookie?: {
@@ -10058,7 +13467,6 @@ export interface operations {
             };
             header?: {
                 Authorization?: string | null;
-                "X-Julia-Dev-Bypass"?: string | null;
             };
             path?: never;
             cookie?: {
@@ -10094,7 +13502,6 @@ export interface operations {
             query?: never;
             header?: {
                 Authorization?: string | null;
-                "X-Julia-Dev-Bypass"?: string | null;
             };
             path?: never;
             cookie?: {
@@ -10129,6 +13536,45 @@ export interface operations {
             };
         };
     };
+    get_item_api_items__item_id__get: {
+        parameters: {
+            query?: {
+                project_id?: string | null;
+            };
+            header?: {
+                Authorization?: string | null;
+            };
+            path: {
+                item_id: string;
+            };
+            cookie?: {
+                julia_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     delete_item_api_items__item_id__delete: {
         parameters: {
             query?: {
@@ -10136,7 +13582,6 @@ export interface operations {
             };
             header?: {
                 Authorization?: string | null;
-                "X-Julia-Dev-Bypass"?: string | null;
             };
             path: {
                 item_id: string;
@@ -10174,7 +13619,6 @@ export interface operations {
             query?: never;
             header?: {
                 Authorization?: string | null;
-                "X-Julia-Dev-Bypass"?: string | null;
             };
             path?: never;
             cookie?: {
@@ -10210,7 +13654,6 @@ export interface operations {
             query?: never;
             header?: {
                 Authorization?: string | null;
-                "X-Julia-Dev-Bypass"?: string | null;
             };
             path?: never;
             cookie?: {
@@ -10250,7 +13693,6 @@ export interface operations {
             query?: never;
             header?: {
                 Authorization?: string | null;
-                "X-Julia-Dev-Bypass"?: string | null;
             };
             path?: never;
             cookie?: {
@@ -10286,7 +13728,6 @@ export interface operations {
             query?: never;
             header?: {
                 Authorization?: string | null;
-                "X-Julia-Dev-Bypass"?: string | null;
             };
             path?: never;
             cookie?: {
@@ -10321,46 +13762,6 @@ export interface operations {
             };
         };
     };
-    run_custom_api_tests_custom_post: {
-        parameters: {
-            query?: never;
-            header?: {
-                Authorization?: string | null;
-                "X-Julia-Dev-Bypass"?: string | null;
-            };
-            path?: never;
-            cookie?: {
-                julia_access_token?: string | null;
-            };
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["RunCustomTestRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
     list_results_api_tests_results_get: {
         parameters: {
             query?: {
@@ -10368,7 +13769,6 @@ export interface operations {
             };
             header?: {
                 Authorization?: string | null;
-                "X-Julia-Dev-Bypass"?: string | null;
             };
             path?: never;
             cookie?: {
@@ -10647,7 +14047,6 @@ export interface operations {
             query?: never;
             header?: {
                 Authorization?: string | null;
-                "X-Julia-Dev-Bypass"?: string | null;
             };
             path?: never;
             cookie?: {
@@ -10822,7 +14221,6 @@ export interface operations {
             query?: never;
             header?: {
                 Authorization?: string | null;
-                "X-Julia-Dev-Bypass"?: string | null;
             };
             path?: never;
             cookie?: {
@@ -10858,7 +14256,6 @@ export interface operations {
             query?: never;
             header?: {
                 Authorization?: string | null;
-                "X-Julia-Dev-Bypass"?: string | null;
             };
             path?: never;
             cookie?: {
@@ -10898,7 +14295,6 @@ export interface operations {
             query?: never;
             header?: {
                 Authorization?: string | null;
-                "X-Julia-Dev-Bypass"?: string | null;
             };
             path?: never;
             cookie?: {
@@ -10938,7 +14334,6 @@ export interface operations {
             query?: never;
             header?: {
                 Authorization?: string | null;
-                "X-Julia-Dev-Bypass"?: string | null;
             };
             path?: never;
             cookie?: {
@@ -10978,7 +14373,6 @@ export interface operations {
             query?: never;
             header?: {
                 Authorization?: string | null;
-                "X-Julia-Dev-Bypass"?: string | null;
             };
             path?: never;
             cookie?: {
@@ -11014,7 +14408,6 @@ export interface operations {
             query?: never;
             header?: {
                 Authorization?: string | null;
-                "X-Julia-Dev-Bypass"?: string | null;
             };
             path: {
                 session_id: string;
@@ -11052,7 +14445,6 @@ export interface operations {
             query?: never;
             header?: {
                 Authorization?: string | null;
-                "X-Julia-Dev-Bypass"?: string | null;
             };
             path?: never;
             cookie?: {
@@ -11091,7 +14483,6 @@ export interface operations {
             };
             header?: {
                 Authorization?: string | null;
-                "X-Julia-Dev-Bypass"?: string | null;
             };
             path?: never;
             cookie?: {
@@ -11127,7 +14518,6 @@ export interface operations {
             query?: never;
             header?: {
                 Authorization?: string | null;
-                "X-Julia-Dev-Bypass"?: string | null;
             };
             path?: never;
             cookie?: {
@@ -11163,7 +14553,6 @@ export interface operations {
             query?: never;
             header?: {
                 Authorization?: string | null;
-                "X-Julia-Dev-Bypass"?: string | null;
             };
             path?: never;
             cookie?: {
@@ -11199,7 +14588,6 @@ export interface operations {
             query?: never;
             header?: {
                 Authorization?: string | null;
-                "X-Julia-Dev-Bypass"?: string | null;
             };
             path?: never;
             cookie?: {
@@ -11235,7 +14623,6 @@ export interface operations {
             query?: never;
             header?: {
                 Authorization?: string | null;
-                "X-Julia-Dev-Bypass"?: string | null;
             };
             path?: never;
             cookie?: {
@@ -11271,7 +14658,6 @@ export interface operations {
             query?: never;
             header?: {
                 Authorization?: string | null;
-                "X-Julia-Dev-Bypass"?: string | null;
             };
             path?: never;
             cookie?: {
@@ -11307,7 +14693,6 @@ export interface operations {
             query?: never;
             header?: {
                 Authorization?: string | null;
-                "X-Julia-Dev-Bypass"?: string | null;
             };
             path: {
                 project_id: string;
@@ -11345,7 +14730,6 @@ export interface operations {
             query?: never;
             header?: {
                 Authorization?: string | null;
-                "X-Julia-Dev-Bypass"?: string | null;
             };
             path: {
                 project_id: string;
@@ -11387,7 +14771,6 @@ export interface operations {
             query?: never;
             header?: {
                 Authorization?: string | null;
-                "X-Julia-Dev-Bypass"?: string | null;
             };
             path: {
                 project_id: string;
@@ -11425,7 +14808,6 @@ export interface operations {
             query?: never;
             header?: {
                 Authorization?: string | null;
-                "X-Julia-Dev-Bypass"?: string | null;
             };
             path: {
                 project_id: string;
@@ -11467,7 +14849,6 @@ export interface operations {
             query?: never;
             header?: {
                 Authorization?: string | null;
-                "X-Julia-Dev-Bypass"?: string | null;
             };
             path?: never;
             cookie?: {
@@ -11524,6 +14905,26 @@ export interface operations {
             };
         };
     };
+    ready_ready_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+        };
+    };
     api_health_api_health_get: {
         parameters: {
             query?: never;
@@ -11539,9 +14940,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": unknown;
                 };
             };
         };

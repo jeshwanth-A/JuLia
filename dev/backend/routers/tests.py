@@ -10,6 +10,7 @@ from pydantic import BaseModel, Field
 from dev.backend.routers.deps import ErrorHandlingRoute, get_current_user
 from dev.backend.services.container import get_test_service
 from dev.backend.services.contracts import TestServicePort
+from system.kernel.custom_code_execution_policy import require_custom_code_execution
 
 
 router = APIRouter(
@@ -44,6 +45,7 @@ def list_tests(service: TestServicePort = Depends(get_test_service)) -> Dict[str
 @router.post("/run")
 def run_test(
     payload: RunTestRequest,
+    current_user: Dict[str, Any] = Depends(get_current_user),
     service: TestServicePort = Depends(get_test_service),
 ) -> Dict[str, Any]:
     try:
@@ -52,6 +54,7 @@ def run_test(
             parameters=payload.parameters,
             compute=payload.compute,
             model_id=payload.model_id,
+            user_id=str(current_user.get("id", "")).strip() or None,
         )
     except KeyError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
@@ -59,11 +62,17 @@ def run_test(
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
-@router.post("/custom")
+@router.post("/custom", include_in_schema=False)
 def run_custom(
     payload: RunCustomTestRequest,
+    current_user: Dict[str, Any] = Depends(get_current_user),
     service: TestServicePort = Depends(get_test_service),
 ) -> Dict[str, Any]:
+    require_custom_code_execution(
+        source="api.tests.custom",
+        current_user=current_user,
+        trusted_execution=True,
+    )
     try:
         return service.run_custom_test(
             code=payload.code,
@@ -72,6 +81,8 @@ def run_custom(
             model_data=payload.model_data,
             compute=payload.compute,
             model_id=payload.model_id,
+            user_id=str(current_user.get("id", "")).strip() or None,
+            trusted_execution=True,
         )
     except KeyError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
@@ -82,7 +93,12 @@ def run_custom(
 @router.get("/results")
 def list_results(
     limit: int = Query(default=50, ge=1, le=200),
+    current_user: Dict[str, Any] = Depends(get_current_user),
     service: TestServicePort = Depends(get_test_service),
 ) -> Dict[str, Any]:
-    return service.list_results(limit=limit)
+    return service.list_results(
+        limit=limit,
+        user_id=str(current_user.get("id", "")).strip(),
+        is_admin=bool(current_user.get("is_admin")),
+    )
 

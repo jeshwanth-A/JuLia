@@ -84,24 +84,6 @@ class SettingsRegistryTransformMixin:
                 "plugin.providers.nvidia_nim.api_key",
                 str(legacy.get("nvidia_api_key", "")).strip(),
             )
-        if "codex_lb_api_key" in legacy:
-            self.set_payload_value(
-                target,
-                "plugin.providers.codex_lb.api_key",
-                str(legacy.get("codex_lb_api_key", "")).strip(),
-            )
-        if "codex_lb_base_url" in legacy:
-            self.set_payload_value(
-                target,
-                "plugin.providers.codex_lb.base_url",
-                str(legacy.get("codex_lb_base_url", "")).strip(),
-            )
-        if "codex_lb_reasoning_effort" in legacy:
-            self.set_payload_value(
-                target,
-                "plugin.providers.codex_lb.reasoning_effort",
-                str(legacy.get("codex_lb_reasoning_effort", "")).strip().lower(),
-            )
         if "nvidia_base_url" in legacy:
             self.set_payload_value(
                 target,
@@ -282,7 +264,7 @@ class SettingsRegistryTransformMixin:
         if not isinstance(payload, dict):
             return target
 
-        for root_key in ("core", "plugins", "plugin"):
+        for root_key in ("core", "security", "plugins", "plugin"):
             incoming = payload.get(root_key)
             if isinstance(incoming, dict):
                 self._deep_merge(target[root_key], incoming)
@@ -380,6 +362,28 @@ class SettingsRegistryTransformMixin:
             str(self.get_payload_value(target, "core.theme", theme_default)).strip()
             or theme_default,
         )
+        self.set_payload_value(
+            target,
+            "security.email_otp_on_login",
+            bool(
+                self.get_payload_value(
+                    target,
+                    "security.email_otp_on_login",
+                    False,
+                )
+            ),
+        )
+        self.set_payload_value(
+            target,
+            "security.signup_email_otp_required",
+            bool(
+                self.get_payload_value(
+                    target,
+                    "security.signup_email_otp_required",
+                    True,
+                )
+            ),
+        )
 
         # Tool defaults
         self.set_payload_value(
@@ -466,6 +470,68 @@ class SettingsRegistryTransformMixin:
             normalized_overrides,
         )
 
+        routing_headings_payload = self.get_payload_value(
+            target,
+            "plugin.loop.routing_headings",
+            copy.deepcopy(self.DEFAULT_TASK_ROUTING_HEADINGS),
+        )
+        normalized_routing_headings: List[Dict[str, str]] = []
+        seen_heading_names: set[str] = set()
+        if isinstance(routing_headings_payload, list):
+            for item in routing_headings_payload:
+                if not isinstance(item, dict):
+                    continue
+                name = str(item.get("name", "") or "").strip()
+                if not name:
+                    continue
+                key = name.lower()
+                if key in seen_heading_names:
+                    continue
+                seen_heading_names.add(key)
+                default_model = str(item.get("default_model", "") or "").strip()
+                if "/" not in default_model:
+                    normalized_model = self.LEGACY_MODEL_ALIASES.get(
+                        default_model, default_model
+                    )
+                    default_model = (
+                        f"openai/{normalized_model}"
+                        if normalized_model
+                        else self.DEFAULT_ROUTING_MODEL_TOKEN
+                    )
+                else:
+                    provider_id, model_id = default_model.split("/", 1)
+                    provider_token = str(provider_id).strip().lower()
+                    normalized_model = self.LEGACY_MODEL_ALIASES.get(
+                        str(model_id).strip(), str(model_id).strip()
+                    )
+                    if provider_token not in {"openai", "nvidia"}:
+                        default_model = (
+                            f"openai/{normalized_model}"
+                            if normalized_model
+                            else self.DEFAULT_ROUTING_MODEL_TOKEN
+                        )
+                    elif provider_token == "openai":
+                        default_model = (
+                            f"openai/{normalized_model}"
+                            if normalized_model
+                            else self.DEFAULT_ROUTING_MODEL_TOKEN
+                        )
+                normalized_routing_headings.append(
+                    {
+                        "name": name,
+                        "default_model": default_model,
+                    }
+                )
+        if not normalized_routing_headings:
+            normalized_routing_headings = copy.deepcopy(
+                self.DEFAULT_TASK_ROUTING_HEADINGS
+            )
+        self.set_payload_value(
+            target,
+            "plugin.loop.routing_headings",
+            normalized_routing_headings,
+        )
+
         # Router defaults
         mode = str(
             self.get_payload_value(target, "plugin.router.mode", "manual")
@@ -474,10 +540,15 @@ class SettingsRegistryTransformMixin:
         self.set_payload_value(target, "plugin.router.mode", mode)
 
         active_model = str(
-            self.get_payload_value(target, "plugin.router.active_model", "gpt-5.4")
+            self.get_payload_value(
+                target, "plugin.router.active_model", self.DEFAULT_ACTIVE_MODEL
+            )
         ).strip()
+        if "/" in active_model:
+            active_model = active_model.split("/", 1)[1].strip()
+        active_model = self.LEGACY_MODEL_ALIASES.get(active_model, active_model)
         if not active_model:
-            active_model = "gpt-5.4"
+            active_model = self.DEFAULT_ACTIVE_MODEL
         self.set_payload_value(target, "plugin.router.active_model", active_model)
 
         presets = self.get_payload_value(target, "plugin.router.presets", {})
@@ -486,48 +557,14 @@ class SettingsRegistryTransformMixin:
             for key, value in presets.items():
                 token = str(key).strip().lower()
                 model_id = str(value).strip()
+                if "/" in model_id:
+                    model_id = model_id.split("/", 1)[1].strip()
+                model_id = self.LEGACY_MODEL_ALIASES.get(model_id, model_id)
                 if token in merged_presets and model_id:
                     merged_presets[token] = model_id
         self.set_payload_value(target, "plugin.router.presets", merged_presets)
 
         # Provider defaults
-        codex_lb_key = str(
-            self.get_payload_value(target, "plugin.providers.codex_lb.api_key", "")
-        ).strip()
-        self.set_payload_value(
-            target, "plugin.providers.codex_lb.api_key", codex_lb_key
-        )
-        codex_lb_base_url = str(
-            self.get_payload_value(
-                target,
-                "plugin.providers.codex_lb.base_url",
-                "http://127.0.0.1:2455/v1",
-            )
-        ).strip()
-        if not codex_lb_base_url:
-            codex_lb_base_url = "http://127.0.0.1:2455/v1"
-        self.set_payload_value(
-            target, "plugin.providers.codex_lb.base_url", codex_lb_base_url
-        )
-        codex_lb_reasoning_effort = (
-            str(
-                self.get_payload_value(
-                    target,
-                    "plugin.providers.codex_lb.reasoning_effort",
-                    "medium",
-                )
-            )
-            .strip()
-            .lower()
-        )
-        if codex_lb_reasoning_effort not in {"low", "medium", "high", "xhigh"}:
-            codex_lb_reasoning_effort = "medium"
-        self.set_payload_value(
-            target,
-            "plugin.providers.codex_lb.reasoning_effort",
-            codex_lb_reasoning_effort,
-        )
-
         nvidia_key = str(
             self.get_payload_value(target, "plugin.providers.nvidia_nim.api_key", "")
         ).strip()
@@ -578,11 +615,18 @@ class SettingsRegistryTransformMixin:
         providers_payload = self.get_payload_value(target, "plugin.providers", {})
         if isinstance(providers_payload, dict):
             providers_payload.pop("antigravity", None)
+            for key in list(providers_payload):
+                if key == "active":
+                    continue
+                if key not in self.SUPPORTED_PROVIDER_SETTINGS:
+                    providers_payload.pop(key, None)
         else:
             providers_payload = {}
 
         active_providers = self._string_list(
-            self.get_payload_value(target, "plugin.providers.active", ["codex_lb"])
+            self.get_payload_value(
+                target, "plugin.providers.active", self.DEFAULT_ACTIVE_PROVIDERS
+            )
         )
         provider_ids = [
             str(key).strip()
@@ -591,7 +635,7 @@ class SettingsRegistryTransformMixin:
         ]
         active_providers = [item for item in active_providers if item in provider_ids]
         if not active_providers:
-            active_providers = ["codex_lb"]
+            active_providers = list(self.DEFAULT_ACTIVE_PROVIDERS)
         self.set_payload_value(target, "plugin.providers.active", active_providers)
 
         return target
@@ -600,35 +644,6 @@ class SettingsRegistryTransformMixin:
     def _payload_to_legacy(cls, payload: Dict[str, Any]) -> Dict[str, Any]:
         get = cls.get_payload_value
         proxy_api_key = cls._first_env_value("JULIA_PROXY_API_KEY", "PROXY_API_KEY")
-        codex_lb_api_key = cls._first_env_value(
-            "CODEX_LB_API_KEY",
-            "JULIA_CODEX_LB_API_KEY",
-        ) or str(get(payload, "plugin.providers.codex_lb.api_key", ""))
-        codex_lb_reasoning_effort = (
-            (
-                cls._first_env_value(
-                    "CODEX_LB_REASONING_EFFORT",
-                    "JULIA_CODEX_LB_REASONING_EFFORT",
-                )
-                or str(
-                    get(payload, "plugin.providers.codex_lb.reasoning_effort", "medium")
-                )
-            )
-            .strip()
-            .lower()
-        )
-        if codex_lb_reasoning_effort not in {"low", "medium", "high", "xhigh"}:
-            codex_lb_reasoning_effort = "medium"
-        codex_lb_base_url = (
-            str(
-                get(
-                    payload,
-                    "plugin.providers.codex_lb.base_url",
-                    "http://127.0.0.1:2455/v1",
-                )
-            ).strip()
-            or "http://127.0.0.1:2455/v1"
-        )
         nvidia_api_key = cls._first_env_value(
             "NVIDIA_NIM_API_KEY",
             "NVIDIA_API_KEY",
@@ -656,12 +671,11 @@ class SettingsRegistryTransformMixin:
                 get(payload, "core.accent_color", cls.CORE_DEFAULTS["accent_color"])
             ),
             "theme": str(get(payload, "core.theme", cls.CORE_DEFAULTS["theme"])),
-            "model": str(get(payload, "plugin.router.active_model", "gpt-5.4")),
+            "model": str(
+                get(payload, "plugin.router.active_model", cls.DEFAULT_ACTIVE_MODEL)
+            ),
             "proxy_url": "",
             "proxy_api_key": proxy_api_key,
-            "codex_lb_api_key": codex_lb_api_key,
-            "codex_lb_base_url": codex_lb_base_url,
-            "codex_lb_reasoning_effort": codex_lb_reasoning_effort,
             "nvidia_api_key": nvidia_api_key,
             "netmind_api_key": netmind_api_key,
             "nvidia_base_url": str(
@@ -729,7 +743,7 @@ class SettingsRegistryTransformMixin:
             ),
             "agent_routing_mode": str(get(payload, "plugin.router.mode", "manual")),
             "agent_active_model": str(
-                get(payload, "plugin.router.active_model", "gpt-5.4")
+                get(payload, "plugin.router.active_model", cls.DEFAULT_ACTIVE_MODEL)
             ),
             "permission": copy.deepcopy(
                 get(payload, "plugin.tools.permissions", {})

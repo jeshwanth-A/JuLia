@@ -17,7 +17,7 @@ vi.mock("@/hooks/OpenCodeProvider", () => ({
     state: {
       connected: true,
       supportedModels: [],
-      currentModel: "codex-lb/gpt-5.4",
+      currentModel: "openai/gpt-5",
       currentAgent: "build",
       currentVariant: "medium",
       agents: [],
@@ -26,7 +26,19 @@ vi.mock("@/hooks/OpenCodeProvider", () => ({
     listAvailableProviders: vi.fn(async () => ({ all: [], connected: [] })),
     listProviderAuthMethods: vi.fn(async () => ({})),
     connectProviderApiKey: vi.fn(async () => {}),
+    reconnectProvider: vi.fn(async () => {}),
     disconnectProvider: vi.fn(async () => {}),
+  }),
+}));
+
+vi.mock("@/hooks/useForgeAccountProfile", () => ({
+  useForgeAccountProfile: () => ({
+    profile: {
+      forge_name: "",
+    },
+    loading: false,
+    error: null,
+    refresh: vi.fn(),
   }),
 }));
 
@@ -36,6 +48,7 @@ vi.mock("@/lib/api", async () => {
     ...actual,
     getSettings: getSettingsMock,
     getSettingsSchema: vi.fn(async () => ({ schema: [] })),
+    listProjects: vi.fn(async () => ({ projects: [] })),
     listTools: vi.fn(async () => ({ tools: [] })),
     updateSettings: vi.fn(async () => ({})),
     updateTool: vi.fn(async () => ({})),
@@ -101,8 +114,9 @@ describe("ContextPanel", () => {
     expect(screen.getByRole("tab", { name: "Tools" })).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: "Forge" })).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: "Views" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Settings" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Store" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Settings" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "About" })).toBeInTheDocument();
     expect(screen.queryByText("Inspector")).toBeNull();
     expect(screen.queryByRole("heading", { name: "Files" })).toBeNull();
     expect(screen.getByRole("button", { name: "Add File" })).toBeInTheDocument();
@@ -146,8 +160,51 @@ describe("ContextPanel", () => {
     );
 
     fireEvent.click(screen.getByRole("tab", { name: "Tools" }));
-    expect(await screen.findByText("No system tools found.")).toBeInTheDocument();
+    expect(await screen.findByText("No tools found for this project.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Hide" })).not.toBeInTheDocument();
+  });
+
+  it("keeps the legacy context tab in sync with split resource tabs", async () => {
+    getSettingsMock.mockClear();
+    window.localStorage.setItem("julia-workspace-state-v1", JSON.stringify({
+      splitRatio: 0.5,
+      chatOpen: true,
+      contextOpen: true,
+      sidebarOpen: true,
+      sidebarWidth: 252,
+      sidebarTab: "projects",
+      currentProjectId: "project-1",
+      contextTab: "files",
+      resourceSubTab: "files",
+    }));
+
+    render(
+      <WorkspaceEventsProvider>
+        <WorkspaceStateProvider>
+          <ContextPanel />
+        </WorkspaceStateProvider>
+      </WorkspaceEventsProvider>,
+    );
+
+    fireEvent.click(screen.getByRole("tab", { name: "Tools" }));
+
+    await waitFor(() => {
+      const persisted = JSON.parse(window.localStorage.getItem("julia-workspace-state-v1") ?? "{}");
+      expect(persisted).toMatchObject({
+        contextTab: "tools",
+        resourceSubTab: "tools",
+      });
+    });
+
+    fireEvent.click(screen.getByRole("tab", { name: "Forge" }));
+
+    await waitFor(() => {
+      const persisted = JSON.parse(window.localStorage.getItem("julia-workspace-state-v1") ?? "{}");
+      expect(persisted).toMatchObject({
+        contextTab: "settings",
+        resourceSubTab: "agent",
+      });
+    });
   });
 
   it("wraps the agent tab in a scroll container", async () => {

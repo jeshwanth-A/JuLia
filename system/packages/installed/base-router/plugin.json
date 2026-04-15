@@ -28,7 +28,7 @@
         "label": "Active model",
         "description": "Model used for all tasks in manual mode",
         "choices_from": "registered_provider_models",
-        "default": "gpt-5.4",
+        "default": "gpt-5",
         "depends_on": { "key": "mode", "value": "manual" },
         "group": "General"
       },
@@ -38,7 +38,7 @@
         "label": "Quick tasks",
         "description": "Model for quick clarification tasks",
         "choices_from": "registered_provider_models",
-        "default": "gpt-5.4",
+        "default": "gpt-5-mini",
         "depends_on": { "key": "mode", "value": "automatic" },
         "group": "Task presets"
       },
@@ -48,7 +48,7 @@
         "label": "Design tasks",
         "description": "Model for multimodal design tasks",
         "choices_from": "registered_provider_models",
-        "default": "gpt-5.4",
+        "default": "gpt-5",
         "depends_on": { "key": "mode", "value": "automatic" },
         "group": "Task presets"
       },
@@ -58,7 +58,7 @@
         "label": "Tool tasks",
         "description": "Model for tool planning and execution",
         "choices_from": "registered_provider_models",
-        "default": "gpt-5.4",
+        "default": "gpt-5",
         "depends_on": { "key": "mode", "value": "automatic" },
         "group": "Task presets"
       },
@@ -68,7 +68,7 @@
         "label": "Reasoning tasks",
         "description": "Model for deep reasoning",
         "choices_from": "registered_provider_models",
-        "default": "gpt-5.4",
+        "default": "gpt-5",
         "depends_on": { "key": "mode", "value": "automatic" },
         "group": "Task presets"
       },
@@ -78,7 +78,7 @@
         "label": "Code generation",
         "description": "Model for code and tests",
         "choices_from": "registered_provider_models",
-        "default": "gpt-5.4",
+        "default": "gpt-5",
         "depends_on": { "key": "mode", "value": "automatic" },
         "group": "Task presets"
       }

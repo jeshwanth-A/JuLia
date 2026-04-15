@@ -96,7 +96,7 @@ def test_phase7_checklist_and_rollback_note_cover_launch_window_risks() -> None:
     assert "500 MB" in checklist
 
     assert "## First 24 hours rollback triggers" in rollback
-    assert "docker compose -f docker-compose.prod.yml" in rollback
+    assert "/srv/forge/bin/rollback-release.sh" in rollback
     assert "auth" in rollback.lower()
     assert "SMTP" in rollback
     assert "storage" in rollback.lower()

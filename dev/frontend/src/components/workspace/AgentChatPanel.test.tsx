@@ -1,8 +1,33 @@
 import React from "react";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import type {
+  ResponseInteractionAction,
+  ResponseInteractionCanvas,
+  ScopedMemoryRecord,
+  WorkItemRecord,
+} from "@/lib/api";
 import type { AgentMessage } from "@/hooks/useAgent";
 import type { Message } from "@/types/opencode";
+
+type MockRoutingHeading = { name?: string; default_model?: string };
+
+type MockSettingsResponse = {
+  plugin: {
+    loop: {
+      show_thinking: boolean;
+      show_tool_details: boolean;
+      show_governed_progress: boolean;
+      show_followup_prompt: boolean;
+      thinking_display: string;
+      query_mode: string;
+      routing_headings?: MockRoutingHeading[];
+    };
+    tools: {
+      execution_mode: string;
+    };
+  };
+};
 
 const createRuntimeFileMock = vi.hoisted(() => vi.fn(async () => ({ file_id: "file-draw" })));
 const setContextOpenMock = vi.hoisted(() => vi.fn());
@@ -17,7 +42,7 @@ const workspaceStateMock = vi.hoisted(() => ({
   currentProjectId: null as string | null,
 }));
 const getSettingsMock = vi.hoisted(() =>
-  vi.fn(async () => ({
+  vi.fn(async (): Promise<MockSettingsResponse> => ({
     plugin: {
       loop: {
         show_thinking: false,
@@ -26,6 +51,7 @@ const getSettingsMock = vi.hoisted(() =>
         show_followup_prompt: true,
         thinking_display: "expanded",
         query_mode: "forge_choose",
+        routing_headings: [],
       },
       tools: {
         execution_mode: "dynamic_both",
@@ -33,6 +59,40 @@ const getSettingsMock = vi.hoisted(() =>
     },
   })),
 );
+const listScopedMemoryRecordsMock = vi.hoisted(() =>
+  vi.fn(async (): Promise<{ count: number; records: ScopedMemoryRecord[] }> => ({
+    count: 0,
+    records: [],
+  })),
+);
+const createScopedMemoryRecordMock = vi.hoisted(() =>
+  vi.fn(
+    async (payload: {
+      scope: string;
+      project_id?: string | null;
+      session_id?: string | null;
+      text: string;
+      source: string;
+      anchor_message_id?: string | null;
+      metadata?: Record<string, unknown>;
+    }): Promise<{ record: ScopedMemoryRecord }> => ({
+      record: {
+        id: `${payload.anchor_message_id ?? "memory"}:${payload.text}`,
+        user_id: "user-test",
+        scope: payload.scope,
+        project_id: payload.project_id ?? null,
+        session_id: payload.session_id ?? null,
+        text: payload.text,
+        source: payload.source,
+        anchor_message_id: payload.anchor_message_id ?? null,
+        metadata: payload.metadata ?? {},
+        created_at: "2026-04-11T00:00:00.000Z",
+        updated_at: "2026-04-11T00:00:00.000Z",
+      },
+    }),
+  ),
+);
+const deleteScopedMemoryRecordMock = vi.hoisted(() => vi.fn(async () => undefined));
 const applyResponseInteractionMock = vi.hoisted(() =>
   vi.fn(async () => ({
     session_id: "session-interaction",
@@ -57,6 +117,44 @@ const continueResponseInteractionMock = vi.hoisted(() =>
     },
   })),
 );
+const listWorkItemsMock = vi.hoisted(() =>
+  vi.fn(async (): Promise<{ count: number; work_items: WorkItemRecord[] }> => ({
+    count: 0,
+    work_items: [],
+  })),
+);
+const updateWorkItemMock = vi.hoisted(() =>
+  vi.fn(async (workItemId: string, updates: { task?: Record<string, unknown> }) => ({
+    work_item_id: workItemId,
+    storage_ref: `state/work_items/${workItemId}.record.json`,
+    title: "Updated task",
+    status: "in_progress",
+    query_text: "Updated task query",
+    content: "",
+    tags: [],
+    clarifying_questions: [],
+    test_proposals: [],
+    custom_tests: [],
+    steps: [],
+    related_vision_ids: [],
+    related_file_ids: [],
+    related_tool_ids: [],
+    related_action_ids: [],
+    response_interaction: null,
+    created_at: "2026-04-11T00:00:00.000Z",
+    updated_at: "2026-04-11T00:00:00.000Z",
+    task: {
+      is_task: true,
+      task_status: "in_progress",
+      task_heading: "Frontend",
+      selected_model_token: String(updates.task?.selected_model_token ?? "openai/gpt-5"),
+      task_graph_id: "graph-updated",
+      parent_work_item_id: null,
+      delegation_timeline: [],
+      ...(updates.task ?? {}),
+    },
+  })),
+);
 const updateSettingsMock = vi.hoisted(() =>
   vi.fn(async (patch: {
     plugin?: {
@@ -66,12 +164,13 @@ const updateSettingsMock = vi.hoisted(() =>
         show_governed_progress?: boolean;
         show_followup_prompt?: boolean;
         query_mode?: string;
+        routing_headings?: Array<{ name?: string; default_model?: string }>;
       };
       tools?: {
         execution_mode?: string;
       };
     };
-  }) => ({
+  }): Promise<MockSettingsResponse> => ({
     plugin: {
       loop: {
         show_thinking: patch.plugin?.loop?.show_thinking ?? false,
@@ -80,6 +179,7 @@ const updateSettingsMock = vi.hoisted(() =>
         show_followup_prompt: patch.plugin?.loop?.show_followup_prompt ?? true,
         thinking_display: "expanded",
         query_mode: patch.plugin?.loop?.query_mode ?? "forge_choose",
+        routing_headings: patch.plugin?.loop?.routing_headings ?? [],
       },
       tools: {
         execution_mode: patch.plugin?.tools?.execution_mode ?? "dynamic_both",
@@ -96,13 +196,13 @@ const openCodeContextMock = vi.hoisted(() => ({
     parts: new Map([["msg-1", []]]),
     streaming: false,
     currentAgent: "build",
-    currentModel: "codex-lb/gpt-5.4",
+    currentModel: "openai/gpt-5",
     needsProviderSetup: false,
     agents: [{ name: "build" }, { name: "plan" }],
-    models: [{ id: "gpt-5.4", providerID: "codex-lb" }],
-    supportedModels: [{ id: "gpt-5.4", providerID: "codex-lb" }],
+    models: [{ id: "gpt-5", providerID: "openai" }],
+    supportedModels: [{ id: "gpt-5", providerID: "openai" }],
     sessions: [],
-    session: null,
+    session: { id: "session-test" },
   },
   sendCommand: vi.fn(),
   sendShell: vi.fn(),
@@ -132,9 +232,14 @@ const juliaAgentMock = vi.hoisted(() => ({
 
 vi.mock("@/lib/api", () => ({
   applyResponseInteraction: applyResponseInteractionMock,
+  createScopedMemoryRecord: createScopedMemoryRecordMock,
   createRuntimeFile: createRuntimeFileMock,
+  deleteScopedMemoryRecord: deleteScopedMemoryRecordMock,
   continueResponseInteraction: continueResponseInteractionMock,
   getSettings: getSettingsMock,
+  listScopedMemoryRecords: listScopedMemoryRecordsMock,
+  listWorkItems: listWorkItemsMock,
+  updateWorkItem: updateWorkItemMock,
   updateSettings: updateSettingsMock,
 }));
 
@@ -503,26 +608,162 @@ vi.mock("./chat/useChatKeyboardNav", () => ({
 
 import { AgentChatPanel } from "./AgentChatPanel";
 
+function createResponseInteractionAction(
+  overrides: Partial<ResponseInteractionAction> & Pick<ResponseInteractionAction, "action_id" | "label">,
+): ResponseInteractionAction {
+  return {
+    action_id: overrides.action_id,
+    label: overrides.label,
+    action_type: overrides.action_type ?? "continue_with_selection",
+    prompt: overrides.prompt ?? "",
+    state_patch: overrides.state_patch ?? {},
+    metadata: overrides.metadata ?? {},
+  };
+}
+
+function createResponseInteractionCanvas(
+  overrides: Partial<ResponseInteractionCanvas> &
+    Pick<ResponseInteractionCanvas, "canvas_id" | "session_id" | "turn_id">,
+): ResponseInteractionCanvas {
+  return {
+    schema: overrides.schema ?? "response_interaction_v1",
+    canvas_id: overrides.canvas_id,
+    session_id: overrides.session_id,
+    turn_id: overrides.turn_id,
+    work_item_id: overrides.work_item_id ?? null,
+    work_item_ref: overrides.work_item_ref ?? null,
+    status: overrides.status ?? "",
+    title: overrides.title ?? "",
+    subtitle: overrides.subtitle ?? "",
+    blocks: overrides.blocks ?? [],
+    actions: overrides.actions ?? [],
+    state: overrides.state ?? {},
+    recommended_state: overrides.recommended_state ?? {},
+    response_bar: overrides.response_bar ?? {
+      schema: "response_bar_v1",
+      region: "",
+      layout: [],
+      workspace_state_refs: [],
+      workspace_preview_refs: [],
+      saved_view_refs: [],
+      viewport_preview_refs: [],
+      reload_behavior: "",
+      relaunch_behavior: "",
+      metadata: {},
+    },
+    rehydrate: overrides.rehydrate ?? {},
+    metadata: overrides.metadata ?? {},
+    interaction_phase: overrides.interaction_phase,
+    updated_at: overrides.updated_at ?? "",
+  };
+}
+
+function createTaskWorkItem(
+  overrides: Partial<{
+    work_item_id: string;
+    storage_ref: string;
+    title: string;
+    status: string;
+    query_text: string;
+    created_at: string;
+    updated_at: string;
+    response_interaction: ResponseInteractionCanvas | null;
+    task: Record<string, unknown>;
+  }> = {},
+): WorkItemRecord {
+  const workItemId = overrides.work_item_id ?? "task-work-item-1";
+  return {
+    schema: "work_item/v1",
+    kind: "task",
+    work_item_id: workItemId,
+    storage_ref: overrides.storage_ref ?? `state/work_items/${workItemId}.record.json`,
+    title: overrides.title ?? "Task orchestration",
+    summary: "",
+    status: overrides.status ?? "in_progress",
+    query_text: overrides.query_text ?? "Implement task orchestration",
+    content: "",
+    tags: [],
+    clarifying_questions: [],
+    test_proposals: [],
+    custom_tests: [],
+    steps: [],
+    related_context_files: [],
+    related_files: [],
+    related_tools: [],
+    related_action_ids: [],
+    response_interaction:
+      overrides.response_interaction ??
+      createResponseInteractionCanvas({
+        canvas_id: `canvas-${workItemId}`,
+        session_id: "session-task",
+        turn_id: `turn-${workItemId}`,
+        work_item_id: workItemId,
+        title: `Controls for ${workItemId}`,
+        actions: [
+          createResponseInteractionAction({
+            action_id: `action-${workItemId}`,
+            label: `Continue ${workItemId}`,
+            action_type: "continue_with_selection",
+          }),
+        ],
+        state: { selected_route_id: "local_artifact" },
+      }),
+    created_at: overrides.created_at ?? "2026-04-11T00:00:00.000Z",
+    updated_at: overrides.updated_at ?? "2026-04-11T00:05:00.000Z",
+    provenance: {},
+    task: {
+      is_task: true,
+      task_status: "in_progress",
+      task_heading: "Frontend",
+      selected_model_token: "openai/gpt-5",
+      task_graph_id: `graph-${workItemId}`,
+      parent_work_item_id: null,
+      delegation_timeline: [
+        {
+          event_id: `task-opened-${workItemId}`,
+          event_type: "task_opened",
+          status: "in_progress",
+          title: "Task opened",
+          detail: "Forge opened a task shell.",
+          timestamp: "2026-04-11T00:00:00.000Z",
+          metadata: {},
+        },
+      ],
+      ...(overrides.task ?? {}),
+    },
+  };
+}
+
 describe("AgentChatPanel", () => {
   beforeEach(() => {
     applyResponseInteractionMock.mockClear();
     createRuntimeFileMock.mockClear();
     continueResponseInteractionMock.mockClear();
     getSettingsMock.mockClear();
+    listWorkItemsMock.mockClear();
     messageRendererPropsMock.mockClear();
+    updateWorkItemMock.mockClear();
     juliaAgentMock.ingestResponseEnvelope.mockClear();
     juliaAgentMock.messages = [];
     juliaAgentMock.steps = [];
     juliaAgentMock.error = null;
     juliaAgentMock.isStreaming = false;
     juliaAgentMock.sendQuery.mockClear();
+    createScopedMemoryRecordMock.mockClear();
+    deleteScopedMemoryRecordMock.mockClear();
+    listScopedMemoryRecordsMock.mockClear();
     openCodeContextMock.createSession.mockClear();
     openCodeContextMock.sendCommand.mockClear();
     openCodeContextMock.sendShell.mockClear();
     openCodeContextMock.state.messages = [{ id: "msg-1", role: "assistant", agent: "build", time: { created: 1 } }];
     openCodeContextMock.state.parts = new Map([["msg-1", []]]);
     openCodeContextMock.state.currentAgent = "build";
-    openCodeContextMock.state.currentModel = "codex-lb/gpt-5.4";
+    openCodeContextMock.state.currentModel = "openai/gpt-5";
+    openCodeContextMock.state.supportedModels = [
+      { id: "gpt-5", providerID: "openai" },
+      { id: "gpt-5-mini", providerID: "openai" },
+    ];
+    openCodeContextMock.state.session = { id: "session-test" };
     updateSettingsMock.mockClear();
     setContextOpenMock.mockClear();
     setResourceSubTabMock.mockClear();
@@ -533,6 +774,14 @@ describe("AgentChatPanel", () => {
     setInteractionProgramRequestMock.mockClear();
     bindSessionToProjectMock.mockClear();
     workspaceStateMock.currentProjectId = null;
+    listWorkItemsMock.mockResolvedValue({
+      count: 0,
+      work_items: [],
+    });
+    listScopedMemoryRecordsMock.mockResolvedValue({
+      count: 0,
+      records: [],
+    });
   });
 
   it("loads reasoning display from canonical settings", async () => {
@@ -737,7 +986,7 @@ describe("AgentChatPanel", () => {
         command: "review",
         arguments: "src/components\npreserve the newline",
         agent: "build",
-        model: "codex-lb/gpt-5.4",
+        model: "openai/gpt-5",
         parts: [
           {
             type: "file",
@@ -747,6 +996,163 @@ describe("AgentChatPanel", () => {
           },
         ],
       });
+    });
+  });
+
+  it("renders task cards and switches the selected task controls", async () => {
+    listWorkItemsMock.mockResolvedValue({
+      count: 2,
+      work_items: [
+        createTaskWorkItem({
+          work_item_id: "task-frontend",
+          title: "Frontend polish",
+          updated_at: "2026-04-11T00:10:00.000Z",
+          response_interaction: createResponseInteractionCanvas({
+            canvas_id: "canvas-task-frontend",
+            session_id: "session-task",
+            turn_id: "turn-task-frontend",
+            work_item_id: "task-frontend",
+            title: "Frontend controls",
+            actions: [
+              createResponseInteractionAction({
+                action_id: "action-task-frontend",
+                label: "Continue frontend",
+                action_type: "continue_with_selection",
+              }),
+            ],
+            state: { selected_route_id: "local_artifact" },
+          }),
+          task: {
+            task_heading: "Frontend",
+            selected_model_token: "openai/gpt-5",
+          },
+        }),
+        createTaskWorkItem({
+          work_item_id: "task-backend",
+          title: "Backend delegation",
+          updated_at: "2026-04-11T00:04:00.000Z",
+          response_interaction: createResponseInteractionCanvas({
+            canvas_id: "canvas-task-backend",
+            session_id: "session-task",
+            turn_id: "turn-task-backend",
+            work_item_id: "task-backend",
+            title: "Backend controls",
+            actions: [
+              createResponseInteractionAction({
+                action_id: "action-task-backend",
+                label: "Continue backend",
+                action_type: "continue_with_selection",
+              }),
+            ],
+            state: { selected_route_id: "delegate" },
+          }),
+          task: {
+            task_heading: "Backend",
+            selected_model_token: "openai/gpt-5-mini",
+          },
+        }),
+      ],
+    });
+
+    render(<AgentChatPanel />);
+
+    await screen.findByText("Live task board");
+    expect(screen.getAllByText("Frontend controls")).toHaveLength(2);
+
+    fireEvent.click(screen.getByRole("button", { name: /Backend delegation/i }));
+
+    await waitFor(() => {
+      expect(screen.getAllByText("Backend controls")).toHaveLength(2);
+    });
+  });
+
+  it("binds free-text submits to the selected task work item and routing headings", async () => {
+    getSettingsMock.mockResolvedValueOnce({
+      plugin: {
+        loop: {
+          show_thinking: false,
+          show_tool_details: false,
+          show_governed_progress: false,
+          show_followup_prompt: true,
+          thinking_display: "expanded",
+          query_mode: "forge_choose",
+          routing_headings: [
+            { name: "Frontend", default_model: "openai/gpt-5" },
+            { name: "Backend", default_model: "openai/gpt-5-mini" },
+          ],
+        },
+        tools: {
+          execution_mode: "dynamic_both",
+        },
+      },
+    });
+    listWorkItemsMock.mockResolvedValue({
+      count: 1,
+      work_items: [
+        createTaskWorkItem({
+          work_item_id: "task-alpha",
+          storage_ref: "state/work_items/task-alpha.record.json",
+          title: "Selected task",
+          task: {
+            selected_model_token: "openai/gpt-5-mini",
+          },
+        }),
+      ],
+    });
+
+    render(<AgentChatPanel />);
+
+    await screen.findByText("Live task board");
+    fireEvent.click(screen.getByLabelText("workspace-query-input-submit"));
+
+    await waitFor(() => {
+      expect(juliaAgentMock.sendQuery).toHaveBeenCalledWith(
+        "Build this",
+        expect.objectContaining({
+          work_item_id: "task-alpha",
+          work_item_ref: "state/work_items/task-alpha.record.json",
+          session_overrides: expect.objectContaining({
+            selected_model_token: "openai/gpt-5-mini",
+            task_routing_headings: [
+              { name: "Frontend", default_model: "openai/gpt-5" },
+              { name: "Backend", default_model: "openai/gpt-5-mini" },
+            ],
+          }),
+        }),
+      );
+    });
+  });
+
+  it("updates the selected task model from the task detail panel", async () => {
+    listWorkItemsMock.mockResolvedValue({
+      count: 1,
+      work_items: [
+        createTaskWorkItem({
+          work_item_id: "task-model",
+          task: {
+            selected_model_token: "openai/gpt-5",
+          },
+        }),
+      ],
+    });
+
+    render(<AgentChatPanel />);
+
+    await screen.findByText("Live task board");
+    fireEvent.change(screen.getByLabelText("Task model"), {
+      target: { value: "openai/gpt-5-mini" },
+    });
+
+    await waitFor(() => {
+      expect(updateWorkItemMock).toHaveBeenCalledWith(
+        "task-model",
+        expect.objectContaining({
+          task: expect.objectContaining({
+            is_task: true,
+            selected_model_token: "openai/gpt-5-mini",
+          }),
+        }),
+      );
     });
   });
 
@@ -788,6 +1194,50 @@ describe("AgentChatPanel", () => {
           work_item_id: "work-item-interaction",
         },
       });
+    });
+  });
+
+  it("refreshes task cards after interaction submits and reselects the owning task", async () => {
+    listWorkItemsMock
+      .mockResolvedValueOnce({
+        count: 0,
+        work_items: [],
+      })
+      .mockResolvedValueOnce({
+        count: 1,
+        work_items: [
+          createTaskWorkItem({
+            work_item_id: "work-item-interaction",
+            title: "Recovered task",
+            response_interaction: createResponseInteractionCanvas({
+              canvas_id: "canvas-recovered",
+              session_id: "session-interaction",
+              turn_id: "turn-interaction",
+              work_item_id: "work-item-interaction",
+              title: "Recovered task controls",
+              actions: [
+                createResponseInteractionAction({
+                  action_id: "action.recommend",
+                  label: "Use recovered controls",
+                  action_type: "submit_with_recommendations",
+                }),
+              ],
+              recommended_state: { selected_route_id: "local_artifact" },
+              state: { selected_route_id: "local_artifact" },
+            }),
+          }),
+        ],
+      });
+
+    render(<AgentChatPanel />);
+
+    await screen.findByText("hidden:expanded");
+    fireEvent.click(screen.getByLabelText("continue-interaction"));
+
+    await waitFor(() => {
+      expect(listWorkItemsMock).toHaveBeenCalledTimes(2);
+      expect(screen.getAllByText("Recovered task")).toHaveLength(2);
+      expect(screen.getByLabelText("Task model")).toBeInTheDocument();
     });
   });
 
@@ -1246,8 +1696,8 @@ describe("AgentChatPanel", () => {
     expect(screen.getByText("Workspace failed to load.")).toBeInTheDocument();
   });
 
-  it("passes the selected codex-lb model into Forge chat submits", async () => {
-    openCodeContextMock.state.currentModel = "codex-lb/gpt-5.4";
+  it("passes the selected OpenAI model into Forge chat submits", async () => {
+    openCodeContextMock.state.currentModel = "openai/gpt-5";
 
     render(<AgentChatPanel />);
 
@@ -1257,9 +1707,9 @@ describe("AgentChatPanel", () => {
     expect(juliaAgentMock.sendQuery).toHaveBeenCalledWith(
       "Build this",
       expect.objectContaining({
-        agent_active_model: "gpt-5.4",
+        agent_active_model: "gpt-5",
         session_overrides: expect.objectContaining({
-          selected_model_token: "codex-lb/gpt-5.4",
+          selected_model_token: "openai/gpt-5",
         }),
       }),
     );
@@ -1274,7 +1724,7 @@ describe("AgentChatPanel", () => {
     expect(juliaAgentMock.sendQuery).toHaveBeenCalledWith(
       "Review the attachment",
       expect.objectContaining({
-        agent_active_model: "gpt-5.4",
+        agent_active_model: "gpt-5",
         attachment_paths: ["notes.md"],
         attachment_parts: [
           {
@@ -1318,11 +1768,11 @@ describe("AgentChatPanel", () => {
     fireEvent.click(screen.getByLabelText("workspace-query-input-submit"));
 
     expect(juliaAgentMock.sendQuery).not.toHaveBeenCalled();
-    expect(
-      screen.getByText(
-        "Forge chat currently supports Codex LB and NVIDIA-backed models only. The selected model connection (google/gemini-3-pro-preview) will not be used in Forge chat.",
-      ),
-    ).toBeInTheDocument();
+      expect(
+        screen.getByText(
+        "Forge chat currently supports NVIDIA and OpenAI models. The selected model connection (google/gemini-3-pro-preview) will not be used in Forge chat.",
+        ),
+      ).toBeInTheDocument();
   });
 
   it("keeps the composer enabled for typing while generation is in progress", async () => {

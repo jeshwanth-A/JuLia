@@ -212,6 +212,22 @@ class TestEngineEvaluate:
         # Should NOT be ASK (missing_info branch is guarded by not prefer_infer)
         assert decision.classification != ActionClassification.ASK
 
+    def test_missing_user_facts_ask_even_when_prefer_infer(self):
+        engine = _engine(
+            _default_policy(
+                ask_before_irreversible=False,
+                prefer_infer_over_ask=True,
+            )
+        )
+        ctx = ActionContext(
+            action_type="file_delete",
+            risk_level="destructive",
+            missing_user_facts=["which file or files"],
+        )
+        decision = engine.evaluate(ctx)
+        assert decision.classification == ActionClassification.ASK
+        assert "user-exclusive" in decision.reason
+
     def test_irreversible_action_asks_when_policy_requires(self):
         engine = _engine(_default_policy(ask_before_irreversible=True))
         ctx = ActionContext(

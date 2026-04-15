@@ -16,6 +16,7 @@ CONTEXT_PANEL_PATH = (
     ROOT / "dev" / "frontend" / "src" / "components" / "workspace" / "ContextPanel.tsx"
 )
 TOOLS_TAB_PATH = ROOT / "dev" / "frontend" / "src" / "components" / "workspace" / "ToolsTab.tsx"
+SETTINGS_TAB_PATH = ROOT / "dev" / "frontend" / "src" / "components" / "workspace" / "SettingsTab.tsx"
 WORKSPACE_SHELL_PATH = (
     ROOT / "dev" / "frontend" / "src" / "components" / "workspace" / "WorkspaceShell.tsx"
 )
@@ -26,9 +27,11 @@ def test_querybar_supports_internal_and_external_drop_paths() -> None:
     text = QUERY_BAR_PATH.read_text(encoding="utf-8")
     assert "readContextDragPayload(event.dataTransfer)" in text
     assert "event.dataTransfer.files.length > 0" in text
+    assert "const droppedFiles = Array.from(event.dataTransfer.files ?? []);" in text
+    assert 'attachFilesFromInput(droppedFiles, "drop")' in text
     assert "accepted.forEach((file) => {" in text
     assert "attachContextReference(" in text
-    assert "@${token} " in text
+    assert "withTriggerPrefix(reference.trigger, reference.token)" in text
     assert "Unsupported file type:" in text
     assert "payload.token ?? payload.name" in text
 
@@ -49,46 +52,45 @@ def test_right_rail_headers_wrap_under_resize() -> None:
     assert ".context-tool-item__controls {" in text
 
 
-def test_contextpanel_retains_section_move_and_file_drop_paths() -> None:
+def test_contextpanel_mounts_split_resource_surfaces() -> None:
     text = CONTEXT_PANEL_PATH.read_text(encoding="utf-8")
-    assert "const handleSectionDrop = useCallback(" in text
-    assert "hasContextDragPayload(event.dataTransfer)" in text
-    assert "if (event.dataTransfer.files.length > 0)" in text
-    assert "applyToSection(sourceSection" in text
-    assert "applyToSection(targetSection" in text
-    assert "MAX_ATTACHMENT_BYTES" in text
-    assert "context-upload-queue" in text
-    assert "context-preview-overlay" in text
+    assert "const [mountedTabs, setMountedTabs]" in text
+    assert "<FilesPanel projectId={currentProjectId} />" in text
+    assert "<ProgramsPanel projectId={currentProjectId} />" in text
+    assert "<ProjectHubTab />" in text
+    assert "<ToolsTab />" in text
+    assert "<SettingsTab />" in text
+    assert "<ViewsTab />" in text
 
 
-def test_contextpanel_favorites_are_only_set_from_context_menu() -> None:
-    text = CONTEXT_PANEL_PATH.read_text(encoding="utf-8")
-    assert "Add to favorites" in text
-    assert "Remove favorite" in text
-    assert 'title={isFavorite ? "Unpin" : "Pin"}' not in text
+def test_files_panel_exposes_inline_favorite_controls() -> None:
+    text = FILES_PANEL_PATH.read_text(encoding="utf-8")
+    assert "toggleFavorite(file.file_id, !file.favorite)" in text
+    assert 'title={file.favorite ? "Remove favorite" : "Add favorite"}' in text
 
 
 def test_context_surfaces_use_preview_and_vision_wording() -> None:
-    context_panel = CONTEXT_PANEL_PATH.read_text(encoding="utf-8")
-    tools_tab = TOOLS_TAB_PATH.read_text(encoding="utf-8")
-    assert "Visions" in context_panel
-    assert "Visions" in tools_tab
-    assert 'title="Add vision file"' in tools_tab
-    assert "No visions yet." in tools_tab
-    assert "Visions (Assets)" not in tools_tab
-    assert "No assets yet." not in tools_tab
+    query_bar = QUERY_BAR_PATH.read_text(encoding="utf-8")
+    settings_tab = SETTINGS_TAB_PATH.read_text(encoding="utf-8")
+    assert 'label: "Workspace preview"' in query_bar
+    assert 'label: "Saved view"' in query_bar
+    assert 'label: "Preview"' in query_bar
+    assert 'create_vision: "Create vision"' in settings_tab
+    assert 'delete_vision: "Delete vision"' in settings_tab
 
 
-def test_contextpanel_sanitizes_persisted_context_files() -> None:
-    text = CONTEXT_PANEL_PATH.read_text(encoding="utf-8")
-    assert "sanitizePersistedFiles(parsed.visionFiles.filter(isContextFile))" in text
-    assert "sanitizePersistedFiles(parsed.files.filter(isContextFile))" in text
+def test_tools_tab_keeps_drag_and_configuration_contracts() -> None:
+    text = TOOLS_TAB_PATH.read_text(encoding="utf-8")
+    assert "encodeContextDragPayload({" in text
+    assert 'fromSection: "tool"' in text
+    assert "context-tool-item__controls" in text
+    assert "Configure" in text
 
 
-def test_overlay_exposes_parameter_and_drawing_tools() -> None:
+def test_workspace_shell_keeps_settings_and_store_overlays() -> None:
     text = WORKSPACE_SHELL_PATH.read_text(encoding="utf-8")
-    assert "julia:add-vagueness-file" in text
-    assert "Save to Vagueness" in text
-    assert "Model parameters" in text
-    assert "updateModelParams" in text
+    assert 'import { SettingsOverlay } from "./SettingsOverlay";' in text
+    assert 'import { StoreOverlay } from "./StoreOverlay";' in text
+    assert "<SettingsOverlay />" in text
+    assert "<StoreOverlay />" in text
 

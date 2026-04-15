@@ -69,18 +69,17 @@
     },
     "providers": {
       "active": [
-        "codex_lb"
+        "openai",
+        "nvidia_nim"
       ],
-      "codex_lb": {
-        "api_key": "PUT_YOUR_CODEX_LB_KEY_HERE",
-        "base_url": "http://127.0.0.1:2455/v1",
-        "reasoning_effort": "xhigh"
-      },
       "nvidia_nim": {
         "api_key": "YOUR_NVIDIA_NIM_API_KEY"
       },
       "netmind_nim": {
         "api_key": "YOUR_NETMIND_API_KEY"
+      },
+      "openai": {
+        "api_key": "YOUR_OPENAI_API_KEY"
       }
     },
     "cards": {

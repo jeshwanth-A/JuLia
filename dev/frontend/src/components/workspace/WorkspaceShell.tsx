@@ -14,6 +14,7 @@ import { ContextPanel } from "./ContextPanel";
 import { Sidebar } from "./Sidebar";
 import { SettingsOverlay } from "./SettingsOverlay";
 import { StoreOverlay } from "./StoreOverlay";
+import { AboutOverlay } from "./AboutOverlay";
 import { WorkspaceEventsProvider } from "./WorkspaceEventContexts";
 import {
   DEFAULT_SPLIT_RATIO,
@@ -164,7 +165,7 @@ function WorkspaceShellInner() {
   }, [chatOpen, contextOpen, isCompactLayout]);
 
   useEffect(() => {
-    if (searchParams.get("panel") !== "project-hub") {
+    if (searchParams?.get("panel") !== "project-hub") {
       return;
     }
     setContextOpen(true);
@@ -463,6 +464,7 @@ function WorkspaceShellInner() {
             </section>
           </div>
         </div>
+        <AboutOverlay />
         <SettingsOverlay />
         <StoreOverlay />
       </div>
@@ -633,6 +635,7 @@ function WorkspaceShellInner() {
         )}
       </div>
 
+      <AboutOverlay />
       <SettingsOverlay />
       <StoreOverlay />
     </div>

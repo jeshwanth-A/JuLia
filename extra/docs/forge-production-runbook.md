@@ -1,98 +1,107 @@
 # Forge Production Runbook
 
-This document is the canonical operator guide for developing, pushing, deploying,
-restarting, and debugging Forge.
+This document is the canonical operator guide for developing, tagging, deploying, rolling back, and debugging Forge.
 
-Use this file whenever a future agent needs to understand how Forge runs in
-production and how code moves from the laptop to the live site.
+Use this file whenever a future agent needs to understand how code moves from the laptop to the live site.
 
 ## Current Production Facts
 
 - Public site: `https://forgefora.com`
-- Production host: Azure Ubuntu VM
-- Public IP: `20.193.252.114`
-- SSH user: `azureuser`
-- GitHub repo: `https://github.com/jeshwanth-A/forgefora`
+- Production host shape: DigitalOcean Ubuntu `24.04` droplet
 - Deploy branch: `main`
-- Reverse proxy: Dockerized `caddy`
+- Release trigger: git tag on the vetted `main` commit
+- Release artifact: `forge-release-<tag>.tar.gz` GitHub release bundle
 - Runtime stack: `web`, `api`, `engine`, `caddy`
-- Production compose file: `docker-compose.prod.yml`
+- Observability profile: `prometheus`, `loki`, `promtail`, `grafana`, `alertmanager`
 - Production env file on server: `/srv/forge/config/.env.production`
-- Production app root on server: `/srv/forge/app`
+- Server release metadata file: `/srv/forge/config/.env.server`
+- Current live release symlink: `/srv/forge/current`
+- Release inventory directory: `/srv/forge/releases`
+- Server operator scripts: `/srv/forge/bin`
 
 ## Mental Model
 
 There are two places that matter:
 
 1. Your laptop
-2. The Azure VM
+2. The production droplet
 
 ### What runs on your laptop
 
 - editing code
-- local tests
-- git commit and push
+- local verification
+- git commit, merge, tag, and push
 - `ssh` and `scp` commands
 
-### What runs on the Azure VM
+### What runs on the production droplet
 
 - Docker containers
-- Caddy
+- the Dockerized Caddy edge
 - the live Forge site
-- the production API
-- the embedded engine
+- the immutable release bundle for the current tag
 
 Important rule:
 
-- You run `ssh ... "..."` commands from your laptop.
-- The command inside the quotes runs on the Azure VM.
-
-That means you do **not** need to open a manual terminal in the Azure portal for
-normal deploy work.
+- The server never rebuilds production images from a mutable checkout.
+- The server only downloads tagged release bundles and pulls pinned images.
 
 ## Key Paths
 
 ### Local paths
 
 - Repo root: `C:\Users\jeshw\Downloads\dev\JuLia`
-- Azure key file: `C:\Users\jeshw\Downloads\dev\JuLia\extra\forgefora-prod-01_key.pem`
+- Operator SSH key: `C:\Users\jeshw\Downloads\dev\JuLia\extra\forgefora-prod-01_key.pem`
 
 ### Server paths
 
-- App checkout: `/srv/forge/app`
+- Release directory root: `/srv/forge/releases`
+- Current live release: `/srv/forge/current`
 - Production env file: `/srv/forge/config/.env.production`
+- Server env file: `/srv/forge/config/.env.server`
+- Operator commands: `/srv/forge/bin`
 
-## One-Time Bootstrap Meaning
+## One-Time Bootstrap
 
-"Bootstrap" means the first-time server preparation.
+Bootstrap is the first-time server preparation. It does not deploy the app itself.
 
 Bootstrap does this:
 
 1. installs Docker
-2. installs Docker Compose
+2. installs the Docker Compose plugin
 3. installs Caddy
-4. configures firewall
-5. creates `/srv/forge`
-6. creates Docker volumes
+4. disables the host-level `caddy` service so the Dockerized edge owns `80` and `443`
+5. creates `/srv/forge/releases`, `/srv/forge/config`, `/srv/forge/backups`, `/srv/forge/state`, and `/srv/forge/bin`
+6. creates the persistent Docker volumes
+7. installs the release deploy, rollback, smoke-check, and current-stack scripts
 
-Bootstrap is **not** the normal daily deploy command.
+Example bootstrap flow from the operator workstation:
+
+```powershell
+$KEY="C:\Users\jeshw\Downloads\dev\JuLia\extra\forgefora-prod-01_key.pem"
+$HOST="<ssh-user>@<droplet-ip>"
+scp -i $KEY -r C:\Users\jeshw\Downloads\dev\JuLia\dev\deploy $HOST:/tmp/forge-deploy
+ssh -i $KEY $HOST "cd /tmp/forge-deploy && bash bootstrap-server.sh"
+```
+
+Then fill in:
+
+- `/srv/forge/config/.env.server`
+- `/srv/forge/config/.env.production`
 
 ## Daily Development Flow
 
-This is the normal flow every time you change code.
-
 1. edit code locally
 2. run local verification
-3. commit locally
-4. push to GitHub `main`
-5. redeploy to Azure
-6. verify the live site
+3. commit and push the branch
+4. merge into `main`
+5. tag the deployable `main` commit
+6. wait for the GitHub release workflow to publish the bundle and images
+7. deploy that exact tag on the droplet
+8. run smoke checks
 
 ## Local Development Commands
 
-Run from the repo root unless otherwise noted.
-
-### Backend verification
+### Verification
 
 ```powershell
 cd C:\Users\jeshw\Downloads\dev\JuLia
@@ -106,110 +115,90 @@ cd C:\Users\jeshw\Downloads\dev\JuLia\dev\frontend
 npm run test
 ```
 
-### Frontend production build
-
-```powershell
-cd C:\Users\jeshw\Downloads\dev\JuLia\dev\frontend
-npm run build
-```
-
-### Local git push flow
+### Tag and push a release
 
 ```powershell
 cd C:\Users\jeshw\Downloads\dev\JuLia
-git status
-git add -u
-git add <new-files-if-needed>
-git commit -m "your message"
-git push origin main
+git checkout main
+git pull --ff-only origin main
+git tag -a forge-beta-0.1-launch -m "Forge beta 0.1 launch"
+git push origin forge-beta-0.1-launch
 ```
 
 ## Production Deploy Flow
 
-### 1. Set the SSH key variable
-
-Run this once in the PowerShell session:
+Set these once in the PowerShell session:
 
 ```powershell
 $KEY="C:\Users\jeshw\Downloads\dev\JuLia\extra\forgefora-prod-01_key.pem"
+$HOST="<ssh-user>@<droplet-ip>"
+$RELEASE_TAG="forge-beta-0.1-launch"
 ```
 
-### 2. Build an archive from the latest committed code
+Deploy the tagged immutable release:
 
 ```powershell
-$ARCHIVE="$env:TEMP\forgefora-deploy.tar"
-cd C:\Users\jeshw\Downloads\dev\JuLia
-git archive --format=tar -o $ARCHIVE HEAD
+ssh -i $KEY $HOST "/srv/forge/bin/deploy-release.sh $RELEASE_TAG"
 ```
 
-### 3. Copy the archive to the VM
+Run the post-deploy smoke checks again if needed:
 
 ```powershell
-scp -i $KEY $ARCHIVE azureuser@20.193.252.114:/tmp/forgefora-deploy.tar
-```
-
-### 4. Replace the server app directory with the latest committed snapshot
-
-```powershell
-ssh -i $KEY azureuser@20.193.252.114 "sudo rm -rf /srv/forge/app && sudo mkdir -p /srv/forge/app && sudo tar -xf /tmp/forgefora-deploy.tar -C /srv/forge/app && sudo chown -R azureuser:azureuser /srv/forge/app && rm -f /tmp/forgefora-deploy.tar"
-```
-
-### 5. Rebuild and restart the production stack
-
-```powershell
-ssh -i $KEY azureuser@20.193.252.114 "cd /srv/forge/app && sudo docker compose --env-file /srv/forge/config/.env.production -f docker-compose.prod.yml up -d --build"
-```
-
-### 6. Remove the local temporary archive
-
-```powershell
-Remove-Item $ARCHIVE -Force
+ssh -i $KEY $HOST "/srv/forge/bin/smoke-check.sh"
 ```
 
 That is the canonical deploy path.
 
-## What "start server" means now
-
-The server is already running continuously on the Azure VM.
-
-So in normal use:
-
-- there is no separate magical server-start command on your laptop
-- the production app is started by Docker Compose on the VM
-
-The practical commands are:
+## Common Operator Commands
 
 ### Check running services
 
 ```powershell
-ssh -i $KEY azureuser@20.193.252.114 "cd /srv/forge/app && sudo docker compose --env-file /srv/forge/config/.env.production -f docker-compose.prod.yml ps"
+ssh -i $KEY $HOST "/srv/forge/bin/current-stack.sh ps"
 ```
 
-### Restart with rebuild
+### Re-apply the current release after env-only changes
 
 ```powershell
-ssh -i $KEY azureuser@20.193.252.114 "cd /srv/forge/app && sudo docker compose --env-file /srv/forge/config/.env.production -f docker-compose.prod.yml up -d --build"
+ssh -i $KEY $HOST "/srv/forge/bin/current-stack.sh up -d --remove-orphans"
+ssh -i $KEY $HOST "/srv/forge/bin/smoke-check.sh"
 ```
 
 ### Stop the stack
 
 ```powershell
-ssh -i $KEY azureuser@20.193.252.114 "cd /srv/forge/app && sudo docker compose --env-file /srv/forge/config/.env.production -f docker-compose.prod.yml down"
+ssh -i $KEY $HOST "/srv/forge/bin/current-stack.sh down"
 ```
 
 ### Read logs
 
 ```powershell
-ssh -i $KEY azureuser@20.193.252.114 "cd /srv/forge/app && sudo docker compose --env-file /srv/forge/config/.env.production -f docker-compose.prod.yml logs --tail=200"
+ssh -i $KEY $HOST "/srv/forge/bin/current-stack.sh logs --tail=200"
 ```
 
 ### Read logs for one service
 
 ```powershell
-ssh -i $KEY azureuser@20.193.252.114 "cd /srv/forge/app && sudo docker compose --env-file /srv/forge/config/.env.production -f docker-compose.prod.yml logs web --tail=200"
-ssh -i $KEY azureuser@20.193.252.114 "cd /srv/forge/app && sudo docker compose --env-file /srv/forge/config/.env.production -f docker-compose.prod.yml logs api --tail=200"
-ssh -i $KEY azureuser@20.193.252.114 "cd /srv/forge/app && sudo docker compose --env-file /srv/forge/config/.env.production -f docker-compose.prod.yml logs engine --tail=200"
-ssh -i $KEY azureuser@20.193.252.114 "cd /srv/forge/app && sudo docker compose --env-file /srv/forge/config/.env.production -f docker-compose.prod.yml logs caddy --tail=200"
+ssh -i $KEY $HOST "/srv/forge/bin/current-stack.sh logs web --tail=200"
+ssh -i $KEY $HOST "/srv/forge/bin/current-stack.sh logs api --tail=200"
+ssh -i $KEY $HOST "/srv/forge/bin/current-stack.sh logs engine --tail=200"
+ssh -i $KEY $HOST "/srv/forge/bin/current-stack.sh logs caddy --tail=200"
+```
+
+### Observability dashboard
+
+```powershell
+ssh -i $KEY $HOST "-L 3001:127.0.0.1:3001"
+```
+
+Then open `http://127.0.0.1:3001` locally.
+
+See `extra/docs/observability-runbook.md` for the full dashboard, alert, and SLO contract.
+
+### Roll back
+
+```powershell
+ssh -i $KEY $HOST "/srv/forge/bin/rollback-release.sh"
 ```
 
 ## Health Checks
@@ -226,34 +215,43 @@ Expected response:
 {"status":"ok"}
 ```
 
-### Public site headers
+### Public readiness
 
 ```powershell
-curl.exe -I https://forgefora.com
+curl.exe https://forgefora.com/ready
 ```
 
-### Remote container status
+### Public engine health
 
 ```powershell
-ssh -i $KEY azureuser@20.193.252.114 "cd /srv/forge/app && sudo docker compose --env-file /srv/forge/config/.env.production -f docker-compose.prod.yml ps"
+curl.exe https://forgefora.com/opencode/global/health
+```
+
+### Remote smoke checks
+
+```powershell
+ssh -i $KEY $HOST "/srv/forge/bin/smoke-check.sh"
 ```
 
 ## Production Environment Source Of Truth
 
-The live production environment file is on the server at:
+The live production environment file is:
 
 ```text
 /srv/forge/config/.env.production
 ```
 
+The live server release metadata file is:
+
+```text
+/srv/forge/config/.env.server
+```
+
 If env values need to change:
 
-1. edit or replace that file on the server
-2. rerun:
-
-```powershell
-ssh -i $KEY azureuser@20.193.252.114 "cd /srv/forge/app && sudo docker compose --env-file /srv/forge/config/.env.production -f docker-compose.prod.yml up -d --build"
-```
+1. edit the appropriate file on the server
+2. re-apply the current release
+3. rerun smoke checks
 
 ## Common Situations
 
@@ -264,6 +262,7 @@ Check:
 ```powershell
 curl.exe -I https://forgefora.com/login
 curl.exe -i https://forgefora.com/api/auth/me
+ssh -i $KEY $HOST "/srv/forge/bin/smoke-check.sh"
 ```
 
 If the page flickers only in one browser:
@@ -271,34 +270,40 @@ If the page flickers only in one browser:
 1. try Incognito
 2. clear site data for `forgefora.com`
 
-### 2. Deploy succeeds but site still shows old behavior
+### 2. Deploy succeeded but the site still shows old behavior
 
 Usually one of these is true:
 
-1. latest code was not committed before `git archive`
-2. the new code was not copied to `/srv/forge/app`
-3. the container was not rebuilt
+1. the wrong release tag was deployed
+2. the GitHub release workflow had not finished publishing the bundle and images
+3. the server is still on the last known good release after an automatic rollback
 
-Fix by rerunning the full deploy flow in this document.
+Check:
+
+```powershell
+ssh -i $KEY $HOST "cat /srv/forge/state/current-release.txt"
+ssh -i $KEY $HOST "cat /srv/forge/state/last-known-good-release.txt"
+```
 
 ### 3. Caddy default page appears
 
-That means the host-level system Caddy is serving instead of the Dockerized Caddy.
+That means the host-level system Caddy is serving instead of the Dockerized Caddy edge.
 
 Fix:
 
 ```powershell
-ssh -i $KEY azureuser@20.193.252.114 "sudo systemctl disable --now caddy"
-ssh -i $KEY azureuser@20.193.252.114 "cd /srv/forge/app && sudo docker compose --env-file /srv/forge/config/.env.production -f docker-compose.prod.yml up -d --build"
+ssh -i $KEY $HOST "sudo systemctl disable --now caddy"
+ssh -i $KEY $HOST "/srv/forge/bin/current-stack.sh up -d --remove-orphans"
+ssh -i $KEY $HOST "/srv/forge/bin/smoke-check.sh"
 ```
 
 ### 4. One container is unhealthy
 
-Inspect just that service:
+Inspect the stack and service logs:
 
 ```powershell
-ssh -i $KEY azureuser@20.193.252.114 "cd /srv/forge/app && sudo docker compose --env-file /srv/forge/config/.env.production -f docker-compose.prod.yml ps -a"
-ssh -i $KEY azureuser@20.193.252.114 "cd /srv/forge/app && sudo docker compose --env-file /srv/forge/config/.env.production -f docker-compose.prod.yml logs <service> --tail=200"
+ssh -i $KEY $HOST "/srv/forge/bin/current-stack.sh ps -a"
+ssh -i $KEY $HOST "/srv/forge/bin/current-stack.sh logs <service> --tail=200"
 ```
 
 Replace `<service>` with `web`, `api`, `engine`, or `caddy`.
@@ -316,9 +321,10 @@ If the founder account does not exist yet, use **signup** first, not login.
 Unless the user says otherwise, future agents should assume:
 
 1. develop locally in `C:\Users\jeshw\Downloads\dev\JuLia`
-2. push to `origin/main`
-3. deploy by archive copy to `/srv/forge/app`
-4. restart with Docker Compose on the Azure VM
-5. verify `https://forgefora.com/health`
+2. merge deployable changes into `main`
+3. cut a tag for every production release
+4. deploy with `/srv/forge/bin/deploy-release.sh <tag>`
+5. roll back with `/srv/forge/bin/rollback-release.sh`
+6. verify `https://forgefora.com/health`
 
 This is the canonical Forge production workflow.

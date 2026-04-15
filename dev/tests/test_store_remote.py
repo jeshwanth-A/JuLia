@@ -1,9 +1,11 @@
 from __future__ import annotations
 
+import io
 import hashlib
 import json
 from pathlib import Path
 import shutil
+import tarfile
 import zipfile
 
 import pytest
@@ -166,6 +168,105 @@ def test_download_rejects_non_http_urls(tmp_path) -> None:
         client._download_and_verify(package)
 
 
+@pytest.mark.parametrize(
+    ("archive_name", "archive_writer"),
+    [
+        (
+            "sample.zip",
+            lambda archive_path: _write_zip_archive(
+                archive_path, {"../outside.txt": "escape"}
+            ),
+        ),
+        (
+            "sample.tar.gz",
+            lambda archive_path: _write_tar_archive(
+                archive_path, {"../outside.txt": "escape"}
+            ),
+        ),
+    ],
+)
+def test_download_rejects_archive_path_traversal(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    archive_name: str,
+    archive_writer,
+) -> None:
+    root = tmp_path / "store"
+    install_root = tmp_path / "installed"
+    client = StoreClient(root=root, install_root=install_root)
+
+    archive_path = tmp_path / archive_name
+    archive_writer(archive_path)
+
+    controlled_tmp_dir = tmp_path / "download-root"
+    controlled_tmp_dir.mkdir(parents=True, exist_ok=True)
+    escaped_target = controlled_tmp_dir / "outside.txt"
+
+    monkeypatch.setattr(
+        "system.store.store_client.tempfile.mkdtemp",
+        lambda **_kwargs: str(controlled_tmp_dir),
+    )
+    monkeypatch.setattr(
+        "system.store.store_client.download_url_to_file",
+        lambda _url, destination, **_kwargs: shutil.copy2(archive_path, destination),
+    )
+
+    package = StorePackage(
+        package_id="escape",
+        name="Escape",
+        version="1.0.0",
+        category="tools",
+        package_type="tools",
+        description="escape",
+        path="",
+        download_url=f"https://example.invalid/{archive_name}",
+    )
+
+    with pytest.raises(SecurityError, match="unsafe|absolute|drive-qualified"):
+        client._download_and_verify(package)
+
+    assert escaped_target.exists() is False
+
+
+def test_download_rejects_tar_symlink_members(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    client = StoreClient(root=tmp_path / "store", install_root=tmp_path / "installed")
+    archive_path = tmp_path / "sample.tar.gz"
+    _write_tar_archive(
+        archive_path,
+        {"package/manifest.json": json.dumps({"name": "pkg"})},
+        symlink_name="package/link.txt",
+        symlink_target="../outside.txt",
+    )
+
+    controlled_tmp_dir = tmp_path / "download-symlink"
+    controlled_tmp_dir.mkdir(parents=True, exist_ok=True)
+    monkeypatch.setattr(
+        "system.store.store_client.tempfile.mkdtemp",
+        lambda **_kwargs: str(controlled_tmp_dir),
+    )
+    monkeypatch.setattr(
+        "system.store.store_client.download_url_to_file",
+        lambda _url, destination, **_kwargs: shutil.copy2(archive_path, destination),
+    )
+
+    package = StorePackage(
+        package_id="symlink",
+        name="Symlink",
+        version="1.0.0",
+        category="tools",
+        package_type="tools",
+        description="symlink",
+        path="",
+        download_url="https://example.invalid/sample.tar.gz",
+    )
+
+    with pytest.raises(SecurityError, match="unsupported link entry"):
+        client._download_and_verify(package)
+
+
 def test_subscription_gate_for_paid_packages(tmp_path) -> None:
     root = tmp_path / "store"
     install_root = tmp_path / "installed"
@@ -180,3 +281,29 @@ def test_subscription_gate_for_paid_packages(tmp_path) -> None:
     assert client.activate_subscription("paid-package") is True
     installed = client.install("paid-package")
     assert installed.success is True
+
+
+def _write_zip_archive(archive_path: Path, members: dict[str, str]) -> None:
+    with zipfile.ZipFile(archive_path, "w") as archive:
+        for name, content in members.items():
+            archive.writestr(name, content)
+
+
+def _write_tar_archive(
+    archive_path: Path,
+    members: dict[str, str],
+    *,
+    symlink_name: str | None = None,
+    symlink_target: str | None = None,
+) -> None:
+    with tarfile.open(archive_path, "w:gz") as archive:
+        for name, content in members.items():
+            data = content.encode("utf-8")
+            info = tarfile.TarInfo(name=name)
+            info.size = len(data)
+            archive.addfile(info, io.BytesIO(data))
+        if symlink_name and symlink_target:
+            link = tarfile.TarInfo(name=symlink_name)
+            link.type = tarfile.SYMTYPE
+            link.linkname = symlink_target
+            archive.addfile(link)

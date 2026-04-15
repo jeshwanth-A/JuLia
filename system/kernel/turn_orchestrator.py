@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from contextlib import nullcontext
 from dataclasses import asdict, dataclass, is_dataclass
+from datetime import datetime, timezone
 import re
 from typing import Any, Callable, Dict
 
@@ -28,6 +29,11 @@ from system.kernel.proposal_manager import ProposalManager
 from system.kernel.task_graph_service import TaskGraphService
 from system.kernel.turn_intent_resolver import TurnClass, TurnIntent, TurnIntentResolver
 from system.kernel.turn_kernel import TurnKernel
+from system.kernel.query_scope import resolve_query_scopes
+from system.storage.context_store import (
+    ContextStore,
+    extract_project_id_from_storage_ref,
+)
 
 _MODEL_MUTATING_TOOLS = {
     "set_parameter",
@@ -78,10 +84,80 @@ _NAME_MEMORY_PATTERN = re.compile(
     re.IGNORECASE,
 )
 
+_DEFAULT_TASK_ROUTING_HEADINGS = [
+    {"name": "Frontend", "default_model": "openai/gpt-5"},
+    {"name": "Backend", "default_model": "openai/gpt-5"},
+    {"name": "Architecture", "default_model": "openai/gpt-5"},
+]
+
+_FRONTEND_HEADING_MARKERS = (
+    "front",
+    "ui",
+    "ux",
+    "design",
+    "client",
+    "web",
+)
+_BACKEND_HEADING_MARKERS = (
+    "back",
+    "api",
+    "server",
+    "data",
+    "infra",
+    "auth",
+)
+_ARCHITECTURE_HEADING_MARKERS = (
+    "arch",
+    "plan",
+    "system",
+    "research",
+    "orchestr",
+    "analysis",
+)
+_FRONTEND_QUERY_HINTS = (
+    "ui",
+    "ux",
+    "css",
+    "style",
+    "layout",
+    "component",
+    "page",
+    "react",
+    "frontend",
+    "screen",
+)
+_BACKEND_QUERY_HINTS = (
+    "api",
+    "backend",
+    "server",
+    "database",
+    "schema",
+    "service",
+    "endpoint",
+    "auth",
+    "store",
+    "query",
+)
+_ARCHITECTURE_QUERY_HINTS = (
+    "architecture",
+    "plan",
+    "refactor",
+    "system",
+    "workflow",
+    "orchestr",
+    "design",
+    "delegate",
+    "agent",
+)
+
 
 def _normalize_session_id(value: Any) -> str:
     token = str(value or "").strip()
     return token or "session.anonymous"
+
+
+def _utc_now() -> str:
+    return datetime.now(timezone.utc).replace(microsecond=0).isoformat()
 
 
 def _optional_text(value: Any) -> str:
@@ -117,6 +193,30 @@ def _mapping_to_dict(value: Any) -> Dict[str, Any]:
     return {}
 
 
+def _normalize_task_routing_headings(value: Any) -> list[Dict[str, str]]:
+    if not isinstance(value, list):
+        return [dict(item) for item in _DEFAULT_TASK_ROUTING_HEADINGS]
+    rows: list[Dict[str, str]] = []
+    seen: set[str] = set()
+    for item in value:
+        if not isinstance(item, Mapping):
+            continue
+        name = str(item.get("name", "") or "").strip()
+        if not name:
+            continue
+        key = name.lower()
+        if key in seen:
+            continue
+        seen.add(key)
+        rows.append(
+            {
+                "name": name,
+                "default_model": str(item.get("default_model", "") or "").strip(),
+            }
+        )
+    return rows or [dict(item) for item in _DEFAULT_TASK_ROUTING_HEADINGS]
+
+
 def _dedupe_strings(values: Sequence[Any]) -> list[str]:
     seen: set[str] = set()
     rows: list[str] = []
@@ -139,6 +239,178 @@ def _humanize_token(value: Any) -> str:
     return " ".join(
         part.upper() if len(part) <= 3 else part.capitalize() for part in parts
     )
+
+
+def _task_routing_headings_from_context(
+    context_payload: Mapping[str, Any],
+) -> list[Dict[str, str]]:
+    session_overrides = _mapping_to_dict(context_payload.get("session_overrides"))
+    return _normalize_task_routing_headings(
+        context_payload.get("task_routing_headings")
+        or session_overrides.get("task_routing_headings")
+    )
+
+
+def _selected_model_token_from_context(context_payload: Mapping[str, Any]) -> str:
+    session_overrides = _mapping_to_dict(context_payload.get("session_overrides"))
+    return (
+        _optional_text(context_payload.get("selected_model_token"))
+        or _optional_text(session_overrides.get("selected_model_token"))
+        or ""
+    )
+
+
+def _task_heading_keywords(name: str) -> tuple[str, ...]:
+    lowered = name.lower()
+    if any(marker in lowered for marker in _FRONTEND_HEADING_MARKERS):
+        return _FRONTEND_QUERY_HINTS
+    if any(marker in lowered for marker in _BACKEND_HEADING_MARKERS):
+        return _BACKEND_QUERY_HINTS
+    if any(marker in lowered for marker in _ARCHITECTURE_HEADING_MARKERS):
+        return _ARCHITECTURE_QUERY_HINTS
+    return tuple(part for part in re.split(r"[^a-z0-9]+", lowered) if part)
+
+
+def _classify_task_heading(
+    query: str,
+    *,
+    action_class: str,
+    headings: Sequence[Mapping[str, Any]],
+) -> str:
+    if not headings:
+        return ""
+    lowered_query = str(query or "").strip().lower()
+    for heading in headings:
+        name = str(heading.get("name", "") or "").strip()
+        if name and name.lower() in lowered_query:
+            return name
+    best_name = str(headings[0].get("name", "") or "").strip()
+    best_score = -1
+    for heading in headings:
+        name = str(heading.get("name", "") or "").strip()
+        if not name:
+            continue
+        keywords = _task_heading_keywords(name)
+        score = sum(lowered_query.count(keyword) for keyword in keywords if keyword)
+        if action_class == TurnActionClass.CHILD_AGENT_TASK and any(
+            marker in name.lower() for marker in _ARCHITECTURE_HEADING_MARKERS
+        ):
+            score += 1
+        if score > best_score:
+            best_name = name
+            best_score = score
+    return best_name
+
+
+def _default_model_for_heading(
+    headings: Sequence[Mapping[str, Any]],
+    heading_name: str,
+    *,
+    fallback: str,
+) -> str:
+    for heading in headings:
+        name = str(heading.get("name", "") or "").strip()
+        if name != heading_name:
+            continue
+        token = str(heading.get("default_model", "") or "").strip()
+        if token:
+            return token
+    return fallback
+
+
+def _normalize_task_status(
+    value: Any,
+    *,
+    waiting: bool = False,
+) -> str:
+    token = str(value or "").strip().lower()
+    if token in {"failed", "error"}:
+        return "failed"
+    if waiting or token in {"waiting", "pending"}:
+        return "waiting"
+    if token in {"complete", "completed", "done"}:
+        return "completed"
+    if token in {"running", "active", "in_progress"}:
+        return "in_progress"
+    return "in_progress"
+
+
+def _task_event(
+    *,
+    event_id: str,
+    event_type: str,
+    status: str,
+    title: str,
+    detail: str = "",
+    heading: str = "",
+    model_token: str = "",
+    task_graph_id: str = "",
+    parent_work_item_id: str = "",
+    child_work_item_id: str = "",
+    agent_id: str = "",
+    metadata: Mapping[str, Any] | None = None,
+    timestamp: str | None = None,
+) -> Dict[str, Any]:
+    payload: Dict[str, Any] = {
+        "event_id": event_id,
+        "event_type": event_type,
+        "status": status,
+        "title": title,
+        "detail": detail,
+        "heading": heading,
+        "model_token": model_token,
+        "task_graph_id": task_graph_id,
+        "timestamp": timestamp or _utc_now(),
+    }
+    if parent_work_item_id:
+        payload["parent_work_item_id"] = parent_work_item_id
+    if child_work_item_id:
+        payload["child_work_item_id"] = child_work_item_id
+    if agent_id:
+        payload["agent_id"] = agent_id
+    if metadata:
+        payload["metadata"] = dict(metadata)
+    return payload
+
+
+def _task_payload_from_record(record: Any) -> Dict[str, Any]:
+    if record is None:
+        return {}
+    payload = getattr(record, "task", {})
+    return dict(payload) if isinstance(payload, Mapping) else {}
+
+
+def _merge_task_timeline(
+    existing: Sequence[Mapping[str, Any]],
+    additions: Sequence[Mapping[str, Any]],
+) -> list[Dict[str, Any]]:
+    rows: list[Dict[str, Any]] = []
+    index_by_id: dict[str, int] = {}
+
+    def _ingest(entry: Mapping[str, Any]) -> None:
+        payload = dict(entry)
+        event_id = _optional_text(payload.get("event_id"))
+        if not event_id:
+            event_id = f"event.{len(rows) + 1}"
+            payload["event_id"] = event_id
+        existing_index = index_by_id.get(event_id)
+        if existing_index is not None:
+            merged = {**rows[existing_index], **payload}
+            merged["timestamp"] = rows[existing_index].get("timestamp") or payload.get(
+                "timestamp"
+            )
+            rows[existing_index] = merged
+            return
+        index_by_id[event_id] = len(rows)
+        rows.append(payload)
+
+    for entry in existing:
+        if isinstance(entry, Mapping):
+            _ingest(entry)
+    for entry in additions:
+        if isinstance(entry, Mapping):
+            _ingest(entry)
+    return rows
 
 
 def _remembered_name_from_session_overrides(
@@ -744,6 +1016,33 @@ class TurnOrchestrator:
         self._response_interaction_builder = response_interaction_builder
         self.action_arbiter = TurnActionArbiter()
 
+    def _work_item_context_store(
+        self,
+        *,
+        runtime: Any,
+        project_id: Any = None,
+        work_item_ref: Any = None,
+    ) -> Any:
+        base_store = getattr(
+            getattr(runtime, "tool_manager", None), "context_store", None
+        )
+        if base_store is None:
+            return None
+        effective_project_id = (
+            extract_project_id_from_storage_ref(work_item_ref)
+            or _optional_text(project_id)
+            or None
+        )
+        base_project_id = (
+            _optional_text(getattr(base_store, "project_id", None)) or None
+        )
+        if base_project_id == effective_project_id:
+            return base_store
+        root = getattr(base_store, "root", None)
+        if root is None:
+            return base_store
+        return ContextStore(root=root, project_id=effective_project_id)
+
     def orchestrate_query(
         self,
         text: str,
@@ -770,10 +1069,20 @@ class TurnOrchestrator:
         query_mode = _normalize_query_mode(
             context_payload.get("query_mode") or session_overrides.get("query_mode")
         )
+        memory_scope, access_scope = resolve_query_scopes(
+            memory_scope=context_payload.get("memory_scope"),
+            access_scope=context_payload.get("access_scope"),
+            context=context_payload,
+            session_overrides=session_overrides,
+        )
         session_overrides["execution_mode"] = execution_mode
         session_overrides["query_mode"] = query_mode
+        session_overrides["memory_scope"] = memory_scope
+        session_overrides["access_scope"] = access_scope
         context_payload["execution_mode"] = execution_mode
         context_payload["query_mode"] = query_mode
+        context_payload["memory_scope"] = memory_scope
+        context_payload["access_scope"] = access_scope
         context_payload["session_overrides"] = session_overrides
         firewall = self.presentation_composer.firewall
         continuation = _mapping_to_dict(context_payload.get("continuation"))
@@ -823,6 +1132,8 @@ class TurnOrchestrator:
                         context_payload.get("context_type", "coding") or "coding"
                     ),
                     "query_mode": query_mode,
+                    "memory_scope": memory_scope,
+                    "access_scope": access_scope,
                 }
             }
             if continuation:
@@ -873,29 +1184,47 @@ class TurnOrchestrator:
                 session_id,
                 turn_id=started_turn.turn_id,
             )
-
-            capability_snapshot = self._build_capability_snapshot(
-                runtime=runtime,
-                current_scope=current_scope,
-                selected_tool_ids=selected_tool_ids,
-                selected_agent_ids=selected_agent_ids,
+            access_binding = getattr(runtime.tool_manager, "access_scope_binding", None)
+            decision_access_context = (
+                access_binding(
+                    access_scope=access_scope,
+                    project_id=context_payload.get("project_id"),
+                )
+                if callable(access_binding)
+                else nullcontext()
             )
-            decision = self.action_arbiter.decide(
-                cleaned,
-                context_payload={
-                    **context_payload,
-                    "response_interaction": existing_interaction,
-                    "response_interaction_state": response_interaction_state,
-                    "selected_tool_ids": list(selected_tool_ids),
-                    "selected_agent_ids": list(selected_agent_ids),
-                },
-                tool_manager=runtime.tool_manager,
-                turn_kernel=self.turn_kernel,
-                current_scope=current_scope,
-                capability_snapshot=capability_snapshot,
+            with decision_access_context:
+                capability_snapshot = self._build_capability_snapshot(
+                    runtime=runtime,
+                    current_scope=current_scope,
+                    selected_tool_ids=selected_tool_ids,
+                    selected_agent_ids=selected_agent_ids,
+                )
+                decision = self.action_arbiter.decide(
+                    cleaned,
+                    context_payload={
+                        **context_payload,
+                        "response_interaction": existing_interaction,
+                        "response_interaction_state": response_interaction_state,
+                        "selected_tool_ids": list(selected_tool_ids),
+                        "selected_agent_ids": list(selected_agent_ids),
+                    },
+                    tool_manager=runtime.tool_manager,
+                    turn_kernel=self.turn_kernel,
+                    current_scope=current_scope,
+                    capability_snapshot=capability_snapshot,
+                )
+            work_item_store = self._work_item_context_store(
+                runtime=runtime,
+                project_id=context_payload.get("project_id"),
+                work_item_ref=(
+                    context_payload.get("work_item_ref")
+                    or existing_interaction.get("work_item_ref")
+                    or continuity.get("latest_work_item_ref")
+                ),
             )
             work_anchor = self._open_or_attach_work_anchor(
-                runtime=runtime,
+                context_store=work_item_store,
                 cleaned=cleaned,
                 session_id=session_id,
                 context_payload=context_payload,
@@ -903,9 +1232,10 @@ class TurnOrchestrator:
                 action_class=decision.action_class,
             )
             work_item = work_anchor.work_item
-            if (
-                decision.action_class == TurnActionClass.CHAT_ONLY
-                and not decision.meaningful_turn
+            if decision.action_class == TurnActionClass.CHAT_ONLY and (
+                not decision.meaningful_turn
+                or self._is_instant_meta_chat_query(cleaned)
+                or decision.turn_intent.primary_class == TurnClass.META
             ):
                 response = payload_response = _optional_text(
                     _mapping_to_dict(decision.direct_output).get("response")
@@ -927,7 +1257,7 @@ class TurnOrchestrator:
                 }
                 public_text = firewall.sanitize_text(response)
                 finalized_work_item = self._finalize_work_item(
-                    context_store=runtime.tool_manager.context_store,
+                    context_store=work_item_store,
                     existing_work_item=work_item,
                     created_early=work_anchor.created_early,
                     cleaned=cleaned,
@@ -969,6 +1299,9 @@ class TurnOrchestrator:
                                 finalized_work_item, "storage_ref", None
                             ),
                             "execution_mode": execution_mode,
+                            "query_mode": query_mode,
+                            "memory_scope": memory_scope,
+                            "access_scope": access_scope,
                         },
                     },
                 )
@@ -1183,8 +1516,19 @@ class TurnOrchestrator:
                         and isinstance(current_scope, ExecutionScope)
                         else nullcontext()
                     )
+                    access_binding = getattr(
+                        runtime.tool_manager, "access_scope_binding", None
+                    )
+                    access_context = (
+                        access_binding(
+                            access_scope=access_scope,
+                            project_id=context_payload.get("project_id"),
+                        )
+                        if callable(access_binding)
+                        else nullcontext()
+                    )
                     responder = getattr(runtime.agent_manager, "respond_bounded", None)
-                    with scope_context:
+                    with scope_context, access_context:
                         if callable(responder):
                             raw_output = responder(
                                 cleaned,
@@ -1202,9 +1546,7 @@ class TurnOrchestrator:
                         payload = _normalize_output(raw_output)
             except Exception as exc:
                 if getattr(work_item, "work_item_id", None):
-                    updater = getattr(
-                        runtime.tool_manager.context_store, "update_work_item", None
-                    )
+                    updater = getattr(work_item_store, "update_work_item", None)
                     if callable(updater):
                         updater(
                             work_item.work_item_id,
@@ -1231,6 +1573,8 @@ class TurnOrchestrator:
         payload["action_class"] = str(decision.action_class or "")
         payload["turn_intent"] = decision.turn_intent.to_dict()
         payload["query_mode"] = query_mode
+        payload["memory_scope"] = memory_scope
+        payload["access_scope"] = access_scope
         payload["manual_preflight"] = bool(manual_preflight_required)
 
         raw_steps = payload.get("steps")
@@ -1246,8 +1590,18 @@ class TurnOrchestrator:
         )
 
         context_store = runtime.tool_manager.context_store
+        work_item_store = self._work_item_context_store(
+            runtime=runtime,
+            project_id=context_payload.get("project_id"),
+            work_item_ref=(
+                getattr(work_item, "storage_ref", None)
+                or context_payload.get("work_item_ref")
+                or existing_interaction.get("work_item_ref")
+                or continuity.get("latest_work_item_ref")
+            ),
+        )
         work_item = self._finalize_work_item(
-            context_store=context_store,
+            context_store=work_item_store,
             existing_work_item=work_item,
             created_early=work_anchor.created_early,
             cleaned=cleaned,
@@ -1271,7 +1625,7 @@ class TurnOrchestrator:
             current_state=response_interaction_state,
             existing_canvas=existing_interaction,
         )
-        updater = getattr(context_store, "update_work_item", None)
+        updater = getattr(work_item_store, "update_work_item", None)
         if callable(updater) and getattr(work_item, "work_item_id", None):
             updater(
                 work_item.work_item_id,
@@ -1330,6 +1684,25 @@ class TurnOrchestrator:
                 work_item_id=getattr(work_item, "work_item_id", None),
                 work_item_ref=getattr(work_item, "storage_ref", None),
             )
+        task_payload = self._build_task_payload(
+            existing_work_item=work_item,
+            query=cleaned,
+            action_class=decision.action_class,
+            context_payload=context_payload,
+            existing_interaction=existing_interaction,
+            status=status,
+            task_graph=task_graph,
+            manual_preflight_required=manual_preflight_required,
+            governance_requirement=governance_requirement.to_dict(),
+        )
+        if callable(updater) and getattr(work_item, "work_item_id", None):
+            updated_work_item = updater(
+                work_item.work_item_id,
+                response_interaction=dict(response_interaction),
+                task=task_payload,
+            )
+            if updated_work_item is not None:
+                work_item = updated_work_item
         public_payload["task_graph_id"] = task_graph.graph_id
         public_payload["task_graph"] = task_graph.to_dict()
 
@@ -1355,6 +1728,10 @@ class TurnOrchestrator:
                 "turn_outcome": {
                     "status": status,
                     "response": public_payload.get("public_text", public_text),
+                    "execution_mode": execution_mode,
+                    "query_mode": query_mode,
+                    "memory_scope": memory_scope,
+                    "access_scope": access_scope,
                     "work_item_id": getattr(work_item, "work_item_id", None),
                     "work_item_ref": getattr(work_item, "storage_ref", None),
                     "response_interaction": dict(response_interaction),
@@ -1538,6 +1915,10 @@ class TurnOrchestrator:
                 "your name",
                 "what's your name",
                 "what is your name",
+                "do you have a name",
+                "don't you have a name",
+                "dont you have a name",
+                "u have a name",
                 "who are you",
             )
         )
@@ -1605,6 +1986,33 @@ class TurnOrchestrator:
         if turn_intent.primary_class == TurnClass.META:
             return identity_prompt
         return "I can help. Tell me the outcome you want and I'll take the next useful step."
+
+    @staticmethod
+    def _is_instant_meta_chat_query(query: str) -> bool:
+        lowered = str(query or "").strip().lower()
+        if lowered in {"hi", "hello", "hey"}:
+            return True
+        instant_meta_tokens = (
+            "your name",
+            "what's your name",
+            "what is your name",
+            "do you have a name",
+            "don't you have a name",
+            "dont you have a name",
+            "u have a name",
+            "who are you",
+            "what can you do",
+            "what do you do",
+            "how can you help",
+            "your capabilities",
+            "what is my name",
+            "what's my name",
+            "do you know my name",
+            "do you know me",
+            "what do you know about me",
+            "what do you remember about me",
+        )
+        return any(token in lowered for token in instant_meta_tokens)
 
     def _proposal_required_response_text(
         self,
@@ -1814,17 +2222,207 @@ class TurnOrchestrator:
             "selected_agent_ids": list(selected_agent_ids),
         }
 
+    def _should_surface_task(
+        self,
+        *,
+        action_class: str,
+        existing_interaction: Mapping[str, Any] | None = None,
+        continuation: Mapping[str, Any] | None = None,
+        manual_preflight_required: bool = False,
+        governance_requirement: Mapping[str, Any] | None = None,
+    ) -> bool:
+        if manual_preflight_required:
+            return True
+        requirement = dict(governance_requirement or {})
+        if bool(requirement.get("requires_proposal", False)):
+            return True
+        if action_class in {
+            TurnActionClass.GOVERNED_TASK_GRAPH,
+            TurnActionClass.CHILD_AGENT_TASK,
+            TurnActionClass.PROPOSAL_REQUIRED,
+            TurnActionClass.CONTINUATION_ONLY_STATE_PATCH,
+        }:
+            return True
+        if existing_interaction:
+            return True
+        return bool(continuation)
+
+    def _build_task_timeline(
+        self,
+        *,
+        task_graph: Any,
+        heading: str,
+        model_token: str,
+        task_status: str,
+    ) -> list[Dict[str, Any]]:
+        graph_id = str(getattr(task_graph, "graph_id", "") or "").strip()
+        timeline: list[Dict[str, Any]] = []
+        if graph_id:
+            timeline.append(
+                _task_event(
+                    event_id=f"{graph_id}:routing",
+                    event_type="routing",
+                    status="selected",
+                    title=heading or "Task route selected",
+                    detail=(
+                        f"Heading: {heading or 'Unclassified'}."
+                        + (f" Model: {model_token}." if model_token else "")
+                    ).strip(),
+                    heading=heading,
+                    model_token=model_token,
+                    task_graph_id=graph_id,
+                )
+            )
+        for node in list(getattr(task_graph, "nodes", []) or []):
+            node_id = str(getattr(node, "node_id", "") or "").strip()
+            node_type = str(
+                getattr(getattr(node, "node_type", None), "value", "")
+                or getattr(node, "node_type", "")
+                or ""
+            ).strip()
+            node_status = (
+                str(
+                    getattr(getattr(node, "status", None), "value", "")
+                    or getattr(node, "status", "")
+                    or ""
+                )
+                .strip()
+                .lower()
+                or "pending"
+            )
+            metadata = dict(getattr(node, "metadata", {}) or {})
+            detail = ""
+            title = _humanize_token(node_type) or "Task step"
+            agent_id = ""
+            if node_type == "agent_task":
+                agent_id = str(metadata.get("agent_id", "") or "").strip()
+                title = (
+                    f"Delegated to {agent_id}" if agent_id else "Delegated child task"
+                )
+                detail = "Forge delegated a bounded subtask."
+            elif node_type in {"tool_call", "inventory"}:
+                tool_name = str(metadata.get("tool_name", "") or "").strip()
+                title = _humanize_token(tool_name or node_type) or title
+                detail = (
+                    "Read-only step."
+                    if node_type == "inventory"
+                    else "Executable tool step."
+                )
+            elif node_type == "approval_wait":
+                title = "Waiting for approval"
+                detail = "Forge paused for a governed continuation."
+            elif node_type == "merge":
+                title = "Merged results"
+                detail = "Forge combined the task outputs into a single result."
+            elif node_type == "work_item_update":
+                title = "Updated task card"
+                detail = "Forge synced the durable task card with the latest result."
+            timeline.append(
+                _task_event(
+                    event_id=f"{graph_id}:{node_id}:{node_status}",
+                    event_type=node_type or "task_step",
+                    status=node_status,
+                    title=title,
+                    detail=detail,
+                    heading=heading,
+                    model_token=model_token,
+                    task_graph_id=graph_id,
+                    agent_id=agent_id,
+                    metadata=metadata,
+                )
+            )
+        if graph_id:
+            timeline.append(
+                _task_event(
+                    event_id=f"{graph_id}:status:{task_status}",
+                    event_type="task_status",
+                    status=task_status,
+                    title="Task status",
+                    detail=f"Task is now {task_status.replace('_', ' ')}.",
+                    heading=heading,
+                    model_token=model_token,
+                    task_graph_id=graph_id,
+                )
+            )
+        return timeline
+
+    def _build_task_payload(
+        self,
+        *,
+        existing_work_item: Any,
+        query: str,
+        action_class: str,
+        context_payload: Mapping[str, Any],
+        existing_interaction: Mapping[str, Any],
+        status: str,
+        task_graph: Any,
+        manual_preflight_required: bool,
+        governance_requirement: Mapping[str, Any],
+    ) -> Dict[str, Any]:
+        existing_task = _task_payload_from_record(existing_work_item)
+        should_surface = self._should_surface_task(
+            action_class=action_class,
+            existing_interaction=existing_interaction,
+            continuation=_mapping_to_dict(context_payload.get("continuation")),
+            manual_preflight_required=manual_preflight_required,
+            governance_requirement=governance_requirement,
+        )
+        if not should_surface and not existing_task.get("is_task"):
+            return existing_task
+        headings = _task_routing_headings_from_context(context_payload)
+        heading = _optional_text(
+            existing_task.get("task_heading")
+        ) or _classify_task_heading(
+            query,
+            action_class=action_class,
+            headings=headings,
+        )
+        selected_model_token = _selected_model_token_from_context(
+            context_payload
+        ) or _optional_text(existing_task.get("selected_model_token"))
+        selected_model_token = _default_model_for_heading(
+            headings,
+            heading,
+            fallback=selected_model_token,
+        )
+        task_graph_id = str(getattr(task_graph, "graph_id", "") or "").strip()
+        task_status = _normalize_task_status(
+            status,
+            waiting=manual_preflight_required
+            or bool(governance_requirement.get("requires_proposal", False)),
+        )
+        timeline = self._build_task_timeline(
+            task_graph=task_graph,
+            heading=heading,
+            model_token=selected_model_token,
+            task_status=task_status,
+        )
+        return {
+            "is_task": True,
+            "task_status": task_status,
+            "task_heading": heading,
+            "selected_model_token": selected_model_token,
+            "task_graph_id": task_graph_id or None,
+            "parent_work_item_id": _optional_text(
+                existing_task.get("parent_work_item_id")
+            )
+            or None,
+            "delegation_timeline": _merge_task_timeline(
+                list(existing_task.get("delegation_timeline") or []),
+                timeline,
+            ),
+        }
+
     def _open_or_attach_work_anchor(
         self,
         *,
-        runtime: Any,
+        context_store: Any,
         cleaned: str,
         session_id: str,
         context_payload: Dict[str, Any],
         existing_interaction: Dict[str, Any],
         action_class: str,
     ) -> WorkAnchor:
-        context_store = getattr(runtime.tool_manager, "context_store", None)
         getter = getattr(context_store, "get_work_item", None)
         update_work_item = getattr(context_store, "update_work_item", None)
         work_item_id = _optional_text(
@@ -1846,6 +2444,44 @@ class TurnOrchestrator:
         if action_class == TurnActionClass.CHAT_ONLY and not existing_interaction:
             return WorkAnchor()
 
+        should_surface_task = self._should_surface_task(
+            action_class=action_class,
+            existing_interaction=existing_interaction,
+            continuation=_mapping_to_dict(context_payload.get("continuation")),
+        )
+        task_payload = {}
+        if should_surface_task:
+            headings = _task_routing_headings_from_context(context_payload)
+            heading = _classify_task_heading(
+                cleaned,
+                action_class=action_class,
+                headings=headings,
+            )
+            selected_model_token = _default_model_for_heading(
+                headings,
+                heading,
+                fallback=_selected_model_token_from_context(context_payload),
+            )
+            task_payload = {
+                "is_task": True,
+                "task_status": "in_progress",
+                "task_heading": heading,
+                "selected_model_token": selected_model_token,
+                "task_graph_id": None,
+                "parent_work_item_id": None,
+                "delegation_timeline": [
+                    _task_event(
+                        event_id="task.opened",
+                        event_type="task_opened",
+                        status="in_progress",
+                        title="Task opened",
+                        detail="Forge opened a durable task card for this work.",
+                        heading=heading,
+                        model_token=selected_model_token,
+                    )
+                ],
+            }
+
         record = creator(
             title=(cleaned[:80] or "Work item"),
             kind="assistant_response",
@@ -1854,6 +2490,7 @@ class TurnOrchestrator:
             content="",
             steps=[],
             tags=[],
+            task=task_payload,
             response_interaction=dict(existing_interaction or {}),
         )
         return WorkAnchor(work_item=record, created_early=True, existing=False)
@@ -1873,6 +2510,7 @@ class TurnOrchestrator:
         file_ids: list[str],
         action_ids: list[str],
         tool_ids: list[str],
+        task: Dict[str, Any] | None = None,
     ) -> Any:
         updater = getattr(context_store, "update_work_item", None)
         if existing_work_item is not None and callable(updater):
@@ -1892,6 +2530,7 @@ class TurnOrchestrator:
                 related_file_ids=file_ids,
                 related_tool_ids=tool_ids,
                 related_action_ids=action_ids,
+                **({"task": task} if task is not None else {}),
             )
             if updated is not None:
                 return updated
@@ -1916,6 +2555,7 @@ class TurnOrchestrator:
             related_file_ids=file_ids,
             related_tool_ids=tool_ids,
             related_action_ids=action_ids,
+            task=task,
         )
 
     def _record_legacy_turn(

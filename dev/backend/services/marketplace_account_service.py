@@ -39,6 +39,24 @@ def _normalize_project_id(project_id: Any) -> str | None:
     return token or None
 
 
+DEFAULT_SPACE_STATE_KEY = "workspace_role"
+DEFAULT_SPACE_STATE_VALUE = "default_space"
+
+
+def _project_state(project: Dict[str, Any] | None) -> Dict[str, Any]:
+    payload = dict(project or {})
+    state = payload.get("state")
+    return dict(state) if isinstance(state, dict) else {}
+
+
+def _is_default_space_project(project: Dict[str, Any] | None) -> bool:
+    state = _project_state(project)
+    return (
+        str(state.get(DEFAULT_SPACE_STATE_KEY, "") or "").strip().lower()
+        == DEFAULT_SPACE_STATE_VALUE
+    )
+
+
 def _filesystem_token(value: str) -> str:
     token = str(value or "").strip()
     if not token:
@@ -228,7 +246,7 @@ class MarketplaceAccountService:
 
     def _active_project_count(self, user_id: str) -> int:
         rows = self.persistence.list_projects(user_id, include_archived=False)
-        return len(rows)
+        return sum(1 for row in rows if not _is_default_space_project(row))
 
     def _managed_storage_bytes(self, user_id: str) -> int:
         scope = get_user_runtime_scope(user_id)

@@ -27,18 +27,11 @@ services:
       - internal
 
   web:
-    build:
-      context: .
-      dockerfile: dev/frontend/Dockerfile
-      args:
-        NEXT_PUBLIC_API_BASE_URL: https://${FORGE_DOMAIN:-forgefora.com}
-        NEXT_PUBLIC_API_URL: https://${FORGE_DOMAIN:-forgefora.com}
-        NEXT_PUBLIC_WS_URL: wss://${FORGE_DOMAIN:-forgefora.com}
-        NEXT_PUBLIC_OPENCODE_URL: https://${FORGE_DOMAIN:-forgefora.com}/opencode
-        NEXT_PUBLIC_SITE_URL: https://${FORGE_DOMAIN:-forgefora.com}
-        NEXT_PUBLIC_GOOGLE_OAUTH_ENABLED: ${NEXT_PUBLIC_GOOGLE_OAUTH_ENABLED:-false}
-        NEXT_PUBLIC_JULIA_DEV_MODE: "false"
+    image: ${FORGE_WEB_IMAGE:?Set FORGE_WEB_IMAGE to the immutable web image reference.}
+    pull_policy: always
     restart: unless-stopped
+    cap_drop:
+      - ALL
     depends_on:
       api:
         condition: service_healthy
@@ -57,6 +50,11 @@ services:
       NEXT_PUBLIC_JULIA_DEV_MODE: "false"
     networks:
       - internal
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /tmp
     healthcheck:
       test:
         - CMD-SHELL
@@ -70,18 +68,27 @@ services:
       retries: 3
 
   api:
-    build:
-      context: .
-      dockerfile: dev/backend/Dockerfile
+    image: ${FORGE_API_IMAGE:?Set FORGE_API_IMAGE to the immutable api image reference.}
+    pull_policy: always
     restart: unless-stopped
     depends_on:
       engine:
         condition: service_healthy
     environment:
       JULIA_ENV: production
+      JULIA_SERVICE_NAME: forge-api
       JULIA_AUTH_MODE: supabase
       JULIA_DEV_MODE: "false"
       JULIA_AUTOSTART_OPENCODE: "false"
+      JULIA_LOG_LEVEL: ${JULIA_LOG_LEVEL:-INFO}
+      JULIA_SENTRY_DSN: ${JULIA_SENTRY_DSN:-}
+      JULIA_SENTRY_TRACES_SAMPLE_RATE: ${JULIA_SENTRY_TRACES_SAMPLE_RATE:-0.0}
+      JULIA_SENTRY_PROFILES_SAMPLE_RATE: ${JULIA_SENTRY_PROFILES_SAMPLE_RATE:-0.0}
+      JULIA_SLO_AVAILABILITY_TARGET: ${JULIA_SLO_AVAILABILITY_TARGET:-99.9}
+      JULIA_SLO_P95_LATENCY_MS: ${JULIA_SLO_P95_LATENCY_MS:-750}
+      JULIA_SLO_ERROR_RATE_TARGET: ${JULIA_SLO_ERROR_RATE_TARGET:-0.01}
+      JULIA_DISK_FREE_MIN_BYTES: ${JULIA_DISK_FREE_MIN_BYTES:-2147483648}
+      FORGE_ENABLE_OBSERVABILITY_STACK: ${FORGE_ENABLE_OBSERVABILITY_STACK:-1}
       JULIA_OPENCODE_HOST: engine
       JULIA_OPENCODE_PORT: "4096"
       JULIA_TRUST_PROXY_HEADERS: "true"
@@ -104,7 +111,6 @@ services:
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
       GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
-      CODEX_LB_API_KEY: ${CODEX_LB_API_KEY:-}
       NVIDIA_NIM_API_KEY: ${NVIDIA_NIM_API_KEY:-}
       NETMIND_API_KEY: ${NETMIND_API_KEY:-}
     volumes:
@@ -119,21 +125,27 @@ services:
         - CMD-SHELL
         - >-
           python -c "import urllib.request;
-          urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"
+          urllib.request.urlopen('http://127.0.0.1:8000/ready', timeout=3)"
       interval: 30s
       timeout: 5s
       start_period: 30s
       retries: 3
 
   engine:
-    build:
-      context: .
-      dockerfile: dev/engine/Dockerfile
+    image: ${FORGE_ENGINE_IMAGE:?Set FORGE_ENGINE_IMAGE to the immutable engine image reference.}
+    pull_policy: always
     restart: unless-stopped
+    cap_drop:
+      - ALL
     environment:
       NODE_ENV: production
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /tmp
     volumes:
-      - forge_engine_home:/root/.local/share/opencode
+      - forge_engine_home:/home/julia/.local/share/opencode
     dns:
       - 1.1.1.1
       - 8.8.8.8
@@ -150,6 +162,117 @@ services:
       start_period: 20s
       retries: 3
 
+  prometheus:
+    profiles: ["observability"]
+    image: prom/prometheus:v2.54.1
+    restart: unless-stopped
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=${OBSERVABILITY_PROMETHEUS_RETENTION:-15d}
+      - --web.enable-lifecycle
+    volumes:
+      - ./dev/deploy/observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./dev/deploy/observability/alerts.yml:/etc/prometheus/rules/alerts.yml:ro
+      - forge_observability_prometheus:/prometheus
+    depends_on:
+      api:
+        condition: service_healthy
+    networks:
+      - internal
+
+  loki:
+    profiles: ["observability"]
+    image: grafana/loki:2.9.8
+    restart: unless-stopped
+    command:
+      - -config.file=/etc/loki/config.yml
+    volumes:
+      - ./dev/deploy/observability/loki-config.yml:/etc/loki/config.yml:ro
+      - forge_observability_loki:/loki
+    networks:
+      - internal
+
+  promtail:
+    profiles: ["observability"]
+    image: grafana/promtail:2.9.8
+    restart: unless-stopped
+    command:
+      - -config.file=/etc/promtail/config.yml
+    volumes:
+      - ./dev/deploy/observability/promtail.yml:/etc/promtail/config.yml:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - /var/lib/docker/containers:/var/lib/docker/containers:ro
+    depends_on:
+      loki:
+        condition: service_started
+    networks:
+      - internal
+
+  alertmanager:
+    profiles: ["observability"]
+    image: prom/alertmanager:v0.27.0
+    restart: unless-stopped
+    environment:
+      OBSERVABILITY_ALERT_WEBHOOK_URL: ${OBSERVABILITY_ALERT_WEBHOOK_URL:-}
+    command:
+      - /bin/sh
+      - -ec
+      - |
+        receiver="null";
+        if [ -n "${OBSERVABILITY_ALERT_WEBHOOK_URL:-}" ]; then receiver="webhook"; fi;
+        cat > /tmp/alertmanager.yml <<EOF
+        global: {}
+        route:
+          receiver: ${receiver}
+          group_wait: 30s
+          group_interval: 5m
+          repeat_interval: 4h
+        EOF
+        if [ -n "${OBSERVABILITY_ALERT_WEBHOOK_URL:-}" ]; then
+          cat >> /tmp/alertmanager.yml <<EOF
+        receivers:
+          - name: null
+          - name: webhook
+            webhook_configs:
+              - url: "${OBSERVABILITY_ALERT_WEBHOOK_URL}"
+                send_resolved: true
+        EOF
+        else
+          cat >> /tmp/alertmanager.yml <<EOF
+        receivers:
+          - name: null
+        EOF
+        fi;
+        exec /bin/alertmanager --config.file=/tmp/alertmanager.yml --storage.path=/alertmanager
+    volumes:
+      - forge_observability_alertmanager:/alertmanager
+    networks:
+      - internal
+
+  grafana:
+    profiles: ["observability"]
+    image: grafana/grafana:11.1.0
+    restart: unless-stopped
+    environment:
+      GF_SECURITY_ADMIN_USER: ${OBSERVABILITY_GRAFANA_ADMIN_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${OBSERVABILITY_GRAFANA_ADMIN_PASSWORD:?Set OBSERVABILITY_GRAFANA_ADMIN_PASSWORD for Grafana access.}
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      GF_PATHS_PROVISIONING: /etc/grafana/provisioning
+    ports:
+      - 127.0.0.1:${OBSERVABILITY_GRAFANA_PORT:-3001}:3000
+    volumes:
+      - ./dev/deploy/observability/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./dev/deploy/observability/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - forge_observability_grafana:/var/lib/grafana
+    depends_on:
+      prometheus:
+        condition: service_started
+      loki:
+        condition: service_started
+    networks:
+      - internal
+
 networks:
   edge:
   internal:
@@ -159,3 +282,7 @@ volumes:
   caddy_config:
   forge_user_data:
   forge_engine_home:
+  forge_observability_prometheus:
+  forge_observability_loki:
+  forge_observability_alertmanager:
+  forge_observability_grafana:

@@ -31,19 +31,41 @@ COPY dev/engine/sdk /engine/sdk
 RUN npm run build
 
 
+FROM node:20-bookworm-slim AS runtime-deps
+
+WORKDIR /app
+
+COPY dev/frontend/package.json dev/frontend/package-lock.json ./
+RUN npm ci --omit=dev \
+    && npm cache clean --force
+
+
 FROM node:20-bookworm-slim
 
 WORKDIR /app
 
 ENV NODE_ENV=production \
     HOSTNAME=0.0.0.0 \
-    PORT=3000
+    PORT=3000 \
+    NEXT_TELEMETRY_DISABLED=1 \
+    HOME=/tmp
 
-COPY --from=build /app ./
+RUN groupadd --system --gid 10001 julia \
+    && useradd --system --uid 10001 --gid julia --home-dir /home/julia --create-home --shell /usr/sbin/nologin julia
+
+COPY --from=runtime-deps --chown=julia:julia /app/node_modules ./node_modules
+COPY --from=build --chown=julia:julia /app/.next ./.next
+COPY --from=build --chown=julia:julia /app/package.json ./package.json
+COPY --from=build --chown=julia:julia /app/next.config.ts ./next.config.ts
+
+RUN rm -rf /app/.next/cache \
+    && ln -s /tmp/next-cache /app/.next/cache
+
+USER julia
 
 EXPOSE 3000
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
   CMD node -e "fetch('http://127.0.0.1:3000').then((response) => process.exit(response.ok ? 0 : 1)).catch(() => process.exit(1))"
 
-CMD ["npm", "run", "start", "--", "--hostname", "0.0.0.0", "--port", "3000"]
+CMD ["node", "./node_modules/next/dist/bin/next", "start", "--hostname", "0.0.0.0", "--port", "3000"]

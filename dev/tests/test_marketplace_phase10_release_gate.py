@@ -22,7 +22,10 @@ client = TestClient(app)
 
 
 @pytest.fixture(autouse=True)
-def reset_state(monkeypatch: pytest.MonkeyPatch) -> None:
+def reset_state(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path,
+) -> None:
     client.cookies.clear()
     monkeypatch.delenv("JULIA_ENV", raising=False)
     monkeypatch.delenv("APP_ENV", raising=False)
@@ -32,6 +35,11 @@ def reset_state(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("STRIPE_WEBHOOK_SECRET", raising=False)
     monkeypatch.setenv("JULIA_AUTH_MODE", "mock")
     monkeypatch.setenv("JULIA_PERSISTENCE_MODE", "memory")
+    monkeypatch.setenv("JULIA_AUTH_STATE_FILE", str(tmp_path / "auth_state.json"))
+    monkeypatch.setenv(
+        "JULIA_PERSISTENCE_STATE_FILE",
+        str(tmp_path / "persistence_state.json"),
+    )
     clear_local_persistence_state()
     clear_service_container()
     auth_module._USERS_BY_EMAIL.clear()
@@ -188,10 +196,76 @@ def test_phase10_production_webhooks_require_verified_signature(
             signature=None,
             webhook_secret="whsec_phase10",
         )
+    with pytest.raises(PermissionError, match="disabled in production"):
+        construct_stripe_event(
+            payload=b"{}",
+            signature="mock",
+            webhook_secret="whsec_phase10",
+        )
 
     monkeypatch.delenv("STRIPE_SECRET_KEY", raising=False)
     with pytest.raises(RuntimeError, match="STRIPE_SECRET_KEY"):
         validate_billing_guardrails()
+
+
+def test_phase10_production_billing_writes_fail_closed_without_stripe(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("JULIA_ENV", "production")
+    monkeypatch.delenv("STRIPE_SECRET_KEY", raising=False)
+
+    class _StubPersistenceService:
+        pass
+
+    class _StubOperationsRecorder:
+        def audit_action(self, **_kwargs: object) -> dict[str, str]:
+            return {}
+
+    monkeypatch.setattr(billing_module, "PersistenceService", _StubPersistenceService)
+    monkeypatch.setattr(
+        billing_module,
+        "MarketplaceOperationsRecorder",
+        _StubOperationsRecorder,
+    )
+
+    service = BillingService()
+
+    with pytest.raises(RuntimeError, match="start subscriptions"):
+        service.start_subscription("buyer-phase10-prod", "pro")
+
+    with pytest.raises(RuntimeError, match="create paid package checkouts"):
+        service.create_plugin_checkout(
+            user_id="buyer-phase10-prod",
+            plugin_id="phase10-tool",
+            plugin_name="Phase10 Tool",
+            amount_cents=2500,
+        )
+
+
+def test_phase10_production_webhooks_require_configured_secret(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("JULIA_ENV", "production")
+    monkeypatch.delenv("STRIPE_WEBHOOK_SECRET", raising=False)
+
+    class _StubPersistenceService:
+        pass
+
+    class _StubOperationsRecorder:
+        def audit_action(self, **_kwargs: object) -> dict[str, str]:
+            return {}
+
+    monkeypatch.setattr(billing_module, "PersistenceService", _StubPersistenceService)
+    monkeypatch.setattr(
+        billing_module,
+        "MarketplaceOperationsRecorder",
+        _StubOperationsRecorder,
+    )
+
+    service = BillingService()
+
+    with pytest.raises(RuntimeError, match="STRIPE_WEBHOOK_SECRET"):
+        service.process_webhook(payload=b"{}", signature="mock")
 
 
 def test_phase10_platform_health_and_audit_cover_release_gate_flows() -> None:

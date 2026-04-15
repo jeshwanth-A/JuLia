@@ -1,5 +1,7 @@
 fastapi~=0.115.0
 uvicorn[standard]~=0.30.0
+prometheus-client~=0.21.0
+sentry-sdk[fastapi]~=2.18.0
 numpy~=1.26.4
 openai~=1.54.0
 supabase~=2.8.0

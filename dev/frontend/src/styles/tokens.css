@@ -19,5 +19,5 @@
   --radius-2xl: 0px;
   --font-display: var(--font-display-loaded, "Space Grotesk");
   --font-body: var(--font-body-loaded, Inter, Satoshi);
-  --font-mono: var(--font-mono-loaded, "JetBrains Mono");
+  --font-mono: var(--font-jetbrains-mono), "JetBrains Mono", ui-monospace, monospace;
 }

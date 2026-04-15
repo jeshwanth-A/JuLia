@@ -86,11 +86,104 @@ def _normalize_tokens(values: Any) -> List[str]:
     return sorted(deduped)
 
 
+def extract_project_id_from_storage_ref(value: Any) -> Optional[str]:
+    storage_ref = str(value or "").replace("\\", "/").strip()
+    if not storage_ref:
+        return None
+    parts = [part for part in storage_ref.split("/") if part]
+    for index, token in enumerate(parts):
+        if token != "projects" or index + 3 >= len(parts):
+            continue
+        project_id = str(parts[index + 1]).strip()
+        if not project_id:
+            continue
+        if parts[index + 2] != "state":
+            continue
+        if parts[index + 3] not in {"artifacts", "work_items"}:
+            continue
+        return project_id
+    return None
+
+
 def _normalize_optional_token(value: Any) -> Optional[str]:
     if value in (None, ""):
         return None
     token = str(value).strip()
     return token or None
+
+
+def _normalize_task_timeline(values: Any) -> List[Dict[str, Any]]:
+    if not isinstance(values, (list, tuple)):
+        return []
+    rows: List[Dict[str, Any]] = []
+    for raw in values:
+        if not isinstance(raw, dict):
+            continue
+        entry: Dict[str, Any] = {}
+        for key in (
+            "event_id",
+            "event_type",
+            "status",
+            "title",
+            "detail",
+            "heading",
+            "model_token",
+            "task_graph_id",
+            "parent_work_item_id",
+            "child_work_item_id",
+            "agent_id",
+            "timestamp",
+        ):
+            token = str(raw.get(key, "") or "").strip()
+            if token:
+                entry[key] = token
+        metadata = raw.get("metadata")
+        if isinstance(metadata, dict) and metadata:
+            entry["metadata"] = deepcopy(metadata)
+        if entry:
+            rows.append(entry)
+    return rows
+
+
+def _normalize_task_payload(value: Any) -> Dict[str, Any]:
+    if not isinstance(value, dict):
+        return {}
+    has_task_signal = bool(
+        value.get("is_task")
+        or value.get("task_heading")
+        or value.get("task_graph_id")
+        or value.get("selected_model_token")
+        or value.get("parent_work_item_id")
+        or value.get("delegation_timeline")
+    )
+    if not has_task_signal:
+        return {}
+    task_status = str(value.get("task_status", "") or "").strip().lower()
+    if task_status not in {
+        "pending",
+        "waiting",
+        "in_progress",
+        "running",
+        "completed",
+        "failed",
+    }:
+        task_status = "in_progress" if bool(value.get("is_task")) else ""
+    normalized = {
+        "is_task": bool(value.get("is_task", True)),
+        "task_status": task_status,
+        "task_heading": str(value.get("task_heading", "") or "").strip(),
+        "selected_model_token": str(
+            value.get("selected_model_token", "") or ""
+        ).strip(),
+        "task_graph_id": _normalize_optional_token(value.get("task_graph_id")),
+        "parent_work_item_id": _normalize_optional_token(
+            value.get("parent_work_item_id")
+        ),
+        "delegation_timeline": _normalize_task_timeline(
+            value.get("delegation_timeline")
+        ),
+    }
+    return normalized
 
 
 def _normalize_audit_actor(actor: str | None) -> str:
@@ -212,6 +305,7 @@ class ContextStore:
         self.items: List[ItemRecord] = []
         self.work_items: List[WorkItemRecord] = []
         self.action_logs: List[ActionLogRecord] = []
+        self._action_logs_loaded = False
         self.saved_views: List[SavedViewRecord] = []
         self.job_checkpoints: List[Dict[str, Any]] = []
 
@@ -224,11 +318,13 @@ class ContextStore:
             if self.project_id is not None
             else self.root
         )
-        self.storage_root = self.project_root if self.project_id is not None else self.root
+        self.storage_root = (
+            self.project_root if self.project_id is not None else self.root
+        )
 
         if self.project_id is not None:
-            self.files_dir = self.project_root / "files"
-            self.file_records_dir = self.files_dir / "_records"
+            self.files_dir = self.project_root
+            self.file_records_dir = self.project_root / "_records"
             self.media_dir = self.project_root / "visions"
             self.items_dir = self.project_root / "sessions" / "items"
             self.index_file = self.project_root / "sessions" / "context.json"
@@ -289,7 +385,8 @@ class ContextStore:
         self.vagueness = []
         self.items = self._load_items()
         self.work_items = self._load_work_items()
-        self.action_logs = self._load_action_logs()
+        self.action_logs = []
+        self._action_logs_loaded = False
         self.saved_views = self._load_saved_views()
         self.job_checkpoints = self._load_job_checkpoints()
 
@@ -496,11 +593,15 @@ class ContextStore:
                         media_type=str(raw.get("media_type", "") or ""),
                         size_bytes=int(raw.get("size_bytes", 0) or 0),
                         query_id=self._parse_optional_text(raw.get("query_id")),
-                        related_vision_ids=list(raw.get("related_vision_ids", []) or []),
+                        related_vision_ids=list(
+                            raw.get("related_vision_ids", []) or []
+                        ),
                         source_tool_name=str(raw.get("source_tool_name", "") or ""),
                         project_id=self._parse_optional_text(raw.get("project_id"))
                         or self.project_id,
-                        storage_mode=str(raw.get("storage_mode", "managed") or "managed"),
+                        storage_mode=str(
+                            raw.get("storage_mode", "managed") or "managed"
+                        ),
                         storage_ref=(
                             str(raw.get("storage_ref", "") or "")
                             or self._record_storage_ref(self._file_record_path(file_id))
@@ -526,6 +627,7 @@ class ContextStore:
         for raw in self._load_json_records(self.work_items_dir):
             try:
                 provenance = raw.get("provenance")
+                storage_ref = str(raw.get("storage_ref", "") or "")
                 rows.append(
                     WorkItemRecord(
                         work_item_id=str(raw.get("work_item_id", "")).strip(),
@@ -549,12 +651,18 @@ class ContextStore:
                         related_action_ids=list(
                             raw.get("related_action_ids", []) or []
                         ),
+                        task=_normalize_task_payload(raw.get("task")),
                         response_interaction=(
                             dict(raw.get("response_interaction") or {})
                             if isinstance(raw.get("response_interaction"), dict)
                             else {}
                         ),
-                        storage_ref=str(raw.get("storage_ref", "") or ""),
+                        project_id=(
+                            self._parse_optional_text(raw.get("project_id"))
+                            or self.project_id
+                            or extract_project_id_from_storage_ref(storage_ref)
+                        ),
+                        storage_ref=storage_ref,
                         created_at=str(raw.get("created_at", "") or _utc_now()),
                         updated_at=str(raw.get("updated_at", "") or _utc_now()),
                         provenance=(
@@ -614,11 +722,15 @@ class ContextStore:
                 rows.append(
                     ActionLogRecord(
                         action_id=str(raw.get("action_id", "")).strip(),
-                        action_type=str(raw.get("action_type", "tool_execution") or "tool_execution"),
+                        action_type=str(
+                            raw.get("action_type", "tool_execution") or "tool_execution"
+                        ),
                         status=str(raw.get("status", "succeeded") or "succeeded"),
                         tool_name=str(raw.get("tool_name", "") or "").strip(),
                         input_summary=dict(raw.get("input_summary", {}) or {}),
-                        input_payload=deepcopy(dict(raw.get("input_payload", {}) or {})),
+                        input_payload=deepcopy(
+                            dict(raw.get("input_payload", {}) or {})
+                        ),
                         output=dict(raw.get("output", {}) or {}),
                         error=str(raw.get("error", "") or ""),
                         cost=dict(raw.get("cost", {}) or {}),
@@ -648,6 +760,12 @@ class ContextStore:
             except TypeError:
                 continue
         return rows
+
+    def _ensure_action_logs_loaded(self) -> None:
+        if self._action_logs_loaded:
+            return
+        self.action_logs = self._load_action_logs()
+        self._action_logs_loaded = True
 
     def _load_job_checkpoints(self) -> List[Dict[str, Any]]:
         rows: List[Dict[str, Any]] = []
@@ -687,7 +805,10 @@ class ContextStore:
                         name=str(raw.get("name", "") or "").strip(),
                         description=str(raw.get("description", "") or ""),
                         view_type=str(
-                            raw.get("view_type", state_payload.get("view_type", "PERSPECTIVE"))
+                            raw.get(
+                                "view_type",
+                                state_payload.get("view_type", "PERSPECTIVE"),
+                            )
                             or "PERSPECTIVE"
                         ),
                         state=deepcopy(dict(state_payload or {})),
@@ -740,7 +861,9 @@ class ContextStore:
         )
 
     def _write_file_record(self, record: FileRecord) -> FileRecord:
-        record.storage_ref = self._record_storage_ref(self._file_record_path(record.file_id))
+        record.storage_ref = self._record_storage_ref(
+            self._file_record_path(record.file_id)
+        )
         self.files = [item for item in self.files if item.file_id != record.file_id]
         self.files.append(record)
         self._write_record(self._file_record_path(record.file_id), record.to_dict())
@@ -831,11 +954,16 @@ class ContextStore:
         *,
         preferred_name: str = "",
     ) -> Path:
-        file_name = Path(preferred_name or source_path.name or f"{_new_id('file')}.bin").name
+        file_name = Path(
+            preferred_name or source_path.name or f"{_new_id('file')}.bin"
+        ).name
         candidate = self.files_dir / file_name
         if not candidate.exists():
             return candidate
-        return self.files_dir / f"{candidate.stem}_{uuid.uuid4().hex[:8]}{candidate.suffix}"
+        return (
+            self.files_dir
+            / f"{candidate.stem}_{uuid.uuid4().hex[:8]}{candidate.suffix}"
+        )
 
     def _link_file_to_vision(self, file_id: str, vision_id: str) -> None:
         record = self.get_file_record(file_id)
@@ -884,6 +1012,7 @@ class ContextStore:
         self.items.clear()
         self.work_items.clear()
         self.action_logs.clear()
+        self._action_logs_loaded = True
         self.saved_views.clear()
         self.job_checkpoints.clear()
         self._save()
@@ -901,7 +1030,9 @@ class ContextStore:
         return list(self.files)
 
     def get_file_record(self, file_id: str) -> Optional[FileRecord]:
-        return next((record for record in self.files if record.file_id == file_id), None)
+        return next(
+            (record for record in self.files if record.file_id == file_id), None
+        )
 
     def get_file_record_by_location(self, location: str) -> Optional[FileRecord]:
         token = str(location or "").strip()
@@ -919,7 +1050,9 @@ class ContextStore:
         items = list(self.files)
         if role is not None and str(role).strip():
             expected = str(role).strip().lower()
-            items = [item for item in items if str(item.role).strip().lower() == expected]
+            items = [
+                item for item in items if str(item.role).strip().lower() == expected
+            ]
         if favorite is not None:
             items = [item for item in items if bool(item.favorite) == bool(favorite)]
         items.sort(key=lambda item: item.updated_at, reverse=True)
@@ -969,7 +1102,11 @@ class ContextStore:
                 asset for asset in items if str(asset.kind).strip().lower() == expected
             ]
         if favorite is not None:
-            items = [asset for asset in items if bool(getattr(asset, "favorite", False)) == bool(favorite)]
+            items = [
+                asset
+                for asset in items
+                if bool(getattr(asset, "favorite", False)) == bool(favorite)
+            ]
         records = [self._build_vision_record(asset) for asset in items]
         records.sort(key=lambda item: item.updated_at, reverse=True)
         if limit is not None and limit >= 0:
@@ -997,7 +1134,9 @@ class ContextStore:
         items = list(self.items)
         if kind is not None and str(kind).strip():
             expected_kind = str(kind).strip().lower()
-            items = [item for item in items if item.kind.strip().lower() == expected_kind]
+            items = [
+                item for item in items if item.kind.strip().lower() == expected_kind
+            ]
         if session_id is not None and str(session_id).strip():
             expected_session_id = str(session_id).strip()
             items = [
@@ -1087,7 +1226,10 @@ class ContextStore:
             if field_name == "tags" and value is not None:
                 record.tags = _normalize_tags(value)
                 continue
-            if field_name in {"related_vision_ids", "related_tool_ids"} and value is not None:
+            if (
+                field_name in {"related_vision_ids", "related_tool_ids"}
+                and value is not None
+            ):
                 setattr(record, field_name, _normalize_tokens(value))
                 continue
             if field_name == "promoted_to_vision_id":
@@ -1153,7 +1295,9 @@ class ContextStore:
 
         location = str(item.data_ref or "").strip()
         if not location:
-            extension = mimetypes.guess_extension(str(item.media_type or "").strip()) or ".txt"
+            extension = (
+                mimetypes.guess_extension(str(item.media_type or "").strip()) or ".txt"
+            )
             target = self.media_dir / f"{item.item_id}{extension}"
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_text(item.content, encoding="utf-8")
@@ -1203,7 +1347,9 @@ class ContextStore:
         if kind is not None and str(kind).strip():
             expected_kind = str(kind).strip().lower()
             items = [
-                item for item in items if str(item.kind).strip().lower() == expected_kind
+                item
+                for item in items
+                if str(item.kind).strip().lower() == expected_kind
             ]
         items.sort(key=lambda item: item.created_at, reverse=True)
         if limit is not None and limit >= 0:
@@ -1246,13 +1392,20 @@ class ContextStore:
             if field_name == "tags" and value is not None:
                 record.tags = _normalize_tags(value)
                 continue
-            if field_name in {
-                "related_vision_ids",
-                "related_file_ids",
-                "related_tool_ids",
-                "related_action_ids",
-            } and value is not None:
+            if (
+                field_name
+                in {
+                    "related_vision_ids",
+                    "related_file_ids",
+                    "related_tool_ids",
+                    "related_action_ids",
+                }
+                and value is not None
+            ):
                 setattr(record, field_name, _normalize_tokens(value))
+                continue
+            if field_name == "task":
+                record.task = _normalize_task_payload(value)
                 continue
             if field_name == "response_interaction" and value is not None:
                 if isinstance(value, dict):
@@ -1263,12 +1416,13 @@ class ContextStore:
                     record.clarifying_questions = [value] if value.strip() else []
                 elif isinstance(value, (list, tuple, set)):
                     record.clarifying_questions = [
-                        str(item).strip()
-                        for item in value
-                        if str(item).strip()
+                        str(item).strip() for item in value if str(item).strip()
                     ]
                 continue
-            if field_name in {"test_proposals", "custom_tests", "steps"} and value is not None:
+            if (
+                field_name in {"test_proposals", "custom_tests", "steps"}
+                and value is not None
+            ):
                 if isinstance(value, (list, tuple)):
                     setattr(record, field_name, deepcopy(list(value)))
                 continue
@@ -1286,6 +1440,32 @@ class ContextStore:
         )
         return record
 
+    def delete_work_item(
+        self,
+        work_item_id: str,
+        *,
+        audit_actor: str = "user",
+        audit_actor_id: Optional[str] = None,
+    ) -> bool:
+        record = self.get_work_item(work_item_id)
+        if record is None:
+            return False
+        before_payload = record.to_dict()
+        self.work_items = [
+            item for item in self.work_items if item.work_item_id != work_item_id
+        ]
+        self._record_path(self.work_items_dir, work_item_id).unlink(missing_ok=True)
+        self._audit_runtime_crud(
+            resource="work_items",
+            operation="delete",
+            resource_id=work_item_id,
+            before=before_payload,
+            after={"work_item_id": work_item_id, "deleted": True},
+            actor=audit_actor,
+            actor_id=audit_actor_id,
+        )
+        return True
+
     def list_action_logs(
         self,
         *,
@@ -1294,6 +1474,7 @@ class ContextStore:
         status: Optional[str] = None,
         job_id: Optional[str] = None,
     ) -> List[ActionLogRecord]:
+        self._ensure_action_logs_loaded()
         items = list(self.action_logs)
         if tool_name is not None and str(tool_name).strip():
             expected_tool = str(tool_name).strip().lower()
@@ -1311,19 +1492,25 @@ class ContextStore:
             ]
         if job_id is not None and str(job_id).strip():
             expected_job_id = str(job_id).strip()
-            items = [item for item in items if str(item.job_id).strip() == expected_job_id]
+            items = [
+                item for item in items if str(item.job_id).strip() == expected_job_id
+            ]
         items.sort(key=lambda item: item.created_at, reverse=True)
         if limit is not None and limit >= 0:
             items = items[:limit]
         return items
 
     def get_action_log(self, action_id: str) -> Optional[ActionLogRecord]:
+        self._ensure_action_logs_loaded()
         return next(
             (item for item in self.action_logs if item.action_id == action_id),
             None,
         )
 
-    def update_action_log(self, action_id: str, **updates: Any) -> Optional[ActionLogRecord]:
+    def update_action_log(
+        self, action_id: str, **updates: Any
+    ) -> Optional[ActionLogRecord]:
+        self._ensure_action_logs_loaded()
         record = self.get_action_log(action_id)
         if record is None:
             return None
@@ -1362,14 +1549,20 @@ class ContextStore:
                 setattr(record, field_name, deepcopy(dict(value)))
                 continue
             if field_name in scalar_fields and value is not None:
-                setattr(record, field_name, str(value) if field_name != "status" else str(value))
+                setattr(
+                    record,
+                    field_name,
+                    str(value) if field_name != "status" else str(value),
+                )
 
         if "status" in updates and "completed_at" not in updates:
             record.completed_at = _utc_now()
         self.action_logs = [
             item if item.action_id != action_id else record for item in self.action_logs
         ]
-        self._write_record(self._record_path(self.action_logs_dir, action_id), record.to_dict())
+        self._write_record(
+            self._record_path(self.action_logs_dir, action_id), record.to_dict()
+        )
         return record
 
     def list_job_checkpoints(
@@ -1408,7 +1601,9 @@ class ContextStore:
         return items
 
     def get_saved_view(self, view_id: str) -> Optional[SavedViewRecord]:
-        return next((item for item in self.saved_views if item.view_id == view_id), None)
+        return next(
+            (item for item in self.saved_views if item.view_id == view_id), None
+        )
 
     def get_vagueness(self) -> List[VaguenessItem]:
         return list(self.vagueness)
@@ -1437,7 +1632,9 @@ class ContextStore:
         return [item for item in self.vagueness if item.id in turn.vagueness_ids]
 
     def resolve_file_location(self, record: FileRecord) -> Optional[Path]:
-        if record.location.startswith("http://") or record.location.startswith("https://"):
+        if record.location.startswith("http://") or record.location.startswith(
+            "https://"
+        ):
             return None
         path = Path(record.location)
         if path.is_absolute():
@@ -1479,14 +1676,20 @@ class ContextStore:
 
         location = self._to_stored_location(target_path)
         existing = self.get_file_record_by_location(location)
-        title_token = str(title or (existing.title if existing is not None else "")).strip()
+        title_token = str(
+            title or (existing.title if existing is not None else "")
+        ).strip()
         if not title_token:
             title_token = target_path.name
 
         merged_tags = set(existing.tags if existing is not None else [])
         merged_tags.update(_normalize_tags(tags))
         related_ids = set(existing.related_vision_ids if existing is not None else [])
-        related_ids.update(str(item).strip() for item in (related_vision_ids or []) if str(item).strip())
+        related_ids.update(
+            str(item).strip()
+            for item in (related_vision_ids or [])
+            if str(item).strip()
+        )
         favorite_flag = (
             bool(favorite)
             if favorite is not None
@@ -1507,7 +1710,9 @@ class ContextStore:
             file_id=existing.file_id if existing is not None else _new_id("file"),
             title=title_token,
             location=location,
-            source=str(source or (existing.source if existing is not None else "local")),
+            source=str(
+                source or (existing.source if existing is not None else "local")
+            ),
             role=role_token,
             description=(
                 str(description)
@@ -1527,7 +1732,9 @@ class ContextStore:
                 if archived is not None
                 else (existing.archived if existing is not None else False)
             ),
-            media_type=str(media_type or (existing.media_type if existing is not None else "")),
+            media_type=str(
+                media_type or (existing.media_type if existing is not None else "")
+            ),
             size_bytes=int(target_path.stat().st_size),
             query_id=query_id or (existing.query_id if existing is not None else None),
             related_vision_ids=sorted(related_ids),
@@ -1593,7 +1800,9 @@ class ContextStore:
                 raise ValueError("path must not be blank")
             resolved_path = self._resolve_store_path(Path(path_token))
             if not resolved_path.exists() or not resolved_path.is_file():
-                raise FileNotFoundError(f"Cannot register missing file: {resolved_path}")
+                raise FileNotFoundError(
+                    f"Cannot register missing file: {resolved_path}"
+                )
             location = self._to_stored_location(resolved_path)
             existing = self.get_file_record_by_location(location)
             if existing is not None and existing.file_id != record.file_id:
@@ -1631,7 +1840,11 @@ class ContextStore:
         if archived is not None:
             record.archived = bool(archived)
         resolved_path = resolved_path or self.resolve_file_location(record)
-        if resolved_path is not None and resolved_path.exists() and resolved_path.is_file():
+        if (
+            resolved_path is not None
+            and resolved_path.exists()
+            and resolved_path.is_file()
+        ):
             media_type, _encoding = mimetypes.guess_type(str(resolved_path))
             record.media_type = str(media_type or record.media_type)
             record.size_bytes = int(resolved_path.stat().st_size)
@@ -1737,7 +1950,11 @@ class ContextStore:
             operation="delete",
             resource_id=file_id,
             before=before_payload,
-            after={"file_id": file_id, "deleted": True, "delete_file": bool(delete_file)},
+            after={
+                "file_id": file_id,
+                "deleted": True,
+                "delete_file": bool(delete_file),
+            },
             actor=audit_actor,
             actor_id=audit_actor_id,
         )
@@ -1900,7 +2117,8 @@ class ContextStore:
             self._unlink_file_from_vision(asset.source_file_id, vision_id)
 
         file_backed = bool(
-            asset.source_file_id and self.get_file_record(asset.source_file_id) is not None
+            asset.source_file_id
+            and self.get_file_record(asset.source_file_id) is not None
         )
         if delete_file and not file_backed:
             local_path = self.resolve_location(asset)
@@ -2040,6 +2258,7 @@ class ContextStore:
         related_file_ids: Optional[List[str]] = None,
         related_tool_ids: Optional[List[str]] = None,
         related_action_ids: Optional[List[str]] = None,
+        task: Optional[Dict[str, Any]] = None,
         response_interaction: Optional[Dict[str, Any]] = None,
         provenance: Optional[ProvenanceMetadata] = None,
     ) -> WorkItemRecord:
@@ -2061,7 +2280,9 @@ class ContextStore:
             related_file_ids=list(related_file_ids or []),
             related_tool_ids=list(related_tool_ids or []),
             related_action_ids=list(related_action_ids or []),
+            task=_normalize_task_payload(task),
             response_interaction=dict(response_interaction or {}),
+            project_id=self.project_id,
             storage_ref=self._record_storage_ref(record_path),
             provenance=provenance
             or ProvenanceMetadata(created_by="agent.runtime", source="local"),
@@ -2113,7 +2334,8 @@ class ContextStore:
             provenance=provenance
             or ProvenanceMetadata(created_by="tools.runtime", source="local"),
         )
-        self.action_logs.append(record)
+        if self._action_logs_loaded:
+            self.action_logs.append(record)
         self._write_record(record_path, record.to_dict())
         return record
 
@@ -2130,7 +2352,9 @@ class ContextStore:
         job_token = str(job_id).strip()
         if not job_token:
             raise ValueError("job_id is required.")
-        token = str(checkpoint_id or _new_id("checkpoint")).strip() or _new_id("checkpoint")
+        token = str(checkpoint_id or _new_id("checkpoint")).strip() or _new_id(
+            "checkpoint"
+        )
         record_path = self._checkpoint_record_path(token)
         payload = {
             "checkpoint_id": token,
@@ -2294,7 +2518,9 @@ class ContextStore:
         kind_token = str(kind or "").strip()
         if not kind_token:
             kind_token = self._infer_kind_from_suffix(Path(location).suffix.lower())
-        title_token = str(title or "").strip() or Path(location).name or _new_id("vision")
+        title_token = (
+            str(title or "").strip() or Path(location).name or _new_id("vision")
+        )
         tag_list = _normalize_tags(tags)
         if favorite and "favorite" not in tag_list:
             tag_list.append("favorite")
@@ -2402,7 +2628,11 @@ class ContextStore:
             role=str(role or "reference").strip() or "reference",
             thumbnail_ref=(
                 str(thumbnail_ref or "")
-                or (file_record.location if (kind or self._infer_kind_from_suffix(suffix)) == "image" else "")
+                or (
+                    file_record.location
+                    if (kind or self._infer_kind_from_suffix(suffix)) == "image"
+                    else ""
+                )
             ),
             favorite=favorite,
             archived=archived,
@@ -2536,7 +2766,11 @@ class ContextStore:
             return self.get_vision(related_id) or existing_asset
 
         resolved_path = self.resolve_file_location(record)
-        suffix = resolved_path.suffix.lower() if resolved_path is not None else Path(record.location).suffix.lower()
+        suffix = (
+            resolved_path.suffix.lower()
+            if resolved_path is not None
+            else Path(record.location).suffix.lower()
+        )
         kind_token = str(kind or "").strip() or self._infer_kind_from_suffix(suffix)
         return self.create_vision(
             kind=kind_token,
@@ -2548,9 +2782,7 @@ class ContextStore:
             query_id=query_id or record.query_id,
             parent_vision_id=parent_vision_id,
             description=(
-                str(description)
-                if description is not None
-                else record.description
+                str(description) if description is not None else record.description
             ),
             notes=str(notes) if notes is not None else record.notes,
             role=str(role or "reference").strip() or "reference",
@@ -2605,3 +2837,16 @@ class ContextStore:
         if len(compact) > max_chars:
             return compact[: max_chars - 3] + "..."
         return compact
+
+
+from .context_store_assets import ContextStoreAssetsMixin as _ContextStoreAssetsMixin
+from .context_store_core import ContextStoreCoreMixin as _ContextStoreCoreMixin
+from .context_store_models import VisionAsset as _ExtractedVisionAsset
+from .context_store_records import ContextStoreRecordsMixin as _ContextStoreRecordsMixin
+
+# Re-export the extracted model so callers keep the public import path while
+# inspect/getsourcefile resolves to the extracted module.
+VisionAsset = _ExtractedVisionAsset
+ContextStore._configure_paths = _ContextStoreCoreMixin.__dict__["_configure_paths"]
+ContextStore.create_item = _ContextStoreRecordsMixin.__dict__["create_item"]
+ContextStore.register_file = _ContextStoreAssetsMixin.__dict__["register_file"]

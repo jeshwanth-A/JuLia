@@ -88,6 +88,10 @@ _DURABLE_DESTRUCTIVE_HINTS = (
     "saved",
     "archived",
 )
+_SCRATCH_VIEW_HINTS = ("scratch", "temporary", "temp", "ephemeral", "throwaway")
+_SCRATCH_VIEW_TARGET_HINTS = ("saved view", "saved-view", "view")
+_CREATE_VERBS = ("create", "make", "draft", "add")
+_CLEANUP_VERBS = ("delete", "remove", "clean up", "cleanup")
 
 
 def _normalize_query(query: str) -> str:
@@ -290,6 +294,8 @@ class TurnIntentResolver:
         return TurnClass.OPERATIONAL
 
     def _looks_destructive(self, query: str, lowered: str) -> bool:
+        if self._looks_like_reversible_saved_view_cleanup(lowered):
+            return False
         if "delete" in lowered or "erase" in lowered or "wipe" in lowered:
             return True
         if "overwrite" in lowered or "destroy" in lowered:
@@ -304,6 +310,14 @@ class TurnIntentResolver:
             if any(hint in lowered for hint in _DURABLE_DESTRUCTIVE_HINTS):
                 return True
         return False
+
+    def _looks_like_reversible_saved_view_cleanup(self, lowered: str) -> bool:
+        return (
+            any(token in lowered for token in _CREATE_VERBS)
+            and any(token in lowered for token in _CLEANUP_VERBS)
+            and any(token in lowered for token in _SCRATCH_VIEW_HINTS)
+            and any(token in lowered for token in _SCRATCH_VIEW_TARGET_HINTS)
+        )
 
     def _missing_user_facts(
         self,

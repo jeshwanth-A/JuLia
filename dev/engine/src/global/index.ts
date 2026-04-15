@@ -1,15 +1,17 @@
 import fs from "fs/promises"
-import { xdgData, xdgCache, xdgConfig, xdgState } from "xdg-basedir"
 import path from "path"
 import os from "os"
+import { fileURLToPath } from "url"
 import { Filesystem } from "../util/filesystem"
 
 const app = "opencode"
-
-const data = path.join(xdgData!, app)
-const cache = path.join(xdgCache!, app)
-const config = path.join(xdgConfig!, app)
-const state = path.join(xdgState!, app)
+const sourceDir = path.dirname(fileURLToPath(import.meta.url))
+const projectRoot = path.resolve(sourceDir, "../../../..")
+const localProfileRoot = path.join(projectRoot, "user", "profiles", "local")
+const data = path.join(localProfileRoot, "state", app)
+const cache = path.join(localProfileRoot, "cache", app)
+const config = path.join(localProfileRoot, "settings", app)
+const state = path.join(localProfileRoot, "state", app)
 
 export namespace Global {
   export const Path = {

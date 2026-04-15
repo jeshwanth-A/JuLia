@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import uuid
+from typing import Any, cast
 
 import pytest
 from fastapi.testclient import TestClient
@@ -17,6 +18,7 @@ from dev.backend.services.container import get_connector_service
 from dev.backend.services.runtime_backbone_service import RuntimeBackboneService
 from dev.backend.services.tools_service import ToolsService
 from dev.backend.services.visions_service import VisionsService
+from system.storage.context_store import ContextStore
 
 
 client = TestClient(app)
@@ -40,6 +42,21 @@ def _auth_headers(prefix: str) -> dict[str, str]:
     return {"Authorization": f"Bearer {token}"}
 
 
+def _auth_context(prefix: str) -> tuple[dict[str, str], str]:
+    email = f"{prefix}-{uuid.uuid4().hex[:10]}@example.com"
+    signup = client.post(
+        "/api/auth/signup",
+        json={"email": email, "password": "password123", "name": "Phase 6 User"},
+    )
+    assert signup.status_code == 200
+    payload = signup.json()
+    token = str(payload.get("access_token", "")).strip()
+    user_id = str((payload.get("user") or {}).get("id", "")).strip()
+    assert token
+    assert user_id
+    return {"Authorization": f"Bearer {token}"}, user_id
+
+
 def _invoke(
     headers: dict[str, str],
     operation: str,
@@ -55,6 +72,66 @@ def _invoke(
     assert body["protocol"] == CONNECTOR_PROTOCOL_ID
     assert body["operation"] == operation
     return body["result"]
+
+
+def test_phase6_external_connector_query_respond_scope_defaults_and_overrides(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    headers = _auth_headers("phase6-connector-scope")
+    connector_service = cast(Any, get_connector_service())
+    captured_contexts: list[dict[str, Any]] = []
+
+    def _fake_query(_text: str, context: dict[str, Any]) -> dict[str, Any]:
+        captured_contexts.append(dict(context))
+        return {"response": "scope-ok", "steps": []}
+
+    monkeypatch.setattr(connector_service._agent_service, "query", _fake_query)
+
+    default_result = _invoke(
+        headers,
+        "query.respond",
+        {
+            "text": "scope defaults",
+            "persist": False,
+        },
+    )
+    assert default_result["response"] == "scope-ok"
+    default_context = captured_contexts[-1]
+    assert default_context["memory_scope"] == "conversation"
+    assert default_context["access_scope"] == "project"
+    default_session_overrides = cast(
+        dict[str, Any], default_context["session_overrides"]
+    )
+    assert default_session_overrides["memory_scope"] == "conversation"
+    assert default_session_overrides["access_scope"] == "project"
+
+    override_result = _invoke(
+        headers,
+        "query.respond",
+        {
+            "text": "scope override",
+            "persist": False,
+            "memory_scope": "workspace",
+            "access_scope": "workspace",
+            "context": {
+                "memory_scope": "project",
+                "access_scope": "project",
+                "session_overrides": {
+                    "memory_scope": "conversation",
+                    "access_scope": "project",
+                },
+            },
+        },
+    )
+    assert override_result["response"] == "scope-ok"
+    override_context = captured_contexts[-1]
+    assert override_context["memory_scope"] == "workspace"
+    assert override_context["access_scope"] == "workspace"
+    override_session_overrides = cast(
+        dict[str, Any], override_context["session_overrides"]
+    )
+    assert override_session_overrides["memory_scope"] == "workspace"
+    assert override_session_overrides["access_scope"] == "workspace"
 
 
 def test_phase6_external_connector_manifest_is_machine_readable() -> None:
@@ -100,8 +177,10 @@ def test_phase6_external_connector_ws_dispatches_query_and_tool_execution(
     headers = _auth_headers("phase6-connector-ws")
     token = headers["Authorization"].split(" ", 1)[1]
     runtime = get_runtime()
-    connector_service = get_connector_service()
-    output_path = runtime.workspace_root / f"phase6-connector-{uuid.uuid4().hex[:8]}.txt"
+    connector_service = cast(Any, get_connector_service())
+    output_path = (
+        runtime.workspace_root / f"phase6-connector-{uuid.uuid4().hex[:8]}.txt"
+    )
 
     monkeypatch.setattr(
         connector_service._agent_service,
@@ -115,7 +194,8 @@ def test_phase6_external_connector_ws_dispatches_query_and_tool_execution(
 
     try:
         with client.websocket_connect(
-            f"{CONNECTOR_WS_PATH}?protocol={CONNECTOR_PROTOCOL_ID}&token={token}"
+            f"{CONNECTOR_WS_PATH}?protocol={CONNECTOR_PROTOCOL_ID}",
+            headers={"Authorization": f"Bearer {token}"},
         ) as websocket:
             ready = websocket.receive_json()
             assert ready["type"] == "ready"
@@ -180,16 +260,53 @@ def test_phase6_external_connector_ws_dispatches_query_and_tool_execution(
         output_path.unlink(missing_ok=True)
 
 
+def test_phase6_external_connector_ws_rejects_query_token_in_production(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    headers = _auth_headers("phase6-connector-ws-prod")
+    token = headers["Authorization"].split(" ", 1)[1]
+    client.cookies.clear()
+    monkeypatch.setenv("JULIA_ENV", "production")
+
+    with pytest.raises(WebSocketDisconnect) as exc:
+        with client.websocket_connect(
+            f"{CONNECTOR_WS_PATH}?protocol={CONNECTOR_PROTOCOL_ID}&token={token}"
+        ):
+            pass
+    assert exc.value.code == 4401
+
+
+def test_phase6_external_connector_ws_ignores_dev_bypass_inputs_in_production(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("JULIA_ENV", "production")
+    monkeypatch.setenv("JULIA_DEV_MODE", "1")
+    monkeypatch.setenv("JULIA_AUTH_MODE", "supabase")
+
+    with pytest.raises(WebSocketDisconnect) as exc:
+        with client.websocket_connect(
+            f"{CONNECTOR_WS_PATH}?protocol={CONNECTOR_PROTOCOL_ID}&dev_bypass=1",
+            headers={"X-Julia-Dev-Bypass": "1"},
+        ):
+            pass
+    assert exc.value.code == 4401
+
+
 def test_phase6_external_connector_http_invoke_drives_crud_surfaces() -> None:
-    headers = _auth_headers("phase6-connector-http")
-    runtime = get_runtime()
+    headers, user_id = _auth_context("phase6-connector-http")
+    runtime = get_runtime(user_id=user_id)
     token = uuid.uuid4().hex[:8]
     project_id = f"phase6-project-{token}"
     agent_id = f"agent.phase6.{token}"
     tool_id = f"phase6_tool_{token}"
     view_id = ""
     vision_id = ""
-    source_file = runtime.workspace_root / f"phase6-connector-vision-{token}.txt"
+    project_store = ContextStore(
+        root=runtime.tool_manager.context_store.root,
+        project_id=project_id,
+    )
+    source_file = project_store.files_dir / f"phase6-connector-vision-{token}.txt"
+    source_file.parent.mkdir(parents=True, exist_ok=True)
     source_file.write_text("phase 6 vision payload", encoding="utf-8")
 
     try:
@@ -293,17 +410,22 @@ def test_phase6_external_connector_http_invoke_drives_crud_surfaces() -> None:
                 VisionsService().delete_vision(
                     vision_id,
                     delete_file=False,
+                    user_id=user_id,
                     project_id=project_id,
                 )
             except Exception:
                 pass
         if view_id:
             try:
-                RuntimeBackboneService().delete_saved_view(view_id)
+                RuntimeBackboneService().delete_saved_view(view_id, user_id=user_id)
             except Exception:
                 pass
         try:
-            ToolsService().delete_tool(tool_id, project_id=project_id)
+            ToolsService().delete_tool(
+                tool_id,
+                user_id=user_id,
+                project_id=project_id,
+            )
         except Exception:
             pass
         try:
@@ -311,3 +433,42 @@ def test_phase6_external_connector_http_invoke_drives_crud_surfaces() -> None:
         except Exception:
             pass
         source_file.unlink(missing_ok=True)
+
+
+def test_phase6_external_connector_default_space_views_are_isolated_per_user() -> None:
+    owner_headers, owner_user_id = _auth_context("phase6-connector-views-owner")
+    intruder_headers, intruder_user_id = _auth_context("phase6-connector-views-intruder")
+    token = uuid.uuid4().hex[:8]
+
+    created_view = _invoke(
+        owner_headers,
+        "views.create",
+        {
+            "name": f"Phase 6 Connector View {token}",
+            "description": "owner scoped connector view",
+            "state": {
+                "name": f"Phase 6 Connector View {token}",
+                "layout": {"split_ratio": 0.41},
+                "panels": {"context": {"visible": True}},
+            },
+        },
+    )
+    view_id = created_view["view_id"]
+
+    try:
+        owner_listing = _invoke(owner_headers, "views.list")
+        assert any(item["view_id"] == view_id for item in owner_listing["views"])
+
+        intruder_listing = _invoke(intruder_headers, "views.list")
+        assert all(item["view_id"] != view_id for item in intruder_listing["views"])
+
+        response = client.post(
+            "/api/connectors/external/invoke",
+            headers=intruder_headers,
+            json={"operation": "views.get", "payload": {"view_id": view_id}},
+        )
+        assert response.status_code == 404
+    finally:
+        RuntimeBackboneService().delete_saved_view(view_id, user_id=owner_user_id)
+        with pytest.raises(KeyError):
+            RuntimeBackboneService().get_saved_view(view_id, user_id=intruder_user_id)

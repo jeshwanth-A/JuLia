@@ -163,6 +163,68 @@ def test_phase4_agent_service_query_persists_response_interaction(
     assert runtime.agent_manager.calls == []
 
 
+def test_phase4_project_scoped_work_items_survive_interaction_continuation(
+    monkeypatch,
+    tmp_path: Path,
+) -> None:
+    runtime = _RuntimeStub(tmp_path, tool_ids=["alpha"])
+    monkeypatch.setattr(agent_service_module, "get_runtime", lambda: runtime)
+    service = AgentService(
+        turn_kernel=runtime.turn_kernel,
+        proposal_manager=runtime.proposal_manager,
+        task_graph_service=runtime.task_graph_service,
+    )
+
+    payload = service.query(
+        "Draft the next step.",
+        {
+            "session_id": "session.phase4.project-scope",
+            "project_id": "alpha",
+            "selected_tool_ids": ["alpha"],
+            "query_mode": "user_choose",
+        },
+    )
+
+    global_work_item = runtime.tool_manager.context_store.get_work_item(
+        payload["work_item_id"]
+    )
+    project_store = ContextStore(
+        root=runtime.tool_manager.context_store.root,
+        project_id="alpha",
+    )
+    project_work_item = project_store.get_work_item(payload["work_item_id"])
+
+    assert global_work_item is None
+    assert project_work_item is not None
+    assert project_work_item.storage_ref.startswith(
+        "projects/alpha/state/artifacts/"
+    )
+
+    continue_payload = service.continue_response_interaction(
+        {
+            "session_id": "session.phase4.project-scope",
+            "turn_id": payload["turn_id"],
+            "action_id": "action.proceed_with_recommendations",
+            "state": payload["response_interaction"]["recommended_state"],
+        }
+    )
+
+    refreshed_project_store = ContextStore(
+        root=runtime.tool_manager.context_store.root,
+        project_id="alpha",
+    )
+    refreshed_project_work_item = refreshed_project_store.get_work_item(
+        payload["work_item_id"]
+    )
+
+    assert continue_payload["work_item_id"] == payload["work_item_id"]
+    assert continue_payload["work_item_ref"].startswith(
+        "projects/alpha/state/artifacts/"
+    )
+    assert refreshed_project_work_item is not None
+    assert refreshed_project_work_item.response_interaction == {}
+
+
 def test_phase4_api_routes_apply_and_continue_response_interaction(
     monkeypatch,
     tmp_path: Path,

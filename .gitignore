@@ -20,6 +20,9 @@ out/
 coverage/
 *.tsbuildinfo
 dev/frontend/lint_results.txt
+dev/frontend/playwright-report/
+dev/frontend/test-results/
+dev/frontend/blob-report/
 
 # Local environment files
 .env

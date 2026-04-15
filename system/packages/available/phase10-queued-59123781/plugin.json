@@ -1,0 +1,31 @@
+{
+  "id": "phase10-queued-59123781",
+  "name": "Phase10 Queued 59123781",
+  "version": "0.1.0",
+  "description": "phase10-queued-59123781 listing for Phase 10 release-gate coverage.",
+  "type": "tool",
+  "author": "6f689435-e62f-41c7-9545-c3a8c980cefc",
+  "entry": "main.py",
+  "auto_install": false,
+  "removable": true,
+  "requires": [],
+  "python_requires": [],
+  "settings": {},
+  "hooks": {},
+  "overrides": {},
+  "icon": "",
+  "price_cents": 1800,
+  "currency": "usd",
+  "download_url": "",
+  "marketplace": {
+    "price_cents": 1800,
+    "currency": "usd",
+    "download_url": "",
+    "uploaded_by": "6f689435-e62f-41c7-9545-c3a8c980cefc",
+    "uploaded_at": "2026-04-11T14:11:37+00:00",
+    "signature_sha256": "f378daadefb3c2a22575a4c91deb934f9d260637a02950368353e6cdef60bb44",
+    "compatibility": {
+      "min_julia_version": "0.1.0"
+    }
+  }
+}

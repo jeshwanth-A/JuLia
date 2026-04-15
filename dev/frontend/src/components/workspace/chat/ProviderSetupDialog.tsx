@@ -5,7 +5,12 @@ import {
   type OpenCodeProviderAuthMethod,
   type OpenCodeProviderDirectoryItem,
 } from "@/hooks/OpenCodeProvider";
-import { JULIA_RUNTIME_COPY, formatProviderLabel } from "@/lib/juliaRuntime";
+import {
+  filterJuLiaCompatibleProviders,
+  JULIA_RUNTIME_COPY,
+  formatProviderLabel,
+  resolveJuLiaProviderConnectionState,
+} from "@/lib/juliaRuntime";
 import { getErrorMessage } from "@/lib/utils";
 
 interface ProviderSetupDialogProps {
@@ -28,11 +33,28 @@ function iconForProvider(providerID: string): string {
   return providerID.slice(0, 2).toUpperCase();
 }
 
+function extractAuthorizationCode(instructions: string): string {
+  const trimmed = instructions.trim();
+  if (!trimmed) {
+    return "";
+  }
+  const deviceCodeMatch = trimmed.match(/[A-Z0-9]{4}-[A-Z0-9]{4,5}/);
+  if (deviceCodeMatch) {
+    return deviceCodeMatch[0];
+  }
+  const separatorIndex = trimmed.indexOf(":");
+  if (separatorIndex >= 0) {
+    return trimmed.slice(separatorIndex + 1).trim();
+  }
+  return trimmed;
+}
+
 export function ProviderSetupDialog({ onDismiss, onOpenSettings }: ProviderSetupDialogProps) {
   const {
     listAvailableProviders,
     listProviderAuthMethods,
     connectProviderApiKey,
+    reconnectProvider,
     authorizeProviderOAuth,
     completeProviderOAuth,
   } = useOpenCodeContext();
@@ -54,11 +76,10 @@ export function ProviderSetupDialog({ onDismiss, onOpenSettings }: ProviderSetup
   const [oauthMode, setOauthMode] = useState<"auto" | "code" | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
-  const connectedCount = connectedProviderIDs.size;
-
   const providerChoices = useMemo(() => {
-    const preferred = ["opencode", "anthropic", "openai", "google", "github-copilot", "openrouter"];
-    const sorted = [...providers].sort((a, b) => {
+    const preferred = ["nvidia", "openai"];
+    const compatible = filterJuLiaCompatibleProviders(providers);
+    return [...compatible].sort((a, b) => {
       const aIdx = preferred.indexOf(a.id);
       const bIdx = preferred.indexOf(b.id);
       if (aIdx >= 0 && bIdx >= 0) return aIdx - bIdx;
@@ -66,13 +87,30 @@ export function ProviderSetupDialog({ onDismiss, onOpenSettings }: ProviderSetup
       if (bIdx >= 0) return 1;
       return a.name.localeCompare(b.name);
     });
-    return sorted;
   }, [providers]);
+
+  const providerConnections = useMemo(
+    () =>
+      providerChoices.map((provider) => ({
+        provider,
+        connection: resolveJuLiaProviderConnectionState(
+          provider,
+          connectedProviderIDs,
+          authMethods[provider.id]?.length ?? 0,
+        ),
+      })),
+    [authMethods, connectedProviderIDs, providerChoices],
+  );
+  const connectedCount = providerConnections.filter((entry) => entry.connection.connected).length;
 
   const selectedMethods = useMemo(() => {
     if (!selectedProvider) return [];
     return authMethods[selectedProvider.id] ?? [{ type: "api" as const, label: "API key" }];
   }, [authMethods, selectedProvider]);
+  const oauthDisplayCode = useMemo(
+    () => (oauthMode === "auto" ? extractAuthorizationCode(oauthInstructions) : ""),
+    [oauthInstructions, oauthMode],
+  );
 
   const resetConnectionState = () => {
     setSelectedMethod(null);
@@ -105,13 +143,47 @@ export function ProviderSetupDialog({ onDismiss, onOpenSettings }: ProviderSetup
     void load();
   }, [load]);
 
-  const continueToConnect = () => {
+  useEffect(() => {
+    if (!selectedProvider) {
+      return;
+    }
+    const nextSelected = providerChoices.find((provider) => provider.id === selectedProvider.id) ?? null;
+    if (nextSelected === null) {
+      setSelectedProvider(providerChoices[0] ?? null);
+    }
+  }, [providerChoices, selectedProvider]);
+
+  const completeOAuthConnection = useCallback(
+    async (providerID: string, methodIndex: number, code?: string) => {
+      await completeProviderOAuth(providerID, methodIndex, code);
+      await load();
+      onDismiss();
+    },
+    [completeProviderOAuth, load, onDismiss],
+  );
+
+  const continueToConnect = async () => {
     if (!selectedProvider) {
       setError(JULIA_RUNTIME_COPY.providerSetupContinueError);
       return;
     }
-    if (connectedProviderIDs.has(selectedProvider.id)) {
+    const selectedConnection = providerConnections.find((entry) => entry.provider.id === selectedProvider.id)?.connection;
+    if (selectedConnection?.connected) {
       setError(JULIA_RUNTIME_COPY.providerAlreadyConnected(selectedProvider.name));
+      return;
+    }
+    if (selectedProvider.disconnected) {
+      setSubmitting(true);
+      setError(null);
+      try {
+        await reconnectProvider(selectedProvider.id);
+        await load();
+        onDismiss();
+      } catch (cause) {
+        setError(getErrorMessage(cause, `Failed to connect ${selectedProvider.name}.`));
+      } finally {
+        setSubmitting(false);
+      }
       return;
     }
     setError(null);
@@ -137,13 +209,16 @@ export function ProviderSetupDialog({ onDismiss, onOpenSettings }: ProviderSetup
       const authorization = await authorizeProviderOAuth(selectedProvider.id, index);
       setOauthInstructions(authorization?.instructions ?? "");
       setOauthUrl(authorization?.url ?? "");
-      setOauthMode(authorization?.method ?? "code");
+      const nextMode = authorization?.method ?? "code";
+      setOauthMode(nextMode);
       if (authorization?.url) {
         window.open(authorization.url, "_blank", "noopener,noreferrer");
       }
+      if (nextMode === "auto") {
+        await completeOAuthConnection(selectedProvider.id, index);
+      }
     } catch (cause) {
       setError(getErrorMessage(cause, JULIA_RUNTIME_COPY.providerSetupOauthFailed));
-      setSelectedMethod(null);
     } finally {
       setSubmitting(false);
     }
@@ -169,11 +244,13 @@ export function ProviderSetupDialog({ onDismiss, onOpenSettings }: ProviderSetup
           setError(JULIA_RUNTIME_COPY.providerOAuthCodeRequired);
           return;
         }
-        await completeProviderOAuth(selectedProvider.id, selectedMethod.index, code || undefined);
+        await completeOAuthConnection(selectedProvider.id, selectedMethod.index, code || undefined);
       }
 
-      await load();
-      onDismiss();
+      if (selectedMethod.method.type === "api") {
+        await load();
+        onDismiss();
+      }
     } catch (cause) {
       setError(getErrorMessage(cause, `Failed to connect ${selectedProvider.name}.`));
     } finally {
@@ -204,7 +281,9 @@ export function ProviderSetupDialog({ onDismiss, onOpenSettings }: ProviderSetup
                   <div className="text-sm font-semibold">Choose a model provider</div>
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
                     {providerChoices.map((provider) => {
-                      const isConnected = connectedProviderIDs.has(provider.id);
+                      const connection = providerConnections.find((entry) => entry.provider.id === provider.id)?.connection
+                        ?? resolveJuLiaProviderConnectionState(provider, connectedProviderIDs, authMethods[provider.id]?.length ?? 0);
+                      const isConnected = connection.connected;
                       const active = selectedProvider?.id === provider.id;
                       return (
                         <button
@@ -234,6 +313,7 @@ export function ProviderSetupDialog({ onDismiss, onOpenSettings }: ProviderSetup
                           <div className="mt-1 text-xs text-[var(--app-text-muted)]">
                             {formatProviderLabel(provider.id)} • {Object.keys(provider.models ?? {}).length} models • {provider.id}
                           </div>
+                          <div className="mt-1 text-xs text-[var(--app-text-muted)]">{connection.detail}</div>
                         </button>
                       );
                     })}
@@ -293,6 +373,14 @@ export function ProviderSetupDialog({ onDismiss, onOpenSettings }: ProviderSetup
                       <p className="route-empty">
                         {oauthInstructions || "Complete OAuth in the browser, then paste the code here if prompted."}
                       </p>
+                      {oauthMode === "auto" && oauthDisplayCode && (
+                        <div className="rounded-lg border border-[var(--app-border)] bg-[var(--app-bg-subtle)] px-3 py-2">
+                          <div className="text-[11px] uppercase tracking-[0.14em] text-[var(--app-text-muted)]">
+                            Confirmation code
+                          </div>
+                          <div className="mt-1 font-mono text-sm text-[var(--app-text)]">{oauthDisplayCode}</div>
+                        </div>
+                      )}
                       {oauthUrl && (
                         <a
                           href={oauthUrl}
@@ -303,17 +391,23 @@ export function ProviderSetupDialog({ onDismiss, onOpenSettings }: ProviderSetup
                           Open authorization link
                         </a>
                       )}
-                      <label className="route-field">
-                        <span className="route-label">Authorization code</span>
-                        <input
-                          className="route-input"
-                          type="text"
-                          placeholder={oauthMode === "auto" ? "Not required for this provider" : "Paste code here"}
-                          value={oauthCode}
-                          onChange={(event) => setOauthCode(event.target.value)}
-                          disabled={oauthMode === "auto"}
-                        />
-                      </label>
+                      {oauthMode === "code" ? (
+                        <label className="route-field">
+                          <span className="route-label">Authorization code</span>
+                          <input
+                            className="route-input"
+                            type="text"
+                            placeholder="Paste code here"
+                            value={oauthCode}
+                            onChange={(event) => setOauthCode(event.target.value)}
+                          />
+                        </label>
+                      ) : (
+                        <div className="flex items-center gap-2 text-sm text-[var(--app-text-muted)]">
+                          <span className="inline-block h-2.5 w-2.5 animate-pulse rounded-full bg-[var(--app-accent)]" />
+                          Waiting for the provider to finish authorization...
+                        </div>
+                      )}
                     </div>
                   )}
                 </>
@@ -343,7 +437,7 @@ export function ProviderSetupDialog({ onDismiss, onOpenSettings }: ProviderSetup
             type="button"
             onClick={() => {
               if (step === "select") {
-                continueToConnect();
+                void continueToConnect();
                 return;
               }
               void connectSelected();
@@ -351,7 +445,13 @@ export function ProviderSetupDialog({ onDismiss, onOpenSettings }: ProviderSetup
             disabled={loading || submitting || (step === "connect" && !selectedMethod)}
             className="px-3 py-2 rounded-lg border-none bg-[var(--app-accent)] text-white cursor-pointer font-semibold hover:opacity-90 transition-opacity disabled:opacity-60"
           >
-            {step === "select" ? "Continue" : submitting ? "Connecting..." : "Connect"}
+            {step === "select"
+              ? selectedProvider?.disconnected
+                ? "Connect"
+                : "Continue"
+              : submitting
+                ? "Connecting..."
+                : "Connect"}
           </button>
         </div>
       </div>

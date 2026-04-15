@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { runAgentTool, type RuntimeFileRecord } from "@/lib/api";
 import { toast } from "@/lib/toast";
@@ -82,7 +82,7 @@ export function ProgramsPanel({ projectId }: { projectId?: string | null }) {
     [files],
   );
 
-  const handleRun = async (file: RuntimeFileRecord) => {
+  const handleRun = useCallback(async (file: RuntimeFileRecord) => {
     const fileId = String(file.file_id || "").trim();
     if (!fileId) {
       return;
@@ -105,7 +105,7 @@ export function ProgramsPanel({ projectId }: { projectId?: string | null }) {
     } finally {
       setRunningFileId(null);
     }
-  };
+  }, []);
 
   useEffect(() => {
     if (!interactionProgramRequest || runnableFiles.length === 0) {

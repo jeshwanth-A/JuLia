@@ -24,9 +24,12 @@ def test_phase5_infrastructure_constants_are_importable() -> None:
     assert forge_config.FORGE_TLS_PROVIDER == "lets_encrypt"
     assert forge_config.FORGE_TLS_TERMINATOR == "caddy"
     assert forge_config.FORGE_SERVER_ROOT == "/srv/forge"
-    assert forge_config.FORGE_SERVER_APP_DIR == "/srv/forge/app"
+    assert forge_config.FORGE_SERVER_RELEASES_DIR == "/srv/forge/releases"
+    assert forge_config.FORGE_SERVER_CURRENT_DIR == "/srv/forge/current"
     assert forge_config.FORGE_SERVER_CONFIG_DIR == "/srv/forge/config"
     assert forge_config.FORGE_SERVER_BACKUP_DIR == "/srv/forge/backups"
+    assert forge_config.FORGE_SERVER_STATE_DIR == "/srv/forge/state"
+    assert forge_config.FORGE_SERVER_BIN_DIR == "/srv/forge/bin"
     assert forge_config.FORGE_RUNTIME_DOCKER_VOLUMES == (
         "forge_user_data",
         "forge_engine_home",
@@ -75,15 +78,18 @@ def test_phase5_bootstrap_script_installs_runtime_prerequisites_and_opens_only_e
     assert "ufw allow 22/tcp" in text
     assert "ufw allow 80/tcp" in text
     assert "ufw allow 443/tcp" in text
-    assert "/srv/forge/app" in text
+    assert "/srv/forge/releases" in text
     assert "/srv/forge/config" in text
     assert "/srv/forge/backups" in text
+    assert "/srv/forge/state" in text
+    assert "/srv/forge/bin" in text
 
 
 def test_phase5_verification_script_checks_services_volumes_and_dns() -> None:
     text = _read("dev/deploy/phase5/verify_host.sh")
     assert "docker compose version" in text
     assert "systemctl is-active --quiet" in text
+    assert "check_service_inactive caddy" in text
     assert "ufw status" in text
     assert "docker volume inspect" in text
     assert "getent hosts" in text

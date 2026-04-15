@@ -31,17 +31,21 @@ class ExportRequest(BaseModel):
 
 
 @router.get("")
-def list_models(service: ModelServicePort = Depends(get_model_service)) -> Dict[str, Any]:
-    return service.list_models()
+def list_models(
+    current_user: Dict[str, Any] = Depends(get_current_user),
+    service: ModelServicePort = Depends(get_model_service),
+) -> Dict[str, Any]:
+    return service.list_models(user_id=current_user["id"])
 
 
 @router.get("/{model_id}")
 def get_model(
     model_id: str,
+    current_user: Dict[str, Any] = Depends(get_current_user),
     service: ModelServicePort = Depends(get_model_service),
 ) -> Dict[str, Any]:
     try:
-        return service.get_model(model_id)
+        return service.get_model(model_id, user_id=current_user["id"])
     except KeyError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
 
@@ -49,10 +53,11 @@ def get_model(
 @router.get("/{model_id}/mesh")
 def get_mesh(
     model_id: str,
+    current_user: Dict[str, Any] = Depends(get_current_user),
     service: ModelServicePort = Depends(get_model_service),
 ) -> Dict[str, Any]:
     try:
-        return service.get_mesh(model_id)
+        return service.get_mesh(model_id, user_id=current_user["id"])
     except KeyError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
 
@@ -61,10 +66,15 @@ def get_mesh(
 def update_params(
     model_id: str,
     payload: ParamsUpdateRequest,
+    current_user: Dict[str, Any] = Depends(get_current_user),
     service: ModelServicePort = Depends(get_model_service),
 ) -> Dict[str, Any]:
     try:
-        return service.update_params(model_id, payload.params)
+        return service.update_params(
+            model_id,
+            payload.params,
+            user_id=current_user["id"],
+        )
     except KeyError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except ValueError as exc:
@@ -75,10 +85,16 @@ def update_params(
 def export_model(
     model_id: str,
     payload: ExportRequest,
+    current_user: Dict[str, Any] = Depends(get_current_user),
     service: ModelServicePort = Depends(get_model_service),
 ) -> Dict[str, Any]:
     try:
-        return service.export_model(model_id, payload.format, payload.filename)
+        return service.export_model(
+            model_id,
+            payload.format,
+            payload.filename,
+            user_id=current_user["id"],
+        )
     except KeyError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except ValueError as exc:
@@ -89,10 +105,15 @@ def export_model(
 def download_export(
     model_id: str,
     file_name: str,
+    current_user: Dict[str, Any] = Depends(get_current_user),
     service: ModelServicePort = Depends(get_model_service),
 ) -> FileResponse:
     try:
-        target = service.resolve_export_file(model_id, file_name)
+        target = service.resolve_export_file(
+            model_id,
+            file_name,
+            user_id=current_user["id"],
+        )
         return FileResponse(path=str(target), filename=target.name)
     except KeyError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
@@ -105,10 +126,11 @@ def download_export(
 @router.get("/{model_id}/snapshot")
 def snapshot(
     model_id: str,
+    current_user: Dict[str, Any] = Depends(get_current_user),
     service: ModelServicePort = Depends(get_model_service),
 ) -> Dict[str, Any]:
     try:
-        return service.snapshot(model_id)
+        return service.snapshot(model_id, user_id=current_user["id"])
     except KeyError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
 

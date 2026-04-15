@@ -704,10 +704,15 @@ class AgentManagerSupportMixin:
         self._active_agent_id = None
 
         stored_active_id: Optional[str] = None
+        pruned_persisted_agents = False
         if self._attachment_store is not None:
             payload = self._attachment_store.load()
             stored_active_id = _optional_text(payload.get("active_agent_id"))
             for definition in self._attachment_store.load_definitions():
+                adapter_token = str(definition.adapter).strip().lower()
+                if adapter_token and not self._adapter_registry.has(adapter_token):
+                    pruned_persisted_agents = True
+                    continue
                 self.register_agent(definition, persist=False)
 
         for definition in list(seed_definitions or []):
@@ -722,7 +727,7 @@ class AgentManagerSupportMixin:
         else:
             self._active_agent_id = self._resolve_preferred_active_id()
 
-        if self._definitions:
+        if self._definitions or pruned_persisted_agents:
             self._persist_state()
         return [
             _clone_definition(self._definitions[agent_id])

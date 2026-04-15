@@ -15,8 +15,8 @@
     "plugin.tools.tool_confirmation": "tiered",
     "plugin.memory.window_size": 14,
     "plugin.router.mode": "automatic",
-    "plugin.router.presets.reasoning": "gpt-5.3-codex",
-    "plugin.router.presets.design": "gpt-5.3-codex"
+    "plugin.router.presets.reasoning": "gpt-5-mini",
+    "plugin.router.presets.design": "gpt-5-mini"
   }
 }
 

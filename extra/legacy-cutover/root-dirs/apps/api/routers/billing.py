@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any, Dict
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, Header, HTTPException, Request
 from pydantic import BaseModel
 
 from dev.backend.routers.deps import ErrorHandlingRoute, get_current_user
@@ -19,17 +19,28 @@ router = APIRouter(
     route_class=ErrorHandlingRoute,
 )
 
+webhook_router = APIRouter(
+    prefix="/api/billing",
+    tags=["billing"],
+    route_class=ErrorHandlingRoute,
+)
+
 
 class StartSubscriptionRequest(BaseModel):
     plan_id: str = "gpu-pro"
 
 
-def _marketplace_plugin(package_service: PackageServicePort, plugin_id: str) -> Dict[str, Any]:
-    payload = package_service.marketplace(page=1, per_page=500)
-    for item in payload.get("items", []):
-        if str(item.get("id", "")).strip() == plugin_id:
-            return dict(item)
-    raise KeyError(f"Plugin '{plugin_id}' not found in marketplace.")
+class SellerOnboardingRequest(BaseModel):
+    pass
+
+
+def _marketplace_plugin(
+    package_service: PackageServicePort, plugin_id: str
+) -> Dict[str, Any]:
+    try:
+        return dict(package_service.get_plugin(plugin_id))
+    except KeyError as exc:
+        raise KeyError(f"Plugin '{plugin_id}' not found in marketplace.") from exc
 
 
 @router.get("/subscription")
@@ -71,6 +82,31 @@ def cancel_subscription(
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
+@router.get("/seller/onboarding")
+def get_seller_onboarding(
+    current_user: Dict[str, Any] = Depends(get_current_user),
+    billing_service: BillingServicePort = Depends(get_billing_service),
+) -> Dict[str, Any]:
+    try:
+        return billing_service.get_seller_onboarding(current_user["id"])
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.post("/seller/onboarding")
+def create_seller_onboarding(
+    _payload: SellerOnboardingRequest,
+    current_user: Dict[str, Any] = Depends(get_current_user),
+    billing_service: BillingServicePort = Depends(get_billing_service),
+) -> Dict[str, Any]:
+    try:
+        return billing_service.create_seller_onboarding(current_user["id"])
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+
 @router.post("/packages/{plugin_id}/checkout")
 @router.post("/plugins/{plugin_id}/checkout", deprecated=True)
 def checkout_plugin(
@@ -84,6 +120,12 @@ def checkout_plugin(
         raise HTTPException(status_code=400, detail="plugin_id is required.")
     try:
         plugin = _marketplace_plugin(package_service, token)
+        approval_state = str(plugin.get("approval_state", "")).strip().lower()
+        if approval_state != "published":
+            raise HTTPException(
+                status_code=403,
+                detail=f"Plugin '{token}' is not currently approved for purchase.",
+            )
         amount_cents = int(plugin.get("price_cents", 0))
         if amount_cents <= 0:
             raise ValueError(f"Plugin '{token}' is free and does not require checkout.")
@@ -101,3 +143,20 @@ def checkout_plugin(
     except RuntimeError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
 
+
+@webhook_router.post("/webhooks/stripe")
+async def stripe_webhook(
+    request: Request,
+    stripe_signature: str | None = Header(default=None, alias="Stripe-Signature"),
+    billing_service: BillingServicePort = Depends(get_billing_service),
+) -> Dict[str, Any]:
+    payload = await request.body()
+    try:
+        return billing_service.process_webhook(
+            payload=payload,
+            signature=stripe_signature,
+        )
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc

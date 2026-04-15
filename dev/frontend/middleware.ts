@@ -88,6 +88,13 @@ function buildLoginRedirect(request: NextRequest, pathname: string, search: stri
   return NextResponse.redirect(loginUrl);
 }
 
+function clearAuthCookies(response: NextResponse): NextResponse {
+  response.cookies.set("julia_access_token", "", { path: "/", expires: new Date(0) });
+  response.cookies.set("julia_refresh_token", "", { path: "/", expires: new Date(0) });
+  response.cookies.set(TOKEN_VALIDATED_COOKIE_NAME, "", { path: "/", expires: new Date(0) });
+  return response;
+}
+
 function buildValidationCookieValue(token: string, nowSeconds: number): string {
   return `${token.slice(0, 16)}:${nowSeconds}`;
 }
@@ -165,6 +172,7 @@ export async function middleware(request: NextRequest) {
   const token = request.cookies.get("julia_access_token")?.value?.trim();
   const isAuthRoute = AUTH_ROUTES.has(pathname);
   const isPublicRoute = PUBLIC_ROUTES.has(pathname);
+  const isSellerOnboardingRoute = pathname === "/seller/onboarding" || pathname.startsWith("/seller/onboarding/");
   const isSellerRoute = pathname === "/seller" || pathname.startsWith("/seller/");
   const isAdminRoute = pathname === "/admin" || pathname.startsWith("/admin/");
   const devModeEnabled = isDevModeEnabled(request);
@@ -198,21 +206,15 @@ export async function middleware(request: NextRequest) {
       ? { status: "valid" as const }
       : await validateTokenServerSide(token, devBypassEnabled);
   if (tokenValidation.status === "unavailable") {
-    return NextResponse.next();
+    const response = NextResponse.next();
+    response.cookies.set(TOKEN_VALIDATED_COOKIE_NAME, "", { path: "/", expires: new Date(0) });
+    return response;
   }
   if (tokenValidation.status === "invalid") {
     if (isAuthRoute || isPublicRoute) {
-      const response = NextResponse.next();
-      response.cookies.set("julia_access_token", "", { path: "/", expires: new Date(0) });
-      response.cookies.set("julia_refresh_token", "", { path: "/", expires: new Date(0) });
-      response.cookies.set(TOKEN_VALIDATED_COOKIE_NAME, "", { path: "/", expires: new Date(0) });
-      return response;
+      return clearAuthCookies(NextResponse.next());
     }
-    const response = buildLoginRedirect(request, pathname, search);
-    response.cookies.set("julia_access_token", "", { path: "/", expires: new Date(0) });
-    response.cookies.set("julia_refresh_token", "", { path: "/", expires: new Date(0) });
-    response.cookies.set(TOKEN_VALIDATED_COOKIE_NAME, "", { path: "/", expires: new Date(0) });
-    return response;
+    return clearAuthCookies(buildLoginRedirect(request, pathname, search));
   }
 
   if (token && isAuthRoute) {
@@ -249,7 +251,7 @@ export async function middleware(request: NextRequest) {
 
   if (!devBypassEnabled && tokenValidation.status === "valid") {
     const user = tokenValidation.user;
-    if (isSellerRoute && !user?.is_seller && !user?.is_admin) {
+    if (isSellerRoute && !isSellerOnboardingRoute && !user?.is_seller && !user?.is_admin) {
       const destination = request.nextUrl.clone();
       destination.pathname = "/plugins";
       destination.search = "";

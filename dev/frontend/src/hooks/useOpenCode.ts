@@ -368,7 +368,17 @@ export function useModels(client: OpencodeClient, directory?: string) {
 
   const listModels = useCallback(async (): Promise<Model[]> => {
     const payload = await listProviders();
-    return payload.providers.flatMap((provider) => Object.values(provider.models ?? {}) as Model[]);
+    const seen = new Set<string>();
+    return payload.providers
+      .flatMap((provider) => Object.values(provider.models ?? {}) as Model[])
+      .filter((model) => {
+        const token = `${model.providerID}/${model.id}`;
+        if (seen.has(token)) {
+          return false;
+        }
+        seen.add(token);
+        return true;
+      });
   }, [listProviders]);
 
   return useMemo(

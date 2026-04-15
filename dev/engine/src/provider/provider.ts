@@ -9,7 +9,7 @@ import { BunProc } from "../bun"
 import { Plugin } from "../plugin"
 import { ModelsDev } from "./models"
 import { NamedError } from "@opencode-ai/util/error"
-import { Auth } from "../auth"
+import { Auth, OAUTH_DUMMY_KEY } from "../auth"
 import { Env } from "../env"
 import { Instance } from "../project/instance"
 import { Flag } from "../flag/flag"
@@ -754,6 +754,90 @@ export namespace Provider {
     }
   }
 
+  export function fromConfigProvider(providerID: string, provider: Config.Provider, existing?: Info): Info {
+    const parsed: Info = {
+      id: providerID,
+      name: provider.name ?? existing?.name ?? providerID,
+      env: provider.env ?? existing?.env ?? [],
+      options: mergeDeep(existing?.options ?? {}, provider.options ?? {}),
+      source: "config",
+      models: existing?.models ?? {},
+    }
+
+    for (const [modelID, model] of Object.entries(provider.models ?? {})) {
+      const existingModel = parsed.models[model.id ?? modelID]
+      const name = iife(() => {
+        if (model.name) return model.name
+        if (model.id && model.id !== modelID) return modelID
+        return existingModel?.name ?? modelID
+      })
+      const parsedModel: Model = {
+        id: modelID,
+        api: {
+          id: model.id ?? existingModel?.api.id ?? modelID,
+          npm:
+            model.provider?.npm ??
+            provider.npm ??
+            existingModel?.api.npm ??
+            "@ai-sdk/openai-compatible",
+          url: model.provider?.api ?? provider?.api ?? existingModel?.api.url,
+        },
+        status: model.status ?? existingModel?.status ?? "active",
+        name,
+        providerID,
+        capabilities: {
+          temperature: model.temperature ?? existingModel?.capabilities.temperature ?? false,
+          reasoning: model.reasoning ?? existingModel?.capabilities.reasoning ?? false,
+          attachment: model.attachment ?? existingModel?.capabilities.attachment ?? false,
+          toolcall: model.tool_call ?? existingModel?.capabilities.toolcall ?? true,
+          input: {
+            text: model.modalities?.input?.includes("text") ?? existingModel?.capabilities.input.text ?? true,
+            audio: model.modalities?.input?.includes("audio") ?? existingModel?.capabilities.input.audio ?? false,
+            image: model.modalities?.input?.includes("image") ?? existingModel?.capabilities.input.image ?? false,
+            video: model.modalities?.input?.includes("video") ?? existingModel?.capabilities.input.video ?? false,
+            pdf: model.modalities?.input?.includes("pdf") ?? existingModel?.capabilities.input.pdf ?? false,
+          },
+          output: {
+            text: model.modalities?.output?.includes("text") ?? existingModel?.capabilities.output.text ?? true,
+            audio: model.modalities?.output?.includes("audio") ?? existingModel?.capabilities.output.audio ?? false,
+            image: model.modalities?.output?.includes("image") ?? existingModel?.capabilities.output.image ?? false,
+            video: model.modalities?.output?.includes("video") ?? existingModel?.capabilities.output.video ?? false,
+            pdf: model.modalities?.output?.includes("pdf") ?? existingModel?.capabilities.output.pdf ?? false,
+          },
+          interleaved: model.interleaved ?? false,
+        },
+        cost: {
+          input: model?.cost?.input ?? existingModel?.cost?.input ?? 0,
+          output: model?.cost?.output ?? existingModel?.cost?.output ?? 0,
+          cache: {
+            read: model?.cost?.cache_read ?? existingModel?.cost?.cache.read ?? 0,
+            write: model?.cost?.cache_write ?? existingModel?.cost?.cache.write ?? 0,
+          },
+        },
+        options: mergeDeep(existingModel?.options ?? {}, model.options ?? {}),
+        limit: {
+          context: model.limit?.context ?? existingModel?.limit?.context ?? 0,
+          output: model.limit?.output ?? existingModel?.limit?.output ?? 0,
+        },
+        headers: mergeDeep(existingModel?.headers ?? {}, model.headers ?? {}),
+        family: model.family ?? existingModel?.family ?? "",
+        release_date: model.release_date ?? existingModel?.release_date ?? "",
+        variants: {},
+      }
+      const merged = mergeDeep(ProviderTransform.variants(parsedModel), model.variants ?? {}) as Record<
+        string,
+        { disabled?: boolean } & Record<string, any>
+      >
+      parsedModel.variants = mapValues(
+        pickBy(merged, (v) => !v.disabled),
+        (v) => omit(v, ["disabled"]),
+      )
+      parsed.models[modelID] = parsedModel
+    }
+
+    return parsed
+  }
+
   const state = Instance.state(async () => {
     using _ = log.time("state")
     const config = await Config.get()
@@ -797,97 +881,17 @@ export namespace Provider {
     function mergeProvider(providerID: string, provider: Partial<Info>) {
       const existing = providers[providerID]
       if (existing) {
-        // @ts-expect-error
         providers[providerID] = mergeDeep(existing, provider)
         return
       }
       const match = database[providerID]
       if (!match) return
-      // @ts-expect-error
       providers[providerID] = mergeDeep(match, provider)
     }
 
     // extend database from config
     for (const [providerID, provider] of configProviders) {
-      const existing = database[providerID]
-      const parsed: Info = {
-        id: providerID,
-        name: provider.name ?? existing?.name ?? providerID,
-        env: provider.env ?? existing?.env ?? [],
-        options: mergeDeep(existing?.options ?? {}, provider.options ?? {}),
-        source: "config",
-        models: existing?.models ?? {},
-      }
-
-      for (const [modelID, model] of Object.entries(provider.models ?? {})) {
-        const existingModel = parsed.models[model.id ?? modelID]
-        const name = iife(() => {
-          if (model.name) return model.name
-          if (model.id && model.id !== modelID) return modelID
-          return existingModel?.name ?? modelID
-        })
-        const parsedModel: Model = {
-          id: modelID,
-          api: {
-            id: model.id ?? existingModel?.api.id ?? modelID,
-            npm:
-              model.provider?.npm ??
-              provider.npm ??
-              existingModel?.api.npm ??
-              modelsDev[providerID]?.npm ??
-              "@ai-sdk/openai-compatible",
-            url: model.provider?.api ?? provider?.api ?? existingModel?.api.url ?? modelsDev[providerID]?.api,
-          },
-          status: model.status ?? existingModel?.status ?? "active",
-          name,
-          providerID,
-          capabilities: {
-            temperature: model.temperature ?? existingModel?.capabilities.temperature ?? false,
-            reasoning: model.reasoning ?? existingModel?.capabilities.reasoning ?? false,
-            attachment: model.attachment ?? existingModel?.capabilities.attachment ?? false,
-            toolcall: model.tool_call ?? existingModel?.capabilities.toolcall ?? true,
-            input: {
-              text: model.modalities?.input?.includes("text") ?? existingModel?.capabilities.input.text ?? true,
-              audio: model.modalities?.input?.includes("audio") ?? existingModel?.capabilities.input.audio ?? false,
-              image: model.modalities?.input?.includes("image") ?? existingModel?.capabilities.input.image ?? false,
-              video: model.modalities?.input?.includes("video") ?? existingModel?.capabilities.input.video ?? false,
-              pdf: model.modalities?.input?.includes("pdf") ?? existingModel?.capabilities.input.pdf ?? false,
-            },
-            output: {
-              text: model.modalities?.output?.includes("text") ?? existingModel?.capabilities.output.text ?? true,
-              audio: model.modalities?.output?.includes("audio") ?? existingModel?.capabilities.output.audio ?? false,
-              image: model.modalities?.output?.includes("image") ?? existingModel?.capabilities.output.image ?? false,
-              video: model.modalities?.output?.includes("video") ?? existingModel?.capabilities.output.video ?? false,
-              pdf: model.modalities?.output?.includes("pdf") ?? existingModel?.capabilities.output.pdf ?? false,
-            },
-            interleaved: model.interleaved ?? false,
-          },
-          cost: {
-            input: model?.cost?.input ?? existingModel?.cost?.input ?? 0,
-            output: model?.cost?.output ?? existingModel?.cost?.output ?? 0,
-            cache: {
-              read: model?.cost?.cache_read ?? existingModel?.cost?.cache.read ?? 0,
-              write: model?.cost?.cache_write ?? existingModel?.cost?.cache.write ?? 0,
-            },
-          },
-          options: mergeDeep(existingModel?.options ?? {}, model.options ?? {}),
-          limit: {
-            context: model.limit?.context ?? existingModel?.limit?.context ?? 0,
-            output: model.limit?.output ?? existingModel?.limit?.output ?? 0,
-          },
-          headers: mergeDeep(existingModel?.headers ?? {}, model.headers ?? {}),
-          family: model.family ?? existingModel?.family ?? "",
-          release_date: model.release_date ?? existingModel?.release_date ?? "",
-          variants: {},
-        }
-        const merged = mergeDeep(ProviderTransform.variants(parsedModel), model.variants ?? {})
-        parsedModel.variants = mapValues(
-          pickBy(merged, (v) => !v.disabled),
-          (v) => omit(v, ["disabled"]),
-        )
-        parsed.models[modelID] = parsedModel
-      }
-      database[providerID] = parsed
+      database[providerID] = fromConfigProvider(providerID, provider, database[providerID])
     }
 
     // load env
@@ -979,10 +983,12 @@ export namespace Provider {
     // load config
     for (const [providerID, provider] of configProviders) {
       const hasConfiguredKey = Boolean(provider.options?.apiKey)
-      const partial: Partial<Info> = {
-        source: "config",
-        key: hasConfiguredKey ? provider.options?.apiKey : undefined,
-      }
+      const partial: Partial<Info> = hasConfiguredKey
+        ? {
+            source: "config",
+            key: provider.options?.apiKey,
+          }
+        : {}
       if (provider.env) partial.env = provider.env
       if (provider.name) partial.name = provider.name
       if (provider.options) partial.options = provider.options
@@ -1014,7 +1020,10 @@ export namespace Provider {
         // Filter out disabled variants from config
         const configVariants = configProvider?.models?.[modelID]?.variants
         if (configVariants && model.variants) {
-          const merged = mergeDeep(model.variants, configVariants)
+          const merged = mergeDeep(model.variants, configVariants) as Record<
+            string,
+            { disabled?: boolean } & Record<string, any>
+          >
           model.variants = mapValues(
             pickBy(merged, (v) => !v.disabled),
             (v) => omit(v, ["disabled"]),
@@ -1040,6 +1049,190 @@ export namespace Provider {
 
   export async function list() {
     return state().then((state) => state.providers)
+  }
+
+  function trimTrailingSlash(value: string) {
+    return value.replace(/\/+$/, "")
+  }
+
+  function extractVerificationMessage(payload: unknown): string {
+    if (!payload || typeof payload !== "object") return ""
+
+    if ("message" in payload && typeof payload.message === "string" && payload.message.trim()) {
+      return payload.message.trim()
+    }
+
+    if ("detail" in payload && typeof payload.detail === "string" && payload.detail.trim()) {
+      return payload.detail.trim()
+    }
+
+    if ("error" in payload) {
+      const nested = extractVerificationMessage(payload.error)
+      if (nested) return nested
+      if (typeof payload.error === "string" && payload.error.trim()) {
+        return payload.error.trim()
+      }
+    }
+
+    return ""
+  }
+
+  async function readVerificationError(response: Response): Promise<string> {
+    const raw = await response.text().catch(() => "")
+    if (!raw.trim()) return ""
+    try {
+      const parsed = JSON.parse(raw)
+      const message = extractVerificationMessage(parsed)
+      if (message) return message
+    } catch {}
+    return raw.replace(/\s+/g, " ").trim()
+  }
+
+  function buildVerificationHeaders(provider: Info, model: Model, apiKey: string, includeJson = false) {
+    const headers = new Headers()
+    const providerHeaders = provider.options?.headers
+    if (providerHeaders && typeof providerHeaders === "object") {
+      for (const [key, value] of Object.entries(providerHeaders)) {
+        if (typeof value === "string" && value.trim()) {
+          headers.set(key, value)
+        }
+      }
+    }
+    if (model.headers) {
+      for (const [key, value] of Object.entries(model.headers)) {
+        if (typeof value === "string" && value.trim()) {
+          headers.set(key, value)
+        }
+      }
+    }
+    headers.set("Authorization", `Bearer ${apiKey}`)
+    if (includeJson) {
+      headers.set("Content-Type", "application/json")
+    }
+    return headers
+  }
+
+  function verificationError(providerName: string, status: number, detail: string) {
+    const normalized = detail.trim()
+    if (status === 401 || status === 403) {
+      return new Error(
+        normalized
+          ? `${providerName} authentication failed: ${normalized}`
+          : `${providerName} authentication failed. Check the API key and provider settings.`,
+      )
+    }
+    if (normalized) {
+      return new Error(`${providerName} verification failed (${status}): ${normalized}`)
+    }
+    return new Error(`${providerName} verification failed (${status}).`)
+  }
+
+  async function verifyWithModelsEndpoint(provider: Info, model: Model, baseURL: string, apiKey: string) {
+    const response = await fetch(`${trimTrailingSlash(baseURL)}/models`, {
+      method: "GET",
+      headers: buildVerificationHeaders(provider, model, apiKey),
+      signal: AbortSignal.timeout(10_000),
+    })
+
+    if (response.ok) {
+      return
+    }
+
+    if ([404, 405, 501].includes(response.status)) {
+      return verifyWithChatCompletion(provider, model, baseURL, apiKey)
+    }
+
+    const detail = await readVerificationError(response)
+    throw verificationError(provider.name, response.status, detail)
+  }
+
+  async function verifyWithChatCompletion(provider: Info, model: Model, baseURL: string, apiKey: string) {
+    const response = await fetch(`${trimTrailingSlash(baseURL)}/chat/completions`, {
+      method: "POST",
+      headers: buildVerificationHeaders(provider, model, apiKey, true),
+      body: JSON.stringify({
+        model: model.api.id,
+        messages: [{ role: "user", content: "ping" }],
+        max_tokens: 1,
+        stream: false,
+        temperature: 0,
+      }),
+      signal: AbortSignal.timeout(12_000),
+    })
+
+    if (response.ok) {
+      return
+    }
+
+    const detail = await readVerificationError(response)
+    throw verificationError(provider.name, response.status, detail)
+  }
+
+  export async function verifyConnection(providerID: string) {
+    const provider = await getProvider(providerID)
+    if (!provider) {
+      throw new Error(`Provider ${providerID} is not available in the runtime.`)
+    }
+
+    const models = sort(Object.values(provider.models))
+    const model = models[0] ?? Object.values(provider.models)[0]
+    if (!model) {
+      throw new Error(`${provider.name} has no available models to verify.`)
+    }
+
+    const apiKey = [
+      provider.key,
+      typeof provider.options?.apiKey === "string" ? provider.options.apiKey : undefined,
+    ]
+      .map((value) => (typeof value === "string" ? value.trim() : ""))
+      .find(Boolean)
+    const hasCustomFetch = typeof provider.options?.fetch === "function"
+
+    if (apiKey === OAUTH_DUMMY_KEY && hasCustomFetch) {
+      return {
+        verified: true as const,
+        providerID: provider.id,
+        modelID: model.id,
+      }
+    }
+
+    if (!apiKey) {
+      throw new Error(`${provider.name} API key is required.`)
+    }
+
+    const baseURL = String(
+      loadBaseURL(model, provider.options ?? {}) ??
+        provider.options?.baseURL ??
+        model.api.url ??
+        (provider.id === "openai" ? "https://api.openai.com/v1" : "")
+    ).trim()
+    if (!baseURL) {
+      // OAuth-backed providers like the OpenAI Codex flow provide a custom
+      // authenticated fetch implementation instead of a normal base URL.
+      if (hasCustomFetch) {
+        return {
+          verified: true as const,
+          providerID: provider.id,
+          modelID: model.id,
+        }
+      }
+      throw new Error(`${provider.name} is missing a base URL.`)
+    }
+
+    if (model.api.npm === "@ai-sdk/openai" || model.api.npm === "@ai-sdk/openai-compatible") {
+      await verifyWithModelsEndpoint(provider, model, baseURL, apiKey)
+      return {
+        verified: true as const,
+        providerID: provider.id,
+        modelID: model.id,
+      }
+    }
+
+    return {
+      verified: true as const,
+      providerID: provider.id,
+      modelID: model.id,
+    }
   }
 
   async function getSDK(model: Model) {

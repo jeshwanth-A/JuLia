@@ -5,7 +5,6 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from typing import Any, Dict, List
 
-from dev.backend.services.auth_service import grant_user_role
 from dev.backend.services.billing_service import BillingService
 from dev.backend.services.marketplace_account_service import MarketplaceAccountService
 from dev.backend.services.marketplace_ops_support import MarketplaceOperationsRecorder
@@ -38,7 +37,6 @@ class SellerConsoleService:
         self.account_service = MarketplaceAccountService()
 
     def _seller_profile(self, user_id: str) -> Dict[str, Any]:
-        grant_user_role(user_id, "seller")
         account_profile = self.account_service.get_profile(user_id)
         return self.persistence.upsert_seller_profile(
             user_id,
@@ -891,15 +889,37 @@ class AdminBackofficeService:
     ) -> Dict[str, Any]:
         self._ensure_admin(is_admin, user_id)
         receipt = self.persistence.get_marketplace_receipt(order_id)
+        refund_case = next(
+            (
+                row
+                for row in self.persistence.list_refund_cases(limit=500)
+                if str(row.get("order_id", "")).strip() == str(order_id).strip()
+            ),
+            {},
+        )
+        dispute_case = next(
+            (
+                row
+                for row in self.persistence.list_dispute_cases(limit=500)
+                if str(row.get("order_id", "")).strip() == str(order_id).strip()
+            ),
+            {},
+        )
         buyer_profile = self.persistence.get_marketplace_user_profile(
             str(receipt.get("buyer_user_id", "")).strip()
         )
-        seller_profile = self.persistence.get_seller_profile(
+        seller_profile = self.persistence.upsert_seller_profile(
             str(receipt.get("seller_user_id", "")).strip(),
-            display_name=str(receipt.get("seller_display_name", "")).strip(),
+            {
+                "display_name": str(receipt.get("seller_display_name", "")).strip(),
+            },
         )
         return {
-            "order": receipt,
+            "order": {
+                **receipt,
+                "refund_case": refund_case,
+                "dispute_case": dispute_case,
+            },
             "buyer_profile": buyer_profile,
             "seller_profile": seller_profile,
             "payment_events": self.persistence.list_payment_events(order_id),

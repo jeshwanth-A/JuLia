@@ -25,6 +25,7 @@ export const TOOLS_STATE_STORAGE_KEY = "julia-tools-enabled-map-v1";
 export const QUERY_ATTACH_TOKEN_EVENT = "julia:query-attach-token";
 export const SETTINGS_CHANGED_EVENT = "julia:settings-changed";
 export const RUNTIME_FILES_CHANGED_EVENT = "julia:runtime-files-changed";
+export const PROJECTS_CHANGED_EVENT = "julia:workspace-projects-changed";
 export const RIC_OPEN_FILE_EVENT = "ric:open-file";
 export const RIC_RUN_PROGRAM_EVENT = "ric:run-program";
 

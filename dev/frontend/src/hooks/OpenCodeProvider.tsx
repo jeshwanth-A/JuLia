@@ -16,7 +16,6 @@ import {
   type SendShellInput,
   type PermissionResponse,
   type SendMessageInput,
-  type SessionMessageRecord,
 } from "@/hooks/useOpenCode";
 import {
   JULIA_DEFAULT_AGENT,
@@ -27,138 +26,75 @@ import {
   pickPreferredModelToken,
 } from "@/lib/juliaRuntime";
 import { getErrorMessage } from "@/lib/utils";
-import type { Agent, Event, Message, Model, Part, Permission, Session, Todo } from "@/types/opencode";
+import type { Agent, Message, Model, Part, Permission, Session, Todo } from "@/types/opencode";
+import { createOpenCodeEventHandler } from "@/hooks/opencode/createOpenCodeEventHandler";
+import type {
+  OpenCodeContextValue,
+  OpenCodeProviderAuthMethod,
+  OpenCodeProviderAuthorization,
+  OpenCodeProviderDirectory,
+  OpenCodeProviderProps,
+  OpenCodeState,
+} from "@/hooks/opencode/openCodeProviderTypes";
+import {
+  PART_COALESCE_MS,
+  PREFERRED_AGENT_ORDER,
+  RUNTIME_RETRY_DELAY_MS,
+  getModelVariants,
+  pickPreferredVariant,
+  sortById,
+  toPartsMap,
+  upsertById,
+} from "@/hooks/opencode/openCodeProviderUtils";
 
-const PART_COALESCE_MS = 16;
-const PREFERRED_AGENT_ORDER = [JULIA_DEFAULT_AGENT, "plan"] as const;
-const PREFERRED_VARIANT_ORDER = [JULIA_DEFAULT_VARIANT, "high", "xhigh", "low"] as const;
-function sortById<T extends { id: string }>(items: T[]): T[] {
-  return [...items].sort((left, right) => left.id.localeCompare(right.id));
-}
-
-function upsertById<T extends { id: string }>(items: T[], item: T): T[] {
-  const index = items.findIndex((entry) => entry.id === item.id);
-  if (index === -1) {
-    return sortById([...items, item]);
-  }
-  const next = [...items];
-  next[index] = item;
-  return sortById(next);
-}
-
-function toPartsMap(records: SessionMessageRecord[]): Map<string, Part[]> {
-  const next = new Map<string, Part[]>();
-  for (const record of records) {
-    next.set(record.info.id, sortById(record.parts));
-  }
-  return next;
-}
-
-function pickPreferredVariant(variantKeys: string[], currentVariant: string): string {
-  if (variantKeys.length === 0) {
-    return "";
-  }
-  if (currentVariant && variantKeys.includes(currentVariant)) {
-    return currentVariant;
-  }
-  for (const variant of PREFERRED_VARIANT_ORDER) {
-    if (variantKeys.includes(variant)) {
-      return variant;
-    }
-  }
-  return variantKeys[0] ?? "";
-}
-
-function getModelVariants(model?: Model): Record<string, unknown> {
-  return model?.variants ?? {};
-}
-
-export interface OpenCodeState {
-  connected: boolean;
-  needsProviderSetup: boolean;
-  session: Session | null;
-  sessions: Session[];
-  messages: Message[];
-  parts: Map<string, Part[]>;
-  streaming: boolean;
-  currentAgent: string;
-  currentModel: string;
-  currentVariant: string;
-  permissions: Permission[];
-  tools: string[];
-  agents: Agent[];
-  models: Model[];
-  supportedModels: Model[];
-  todos: Todo[];
-  error: string | null;
-}
-
-export interface OpenCodeProviderDirectoryItem {
-  id: string;
-  name: string;
-  env: string[];
-  models: Record<string, unknown>;
-}
-
-export interface OpenCodeProviderDirectory {
-  all: OpenCodeProviderDirectoryItem[];
-  default: Record<string, string>;
-  connected: string[];
-}
-
-export interface OpenCodeProviderAuthMethod {
-  type: "oauth" | "api";
-  label: string;
-}
-
-export interface OpenCodeProviderAuthorization {
-  url: string;
-  method: "auto" | "code";
-  instructions: string;
-}
-
-interface OpenCodeContextValue {
-  state: OpenCodeState;
-  refreshCatalog: () => Promise<void>;
-  listAvailableProviders: () => Promise<OpenCodeProviderDirectory>;
-  listProviderAuthMethods: () => Promise<Record<string, OpenCodeProviderAuthMethod[]>>;
-  connectProviderApiKey: (providerID: string, apiKey: string) => Promise<void>;
-  disconnectProvider: (providerID: string) => Promise<void>;
-  deleteProviderCredentials: (providerID: string) => Promise<void>;
-  authorizeProviderOAuth: (providerID: string, method: number) => Promise<OpenCodeProviderAuthorization | undefined>;
-  completeProviderOAuth: (providerID: string, method: number, code?: string) => Promise<void>;
-  refreshSessions: () => Promise<Session[]>;
-  refreshMessages: (sessionID?: string) => Promise<void>;
-  createSession: (title?: string) => Promise<Session>;
-  selectSession: (sessionID: string) => Promise<void>;
-  deleteSession: (sessionID: string) => Promise<void>;
-  updateSessionTitle: (sessionID: string, title: string) => Promise<void>;
-  shareSession: (sessionID?: string) => Promise<void>;
-  unshareSession: (sessionID?: string) => Promise<void>;
-  summarizeSession: (providerID: string, modelID: string, sessionID?: string) => Promise<void>;
-  abortSession: (sessionID?: string) => Promise<void>;
-  revertSession: (sessionID?: string) => Promise<void>;
-  unrevertSession: (sessionID?: string) => Promise<void>;
-  sendMessage: (input: Omit<SendMessageInput, "sessionID"> & { sessionID?: string }) => Promise<void>;
-  sendCommand: (input: Omit<SendCommandInput, "sessionID"> & { sessionID?: string }) => Promise<void>;
-  sendShell: (input: Omit<SendShellInput, "sessionID" | "agent"> & { sessionID?: string; agent?: string }) => Promise<void>;
-  searchFiles: (query: string, includeDirectories?: boolean) => Promise<string[]>;
-  setCurrentAgent: (agent: string) => void;
-  setCurrentModel: (model: string) => void;
-  setCurrentVariant: (variant: string) => void;
-  replyPermission: (permissionID: string, response: PermissionResponse) => Promise<boolean>;
-}
-
-interface OpenCodeProviderProps {
-  children: React.ReactNode;
-  baseUrl?: string;
-  directory?: string;
-  initialAgent?: string;
-  initialModel?: string;
-  initialVariant?: string;
-}
+export type {
+  OpenCodeProviderAuthMethod,
+  OpenCodeProviderAuthorization,
+  OpenCodeProviderDirectory,
+  OpenCodeProviderDirectoryItem,
+  OpenCodeProviderProps,
+  OpenCodeState,
+} from "@/hooks/opencode/openCodeProviderTypes";
 
 const OpenCodeContext = createContext<OpenCodeContextValue | null>(null);
+
+function extractRuntimeResponseMessage(payload: unknown): string {
+  if (!payload || typeof payload !== "object") {
+    return "";
+  }
+
+  if ("message" in payload && typeof payload.message === "string" && payload.message.trim()) {
+    return payload.message.trim();
+  }
+
+  if ("detail" in payload && typeof payload.detail === "string" && payload.detail.trim()) {
+    return payload.detail.trim();
+  }
+
+  if ("error" in payload) {
+    const nested = extractRuntimeResponseMessage(payload.error);
+    if (nested) {
+      return nested;
+    }
+    if (typeof payload.error === "string" && payload.error.trim()) {
+      return payload.error.trim();
+    }
+  }
+
+  return "";
+}
+
+function dedupeModelsByToken(models: Model[]): Model[] {
+  const seen = new Set<string>();
+  return models.filter((model) => {
+    const token = `${model.providerID}/${model.id}`;
+    if (seen.has(token)) {
+      return false;
+    }
+    seen.add(token);
+    return true;
+  });
+}
 
 export function OpenCodeProvider({
   children,
@@ -191,6 +127,8 @@ export function OpenCodeProvider({
   const activeSessionIdRef = useRef<string | null>(null);
   const partQueueRef = useRef<Part[]>([]);
   const partTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const runtimeInitRef = useRef<Promise<boolean> | null>(null);
+  const runtimeRetryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => {
     activeSessionIdRef.current = session?.id ?? null;
   }, [session?.id]);
@@ -419,13 +357,32 @@ export function OpenCodeProvider({
     [opencode.session, refreshMessages]
   );
 
+  const readProviderDirectory = useCallback(async (): Promise<OpenCodeProviderDirectory> => {
+    const result = await opencode.client.provider.list({
+      query: directory ? { directory } : undefined,
+    }) as { data?: OpenCodeProviderDirectory; error?: unknown };
+    if (result.error) {
+      throw new Error(getErrorMessage(result.error, JULIA_RUNTIME_COPY.providersListFailed));
+    }
+    const payload = result.data;
+    if (!payload) {
+      throw new Error(JULIA_RUNTIME_COPY.providersListFailed);
+    }
+    return payload;
+  }, [directory, opencode.client.provider]);
+
   const refreshCatalog = useCallback(async () => {
-    const [nextAgents, providersPayload, nextTools] = await Promise.all([
+    const [nextAgents, providerDirectory, nextTools] = await Promise.all([
       opencode.agents.list(),
-      opencode.models.listProviders(),
+      readProviderDirectory(),
       opencode.tools.ids(),
     ]);
-    const nextModels = providersPayload.providers.flatMap((provider) => Object.values(provider.models ?? {}) as Model[]);
+    const connectedProviderIDs = new Set(providerDirectory.connected ?? []);
+    const nextModels = dedupeModelsByToken(
+      (providerDirectory.all ?? [])
+        .filter((provider) => connectedProviderIDs.has(provider.id))
+        .flatMap((provider) => Object.values(provider.models ?? {}) as Model[]),
+    );
     const nextSupportedModels = filterJuLiaCompatibleModels(nextModels);
     const modelIDs = nextModels.map((model) => `${model.providerID}/${model.id}`);
     const supportedModelIDs = nextSupportedModels.map((model) => `${model.providerID}/${model.id}`);
@@ -481,21 +438,9 @@ export function OpenCodeProvider({
     } else if (!currentAgent || !nextAgentPool.includes(currentAgent)) {
       setCurrentAgent(nextAgentPool[0] ?? JULIA_DEFAULT_AGENT);
     }
-  }, [currentAgent, currentModel, currentVariant, opencode.agents, opencode.models, opencode.tools]);
+  }, [currentAgent, currentModel, currentVariant, opencode.agents, opencode.tools, readProviderDirectory]);
 
-  const listAvailableProviders = useCallback(async (): Promise<OpenCodeProviderDirectory> => {
-    const result = await opencode.client.provider.list({
-      query: directory ? { directory } : undefined,
-    }) as { data?: OpenCodeProviderDirectory; error?: unknown };
-    if (result.error) {
-      throw new Error(getErrorMessage(result.error, JULIA_RUNTIME_COPY.providersListFailed));
-    }
-    const payload = result.data;
-    if (!payload) {
-      throw new Error(JULIA_RUNTIME_COPY.providersListFailed);
-    }
-    return payload;
-  }, [directory, opencode.client.provider]);
+  const listAvailableProviders = readProviderDirectory;
 
   const listProviderAuthMethods = useCallback(async (): Promise<Record<string, OpenCodeProviderAuthMethod[]>> => {
     const result = await opencode.client.provider.auth({
@@ -507,60 +452,115 @@ export function OpenCodeProvider({
     return result.data ?? {};
   }, [directory, opencode.client.provider]);
 
+  const refreshProviderCatalog = useCallback(async (providerID: string): Promise<void> => {
+    const disposeResult = await opencode.client.instance.dispose({
+      query: directory ? { directory } : undefined,
+    }) as { data?: boolean; error?: unknown };
+    if (disposeResult.error) {
+      throw new Error(getErrorMessage(disposeResult.error, `Failed to refresh provider ${providerID}.`));
+    }
+    await refreshCatalog();
+  }, [directory, opencode.client.instance, refreshCatalog]);
+
+  const requestRuntimeJson = useCallback(async <T,>(path: string, init: RequestInit, fallback: string): Promise<T> => {
+    const base = opencode.baseUrl.replace(/\/$/, "");
+    const params = new URLSearchParams();
+    if (directory) {
+      params.set("directory", directory);
+    }
+
+    const response = await fetch(
+      `${base}${path}${params.toString() ? `?${params.toString()}` : ""}`,
+      init,
+    );
+
+    const raw = await response.text().catch(() => "");
+    const parseBody = (): unknown => {
+      if (!raw.trim()) {
+        return undefined;
+      }
+      try {
+        return JSON.parse(raw);
+      } catch {
+        return raw.trim();
+      }
+    };
+
+    const parsed = parseBody();
+    if (!response.ok) {
+      const message = extractRuntimeResponseMessage(parsed)
+        || (typeof parsed === "string" ? parsed : "")
+        || `${fallback} (${response.status}).`;
+      throw new Error(message);
+    }
+
+    return parsed as T;
+  }, [directory, opencode.baseUrl]);
+
   const connectProviderApiKey = useCallback(async (providerID: string, apiKey: string): Promise<void> => {
     const id = providerID.trim();
     const key = apiKey.trim();
     if (!id || !key) {
       throw new Error("Provider ID and API key are required.");
     }
-    const result = await opencode.client.auth.set({
-      query: directory ? { directory } : undefined,
-      path: { id },
-      body: { type: "api", key },
-    }) as { data?: boolean; error?: unknown };
-    if (result.error) {
-      throw new Error(getErrorMessage(result.error, `Failed to connect provider ${id}.`));
+    await requestRuntimeJson(
+      `/provider/${encodeURIComponent(id)}/connect`,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ key }),
+      },
+      `Failed to connect provider ${id}.`,
+    );
+    await refreshProviderCatalog(id);
+  }, [refreshProviderCatalog, requestRuntimeJson]);
+
+  const reconnectProvider = useCallback(async (providerID: string): Promise<void> => {
+    const id = providerID.trim();
+    if (!id) {
+      throw new Error("Provider ID is required.");
     }
-    const disposeResult = await opencode.client.instance.dispose({
-      query: directory ? { directory } : undefined,
-    }) as { data?: boolean; error?: unknown };
-    if (disposeResult.error) {
-      throw new Error(getErrorMessage(disposeResult.error, `Failed to refresh provider ${id}.`));
-    }
-    await refreshCatalog();
-  }, [directory, opencode.client.auth, opencode.client.instance, refreshCatalog]);
+    await requestRuntimeJson(
+      `/provider/${encodeURIComponent(id)}/reconnect`,
+      {
+        method: "POST",
+      },
+      `Failed to reconnect provider ${id}.`,
+    );
+    await refreshProviderCatalog(id);
+  }, [refreshProviderCatalog, requestRuntimeJson]);
 
   const removeProviderCredentials = useCallback(async (providerID: string): Promise<void> => {
     const id = providerID.trim();
     if (!id) {
       throw new Error("Provider ID is required.");
     }
-    const base = opencode.baseUrl.replace(/\/$/, "");
-    const params = new URLSearchParams();
-    if (directory) {
-      params.set("directory", directory);
-    }
-    const response = await fetch(
-      `${base}/auth/${encodeURIComponent(id)}${params.toString() ? `?${params.toString()}` : ""}`,
+    await requestRuntimeJson(
+      `/auth/${encodeURIComponent(id)}`,
       {
         method: "DELETE",
       },
+      `Failed to delete provider credentials ${id}.`,
     );
-    if (!response.ok) {
-      throw new Error(`Failed to disconnect provider ${id} (${response.status}).`);
-    }
-    const disposeResult = await opencode.client.instance.dispose({
-      query: directory ? { directory } : undefined,
-    }) as { data?: boolean; error?: unknown };
-    if (disposeResult.error) {
-      throw new Error(getErrorMessage(disposeResult.error, `Failed to refresh provider ${id}.`));
-    }
-    await refreshCatalog();
-  }, [directory, opencode.baseUrl, opencode.client.instance, refreshCatalog]);
+    await refreshProviderCatalog(id);
+  }, [refreshProviderCatalog, requestRuntimeJson]);
 
   const disconnectProvider = useCallback(async (providerID: string): Promise<void> => {
-    await removeProviderCredentials(providerID);
-  }, [removeProviderCredentials]);
+    const id = providerID.trim();
+    if (!id) {
+      throw new Error("Provider ID is required.");
+    }
+    await requestRuntimeJson(
+      `/auth/${encodeURIComponent(id)}/disconnect`,
+      {
+        method: "POST",
+      },
+      `Failed to disconnect provider ${id}.`,
+    );
+    await refreshProviderCatalog(id);
+  }, [refreshProviderCatalog, requestRuntimeJson]);
 
   const deleteProviderCredentials = useCallback(async (providerID: string): Promise<void> => {
     await removeProviderCredentials(providerID);
@@ -591,20 +591,23 @@ export function OpenCodeProvider({
       if (!id) {
         throw new Error("Provider ID is required.");
       }
-      const result = await opencode.client.provider.oauth.callback({
-        query: directory ? { directory } : undefined,
-        path: { id },
-        body: {
-          method,
-          ...(code ? { code } : {}),
+      await requestRuntimeJson(
+        `/provider/${encodeURIComponent(id)}/oauth/callback`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            method,
+            ...(code ? { code } : {}),
+          }),
         },
-      }) as { data?: boolean; error?: unknown };
-      if (result.error) {
-        throw new Error(getErrorMessage(result.error, `Failed to complete OAuth for ${id}.`));
-      }
-      await refreshCatalog();
+        `Failed to complete OAuth for ${id}.`,
+      );
+      await refreshProviderCatalog(id);
     },
-    [directory, opencode.client.provider.oauth, refreshCatalog],
+    [refreshProviderCatalog, requestRuntimeJson],
   );
 
   const sendMessage = useCallback(
@@ -719,6 +722,39 @@ export function OpenCodeProvider({
     }
   }, [opencode.baseUrl]);
 
+  const refreshRuntimeConnection = useCallback(async (): Promise<boolean> => {
+    if (runtimeInitRef.current) {
+      return runtimeInitRef.current;
+    }
+
+    const run = (async () => {
+      try {
+        setError(null);
+        await checkHealth();
+        setOpencodeAvailable(true);
+        await refreshCatalog();
+        const loaded = await refreshSessions();
+        if (loaded.length === 0) {
+          const created = await createSession();
+          await refreshMessages(created.id);
+        }
+        setConnected(true);
+        return true;
+      } catch (cause) {
+        setOpencodeAvailable(false);
+        setConnected(false);
+        setError(getErrorMessage(cause, JULIA_RUNTIME_COPY.runtimeInitializeFailed));
+        setNeedsProviderSetup(false);
+        return false;
+      } finally {
+        runtimeInitRef.current = null;
+      }
+    })();
+
+    runtimeInitRef.current = run;
+    return run;
+  }, [checkHealth, createSession, refreshCatalog, refreshMessages, refreshSessions]);
+
   const replyPermission = useCallback(
     async (permissionID: string, response: PermissionResponse): Promise<boolean> => {
       const activeSessionID = activeSessionIdRef.current;
@@ -732,164 +768,49 @@ export function OpenCodeProvider({
     [opencode.permission],
   );
 
-  const handleEvent = useCallback(
-    (event: Event) => {
-      if (event.type === "server.connected") {
-        setConnected(true);
-        return;
-      }
-      if (event.type === "server.instance.disposed") {
-        setConnected(false);
-        setStreaming(false);
-        return;
-      }
-      if (event.type === "message.updated") {
-        if (event.properties.info.sessionID !== activeSessionIdRef.current) {
-          return;
-        }
-        setMessages((current) => upsertById(current, event.properties.info));
-        return;
-      }
-      if (event.type === "message.removed") {
-        if (event.properties.sessionID !== activeSessionIdRef.current) {
-          return;
-        }
-        setMessages((current) => current.filter((message) => message.id !== event.properties.messageID));
-        setParts((current) => {
-          const next = new Map(current);
-          next.delete(event.properties.messageID);
-          return next;
-        });
-        return;
-      }
-      if (event.type === "message.part.updated") {
-        if (event.properties.part.sessionID !== activeSessionIdRef.current) {
-          return;
-        }
-        queuePart(event.properties.part);
-        return;
-      }
-      if (event.type === "message.part.removed") {
-        if (event.properties.sessionID !== activeSessionIdRef.current) {
-          return;
-        }
-        setParts((current) => {
-          const next = new Map(current);
-          const existing = next.get(event.properties.messageID);
-          if (!existing) {
-            return next;
-          }
-          next.set(
-            event.properties.messageID,
-            existing.filter((part) => part.id !== event.properties.partID),
-          );
-          return next;
-        });
-        return;
-      }
-      if (event.type === "permission.updated") {
-        if (event.properties.sessionID !== activeSessionIdRef.current) {
-          return;
-        }
-        setPermissions((current) => upsertById(current, event.properties));
-        return;
-      }
-      if (event.type === "permission.replied") {
-        if (event.properties.sessionID !== activeSessionIdRef.current) {
-          return;
-        }
-        setPermissions((current) => current.filter((permission) => permission.id !== event.properties.permissionID));
-        return;
-      }
-      if (event.type === "todo.updated") {
-        if (event.properties.sessionID !== activeSessionIdRef.current) {
-          return;
-        }
-        setTodos(sortById(event.properties.todos));
-        return;
-      }
-      if (event.type === "session.status") {
-        if (event.properties.sessionID !== activeSessionIdRef.current) {
-          return;
-        }
-        setStreaming(event.properties.status.type !== "idle");
-        return;
-      }
-      if (event.type === "session.idle") {
-        if (event.properties.sessionID !== activeSessionIdRef.current) {
-          return;
-        }
-        setStreaming(false);
-        return;
-      }
-      if (event.type === "session.error") {
-        if (event.properties.sessionID && event.properties.sessionID !== activeSessionIdRef.current) {
-          return;
-        }
-        const details = event.properties.error?.data;
-        const message =
-          details && typeof details === "object" && "message" in details && typeof details.message === "string"
-            ? details.message
-            : JULIA_RUNTIME_COPY.sessionError;
-        setError(message);
-        setStreaming(false);
-        return;
-      }
-      if (event.type === "session.created") {
-        setSessions((current) => upsertById(current, event.properties.info));
-        return;
-      }
-      if (event.type === "session.updated") {
-        setSessions((current) => upsertById(current, event.properties.info));
-        if (event.properties.info.id === activeSessionIdRef.current) {
-          setSession(event.properties.info);
-        }
-        return;
-      }
-      if (event.type === "session.deleted") {
-        setSessions((current) => current.filter((entry) => entry.id !== event.properties.info.id));
-        if (event.properties.info.id === activeSessionIdRef.current) {
-          setSession(null);
-          setMessages([]);
-          setParts(new Map());
-          setPermissions([]);
-          setTodos([]);
-        }
-      }
-    },
+  const handleEvent = useMemo(
+    () =>
+      createOpenCodeEventHandler({
+        activeSessionIdRef,
+        queuePart,
+        setConnected,
+        setStreaming,
+        setMessages,
+        setParts,
+        setPermissions,
+        setTodos,
+        setError,
+        setSessions,
+        setSession,
+      }),
     [queuePart],
   );
 
   useEffect(() => {
-    let disposed = false;
-    const run = async () => {
-      try {
-        setError(null);
-        await checkHealth();
-        setOpencodeAvailable(true);
-        await refreshCatalog();
-        const loaded = await refreshSessions();
-        if (!disposed && loaded.length === 0) {
-          const created = await createSession();
-          await refreshMessages(created.id);
-        }
-        if (!disposed) {
-          setConnected(true);
-        }
-      } catch (cause) {
-        if (!disposed) {
-          setOpencodeAvailable(false);
-          setConnected(false);
-          setError(getErrorMessage(cause, JULIA_RUNTIME_COPY.runtimeInitializeFailed));
-          setNeedsProviderSetup(false);
-        }
+    void refreshRuntimeConnection();
+  }, [refreshRuntimeConnection]);
+
+  useEffect(() => {
+    if (connected) {
+      if (runtimeRetryTimerRef.current) {
+        clearTimeout(runtimeRetryTimerRef.current);
+        runtimeRetryTimerRef.current = null;
+      }
+      return;
+    }
+
+    runtimeRetryTimerRef.current = setTimeout(() => {
+      runtimeRetryTimerRef.current = null;
+      void refreshRuntimeConnection();
+    }, RUNTIME_RETRY_DELAY_MS);
+
+    return () => {
+      if (runtimeRetryTimerRef.current) {
+        clearTimeout(runtimeRetryTimerRef.current);
+        runtimeRetryTimerRef.current = null;
       }
     };
-    void run();
-    return () => {
-      disposed = true;
-    };
-  }, [checkHealth, createSession, refreshCatalog, refreshMessages, refreshSessions]);
+  }, [connected, refreshRuntimeConnection]);
 
   useEffect(() => {
     if (!opencodeAvailable) {
@@ -921,6 +842,10 @@ export function OpenCodeProvider({
       if (partTimerRef.current) {
         clearTimeout(partTimerRef.current);
         partTimerRef.current = null;
+      }
+      if (runtimeRetryTimerRef.current) {
+        clearTimeout(runtimeRetryTimerRef.current);
+        runtimeRetryTimerRef.current = null;
       }
       partQueueRef.current = [];
     };
@@ -970,14 +895,16 @@ export function OpenCodeProvider({
   const value = useMemo<OpenCodeContextValue>(
     () => ({
       state,
+      refreshRuntimeConnection,
       refreshCatalog,
       listAvailableProviders,
-    listProviderAuthMethods,
-    connectProviderApiKey,
-    disconnectProvider,
-    deleteProviderCredentials,
-    authorizeProviderOAuth,
-    completeProviderOAuth,
+      listProviderAuthMethods,
+      connectProviderApiKey,
+      reconnectProvider,
+      disconnectProvider,
+      deleteProviderCredentials,
+      authorizeProviderOAuth,
+      completeProviderOAuth,
       refreshSessions,
       refreshMessages,
       createSession,
@@ -1011,14 +938,16 @@ export function OpenCodeProvider({
       updateCurrentAgent,
       updateCurrentModel,
       updateCurrentVariant,
+      refreshRuntimeConnection,
       refreshCatalog,
       listAvailableProviders,
-    listProviderAuthMethods,
-    connectProviderApiKey,
-    disconnectProvider,
-    deleteProviderCredentials,
-    authorizeProviderOAuth,
-    completeProviderOAuth,
+      listProviderAuthMethods,
+      connectProviderApiKey,
+      reconnectProvider,
+      disconnectProvider,
+      deleteProviderCredentials,
+      authorizeProviderOAuth,
+      completeProviderOAuth,
       refreshMessages,
       refreshSessions,
       shareSession,

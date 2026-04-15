@@ -10,7 +10,12 @@ from urllib.parse import unquote
 from fastapi import WebSocket, WebSocketDisconnect
 from fastapi.concurrency import run_in_threadpool
 
-from dev.backend.services.auth_service import resolve_dev_bypass_user
+from dev.backend.services.auth_service import (
+    DEV_BYPASS_HEADER_NAME,
+    DEV_BYPASS_QUERY_PARAM,
+    is_production_mode,
+    resolve_dev_bypass_user,
+)
 from dev.backend.services.connector_service import (
     CONNECTOR_ID,
     CONNECTOR_INVOKE_PATH,
@@ -18,7 +23,13 @@ from dev.backend.services.connector_service import (
     CONNECTOR_PROTOCOL_ID,
 )
 from dev.backend.services.container import get_auth_service, get_connector_service
-from system.kernel.logging import get_logger, log_event
+from system.kernel.logging import (
+    REQUEST_ID_HEADER,
+    bind_log_context,
+    ensure_request_id,
+    get_logger,
+    log_event,
+)
 
 WS_IDLE_TIMEOUT_SECONDS = max(
     15,
@@ -42,6 +53,40 @@ def _token_from_cookie_header(raw_cookie_header: str | None) -> str:
             continue
         return unquote("=".join(rest).strip())
     return ""
+
+
+def _resolve_authorization(websocket: WebSocket) -> str | None:
+    authorization = websocket.headers.get("authorization")
+    if authorization:
+        return authorization
+
+    cookie_token = _token_from_cookie_header(websocket.headers.get("cookie"))
+    if cookie_token:
+        return f"Bearer {cookie_token}"
+
+    query_token = str(
+        websocket.query_params.get("token")
+        or websocket.query_params.get("access_token")
+        or ""
+    ).strip()
+    if not query_token:
+        return None
+    if is_production_mode():
+        log_event(logger, "connector_ws_query_token_rejected")
+        return None
+    return f"Bearer {query_token}"
+
+
+def _resolve_dev_bypass(websocket: WebSocket) -> dict[str, object] | None:
+    if is_production_mode():
+        return None
+    return resolve_dev_bypass_user(
+        str(
+            websocket.query_params.get(DEV_BYPASS_QUERY_PARAM)
+            or websocket.headers.get(DEV_BYPASS_HEADER_NAME)
+            or ""
+        ).strip()
+    )
 
 
 def _error_payload(exc: Exception) -> Dict[str, Any]:
@@ -87,42 +132,40 @@ async def _send_event(
 
 
 async def connector_ws_endpoint(websocket: WebSocket) -> None:
+    connection_request_id = ensure_request_id(
+        websocket.headers.get(REQUEST_ID_HEADER)
+        or str(websocket.query_params.get("request_id") or "").strip()
+    )
+    bind_log_context(
+        request_id=connection_request_id,
+        transport="websocket",
+        path=websocket.url.path,
+    )
     protocol = str(
         websocket.query_params.get("protocol")
         or websocket.headers.get("x-julia-connector-protocol")
         or CONNECTOR_PROTOCOL_ID
     ).strip()
     if protocol != CONNECTOR_PROTOCOL_ID:
-        log_event(logger, "connector_ws_protocol_rejected", protocol=protocol)
+        log_event(
+            logger,
+            "connector_ws_protocol_rejected",
+            protocol=protocol,
+            request_id=connection_request_id,
+        )
         await websocket.close(code=4400)
         return
 
-    authorization = websocket.headers.get("authorization")
-    if not authorization:
-        query_token = str(
-            websocket.query_params.get("token")
-            or websocket.query_params.get("access_token")
-            or ""
-        ).strip()
-        if not query_token:
-            query_token = _token_from_cookie_header(websocket.headers.get("cookie"))
-        if query_token:
-            authorization = f"Bearer {query_token}"
+    authorization = _resolve_authorization(websocket)
 
     auth_service = get_auth_service()
-    dev_bypass_user = resolve_dev_bypass_user(
-        str(
-            websocket.query_params.get("dev_bypass")
-            or websocket.headers.get("x-julia-dev-bypass")
-            or ""
-        ).strip()
-    )
+    dev_bypass_user = _resolve_dev_bypass(websocket)
     current_user: Dict[str, Any]
     try:
         current_user = auth_service.current_user(authorization)
     except PermissionError:
         if dev_bypass_user is None:
-            log_event(logger, "connector_ws_auth_rejected")
+            log_event(logger, "connector_ws_auth_rejected", request_id=connection_request_id)
             await websocket.close(code=4401)
             return
         current_user = dev_bypass_user
@@ -136,7 +179,12 @@ async def connector_ws_endpoint(websocket: WebSocket) -> None:
         manifest_endpoint=CONNECTOR_MANIFEST_PATH,
         invoke_endpoint=CONNECTOR_INVOKE_PATH,
     )
-    log_event(logger, "connector_ws_connected", protocol=protocol)
+    log_event(
+        logger,
+        "connector_ws_connected",
+        protocol=protocol,
+        request_id=connection_request_id,
+    )
     connector_service = get_connector_service()
 
     while True:

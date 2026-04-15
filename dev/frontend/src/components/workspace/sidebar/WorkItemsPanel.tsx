@@ -6,8 +6,10 @@ import { ConfirmDialog } from "@/components/common/ConfirmDialog";
 import { deleteWorkItem, listWorkItems, type WorkItemRecord } from "@/lib/api";
 import { sanitizeVisibleText } from "@/lib/publicText";
 import { toast } from "@/lib/toast";
+import { filterWorkItemsForProject } from "@/lib/workItemScope";
 import { OverviewOverlay } from "../OverviewOverlay";
 import { useWorkspaceHelpDetails } from "../useWorkspaceHelpDetails";
+import { useWorkspaceState } from "../WorkspaceStateContext";
 
 function formatTime(dateStr: string): string {
   try {
@@ -140,14 +142,6 @@ function RefreshIcon() {
   );
 }
 
-function ChevronDownIcon() {
-  return (
-    <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      <polyline points="6 9 12 15 18 9" />
-    </svg>
-  );
-}
-
 function WorkItemKindIcon({ kind }: { kind: string }) {
   switch (kind) {
     case "response":
@@ -205,6 +199,9 @@ interface DeleteDialogState {
 
 export function WorkItemsPanel() {
   const helpDetails = useWorkspaceHelpDetails();
+  const {
+    state: { currentProjectId },
+  } = useWorkspaceState();
   const [workItems, setWorkItems] = useState<WorkItemRecord[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -224,7 +221,10 @@ export function WorkItemsPanel() {
     setIsLoading(true);
     setError(null);
     try {
-      const response = await listWorkItems({ limit: 50 }, controller.signal);
+      const response = await listWorkItems(
+        { limit: 200, projectId: currentProjectId },
+        controller.signal,
+      );
       if (!controller.signal.aborted) {
         setWorkItems(response.work_items);
       }
@@ -238,7 +238,7 @@ export function WorkItemsPanel() {
         setIsLoading(false);
       }
     }
-  }, []);
+  }, [currentProjectId]);
 
   useEffect(() => {
     void loadWorkItems();
@@ -246,17 +246,18 @@ export function WorkItemsPanel() {
   }, [loadWorkItems]);
 
   const filtered = useMemo(() => {
+    const scopedItems = filterWorkItemsForProject(workItems, currentProjectId);
     if (!filter.trim()) {
-      return workItems;
+      return scopedItems;
     }
     const term = filter.trim().toLowerCase();
-    return workItems.filter((item) => {
+    return scopedItems.filter((item) => {
       const title = (item.title || "").toLowerCase();
       const kind = item.kind.toLowerCase();
       const summary = (item.summary || "").toLowerCase();
       return title.includes(term) || kind.includes(term) || summary.includes(term);
     });
-  }, [filter, workItems]);
+  }, [currentProjectId, filter, workItems]);
 
   const toggleSelection = useCallback((id: string) => {
     setSelectedIds((current) => {
@@ -291,7 +292,9 @@ export function WorkItemsPanel() {
     }
     setIsDeleting(true);
     try {
-      const results = await Promise.allSettled(deleteDialog.ids.map((id) => deleteWorkItem(id)));
+      const results = await Promise.allSettled(
+        deleteDialog.ids.map((id) => deleteWorkItem(id, { projectId: currentProjectId })),
+      );
       const deletedIds = deleteDialog.ids.filter((_, index) => results[index]?.status === "fulfilled");
       const failedCount = deleteDialog.ids.length - deletedIds.length;
 
@@ -319,7 +322,7 @@ export function WorkItemsPanel() {
     } finally {
       setIsDeleting(false);
     }
-  }, [deleteDialog, isDeleting]);
+  }, [currentProjectId, deleteDialog, isDeleting]);
 
   const allSelected = filtered.length > 0 && selectedIds.size === filtered.length;
   const selectedWorkItemDetails = selectedWorkItem
@@ -417,7 +420,9 @@ export function WorkItemsPanel() {
         ) : error ? (
           <div className="sidebar-empty sidebar-empty--error">{error}</div>
         ) : filtered.length === 0 ? (
-          <div className="sidebar-empty">{filter ? "No matching work items" : "No work items yet"}</div>
+          <div className="sidebar-empty">
+            {filter ? "No matching work items" : currentProjectId ? "No work items for this project yet" : "No work items yet"}
+          </div>
         ) : (
           <div className="grid grid-cols-1 gap-3">
             {filtered.map((item) => {

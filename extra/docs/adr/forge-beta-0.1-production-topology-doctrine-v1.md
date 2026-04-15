@@ -53,15 +53,16 @@ No second public frontend domain, public API domain, or public engine domain is 
 
 ## 3  Frozen Release Flow
 
-The initial release workflow is intentionally simple:
+The initial release workflow is intentionally simple, but it is now immutable:
 
 - Repository hosting is a **private GitHub repository**.
 - Production deploys come **only from `main`**.
 - Development work happens before merge.
-- Deployment is **manual**, initiated by the operator after `main` is updated.
-- The deploy action on the server is `docker compose -f docker-compose.prod.yml --env-file dev/deploy/.env.production up -d --build`.
+- Deployment is **manual**, initiated by the operator after a vetted `main` commit is tagged.
+- GitHub Actions publishes immutable container images plus a versioned release bundle for each deploy tag.
+- The deploy action on the server is `/srv/forge/bin/deploy-release.sh <release-tag>`.
 
-This is a launch contract, not an automation commitment. GitHub Actions or CD automation may be added later, but beta 0.1 does not depend on them.
+This is a launch contract, not a full continuous-deployment commitment. The operator still promotes releases manually, but production no longer rebuilds from a mutable checkout.
 
 ---
 
@@ -84,7 +85,7 @@ The secrets matrix is frozen by system:
 
 | System | Required secrets or credentials | Notes |
 |---|---|---|
-| GitHub | private repo access key or operator credentials | Needed for pulling the private repository onto the server |
+| GitHub | release-download token and package-read token | Needed for downloading immutable release bundles and pulling GHCR images onto the server |
 | Supabase | `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Required for production auth and account authority |
 | Supabase SMTP | SMTP host, port, username, password, sender email | Required before public traffic for auth emails |
 | Google Cloud | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Conditional only; ships in beta 0.1 if ready before the auth gate closes |
@@ -135,7 +136,7 @@ This doctrine is frozen in the repository through:
 
 - [x] One public origin is frozen at `https://forgefora.com`.
 - [x] Reverse-proxy path ownership is frozen for `/`, `/api`, `/ws`, and `/opencode`.
-- [x] Manual deploy from `main` is frozen as the initial release flow.
+- [x] Manual promotion of tagged immutable releases is frozen as the initial release flow.
 - [x] Private GitHub bootstrap path is frozen.
 - [x] DigitalOcean is frozen as the first host.
 - [x] Ubuntu 24.04 + Docker + Docker Compose + Caddy is frozen.

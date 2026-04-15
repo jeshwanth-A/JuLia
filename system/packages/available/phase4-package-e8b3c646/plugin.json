@@ -1,0 +1,29 @@
+{
+  "id": "phase4-package-e8b3c646",
+  "name": "Phase 4 Package",
+  "version": "0.1.0",
+  "description": "Phase 4 commerce test package",
+  "type": "tool",
+  "author": "e98503f8-a3ad-4d65-b1b3-ba04de8903d8",
+  "entry": "main.py",
+  "auto_install": false,
+  "removable": true,
+  "requires": [],
+  "python_requires": [],
+  "settings": {},
+  "hooks": {},
+  "overrides": {},
+  "icon": "",
+  "price_cents": 1500,
+  "currency": "usd",
+  "download_url": "",
+  "marketplace": {
+    "price_cents": 1500,
+    "currency": "usd",
+    "download_url": "",
+    "uploaded_by": "e98503f8-a3ad-4d65-b1b3-ba04de8903d8",
+    "uploaded_at": "2026-04-13T05:42:45+00:00",
+    "signature_sha256": "f378daadefb3c2a22575a4c91deb934f9d260637a02950368353e6cdef60bb44",
+    "compatibility": {}
+  }
+}

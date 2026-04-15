@@ -5,6 +5,12 @@ import pytest
 from tools.runtime.tool_manager import ToolManager
 
 
+def _manager_with_tool_permissions(tmp_path) -> ToolManager:
+    manager = ToolManager(working_dir=tmp_path)
+    manager.settings_registry.set("plugin.tools.permissions", {"*": "allow"})
+    return manager
+
+
 def _register_demo_tool(manager: ToolManager, *, multiplier: int) -> None:
     manager.execute(
         "register_tool",
@@ -26,7 +32,7 @@ def _register_demo_tool(manager: ToolManager, *, multiplier: int) -> None:
 
 def test_register_execute_dynamic_tool(monkeypatch: pytest.MonkeyPatch, tmp_path) -> None:
     monkeypatch.setenv("JULIA_ENABLE_UNSAFE_LOCAL_SANDBOX", "1")
-    manager = ToolManager(working_dir=tmp_path)
+    manager = _manager_with_tool_permissions(tmp_path)
 
     _register_demo_tool(manager, multiplier=2)
     result = manager.execute("dynamic_demo", {"value": 7})
@@ -35,7 +41,7 @@ def test_register_execute_dynamic_tool(monkeypatch: pytest.MonkeyPatch, tmp_path
 
 def test_dynamic_tool_persists_and_reloads(monkeypatch: pytest.MonkeyPatch, tmp_path) -> None:
     monkeypatch.setenv("JULIA_ENABLE_UNSAFE_LOCAL_SANDBOX", "1")
-    manager = ToolManager(working_dir=tmp_path)
+    manager = _manager_with_tool_permissions(tmp_path)
     _register_demo_tool(manager, multiplier=3)
 
     reloaded = ToolManager(working_dir=tmp_path)
@@ -47,7 +53,7 @@ def test_dynamic_tool_overwrite_replaces_handler(
     monkeypatch: pytest.MonkeyPatch, tmp_path
 ) -> None:
     monkeypatch.setenv("JULIA_ENABLE_UNSAFE_LOCAL_SANDBOX", "1")
-    manager = ToolManager(working_dir=tmp_path)
+    manager = _manager_with_tool_permissions(tmp_path)
     _register_demo_tool(manager, multiplier=2)
     first = manager.execute("dynamic_demo", {"value": 4})
     assert first["result"] == 8
@@ -58,7 +64,7 @@ def test_dynamic_tool_overwrite_replaces_handler(
 
 
 def test_dynamic_tool_cannot_overwrite_builtin(tmp_path) -> None:
-    manager = ToolManager(working_dir=tmp_path)
+    manager = _manager_with_tool_permissions(tmp_path)
     with pytest.raises(ValueError, match="Cannot overwrite builtin tool"):
         manager.execute(
             "register_tool",

@@ -6,6 +6,7 @@ import uuid
 import pytest
 from fastapi.testclient import TestClient
 
+from dev.backend import main as backend_main
 from dev.backend.main import app
 
 
@@ -36,6 +37,57 @@ def test_health_endpoint() -> None:
     assert response.json().get("status") == "ok"
 
 
+def test_ready_endpoint_reports_dependencies_and_slos() -> None:
+    response = client.get("/ready", headers={"X-Request-ID": "req-ready-smoke"})
+    assert response.status_code == 200
+    assert response.headers.get("X-Request-ID") == "req-ready-smoke"
+    payload = response.json()
+    assert payload.get("status") == "ok"
+    assert payload.get("ready") is True
+    assert isinstance(payload.get("dependencies"), dict)
+    assert isinstance(payload.get("slo"), dict)
+    assert "availability_target_percent" in payload["slo"]
+
+
+def test_metrics_endpoint_exposes_prometheus_metrics() -> None:
+    response = client.get("/metrics")
+    assert response.status_code == 200
+    assert "forge_api_requests_total" in response.text
+    assert "forge_api_request_duration_seconds_bucket" in response.text
+    assert "forge_dependency_health" in response.text
+
+
+def test_error_payloads_echo_request_id() -> None:
+    response = client.get("/api/models", headers={"X-Request-ID": "req-auth-error"})
+    assert response.status_code == 401
+    assert response.headers.get("X-Request-ID") == "req-auth-error"
+    payload = response.json()
+    assert payload.get("request_id") == "req-auth-error"
+    assert payload.get("error", {}).get("request_id") == "req-auth-error"
+
+
+def test_ready_endpoint_fails_when_production_dependencies_are_missing(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("JULIA_ENV", "production")
+    monkeypatch.delenv("SUPABASE_URL", raising=False)
+    monkeypatch.delenv("NEXT_PUBLIC_SUPABASE_URL", raising=False)
+    monkeypatch.delenv("SUPABASE_SERVICE_ROLE_KEY", raising=False)
+    monkeypatch.delenv("SUPABASE_SERVICE_KEY", raising=False)
+    monkeypatch.delenv("SUPABASE_ANON_KEY", raising=False)
+    monkeypatch.delenv("NEXT_PUBLIC_SUPABASE_ANON_KEY", raising=False)
+    monkeypatch.delenv("JULIA_SMTP_HOST", raising=False)
+    monkeypatch.delenv("JULIA_SMTP_FROM_EMAIL", raising=False)
+
+    response = client.get("/ready")
+    assert response.status_code == 503
+    payload = response.json()
+    assert payload.get("status") == "fail"
+    assert payload.get("ready") is False
+    assert payload.get("dependencies", {}).get("persistence", {}).get("status") == "fail"
+    assert payload.get("dependencies", {}).get("smtp", {}).get("status") == "fail"
+
+
 def test_models_endpoint_requires_auth_without_dev_mode(monkeypatch) -> None:
     monkeypatch.delenv("JULIA_DEV_MODE", raising=False)
     response = client.get("/api/models")
@@ -62,6 +114,51 @@ def test_models_endpoint_rejects_dev_bypass_when_dev_mode_disabled(
     monkeypatch.setenv("JULIA_AUTH_MODE", "supabase")
     response = client.get("/api/models", headers={"X-Julia-Dev-Bypass": "1"})
     assert response.status_code == 401
+
+
+def test_models_endpoint_ignores_dev_bypass_header_and_cookie_in_production(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("JULIA_ENV", "production")
+    monkeypatch.setenv("JULIA_DEV_MODE", "1")
+    monkeypatch.setenv("JULIA_AUTH_MODE", "supabase")
+    client.cookies.set("julia_dev_bypass", "developer")
+
+    response = client.get("/api/models", headers={"X-Julia-Dev-Bypass": "1"})
+
+    assert response.status_code == 401
+
+
+def test_auth_me_ignores_dev_bypass_header_and_cookie_in_production(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("JULIA_ENV", "production")
+    monkeypatch.setenv("JULIA_DEV_MODE", "1")
+    monkeypatch.setenv("JULIA_AUTH_MODE", "supabase")
+    client.cookies.set("julia_dev_bypass", "developer")
+
+    response = client.get("/api/auth/me", headers={"X-Julia-Dev-Bypass": "1"})
+
+    assert response.status_code == 401
+
+
+def test_openapi_does_not_expose_dev_bypass_header() -> None:
+    paths = app.openapi()["paths"]
+
+    for path, method in (("/api/models", "get"), ("/api/auth/me", "get")):
+        parameters = paths[path][method].get("parameters", [])
+        assert all(
+            parameter.get("name") != "X-Julia-Dev-Bypass"
+            for parameter in parameters
+        )
+
+
+def test_production_cors_headers_do_not_advertise_dev_bypass(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("JULIA_ENV", "production")
+
+    assert "X-Julia-Dev-Bypass" not in backend_main._allowed_cors_headers()
 
 
 def test_models_endpoint_accepts_valid_bearer_token() -> None:

@@ -134,7 +134,7 @@ FORGE_API_PREFIX: str = "/api"
 FORGE_WS_PREFIX: str = "/ws"
 FORGE_ENGINE_PROXY_PREFIX: str = "/opencode"
 
-FORGE_RELEASE_WORKFLOW: str = "manual_from_main"
+FORGE_RELEASE_WORKFLOW: str = "tagged_release_bundle"
 FORGE_RELEASE_BRANCH: str = "main"
 FORGE_REPOSITORY_VISIBILITY: str = "private_github"
 
@@ -174,9 +174,12 @@ FORGE_TLS_PROVIDER: str = "lets_encrypt"
 FORGE_TLS_TERMINATOR: str = "caddy"
 
 FORGE_SERVER_ROOT: str = "/srv/forge"
-FORGE_SERVER_APP_DIR: str = f"{FORGE_SERVER_ROOT}/app"
+FORGE_SERVER_RELEASES_DIR: str = f"{FORGE_SERVER_ROOT}/releases"
+FORGE_SERVER_CURRENT_DIR: str = f"{FORGE_SERVER_ROOT}/current"
 FORGE_SERVER_CONFIG_DIR: str = f"{FORGE_SERVER_ROOT}/config"
 FORGE_SERVER_BACKUP_DIR: str = f"{FORGE_SERVER_ROOT}/backups"
+FORGE_SERVER_STATE_DIR: str = f"{FORGE_SERVER_ROOT}/state"
+FORGE_SERVER_BIN_DIR: str = f"{FORGE_SERVER_ROOT}/bin"
 
 FORGE_DOCKER_VOLUMES: tuple[str, ...] = (
     "caddy_data",

@@ -29,8 +29,6 @@ LEGACY_SETTING_KEYS: Set[str] = {
     "accent_color",
     "theme",
     "model",
-    "codex_lb_api_key",
-    "codex_lb_base_url",
     "nvidia_api_key",
     "nvidia_base_url",
     "netmind_api_key",
@@ -69,8 +67,13 @@ class SettingsService:
     def __init__(self) -> None:
         self.persistence = PersistenceService()
 
+    @staticmethod
+    def _runtime(user_id: str | None = None) -> Any:
+        token = str(user_id or "").strip()
+        return get_runtime(user_id=token or None)
+
     def get_settings(self, user_id: str) -> Dict[str, Any]:
-        runtime = get_runtime()
+        runtime = self._runtime(user_id)
         with runtime.lock:
             defaults = runtime.settings_registry.load()
             stored = self.persistence.get_user_settings(user_id)
@@ -79,7 +82,7 @@ class SettingsService:
             return _deep_merge(defaults, stored)
 
     def get_schema(self) -> Dict[str, Any]:
-        runtime = get_runtime()
+        runtime = self._runtime()
         with runtime.lock:
             runtime.plugin_manager.discover()
             return {"schema": runtime.plugin_manager.get_settings_schema()}
@@ -88,7 +91,7 @@ class SettingsService:
         if not isinstance(changes, dict):
             raise ValueError("settings payload must be an object.")
 
-        runtime = get_runtime()
+        runtime = self._runtime(user_id)
         with runtime.lock:
             defaults = runtime.settings_registry.load()
             stored = self.persistence.get_user_settings(user_id)
@@ -107,7 +110,7 @@ class SettingsService:
             return merged
 
     def reset_settings(self, user_id: str) -> Dict[str, Any]:
-        runtime = get_runtime()
+        runtime = self._runtime(user_id)
         with runtime.lock:
             payload = runtime.settings_registry.default_payload()
             runtime.settings_registry.save(payload)

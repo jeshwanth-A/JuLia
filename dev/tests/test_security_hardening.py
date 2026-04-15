@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import subprocess
+from pathlib import Path
 
 import pytest
 
@@ -10,6 +11,10 @@ from dev.backend.services.auth_service import AuthService
 from system.packages.plugin_manager import PluginManager
 from system.kernel.sandbox import SandboxManager
 from tools.runtime.tool_manager import ToolManager
+
+ROOT = Path(__file__).resolve().parents[1]
+if not (ROOT / "dev" / "backend").exists():
+    ROOT = ROOT.parent
 
 
 @pytest.fixture(autouse=True)
@@ -50,6 +55,19 @@ def test_password_reset_revokes_existing_sessions() -> None:
         service.current_user(f"Bearer {access_token}")
     with pytest.raises(PermissionError, match="Invalid or expired token"):
         service.refresh(refresh_token)
+
+
+def test_auth_state_is_not_persisted_to_local_json(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path,
+) -> None:
+    state_file = tmp_path / "auth-state.json"
+    monkeypatch.setenv("JULIA_AUTH_STATE_FILE", str(state_file))
+
+    service = AuthService()
+    service.signup("no-file@example.com", "password123", "No File User")
+
+    assert state_file.exists() is False
 
 
 def test_sandbox_execution_disabled_without_explicit_opt_in(
@@ -131,3 +149,21 @@ def test_plugin_manager_detects_dependency_cycles(tmp_path) -> None:
 
     assert manager.load("alpha") is False
     assert "Circular plugin dependency detected" in manager.last_errors.get("alpha", "")
+
+
+def test_frontend_and_engine_images_run_as_unprivileged_users() -> None:
+    frontend = (ROOT / "dev" / "frontend" / "Dockerfile").read_text(encoding="utf-8")
+    engine = (ROOT / "dev" / "engine" / "Dockerfile").read_text(encoding="utf-8")
+
+    assert "USER julia" in frontend
+    assert "USER julia" in engine
+    assert "npm ci --omit=dev" in frontend
+    assert "bun install --frozen-lockfile --production" in engine
+
+
+def test_web_and_engine_compose_drop_extra_runtime_privileges() -> None:
+    for path in ("docker-compose.yml", "docker-compose.prod.yml"):
+        text = (ROOT / path).read_text(encoding="utf-8")
+        assert "cap_drop:" in text
+        assert "no-new-privileges:true" in text
+        assert "read_only: true" in text

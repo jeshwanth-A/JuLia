@@ -9,13 +9,25 @@ from fastapi.concurrency import run_in_threadpool
 from urllib.parse import unquote
 
 from dev.backend.runtime import get_runtime
-from dev.backend.services.auth_service import resolve_dev_bypass_user
+from dev.backend.services.auth_service import (
+    DEV_BYPASS_HEADER_NAME,
+    DEV_BYPASS_QUERY_PARAM,
+    is_production_mode,
+    resolve_dev_bypass_user,
+)
 from dev.backend.services.container import (
     get_agent_service,
     get_auth_service,
     get_model_service,
 )
-from system.kernel.logging import get_logger, log_event
+from system.kernel.logging import (
+    REQUEST_ID_HEADER,
+    bind_log_context,
+    ensure_request_id,
+    get_logger,
+    log_event,
+)
+from system.kernel.query_scope import resolve_query_scopes
 
 
 SUPPORTED_PROTOCOL_VERSIONS = {"1.0", "1.1"}
@@ -51,6 +63,40 @@ def _token_from_cookie_header(raw_cookie_header: str | None) -> str:
     return ""
 
 
+def _resolve_authorization(websocket: WebSocket) -> str | None:
+    authorization = websocket.headers.get("authorization")
+    if authorization:
+        return authorization
+
+    cookie_token = _token_from_cookie_header(websocket.headers.get("cookie"))
+    if cookie_token:
+        return f"Bearer {cookie_token}"
+
+    query_token = str(
+        websocket.query_params.get("token")
+        or websocket.query_params.get("access_token")
+        or ""
+    ).strip()
+    if not query_token:
+        return None
+    if is_production_mode():
+        log_event(logger, "ws_query_token_rejected")
+        return None
+    return f"Bearer {query_token}"
+
+
+def _resolve_dev_bypass(websocket: WebSocket) -> dict[str, object] | None:
+    if is_production_mode():
+        return None
+    return resolve_dev_bypass_user(
+        str(
+            websocket.query_params.get(DEV_BYPASS_QUERY_PARAM)
+            or websocket.headers.get(DEV_BYPASS_HEADER_NAME)
+            or ""
+        ).strip()
+    )
+
+
 async def _send_event(
     websocket: WebSocket,
     *,
@@ -62,48 +108,41 @@ async def _send_event(
 
 
 async def agent_ws_endpoint(websocket: WebSocket) -> None:
+    request_id = ensure_request_id(
+        websocket.headers.get(REQUEST_ID_HEADER)
+        or str(websocket.query_params.get("request_id") or "").strip()
+    )
+    bind_log_context(
+        request_id=request_id,
+        transport="websocket",
+        path=websocket.url.path,
+    )
     protocol = str(
         websocket.query_params.get("protocol")
         or websocket.headers.get("x-julia-ws-protocol")
         or DEFAULT_PROTOCOL_VERSION
     ).strip()
     if protocol not in SUPPORTED_PROTOCOL_VERSIONS:
-        log_event(logger, "ws_protocol_rejected", protocol=protocol)
+        log_event(logger, "ws_protocol_rejected", protocol=protocol, request_id=request_id)
         await websocket.close(code=4400)
         return
 
-    authorization = websocket.headers.get("authorization")
-    if not authorization:
-        query_token = str(
-            websocket.query_params.get("token")
-            or websocket.query_params.get("access_token")
-            or ""
-        ).strip()
-        if not query_token:
-            query_token = _token_from_cookie_header(websocket.headers.get("cookie"))
-        if query_token:
-            authorization = f"Bearer {query_token}"
+    authorization = _resolve_authorization(websocket)
     auth_service = get_auth_service()
-    dev_bypass_user = resolve_dev_bypass_user(
-        str(
-            websocket.query_params.get("dev_bypass")
-            or websocket.headers.get("x-julia-dev-bypass")
-            or ""
-        ).strip()
-    )
+    dev_bypass_user = _resolve_dev_bypass(websocket)
     current_user = dev_bypass_user
     try:
         if current_user is None:
             current_user = auth_service.current_user(authorization)
     except PermissionError:
         if dev_bypass_user is None:
-            log_event(logger, "ws_auth_rejected")
+            log_event(logger, "ws_auth_rejected", request_id=request_id)
             await websocket.close(code=4401)
             return
         current_user = dev_bypass_user
 
     await websocket.accept()
-    log_event(logger, "ws_connected", protocol=protocol)
+    log_event(logger, "ws_connected", protocol=protocol, request_id=request_id)
     agent_service = get_agent_service()
     model_service = get_model_service()
     last_mesh_revision = -1
@@ -203,6 +242,16 @@ async def agent_ws_endpoint(websocket: WebSocket) -> None:
             ),
             "session_overrides": session_overrides,
         }
+        memory_scope, access_scope = resolve_query_scopes(
+            memory_scope=payload.get("memory_scope"),
+            access_scope=payload.get("access_scope"),
+            context=context,
+            session_overrides=session_overrides,
+        )
+        context["memory_scope"] = memory_scope
+        context["access_scope"] = access_scope
+        session_overrides["memory_scope"] = memory_scope
+        session_overrides["access_scope"] = access_scope
         raw_parts = payload.get("parts")
         if isinstance(raw_parts, list) and raw_parts:
             context["attachment_parts"] = [

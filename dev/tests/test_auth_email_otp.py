@@ -25,6 +25,7 @@ def _reset_auth_and_persistence(
 ):
     monkeypatch.setenv("JULIA_AUTH_MODE", "mock")
     monkeypatch.setenv("JULIA_AUTH_DEBUG_EMAIL_OTP", "1")
+    monkeypatch.setenv("JULIA_PERSISTENCE_MODE", "memory")
     monkeypatch.setenv("JULIA_AUTH_STATE_FILE", str(tmp_path / "auth_state.json"))
     monkeypatch.setenv(
         "JULIA_PERSISTENCE_STATE_FILE",
@@ -77,6 +78,7 @@ def test_signup_email_code_toggle_can_be_disabled_from_settings() -> None:
         runtime.settings_registry.save(payload)
 
     email = f"signup-no-otp-{uuid.uuid4().hex[:8]}@example.com"
+    username = f"no-otp-{uuid.uuid4().hex[:8]}"
 
     signup = client.post(
         "/api/auth/signup",
@@ -84,7 +86,7 @@ def test_signup_email_code_toggle_can_be_disabled_from_settings() -> None:
             "email": email,
             "password": "password123",
             "name": "No OTP User",
-            "username": "no-otp-user",
+            "username": username,
         },
     )
 
@@ -100,6 +102,7 @@ def test_signup_email_code_challenge_and_verification(
 ) -> None:
     monkeypatch.setenv("JULIA_AUTH_REQUIRE_SIGNUP_EMAIL_OTP", "1")
     email = f"otp-signup-{uuid.uuid4().hex[:8]}@example.com"
+    username = f"otp-user-{uuid.uuid4().hex[:8]}"
 
     signup = client.post(
         "/api/auth/signup",
@@ -107,7 +110,7 @@ def test_signup_email_code_challenge_and_verification(
             "email": email,
             "password": "password123",
             "name": "OTP User",
-            "username": "otp-user",
+            "username": username,
         },
     )
     assert signup.status_code == 200
@@ -115,7 +118,7 @@ def test_signup_email_code_challenge_and_verification(
     assert signup_payload.get("email_otp_required") is True
     assert signup_payload.get("challenge_mode") == "signup"
     assert signup_payload.get("access_token") == ""
-    assert signup_payload.get("user", {}).get("username") == "otp-user"
+    assert signup_payload.get("user", {}).get("username") == username
 
     verify = client.post(
         "/api/auth/signup/verify-email-code",
@@ -125,14 +128,19 @@ def test_signup_email_code_challenge_and_verification(
             "email": email,
             "password": "password123",
             "name": "OTP User",
-            "username": "otp-user",
+            "username": username,
         },
     )
     assert verify.status_code == 200
     verify_payload = verify.json()
     assert str(verify_payload.get("access_token", "")).strip()
     assert verify_payload.get("user", {}).get("email") == email
-    assert verify_payload.get("user", {}).get("username") == "otp-user"
+    assert verify_payload.get("user", {}).get("username") == username
+
+    headers = {"Authorization": f"Bearer {verify_payload['access_token']}"}
+    profile = client.get("/api/account/profile", headers=headers)
+    assert profile.status_code == 200
+    assert profile.json()["username"] == username
 
 
 def test_login_email_code_challenge_when_toggle_enabled(
@@ -140,6 +148,7 @@ def test_login_email_code_challenge_when_toggle_enabled(
 ) -> None:
     monkeypatch.setenv("JULIA_AUTH_REQUIRE_SIGNUP_EMAIL_OTP", "0")
     email = f"otp-login-{uuid.uuid4().hex[:8]}@example.com"
+    username = f"otp-login-{uuid.uuid4().hex[:8]}"
 
     signup = client.post(
         "/api/auth/signup",
@@ -147,7 +156,7 @@ def test_login_email_code_challenge_when_toggle_enabled(
             "email": email,
             "password": "password123",
             "name": "OTP Login User",
-            "username": "otp-login",
+            "username": username,
         },
     )
     assert signup.status_code == 200

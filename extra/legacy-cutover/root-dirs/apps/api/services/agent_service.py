@@ -32,9 +32,14 @@ from system.contracts.response_interaction_v1 import (
 from system.contracts.turn_state_v1 import TurnStatus
 from system.kernel.presentation_composer import PresentationComposer
 from system.kernel.proposal_manager import ProposalManager
+from system.kernel.query_scope import normalize_access_scope, normalize_memory_scope
 from system.kernel.task_graph_service import TaskGraphService
 from system.kernel.turn_kernel import TurnKernel
 from system.kernel.turn_orchestrator import TurnOrchestrator
+from system.storage.context_store import (
+    ContextStore,
+    extract_project_id_from_storage_ref,
+)
 
 _MODEL_MUTATING_TOOLS = {
     "set_parameter",
@@ -382,6 +387,29 @@ class AgentService:
         self._turn_orchestrator = existing
         return existing
 
+    def _work_item_context_store(
+        self,
+        runtime: Any,
+        *,
+        project_id: Any = None,
+        work_item_ref: Any = None,
+    ) -> Any:
+        base_store = getattr(getattr(runtime, "tool_manager", None), "context_store", None)
+        if base_store is None:
+            return None
+        effective_project_id = (
+            extract_project_id_from_storage_ref(work_item_ref)
+            or _optional_text(project_id)
+            or None
+        )
+        base_project_id = _optional_text(getattr(base_store, "project_id", None)) or None
+        if base_project_id == effective_project_id:
+            return base_store
+        root = getattr(base_store, "root", None)
+        if root is None:
+            return base_store
+        return ContextStore(root=root, project_id=effective_project_id)
+
     def _agent_context_from_payload(
         self,
         payload: Dict[str, Any],
@@ -424,6 +452,26 @@ class AgentService:
                 context_payload.get("query_mode")
                 or _mapping_to_dict(context_payload.get("session_overrides")).get(
                     "query_mode"
+                )
+            ),
+        )
+        setattr(
+            agent_context,
+            "memory_scope",
+            normalize_memory_scope(
+                context_payload.get("memory_scope")
+                or _mapping_to_dict(context_payload.get("session_overrides")).get(
+                    "memory_scope"
+                )
+            ),
+        )
+        setattr(
+            agent_context,
+            "access_scope",
+            normalize_access_scope(
+                context_payload.get("access_scope")
+                or _mapping_to_dict(context_payload.get("session_overrides")).get(
+                    "access_scope"
                 )
             ),
         )
@@ -794,6 +842,12 @@ class AgentService:
         query_mode = _normalize_query_mode(
             raw_output.get("query_mode") or existing_metadata.get("query_mode")
         )
+        memory_scope = normalize_memory_scope(
+            raw_output.get("memory_scope") or existing_metadata.get("memory_scope")
+        )
+        access_scope = normalize_access_scope(
+            raw_output.get("access_scope") or existing_metadata.get("access_scope")
+        )
         requires_approval = bool(
             governance_requirement.get("requires_proposal", False)
         ) and not bool(governance_requirement.get("scope_satisfied", False))
@@ -1063,6 +1117,8 @@ class AgentService:
                 "route_candidates": [dict(item) for item in route_candidates],
                 "execution_mode": base_state.get("execution_mode"),
                 "query_mode": query_mode,
+                "memory_scope": memory_scope,
+                "access_scope": access_scope,
                 "interaction_phase": interaction_phase,
                 "manual_preflight": manual_preflight,
                 "governance_requirement": dict(governance_requirement),
@@ -1141,7 +1197,6 @@ class AgentService:
         work_item_id: str | None = None,
     ) -> Dict[str, Any]:
         turn_kernel = self._turn_kernel_for_runtime(runtime)
-        context_store = getattr(runtime.tool_manager, "context_store", None)
         resolved_turn = (
             turn_kernel.get_turn(session_id, str(turn_id))
             if _optional_text(turn_id)
@@ -1161,6 +1216,10 @@ class AgentService:
             _optional_text(turn_outcome.get("work_item_ref")) or None
         )
         work_item = None
+        context_store = self._work_item_context_store(
+            runtime,
+            work_item_ref=resolved_work_item_ref,
+        )
         getter = getattr(context_store, "get_work_item", None)
         if callable(getter) and resolved_work_item_id:
             work_item = getter(resolved_work_item_id)
@@ -1191,6 +1250,11 @@ class AgentService:
                     _optional_text(continuity.get("latest_work_item_ref")) or None
                 )
         if work_item is None and callable(getter) and resolved_work_item_id:
+            context_store = self._work_item_context_store(
+                runtime,
+                work_item_ref=resolved_work_item_ref,
+            )
+            getter = getattr(context_store, "get_work_item", None)
             work_item = getter(resolved_work_item_id)
             if work_item is not None and not resolved_work_item_ref:
                 resolved_work_item_ref = (
@@ -1227,7 +1291,10 @@ class AgentService:
         work_item_ref: str | None,
         interaction: Dict[str, Any],
     ) -> None:
-        context_store = getattr(runtime.tool_manager, "context_store", None)
+        context_store = self._work_item_context_store(
+            runtime,
+            work_item_ref=work_item_ref,
+        )
         updater = getattr(context_store, "update_work_item", None)
         if callable(updater) and work_item_id:
             updater(work_item_id, response_interaction=dict(interaction))
@@ -1689,6 +1756,12 @@ class AgentService:
             "session_id": applied.get("session_id"),
             "work_item_id": source_work_item_id,
             "query_mode": _normalize_query_mode(interaction_metadata.get("query_mode")),
+            "memory_scope": normalize_memory_scope(
+                interaction_metadata.get("memory_scope")
+            ),
+            "access_scope": normalize_access_scope(
+                interaction_metadata.get("access_scope")
+            ),
             "manual_preflight_applied": bool(
                 interaction_metadata.get("manual_preflight")
             ),
@@ -1709,6 +1782,12 @@ class AgentService:
                     "execution_mode": _normalize_execution_mode(
                         interaction_metadata.get("execution_mode")
                         or state.get("execution_mode")
+                    ),
+                    "memory_scope": normalize_memory_scope(
+                        interaction_metadata.get("memory_scope")
+                    ),
+                    "access_scope": normalize_access_scope(
+                        interaction_metadata.get("access_scope")
                     ),
                 }
             ),

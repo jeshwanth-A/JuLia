@@ -5,8 +5,16 @@ services:
     build:
       context: .
       dockerfile: dev/engine/Dockerfile
+    cap_drop:
+      - ALL
     ports:
       - "4096:4096"
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /tmp
+      - /home/julia/.local/share/opencode
     healthcheck:
       test:
         - CMD
@@ -56,6 +64,8 @@ services:
         NEXT_PUBLIC_OPENCODE_URL: http://localhost:4096
         NEXT_PUBLIC_SITE_URL: http://localhost:3000
         NEXT_PUBLIC_JULIA_DEV_MODE: "true"
+    cap_drop:
+      - ALL
     depends_on:
       api:
         condition: service_healthy
@@ -71,6 +81,11 @@ services:
       NEXT_PUBLIC_JULIA_DEV_MODE: "true"
     ports:
       - "3000:3000"
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /tmp
     healthcheck:
       test:
         - CMD

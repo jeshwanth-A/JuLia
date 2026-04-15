@@ -84,7 +84,9 @@ class RouteCandidateRecord:
             "is_external": bool(self.is_external),
             "cost_hint": str(self.cost_hint or ""),
             "privacy_hint": str(self.privacy_hint or ""),
-            "tool_names": [str(item).strip() for item in self.tool_names if str(item).strip()],
+            "tool_names": [
+                str(item).strip() for item in self.tool_names if str(item).strip()
+            ],
             "metadata": dict(self.metadata),
         }
 
@@ -146,8 +148,6 @@ ORCHESTRATION_SCHEMA_NAMES_V1 = {
     "execution_scope": "execution_scope_v1",
     "task_graph": "task_graph_v1",
     "response_envelope": "response_envelope_v1",
-    "response_interaction": "response_interaction_v1",
-    "response_bar_view": "response_bar_view_v1",
     "public_step_summary": "public_step_summary_v1",
 }
 

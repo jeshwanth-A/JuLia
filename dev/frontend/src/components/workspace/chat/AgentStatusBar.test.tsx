@@ -14,11 +14,11 @@ const openCodeContextMock = vi.hoisted(() => ({
     parts: new Map<string, Array<{ type: string; tokens?: { input: number; output: number } }>>(),
     streaming: false,
     currentAgent: "build",
-    currentModel: "codex-lb/gpt-5.4",
+    currentModel: "openai/gpt-5",
     currentVariant: "medium",
     agents: [{ name: "build" }, { name: "plan" }],
-    models: [{ id: "gpt-5.4", providerID: "codex-lb" }],
-    supportedModels: [{ id: "gpt-5.4", providerID: "codex-lb" }],
+    models: [{ id: "gpt-5", providerID: "openai" }],
+    supportedModels: [{ id: "gpt-5", providerID: "openai" }],
     sessions: [{ id: "session-1", title: "Test Session" }],
     session: { id: "session-1", title: "Test Session" },
     needsProviderSetup: false,
@@ -85,6 +85,6 @@ describe("AgentStatusBar — Forge-first contract", () => {
     openCodeContextMock.state.connected = true;
     render(<AgentStatusBar />);
 
-    expect(screen.getByText("gpt-5.4 · Codex LB")).toBeInTheDocument();
+    expect(screen.getByText("gpt-5 · OpenAI")).toBeInTheDocument();
   });
 });

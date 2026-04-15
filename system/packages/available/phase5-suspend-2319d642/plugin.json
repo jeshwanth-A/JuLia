@@ -1,0 +1,29 @@
+{
+  "id": "phase5-suspend-2319d642",
+  "name": "Phase 5 Package",
+  "version": "0.1.0",
+  "description": "A Phase 5 marketplace trust backend test package.",
+  "type": "tool",
+  "author": "ef1ac3cf-0181-4e06-9212-005d6311b024",
+  "entry": "main.py",
+  "auto_install": false,
+  "removable": true,
+  "requires": [],
+  "python_requires": [],
+  "settings": {},
+  "hooks": {},
+  "overrides": {},
+  "icon": "",
+  "price_cents": 1500,
+  "currency": "usd",
+  "download_url": "",
+  "marketplace": {
+    "price_cents": 1500,
+    "currency": "usd",
+    "download_url": "",
+    "uploaded_by": "ef1ac3cf-0181-4e06-9212-005d6311b024",
+    "uploaded_at": "2026-04-13T06:22:19+00:00",
+    "signature_sha256": "f378daadefb3c2a22575a4c91deb934f9d260637a02950368353e6cdef60bb44",
+    "compatibility": {}
+  }
+}

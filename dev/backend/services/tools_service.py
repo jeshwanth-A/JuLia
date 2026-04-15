@@ -5,6 +5,8 @@ from __future__ import annotations
 from typing import Any, Dict
 
 from dev.backend.runtime import get_runtime
+from dev.backend.services.marketplace_account_service import get_scoped_tool_manager
+from dev.backend.services.persistence_service import PersistenceService
 from tools.runtime.tool_manager import ToolManager
 
 
@@ -13,11 +15,75 @@ def _normalize_project_id(project_id: Any) -> str | None:
     return token or None
 
 
+def _normalize_user_id(user_id: Any) -> str | None:
+    token = str(user_id or "").strip()
+    return token or None
+
+
 class ToolsService:
-    def _tool_manager(
-        self, runtime: Any, *, project_id: str | None = None
-    ) -> ToolManager:
+    def __init__(self) -> None:
+        self._persistence = PersistenceService()
+
+    def _runtime(
+        self,
+        *,
+        user_id: str | None = None,
+        project_id: str | None = None,
+    ) -> Any:
+        normalized_user_id = _normalize_user_id(user_id)
+        normalized_project_id = _normalize_project_id(project_id)
+        try:
+            return get_runtime(
+                user_id=normalized_user_id,
+                project_id=normalized_project_id,
+            )
+        except TypeError as exc:
+            detail = str(exc)
+            if "unexpected keyword" not in detail and "positional argument" not in detail:
+                raise
+            return get_runtime()
+
+    def _ensure_project_access(
+        self,
+        *,
+        user_id: str | None = None,
+        project_id: str | None = None,
+    ) -> None:
+        effective_user_id = _normalize_user_id(user_id)
         effective_project_id = _normalize_project_id(project_id)
+        if effective_user_id is None or effective_project_id is None:
+            return
+        owner_id = self._persistence.find_project_owner(effective_project_id)
+        if owner_id is not None and owner_id != effective_user_id:
+            raise KeyError(f"Unknown project '{effective_project_id}'")
+
+    def _tool_manager(
+        self,
+        runtime: Any,
+        *,
+        user_id: str | None = None,
+        project_id: str | None = None,
+    ) -> ToolManager:
+        effective_user_id = _normalize_user_id(user_id)
+        effective_project_id = _normalize_project_id(project_id)
+        if effective_user_id is not None:
+            if (
+                getattr(runtime, "user_id", None) == effective_user_id
+                and getattr(runtime, "project_id", None) == effective_project_id
+            ):
+                manager = runtime.tool_manager
+            else:
+                manager = get_scoped_tool_manager(
+                    effective_user_id,
+                    project_id=effective_project_id,
+                )
+            manager.bind_management_context(
+                plugin_manager=getattr(runtime, "plugin_manager", None),
+                settings_registry=getattr(runtime, "settings_registry", None),
+                agent_controller=getattr(runtime, "agent_manager", None),
+            )
+            manager.bind_view_manager(getattr(runtime, "view_manager", None))
+            return manager
         if runtime.tool_manager.project_id == effective_project_id:
             return runtime.tool_manager
         return ToolManager(
@@ -26,16 +92,36 @@ class ToolsService:
             builder=runtime.current_builder(),
         )
 
-    def list_tools(self, *, project_id: str | None = None) -> Dict[str, Any]:
-        runtime = get_runtime()
+    def list_tools(
+        self,
+        *,
+        user_id: str | None = None,
+        project_id: str | None = None,
+    ) -> Dict[str, Any]:
+        runtime = self._runtime(user_id=user_id, project_id=project_id)
         with runtime.lock:
-            manager = self._tool_manager(runtime, project_id=project_id)
+            self._ensure_project_access(user_id=user_id, project_id=project_id)
+            manager = self._tool_manager(
+                runtime,
+                user_id=user_id,
+                project_id=project_id,
+            )
             return {"tools": manager.list_tools(include_disabled=True)}
 
-    def list_tool_schemas(self, *, project_id: str | None = None) -> Dict[str, Any]:
-        runtime = get_runtime()
+    def list_tool_schemas(
+        self,
+        *,
+        user_id: str | None = None,
+        project_id: str | None = None,
+    ) -> Dict[str, Any]:
+        runtime = self._runtime(user_id=user_id, project_id=project_id)
         with runtime.lock:
-            manager = self._tool_manager(runtime, project_id=project_id)
+            self._ensure_project_access(user_id=user_id, project_id=project_id)
+            manager = self._tool_manager(
+                runtime,
+                user_id=user_id,
+                project_id=project_id,
+            )
             schemas = manager.get_tool_schemas()
             return {"count": len(schemas), "tools": schemas}
 
@@ -43,13 +129,22 @@ class ToolsService:
         self,
         payload: Dict[str, Any] | None = None,
         *,
+        user_id: str | None = None,
         project_id: str | None = None,
         audit_actor: str = "user",
     ) -> Dict[str, Any]:
         request = payload if isinstance(payload, dict) else {}
-        runtime = get_runtime()
+        runtime = self._runtime(
+            user_id=user_id,
+            project_id=project_id or request.get("project_id"),
+        )
         with runtime.lock:
-            manager = self._tool_manager(runtime, project_id=project_id)
+            self._ensure_project_access(user_id=user_id, project_id=project_id)
+            manager = self._tool_manager(
+                runtime,
+                user_id=user_id,
+                project_id=project_id,
+            )
             created = manager.create_tool(
                 {
                     **request,
@@ -84,6 +179,7 @@ class ToolsService:
         *,
         enabled: bool | None = None,
         parameters: Dict[str, Any] | None = None,
+        user_id: str | None = None,
         project_id: str | None = None,
         audit_actor: str = "user",
     ) -> Dict[str, Any]:
@@ -91,9 +187,14 @@ class ToolsService:
         if not token:
             raise ValueError("tool_id is required.")
 
-        runtime = get_runtime()
+        runtime = self._runtime(user_id=user_id, project_id=project_id)
         with runtime.lock:
-            manager = self._tool_manager(runtime, project_id=project_id)
+            self._ensure_project_access(user_id=user_id, project_id=project_id)
+            manager = self._tool_manager(
+                runtime,
+                user_id=user_id,
+                project_id=project_id,
+            )
             updated = manager.update_tool(
                 token,
                 enabled=enabled,
@@ -108,6 +209,7 @@ class ToolsService:
         self,
         tool_id: str,
         *,
+        user_id: str | None = None,
         project_id: str | None = None,
         audit_actor: str = "user",
     ) -> Dict[str, Any]:
@@ -115,9 +217,14 @@ class ToolsService:
         if not token:
             raise ValueError("tool_id is required.")
 
-        runtime = get_runtime()
+        runtime = self._runtime(user_id=user_id, project_id=project_id)
         with runtime.lock:
-            manager = self._tool_manager(runtime, project_id=project_id)
+            self._ensure_project_access(user_id=user_id, project_id=project_id)
+            manager = self._tool_manager(
+                runtime,
+                user_id=user_id,
+                project_id=project_id,
+            )
             tool = manager.registry.get(token)
             if tool is None:
                 raise KeyError(f"Unknown tool: {token}")

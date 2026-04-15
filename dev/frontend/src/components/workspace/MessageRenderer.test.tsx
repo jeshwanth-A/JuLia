@@ -3,6 +3,7 @@ import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
 import { MessageRenderer } from "./MessageRenderer";
+import type { Part } from "@/types/opencode";
 
 describe("MessageRenderer", () => {
   const assistantMessage = {
@@ -10,6 +11,11 @@ describe("MessageRenderer", () => {
     role: "assistant",
     text: "hi",
     createdAt: new Date().toISOString(),
+  } as const;
+  const textPartBase = {
+    sessionID: "session-1",
+    messageID: "msg-1",
+    time: { start: 1, end: 1 },
   } as const;
 
   it("hides governed task graph progress by default", () => {
@@ -55,28 +61,33 @@ describe("MessageRenderer", () => {
   });
 
   it("hides synthetic internal reminder and tool-trace text parts", () => {
+    const parts: Part[] = [
+      {
+        ...textPartBase,
+        id: "part-hidden-reminder",
+        type: "text",
+        text: "<system-reminder>hidden</system-reminder>",
+        synthetic: true,
+      },
+      {
+        ...textPartBase,
+        id: "part-hidden-trace",
+        type: "text",
+        text: 'Called the Read tool with the following input: {"filePath":"C:/demo.txt"}',
+        synthetic: true,
+      },
+      {
+        ...textPartBase,
+        id: "part-visible",
+        type: "text",
+        text: "Visible Forge reply.",
+      },
+    ];
+
     render(
       <MessageRenderer
         message={assistantMessage}
-        parts={[
-          {
-            id: "part-hidden-reminder",
-            type: "text",
-            text: "<system-reminder>hidden</system-reminder>",
-            synthetic: true,
-          } as const,
-          {
-            id: "part-hidden-trace",
-            type: "text",
-            text: 'Called the Read tool with the following input: {"filePath":"C:/demo.txt"}',
-            synthetic: true,
-          } as const,
-          {
-            id: "part-visible",
-            type: "text",
-            text: "Visible Forge reply.",
-          } as const,
-        ]}
+        parts={parts}
       />,
     );
 

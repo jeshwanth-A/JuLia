@@ -1,6 +1,6 @@
 # Phase 6 Runtime Spine Verification
 
-- Generated: `2026-04-07T14:09:19+00:00`
+- Generated: `2026-04-15T08:42:14+00:00`
 - Status: `passed`
 - Command: `C:\Users\jeshw\AppData\Local\Programs\Python\Python310\python.exe -m pytest -q dev/tests/test_phase0_orchestration_regression.py dev/tests/test_phase1_visibility_firewall.py dev/tests/test_phase4_response_interaction_contract.py dev/tests/test_phase4_selection_scope.py dev/tests/test_phase5_behavior_regressions.py dev/tests/test_phase6_task_graph_kernel.py`
 
@@ -29,14 +29,14 @@
 ### stdout
 
 ```text
-........................................................                 [100%]
+.............................................................            [100%]
 ============================== warnings summary ===============================
 ..\..\..\AppData\Local\Programs\Python\Python310\lib\site-packages\supabase\__init__.py:1
   C:\Users\jeshw\AppData\Local\Programs\Python\Python310\lib\site-packages\supabase\__init__.py:1: DeprecationWarning: The `gotrue` package is deprecated, is not going to receive updates in the future. Please, use `supabase_auth` instead.
     from gotrue.errors import (
 
-dev\backend\main.py:209
-  C:\Users\jeshw\Downloads\dev\JuLia\dev\backend\main.py:209: DeprecationWarning: 
+dev\backend\main.py:316
+  C:\Users\jeshw\Downloads\dev\JuLia\dev\backend\main.py:316: DeprecationWarning: 
           on_event is deprecated, use lifespan event handlers instead.
   
           Read more about it in the
@@ -54,8 +54,8 @@ dev\backend\main.py:209
           
     return self.router.on_event(event_type)
 
-dev\backend\main.py:218
-  C:\Users\jeshw\Downloads\dev\JuLia\dev\backend\main.py:218: DeprecationWarning: 
+dev\backend\main.py:325
+  C:\Users\jeshw\Downloads\dev\JuLia\dev\backend\main.py:325: DeprecationWarning: 
           on_event is deprecated, use lifespan event handlers instead.
   
           Read more about it in the
@@ -64,7 +64,7 @@ dev\backend\main.py:218
     @app.on_event("shutdown")
 
 -- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
-56 passed, 5 warnings in 97.31s (0:01:37)
+61 passed, 5 warnings in 131.74s (0:02:11)
 ```
 
 ### stderr

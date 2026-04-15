@@ -1,0 +1,29 @@
+{
+  "id": "phase3-package-b8ab6968",
+  "name": "Phase 3 Package",
+  "version": "0.1.0",
+  "description": "Private draft listing",
+  "type": "tool",
+  "author": "622d170a-8050-4954-a715-0794d5c43232",
+  "entry": "main.py",
+  "auto_install": false,
+  "removable": true,
+  "requires": [],
+  "python_requires": [],
+  "settings": {},
+  "hooks": {},
+  "overrides": {},
+  "icon": "",
+  "price_cents": 1500,
+  "currency": "usd",
+  "download_url": "",
+  "marketplace": {
+    "price_cents": 1500,
+    "currency": "usd",
+    "download_url": "",
+    "uploaded_by": "622d170a-8050-4954-a715-0794d5c43232",
+    "uploaded_at": "2026-04-12T21:46:53+00:00",
+    "signature_sha256": "f378daadefb3c2a22575a4c91deb934f9d260637a02950368353e6cdef60bb44",
+    "compatibility": {}
+  }
+}

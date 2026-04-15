@@ -33,6 +33,12 @@ def test_middleware_does_not_force_logout_on_auth_service_unavailable() -> None:
     text = MIDDLEWARE_PATH.read_text(encoding="utf-8")
     assert 'status: "unavailable"' in text
     assert 'if (tokenValidation.status === "unavailable")' in text
+    unavailable_branch = text.split(
+        'if (tokenValidation.status === "unavailable")', 1
+    )[1].split('if (tokenValidation.status === "invalid")', 1)[0]
+    assert "NextResponse.next()" in unavailable_branch
+    assert "clearAuthCookies" not in unavailable_branch
+    assert "buildLoginRedirect" not in unavailable_branch
 
 
 def test_middleware_gates_dev_bypass_with_frontend_flag() -> None:
@@ -40,3 +46,13 @@ def test_middleware_gates_dev_bypass_with_frontend_flag() -> None:
     assert "NEXT_PUBLIC_JULIA_DEV_MODE" in text
     assert "function isDevModeEnabled(request: NextRequest)" in text
     assert "devModeEnabled && isTruthyFlag" in text
+
+
+def test_middleware_allows_seller_onboarding_before_seller_role_exists() -> None:
+    text = MIDDLEWARE_PATH.read_text(encoding="utf-8")
+    assert 'const isSellerOnboardingRoute = pathname === "/seller/onboarding"' in text
+    assert "pathname.startsWith(\"/seller/onboarding/\")" in text
+    assert (
+        "if (isSellerRoute && !isSellerOnboardingRoute && !user?.is_seller && !user?.is_admin)"
+        in text
+    )

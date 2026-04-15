@@ -162,6 +162,36 @@ export namespace Server {
             return c.json(true)
           },
         )
+        .post(
+          "/auth/:providerID/disconnect",
+          describeRoute({
+            summary: "Disconnect auth credentials",
+            description: "Mark authentication credentials as disconnected without removing stored data.",
+            operationId: "auth.disconnect",
+            responses: {
+              200: {
+                description: "Authentication credentials marked disconnected",
+                content: {
+                  "application/json": {
+                    schema: resolver(z.boolean()),
+                  },
+                },
+              },
+              ...errors(400),
+            },
+          }),
+          validator(
+            "param",
+            z.object({
+              providerID: z.string(),
+            }),
+          ),
+          async (c) => {
+            const providerID = c.req.valid("param").providerID
+            const result = await Auth.disconnect(providerID)
+            return c.json(result)
+          },
+        )
         .delete(
           "/auth/:providerID",
           describeRoute({

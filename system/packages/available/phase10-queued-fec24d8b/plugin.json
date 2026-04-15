@@ -1,0 +1,31 @@
+{
+  "id": "phase10-queued-fec24d8b",
+  "name": "Phase10 Queued Fec24D8B",
+  "version": "0.1.0",
+  "description": "phase10-queued-fec24d8b listing for Phase 10 release-gate coverage.",
+  "type": "tool",
+  "author": "770cf71a-db3e-4ec2-b061-1747dc93688b",
+  "entry": "main.py",
+  "auto_install": false,
+  "removable": true,
+  "requires": [],
+  "python_requires": [],
+  "settings": {},
+  "hooks": {},
+  "overrides": {},
+  "icon": "",
+  "price_cents": 1800,
+  "currency": "usd",
+  "download_url": "",
+  "marketplace": {
+    "price_cents": 1800,
+    "currency": "usd",
+    "download_url": "",
+    "uploaded_by": "770cf71a-db3e-4ec2-b061-1747dc93688b",
+    "uploaded_at": "2026-04-13T23:30:00+00:00",
+    "signature_sha256": "f378daadefb3c2a22575a4c91deb934f9d260637a02950368353e6cdef60bb44",
+    "compatibility": {
+      "min_julia_version": "0.1.0"
+    }
+  }
+}

@@ -12,8 +12,6 @@ import {
   type KeyboardEvent,
 } from "react";
 
-import { SearchableDropdown } from "@/components/ui/SearchableDropdown";
-import { JULIA_RUNTIME_COPY, formatModelLabel } from "@/lib/juliaRuntime";
 import { sanitizeVisibleText } from "@/lib/publicText";
 import { hasContextDragPayload, readContextDragPayload } from "./contextDrag";
 import {
@@ -23,379 +21,43 @@ import {
   WorkspaceContext,
 } from "./WorkspaceEventContexts";
 import { listRuntimeFiles, listTools, type RuntimeFileRecord } from "@/lib/api";
-import { ResponseInteractionView } from "./ResponseInteractionView";
-import type { InteractionAction, ResponseInteractionCanvas } from "@/types/interaction";
-
-const OPEN_CODE_BASE_URL = (process.env.NEXT_PUBLIC_OPENCODE_URL ?? "http://localhost:4096").trim().replace(/\/$/, "");
-const SUPPORTED_ATTACHMENT_EXTENSIONS = new Set([
-  "png", "jpg", "jpeg", "gif", "webp", "bmp", "svg",
-  "txt", "md", "pdf", "docx", "csv",
-  "py", "js", "jsx", "ts", "tsx", "mjs", "cjs",
-  "java", "c", "cc", "cpp", "cxx", "h", "hpp",
-  "go", "rs", "rb", "php", "swift", "kt", "kts", "cs",
-  "sh", "bash", "zsh", "ps1", "sql",
-  "html", "htm", "css", "scss", "sass", "less",
-  "json", "xml", "yaml", "yml", "toml", "ini", "cfg", "conf",
-]);
-
-const SUPPORTED_ATTACHMENT_MIME_TYPES = new Set([
-  "application/pdf",
-  "application/json",
-  "application/xml",
-  "application/x-sh",
-  "application/x-httpd-php",
-  "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-  "text/markdown",
-  "text/csv",
-  "text/x-python",
-  "text/x-java-source",
-  "text/x-c",
-  "text/x-c++",
-  "text/x-go",
-  "text/x-rust",
-  "text/x-ruby",
-  "text/x-php",
-  "text/x-swift",
-  "text/x-kotlin",
-  "text/x-shellscript",
-  "text/x-script.python",
-  "text/x-script.zsh",
-  "text/css",
-  "text/html",
-  "text/xml",
-]);
-
-const SUPPORTED_ATTACHMENT_ACCEPT = [
-  "image/*",
-  ".txt", ".md", ".pdf", ".docx", ".csv",
-  ".py", ".js", ".jsx", ".ts", ".tsx", ".mjs", ".cjs",
-  ".java", ".c", ".cc", ".cpp", ".cxx", ".h", ".hpp",
-  ".go", ".rs", ".rb", ".php", ".swift", ".kt", ".kts", ".cs",
-  ".sh", ".bash", ".zsh", ".ps1", ".sql",
-  ".html", ".htm", ".css", ".scss", ".sass", ".less",
-  ".json", ".xml", ".yaml", ".yml", ".toml", ".ini", ".cfg", ".conf",
-].join(",");
-
-const SUPPORTED_ATTACHMENT_NOTICE = "Supported files: images, text, markdown, PDF, DOCX, and common code/config files.";
-
-const HIDDEN_TOOL_IDS = new Set([
-  "capture_viewport",
-  "export_model",
-  "generate_model",
-  "get_model_info",
-  "set_parameter",
-  "suggest_param_fix",
-  "suggest_parameter_fix",
-]);
-
-type Trigger = "/" | "@" | "#";
-type AttachmentTrigger = "@" | "#";
-type AttachmentKind = "file" | "tool";
-
-interface DropNotice {
-  tone: "info" | "error";
-  text: string;
-}
-
-interface PendingAttachment {
-  key: string;
-  file: File;
-}
-
-interface AttachedReference {
-  key: string;
-  trigger: AttachmentTrigger;
-  kind: AttachmentKind;
-  token: string;
-  label: string;
-  detail?: string;
-}
-
-interface CommandOption {
-  name: string;
-  description?: string;
-}
-
-const BUILTIN_SLASH_COMMANDS: CommandOption[] = [
-  { name: "connect", description: JULIA_RUNTIME_COPY.connectRuntimeProvider },
-  { name: "agents", description: "Open Forge and model settings." },
-  { name: "compact", description: "Compact the current session." },
-  { name: "details", description: "Toggle tool execution details." },
-  { name: "followup", description: "Toggle the inline follow-up prompt." },
-  { name: "governed", description: "Toggle governed task progress chips." },
-  { name: "help", description: "Show the help dialog." },
-  { name: "mcps", description: "Open MCP and command inventory." },
-  { name: "models", description: "List available models." },
-  { name: "new", description: "Start a new session." },
-  { name: "redo", description: "Redo a previously undone message." },
-  { name: "sessions", description: "List and switch between sessions." },
-  { name: "share", description: "Share current session." },
-  { name: "skills", description: JULIA_RUNTIME_COPY.runtimeSkills },
-  { name: "status", description: JULIA_RUNTIME_COPY.runtimeInventory },
-  { name: "themes", description: "List available themes." },
-  { name: "thinking", description: "Toggle thinking/reasoning visibility." },
-  { name: "undo", description: "Undo the last message in conversation." },
-  { name: "unshare", description: "Unshare current session." },
-];
-
-interface ActiveToken {
-  trigger: Trigger;
-  query: string;
-  start: number;
-  end: number;
-}
-
-interface SuggestionOption {
-  key: string;
-  value: string;
-  label: string;
-  badge: string;
-  detail?: string;
-  reference?: AttachedReference;
-}
-
-interface DockPreviewChip {
-  key: string;
-  label: string;
-  detail?: string;
-  tone: "neutral" | "interactive";
-  path?: string;
-  programId?: string;
-  eventName?: string;
-}
-
-function isEditableTarget(target: EventTarget | null): boolean {
-  if (!(target instanceof HTMLElement)) return false;
-  const tagName = target.tagName.toLowerCase();
-  return target.isContentEditable || tagName === "input" || tagName === "textarea" || tagName === "select";
-}
-
-function shouldRedirectTyping(event: KeyboardEvent | globalThis.KeyboardEvent): boolean {
-  const eventWithComposition = event as (KeyboardEvent | globalThis.KeyboardEvent) & {
-    isComposing?: boolean;
-  };
-  if (eventWithComposition.isComposing || event.ctrlKey || event.metaKey || event.altKey) return false;
-  if (event.key === "Escape" || event.key === "Tab" || event.key === "Enter") return false;
-  return event.key.length === 1 || event.key === "Backspace" || event.key === "Delete";
-}
-
-function buildOpenCodeUrl(path: string, params?: URLSearchParams): string {
-  const query = params?.toString();
-  return `${OPEN_CODE_BASE_URL}${path}${query ? `?${query}` : ""}`;
-}
-
-function normalizeStringList(value: unknown): string[] {
-  if (!Array.isArray(value)) return [];
-  return value
-    .map((item) => String(item ?? "").trim())
-    .filter((item) => item.length > 0);
-}
-
-function normalizeCommandList(value: unknown): CommandOption[] {
-  if (!Array.isArray(value)) return [];
-  return value
-    .map((item) => {
-      if (typeof item === "string") {
-        const token = item.trim().replace(/^\/+/, "");
-        return token ? { name: token } : null;
-      }
-      if (typeof item !== "object" || item === null) return null;
-      const candidate = item as { name?: unknown; description?: unknown };
-      const name = String(candidate.name ?? "").trim().replace(/^\/+/, "");
-      if (!name) return null;
-      const description = String(candidate.description ?? "").trim();
-      return {
-        name,
-        description: description || undefined,
-      };
-    })
-    .filter((item): item is CommandOption => item !== null);
-}
-
-function withTriggerPrefix(trigger: Trigger, value: string): string {
-  const cleaned = String(value ?? "")
-    .trim()
-    .replace(/^[@#/]+/, "")
-    .replace(/^\"|\"$/g, "")
-    .trim();
-  if (!cleaned) return trigger;
-  if (trigger === "/") return `/${cleaned.replace(/^\/+/, "")}`;
-  return /\s/.test(cleaned) ? `${trigger}"${cleaned}"` : `${trigger}${cleaned}`;
-}
-
-function buildReferenceKey(trigger: AttachmentTrigger, token: string): string {
-  return `${trigger}:${token}`;
-}
-
-function createAttachedReference(
-  trigger: AttachmentTrigger,
-  kind: AttachmentKind,
-  rawToken: string,
-  label?: string,
-  detail?: string,
-): AttachedReference | null {
-  const token = String(rawToken ?? "")
-    .trim()
-    .replace(/^[@#/]+/, "")
-    .replace(/^\"|\"$/g, "")
-    .trim();
-  if (!token) return null;
-  return {
-    key: buildReferenceKey(trigger, token),
-    trigger,
-    kind,
-    token,
-    label: String(label ?? token).trim() || token,
-    detail,
-  };
-}
-
-function dedupeReferences(references: AttachedReference[]): AttachedReference[] {
-  const seen = new Set<string>();
-  const deduped: AttachedReference[] = [];
-  for (const reference of references) {
-    if (seen.has(reference.key)) continue;
-    seen.add(reference.key);
-    deduped.push(reference);
-  }
-  return deduped;
-}
-
-function extractMentionTokens(value: string): Array<{ trigger: AttachmentTrigger; token: string }> {
-  const tokens: Array<{ trigger: AttachmentTrigger; token: string }> = [];
-  const pattern = /(?:^|\s)([@#])(?:"([^"]+)"|([^\s]+))/g;
-  for (const match of value.matchAll(pattern)) {
-    const trigger = match[1] === "#" ? "#" : "@";
-    const token = String(match[2] ?? match[3] ?? "").trim();
-    if (!token) continue;
-    tokens.push({ trigger, token });
-  }
-  return tokens;
-}
-
-function rankMatches<T>(
-  items: T[],
-  fragment: string,
-  getSearchTerms: (item: T) => string[],
-  limit: number,
-): T[] {
-  const needle = fragment.trim().toLowerCase();
-  if (!needle) {
-    return items.slice(0, limit);
-  }
-
-  return items
-    .map((item) => {
-      const terms = getSearchTerms(item)
-        .map((term) => String(term ?? "").trim().toLowerCase())
-        .filter(Boolean);
-      const score = terms.reduce((current, term) => {
-        if (term.startsWith(needle)) return Math.max(current, 2);
-        if (term.includes(needle)) return Math.max(current, 1);
-        return current;
-      }, 0);
-      return { item, score, rank: terms[0] ?? "" };
-    })
-    .filter((entry) => entry.score > 0)
-    .sort((left, right) => {
-      if (right.score !== left.score) return right.score - left.score;
-      return left.rank.localeCompare(right.rank);
-    })
-    .slice(0, limit)
-    .map((entry) => entry.item);
-}
-
-function mergeCommandOptions(options: CommandOption[]): CommandOption[] {
-  const seen = new Set<string>();
-  const merged: CommandOption[] = [];
-  for (const option of options) {
-    const name = option.name.trim().replace(/^\/+/, "");
-    if (!name || seen.has(name)) continue;
-    seen.add(name);
-    merged.push({
-      name,
-      description: option.description,
-    });
-  }
-  return merged;
-}
-
-function compactRefLabel(value: string, fallback: string): string {
-  const token = String(value ?? "").trim();
-  if (!token) {
-    return fallback;
-  }
-  const normalized = token.replace(/\\/g, "/");
-  const segments = normalized.split("/").filter(Boolean);
-  return segments[segments.length - 1] || token;
-}
-
-function interactionPhaseLabel(activeInteraction?: ResponseInteractionCanvas | null): string {
-  if (activeInteraction?.interaction_phase === "preflight") {
-    return "Forge needs your go-ahead";
-  }
-  if (activeInteraction?.interaction_phase === "post_execution") {
-    return "Here's where things stand";
-  }
-  return "Forge is waiting for your input";
-}
-
-function isSupportedAttachmentFile(file: File): boolean {
-  const token = file.name.trim().toLowerCase();
-  const extension = token.includes(".") ? token.split(".").pop() ?? "" : "";
-  if (SUPPORTED_ATTACHMENT_EXTENSIONS.has(extension)) return true;
-  const mime = file.type.toLowerCase();
-  if (!mime) return false;
-  return mime.startsWith("image/") || mime.startsWith("text/") || SUPPORTED_ATTACHMENT_MIME_TYPES.has(mime);
-}
-
-function fileToDataUrl(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === "string") {
-        resolve(reader.result);
-        return;
-      }
-      reject(new Error("Failed to encode attachment."));
-    };
-    reader.onerror = () => {
-      reject(reader.error ?? new Error("Failed to read attachment."));
-    };
-    reader.readAsDataURL(file);
-  });
-}
-
-interface QueryBarProps {
-  disabled?: boolean;
-  submitDisabled?: boolean;
-  inputId?: string;
-  onSubmit: (value: string) => void;
-  onAttach?: (file: File) => void;
-  onDraw?: () => void;
-  onCycleAgent?: (direction: "next" | "prev") => void;
-  searchFiles?: (query: string, includeDirectories?: boolean) => Promise<string[]>;
-  enableOpenCodeAutocomplete?: boolean;
-  mode?: string;
-  model?: string;
-  thinking?: string;
-  queryMode?: string;
-  executionMode?: string;
-  modelOptions?: string[];
-  thinkingOptions?: string[];
-  queryModeOptions?: Array<{ label: string; value: string; description?: string }>;
-  executionModeOptions?: Array<{ label: string; value: string; description?: string }>;
-  thinkingDisabled?: boolean;
-  onChangeMode?: (mode: string) => void;
-  onChangeModel?: (model: string) => void;
-  onChangeThinking?: (thinking: string) => void;
-  onChangeQueryMode?: (mode: string) => void;
-  onChangeExecutionMode?: (mode: string) => void;
-  projectId?: string | null;
-  showModeTabs?: boolean;
-  activeInteraction?: ResponseInteractionCanvas | null;
-  onInteractionSubmit?: (canvas: ResponseInteractionCanvas, action: InteractionAction, state: Record<string, unknown>) => void;
-}
+import type { ResponseInteractionCanvas } from "@/types/interaction";
+import { QueryAttachments } from "@/components/workspace/queryBar/QueryAttachments";
+import { QueryInteractionDock } from "@/components/workspace/queryBar/QueryInteractionDock";
+import { QuerySuggestions } from "@/components/workspace/queryBar/QuerySuggestions";
+import { QueryToolbar } from "@/components/workspace/queryBar/QueryToolbar";
+import type {
+  ActiveToken,
+  AttachedReference,
+  CommandOption,
+  DockPreviewChip,
+  DropNotice,
+  PendingAttachment,
+  QueryBarProps,
+  SuggestionOption,
+  Trigger,
+} from "@/components/workspace/queryBar/queryBarTypes";
+import {
+  BUILTIN_SLASH_COMMANDS,
+  HIDDEN_TOOL_IDS,
+  OPEN_CODE_BASE_URL,
+  SUPPORTED_ATTACHMENT_ACCEPT,
+  SUPPORTED_ATTACHMENT_NOTICE,
+  buildOpenCodeUrl,
+  compactRefLabel,
+  createAttachedReference,
+  dedupeReferences,
+  extractMentionTokens,
+  fileToDataUrl,
+  isEditableTarget,
+  isSupportedAttachmentFile,
+  mergeCommandOptions,
+  normalizeCommandList,
+  normalizeStringList,
+  rankMatches,
+  shouldRedirectTyping,
+  withTriggerPrefix,
+} from "@/components/workspace/queryBar/queryBarUtils";
 
 export function QueryBar({
   disabled = false,
@@ -408,7 +70,7 @@ export function QueryBar({
   searchFiles,
   enableOpenCodeAutocomplete = true,
   mode = "build",
-  model = "codex-lb/gpt-5.4",
+  model = "openai/gpt-5",
   thinking = "medium",
   queryMode,
   executionMode,
@@ -416,12 +78,18 @@ export function QueryBar({
   thinkingOptions = [],
   queryModeOptions = [],
   executionModeOptions = [],
+  accessScopeOptions = [],
+  memoryScopeOptions = [],
+  accessScope,
+  memoryScope,
   thinkingDisabled = false,
   onChangeMode,
   onChangeModel,
   onChangeThinking,
   onChangeQueryMode,
   onChangeExecutionMode,
+  onChangeAccessScope,
+  onChangeMemoryScope,
   projectId,
   showModeTabs = true,
   activeInteraction,
@@ -451,7 +119,7 @@ export function QueryBar({
 
   useEffect(() => {
     const controller = new AbortController();
-    void listTools(controller.signal)
+    void listTools({ projectId }, controller.signal)
       .then((response) => {
         const rows = Array.isArray(response.tools) ? response.tools : [];
         setTools(
@@ -466,7 +134,7 @@ export function QueryBar({
       })
       .catch(() => {});
     return () => controller.abort();
-  }, []);
+  }, [projectId]);
 
   useEffect(() => {
     if (!projectId) {
@@ -1008,6 +676,7 @@ export function QueryBar({
   const submit = useCallback(async (valueOverride?: string) => {
     const baseValue = valueOverride ?? value;
     let text = baseValue.trim();
+    const isSlashCommand = baseValue.trimStart().startsWith("/");
     if (attachedReferences.length > 0) {
       const tokensStr = attachedReferences.map((reference) => withTriggerPrefix(reference.trigger, reference.token)).join(" ").trim();
       text = text ? `${text} ${tokensStr}` : tokensStr;
@@ -1016,7 +685,7 @@ export function QueryBar({
       ...resolveInlineReferences(baseValue.trim()),
       ...attachedReferences,
     ]);
-    if ((!text && references.length === 0) || disabled || submitDisabled) return;
+    if ((!text && references.length === 0) || disabled || (submitDisabled && !isSlashCommand)) return;
 
     const pending = pendingAttachmentsRef.current;
     if (pending.length > 0 || references.length > 0) {
@@ -1069,6 +738,8 @@ export function QueryBar({
     setDropNotice(null);
     setDismissSuggestions(false);
   }, [attachedReferences, disabled, onSubmit, pendingAttachmentsRef, resolveInlineReferences, submitDisabled, value]);
+
+  const isSlashSubmissionAllowed = value.trimStart().startsWith("/");
 
   const handleFileSelect = useCallback((event: ChangeEvent<HTMLInputElement>) => {
     const filesFromPicker = event.target.files;
@@ -1198,155 +869,43 @@ export function QueryBar({
 
   return (
     <div className={`query-shell${shellExpanded ? " query-shell--expanded" : ""}${activeInteraction ? " query-shell--has-interaction" : ""}`}>
-      {activeInteraction && dockInteraction && (
-        <div className="query-shell__interaction-dock">
-          <div className="query-shell__interaction-phase">
-            <div className="query-shell__interaction-phase-status">
-              <span className="query-shell__interaction-phase-dot" />
-              <span className="query-shell__interaction-phase-label">
-                {interactionPhaseLabel(activeInteraction)}
-              </span>
-            </div>
-            <button
-              type="button"
-              className="query-shell__interaction-toggle"
-              onClick={() => setInteractionExpanded((current) => !current)}
-            >
-              {interactionExpanded ? "Hide details" : "Show details"}
-            </button>
-          </div>
-          {interactionExpanded ? (
-            <ResponseInteractionView
-              canvas={dockInteraction}
-              onSubmit={(action, state) => onInteractionSubmit?.(activeInteraction, action, state)}
-            />
-          ) : null}
-          {dockPreviewChips.length > 0 ? (
-            <div className="query-shell__response-bar-chips">
-              {dockPreviewChips.map((chip) =>
-                chip.tone === "interactive" ? (
-                  <button
-                    key={chip.key}
-                    type="button"
-                    className="query-shell__preview-chip query-shell__preview-chip--interactive"
-                    onClick={() => handleDockPreviewChipClick(chip)}
-                    title={chip.detail || chip.label}
-                  >
-                    <span className="query-shell__preview-chip-label">{chip.label}</span>
-                    {chip.detail ? <span className="query-shell__preview-chip-detail">{chip.detail}</span> : null}
-                  </button>
-                ) : (
-                  <span key={chip.key} className="query-shell__preview-chip" title={chip.detail || chip.label}>
-                    <span className="query-shell__preview-chip-label">{chip.label}</span>
-                    {chip.detail ? <span className="query-shell__preview-chip-detail">{chip.detail}</span> : null}
-                  </span>
-                ),
-              )}
-            </div>
-          ) : null}
-        </div>
-      )}
-      {showKeyboardHint && (
-        <div className="query-hint-text query-hint-text--fade" style={{ marginBottom: "6px", textAlign: "left", paddingLeft: "4px", fontSize: "0.7rem", opacity: 0.7, fontWeight: 500, letterSpacing: "0.02em" }}>
-          <span style={{ marginRight: "6px" }}>Tab switches Build/Plan</span>·
-          <span style={{ marginLeft: "6px", marginRight: "6px" }}>/ commands</span>·
-          <span style={{ marginLeft: "6px", marginRight: "6px" }}>@ files</span>·
-          <span style={{ marginLeft: "6px" }}># tools</span>
-        </div>
-      )}
-      <div className="query-toolbar" style={{ paddingBottom: "4px" }}>
-        {showModeTabs && (
-          <div className="query-mode-tabs" role="tablist" aria-label="Agent mode">
-            {[
-              { id: "build", label: "Build" },
-              { id: "plan", label: "Plan" },
-            ].map((tab) => {
-              const active = mode === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  aria-selected={active}
-                  className={`query-mode-tab query-mode-tab--${tab.id}${active ? " query-mode-tab--active" : ""}`}
-                  onClick={() => onChangeMode?.(tab.id)}
-                  role="tab"
-                  title={tab.label}
-                  type="button"
-                >
-                  <span className="query-mode-tab__label">{tab.label}</span>
-                </button>
-              );
-            })}
-          </div>
-        )}
-
-        <div className="query-toolbar-controls">
-          {queryModeOptions.length > 0 && (
-            <label className="query-toolbar-field query-toolbar-field--mode">
-              <span className="query-toolbar-label">Mode</span>
-              <SearchableDropdown
-                aria-label={`${inputId}-query-mode`}
-                className="query-inline-select query-inline-select--compact"
-                onValueChange={(value) => onChangeQueryMode?.(value)}
-                value={queryMode}
-                options={queryModeOptions}
-                placeholder="Mode"
-                preferUpward={true}
-                showSearch={false}
-              />
-            </label>
-          )}
-
-          {executionModeOptions.length > 0 && (
-            <label className="query-toolbar-field query-toolbar-field--tooling">
-              <span className="query-toolbar-label">Tooling</span>
-              <SearchableDropdown
-                aria-label={`${inputId}-execution-mode`}
-                className="query-inline-select query-inline-select--compact"
-                onValueChange={(value) => onChangeExecutionMode?.(value)}
-                value={executionMode}
-                options={executionModeOptions}
-                searchPlaceholder="Search..."
-                placeholder="Tooling"
-                preferUpward={true}
-                showSearch={false}
-              />
-            </label>
-          )}
-
-          <label className="query-toolbar-field query-toolbar-field--model">
-            <span className="query-toolbar-label">Model</span>
-            <SearchableDropdown
-              aria-label={`${inputId}-model`}
-              className="query-inline-select"
-              onValueChange={(value) => onChangeModel?.(value)}
-              value={model}
-              options={
-                modelOptions.length === 0
-                  ? []
-                  : modelOptions.map((opt) => ({ label: formatModelLabel(opt), value: opt }))
-              }
-              searchPlaceholder="Search models..."
-              placeholder="Select model"
-              preferUpward={true}
-            />
-          </label>
-
-          <label className="query-toolbar-field query-toolbar-field--thinking">
-            <span className="query-toolbar-label">Thinking</span>
-            <SearchableDropdown
-              aria-label={`${inputId}-thinking-level`}
-              className="query-inline-select query-inline-select--compact"
-              onValueChange={(value) => onChangeThinking?.(value)}
-              value={thinkingValue}
-              options={visibleThinkingOptions.map((opt) => ({ label: opt, value: opt, disabled: thinkingDisabled }))}
-              searchPlaceholder="Search levels..."
-              placeholder="Level"
-              preferUpward={true}
-              showSearch={false}
-            />
-          </label>
-        </div>
-      </div>
+      {activeInteraction && dockInteraction ? (
+        <QueryInteractionDock
+          activeInteraction={activeInteraction}
+          dockInteraction={dockInteraction}
+          interactionExpanded={interactionExpanded}
+          dockPreviewChips={dockPreviewChips}
+          onToggleExpanded={() => setInteractionExpanded((current) => !current)}
+          onPreviewClick={handleDockPreviewChipClick}
+          onInteractionSubmit={onInteractionSubmit}
+        />
+      ) : null}
+      <QueryToolbar
+        inputId={inputId}
+        showModeTabs={showModeTabs}
+        mode={mode}
+        showKeyboardHint={showKeyboardHint}
+        accessScopeOptions={accessScopeOptions}
+        memoryScopeOptions={memoryScopeOptions}
+        queryModeOptions={queryModeOptions}
+        executionModeOptions={executionModeOptions}
+        accessScope={accessScope}
+        memoryScope={memoryScope}
+        queryMode={queryMode}
+        executionMode={executionMode}
+        thinkingValue={thinkingValue}
+        visibleThinkingOptions={visibleThinkingOptions}
+        model={model}
+        modelOptions={modelOptions}
+        thinkingDisabled={thinkingDisabled}
+        onChangeMode={onChangeMode}
+        onChangeAccessScope={onChangeAccessScope}
+        onChangeMemoryScope={onChangeMemoryScope}
+        onChangeQueryMode={onChangeQueryMode}
+        onChangeExecutionMode={onChangeExecutionMode}
+        onChangeThinking={onChangeThinking}
+        onChangeModel={onChangeModel}
+      />
 
       <div
         className={`query-bar query-bar--floating${isDragOver ? " query-bar--drag-over" : ""}`}
@@ -1433,48 +992,15 @@ export function QueryBar({
           </button>
         )}
 
-        <div style={{ flex: 1, display: "flex", flexDirection: "column", gap: 4 }}>
-          {attachedReferences.length > 0 && (
-            <div style={{ display: "flex", flexWrap: "wrap", gap: 4, paddingBottom: 4 }}>
-              {attachedReferences.map((reference) => (
-                <div
-                  key={reference.key}
-                  className="route-chip"
-                  style={{
-                    display: "flex",
-                    alignItems: "center",
-                    gap: 4,
-                    fontSize: 11,
-                    padding: "2px 6px",
-                    background: "var(--app-bg-subtle)",
-                  }}
-                  title={reference.detail || withTriggerPrefix(reference.trigger, reference.token)}
-                >
-                  {reference.trigger}{reference.label}
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setAttachedReferences((current) => current.filter((entry) => entry.key !== reference.key));
-                      setPendingAttachments((current) => current.filter((entry) => entry.key !== reference.key));
-                    }}
-                    style={{
-                      background: "none",
-                      border: "none",
-                      cursor: "pointer",
-                      padding: 0,
-                      margin: 0,
-                      opacity: 0.6,
-                      display: "flex",
-                    }}
-                  >
-                    <svg suppressHydrationWarning width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                      <path d="M18 6L6 18M6 6l12 12" />
-                    </svg>
-                  </button>
-                </div>
-              ))}
-            </div>
-          )}
+        <div className="query-bar__main">
+          <QueryAttachments
+            references={attachedReferences}
+            getTitle={(reference) => reference.detail || withTriggerPrefix(reference.trigger, reference.token)}
+            onRemove={(reference) => {
+              setAttachedReferences((current) => current.filter((entry) => entry.key !== reference.key));
+              setPendingAttachments((current) => current.filter((entry) => entry.key !== reference.key));
+            }}
+          />
 
           <textarea
             aria-label="Agent query input"
@@ -1503,17 +1029,21 @@ export function QueryBar({
           />
         </div>
 
-          <button
-            aria-label="Send query"
-            className="enter-send-btn"
-            disabled={disabled || submitDisabled || (!value.trim() && attachedReferences.length === 0)}
-            onClick={() => {
-              void submit();
-            }}
+        <button
+          aria-label="Send query"
+          className="enter-send-btn query-bar__send"
+          disabled={
+            disabled
+            || (submitDisabled && !isSlashSubmissionAllowed)
+            || (!value.trim() && attachedReferences.length === 0)
+          }
+          onClick={() => {
+            void submit();
+          }}
           title="Send (Enter)"
           type="button"
         >
-          <span style={{ fontFamily: "var(--font-mono)", fontWeight: "bold", fontSize: "1.1rem", display: "inline-block", transform: "translateY(-1px)" }}>-&gt;</span>
+          <span className="query-send-icon">-&gt;</span>
         </button>
 
         <input
@@ -1526,26 +1056,15 @@ export function QueryBar({
         />
       </div>
 
-      {showSuggestions && (
-        <div className="query-commands">
-          {suggestions.map((option, index) => {
-            const selected = option.key === activeSuggestion?.key && index === selectedIndex;
-            return (
-              <button
-                className={`query-cmd-chip${selected ? " query-cmd-chip--active" : ""}`}
-                key={option.key}
-                onClick={() => applySuggestion(option)}
-                onMouseEnter={() => setSelectedIndex(index)}
-                type="button"
-              >
-                <span className="query-cmd-chip__badge">{option.badge}</span>
-                <span>{option.label}</span>
-                {option.detail && <span className="query-cmd-chip__meta">{option.detail}</span>}
-              </button>
-            );
-          })}
-        </div>
-      )}
+      {showSuggestions ? (
+        <QuerySuggestions
+          suggestions={suggestions}
+          selectedIndex={selectedIndex}
+          activeKey={activeSuggestion?.key}
+          onSelect={applySuggestion}
+          onHover={setSelectedIndex}
+        />
+      ) : null}
 
       {dropNotice && (
         <p className={`query-drop-notice query-drop-notice--${dropNotice.tone}`}>{dropNotice.text}</p>

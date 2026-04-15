@@ -20,6 +20,8 @@ router = APIRouter(
 
 
 class FileMetadataPatchRequest(BaseModel):
+    project_id: str | None = None
+    path: str | None = None
     title: str | None = None
     description: str | None = None
     notes: str | None = None
@@ -29,7 +31,35 @@ class FileMetadataPatchRequest(BaseModel):
     archived: bool | None = None
 
 
+class FileCreateRequest(BaseModel):
+    project_id: str | None = None
+    path: str | None = None
+    filename: str | None = None
+    content: str | None = None
+    content_base64: str | None = None
+    media_type: str | None = None
+    source: str | None = "local"
+    title: str | None = None
+    description: str | None = None
+    notes: str | None = None
+    tags: list[str] | None = None
+    role: str | None = None
+    favorite: bool | None = None
+    archived: bool | None = None
+    query_id: str | None = None
+    related_vision_ids: list[str] | None = None
+    source_tool_name: str | None = None
+
+
+class FileTransferRequest(BaseModel):
+    source_project_id: str | None = None
+    target_project_id: str
+    path: str | None = None
+    mode: str = "copy"
+
+
 class VisionCreateRequest(BaseModel):
+    project_id: str | None = None
     kind: str | None = None
     title: str | None = None
     source: str = "local"
@@ -49,6 +79,7 @@ class VisionCreateRequest(BaseModel):
 
 
 class VisionMetadataPatchRequest(BaseModel):
+    project_id: str | None = None
     title: str | None = None
     description: str | None = None
     notes: str | None = None
@@ -61,6 +92,7 @@ class VisionMetadataPatchRequest(BaseModel):
 
 
 class PromoteFileRequest(BaseModel):
+    project_id: str | None = None
     kind: str | None = None
     title: str | None = None
     source: str | None = None
@@ -76,12 +108,14 @@ class PromoteFileRequest(BaseModel):
 
 
 class ViewStatePatchRequest(BaseModel):
+    project_id: str | None = None
     state: Dict[str, Any] = Field(default_factory=dict)
     activate: bool = True
     commit_template: bool = False
 
 
 class SaveViewRequest(BaseModel):
+    project_id: str | None = None
     name: str | None = None
     description: str = ""
     view_id: str | None = None
@@ -90,6 +124,7 @@ class SaveViewRequest(BaseModel):
 
 
 class UpdateSavedViewRequest(BaseModel):
+    project_id: str | None = None
     name: str | None = None
     description: str | None = None
     view_type: str | None = None
@@ -97,147 +132,297 @@ class UpdateSavedViewRequest(BaseModel):
 
 
 class ActionApprovalRequest(BaseModel):
+    project_id: str | None = None
     approved: bool = True
+
+
+class WorkItemPatchRequest(BaseModel):
+    project_id: str | None = None
+    title: str | None = None
+    status: str | None = None
+    query_text: str | None = None
+    content: str | None = None
+    tags: list[str] | None = None
+    clarifying_questions: list[str] | None = None
+    test_proposals: list[Dict[str, Any]] | None = None
+    custom_tests: list[Dict[str, Any]] | None = None
+    steps: list[Dict[str, Any]] | None = None
+    related_vision_ids: list[str] | None = None
+    related_file_ids: list[str] | None = None
+    related_tool_ids: list[str] | None = None
+    related_action_ids: list[str] | None = None
+    task: Dict[str, Any] | None = None
+    response_interaction: Dict[str, Any] | None = None
 
 
 @router.get("/capability-matrix")
 def get_capability_matrix(
-    _: Dict[str, Any] = Depends(get_current_user_or_dev),
+    project_id: str | None = Query(default=None),
+    current_user: Dict[str, Any] = Depends(get_current_user_or_dev),
     service: RuntimeBackboneServicePort = Depends(get_runtime_backbone_service),
 ) -> Dict[str, Any]:
-    return service.get_capability_matrix()
+    return service.get_capability_matrix(
+        user_id=str(current_user.get("id", "")).strip() or None,
+        project_id=project_id,
+    )
 
 
 @router.get("/confirmation-policy")
 def get_confirmation_policy(
-    _: Dict[str, Any] = Depends(get_current_user_or_dev),
+    project_id: str | None = Query(default=None),
+    current_user: Dict[str, Any] = Depends(get_current_user_or_dev),
     service: RuntimeBackboneServicePort = Depends(get_runtime_backbone_service),
 ) -> Dict[str, Any]:
-    return service.get_confirmation_policy()
+    return service.get_confirmation_policy(
+        user_id=str(current_user.get("id", "")).strip() or None,
+        project_id=project_id,
+    )
 
 
 @router.get("/view-state")
 def get_view_state(
-    _: Dict[str, Any] = Depends(get_current_user_or_dev),
+    project_id: str | None = Query(default=None),
+    current_user: Dict[str, Any] = Depends(get_current_user_or_dev),
     service: RuntimeBackboneServicePort = Depends(get_runtime_backbone_service),
 ) -> Dict[str, Any]:
-    return service.get_view_state()
+    return service.get_view_state(
+        user_id=str(current_user.get("id", "")).strip() or None,
+        project_id=project_id,
+    )
 
 
 @router.patch("/view-state")
 def update_view_state(
     payload: ViewStatePatchRequest,
-    _: Dict[str, Any] = Depends(get_current_user_or_dev),
+    current_user: Dict[str, Any] = Depends(get_current_user_or_dev),
     service: RuntimeBackboneServicePort = Depends(get_runtime_backbone_service),
 ) -> Dict[str, Any]:
-    return service.update_view_state(payload.model_dump(exclude_none=True))
+    request = payload.model_dump(exclude_none=True)
+    return service.update_view_state(
+        request,
+        user_id=str(current_user.get("id", "")).strip() or None,
+        project_id=request.get("project_id"),
+    )
+
+
+@router.get("/workspace-state")
+def get_workspace_state(
+    project_id: str | None = Query(default=None),
+    current_user: Dict[str, Any] = Depends(get_current_user_or_dev),
+    service: RuntimeBackboneServicePort = Depends(get_runtime_backbone_service),
+) -> Dict[str, Any]:
+    return service.get_view_state(
+        user_id=str(current_user.get("id", "")).strip() or None,
+        project_id=project_id,
+    )
+
+
+@router.patch("/workspace-state")
+def update_workspace_state(
+    payload: ViewStatePatchRequest,
+    current_user: Dict[str, Any] = Depends(get_current_user_or_dev),
+    service: RuntimeBackboneServicePort = Depends(get_runtime_backbone_service),
+) -> Dict[str, Any]:
+    request = payload.model_dump(exclude_none=True)
+    return service.update_view_state(
+        request,
+        user_id=str(current_user.get("id", "")).strip() or None,
+        project_id=request.get("project_id"),
+    )
 
 
 @router.get("/views")
 def list_saved_views(
     limit: int = Query(default=50, ge=1, le=200),
-    _: Dict[str, Any] = Depends(get_current_user_or_dev),
+    project_id: str | None = Query(default=None),
+    current_user: Dict[str, Any] = Depends(get_current_user_or_dev),
     service: RuntimeBackboneServicePort = Depends(get_runtime_backbone_service),
 ) -> Dict[str, Any]:
-    return service.list_saved_views(limit=limit)
+    return service.list_saved_views(
+        limit=limit,
+        user_id=str(current_user.get("id", "")).strip() or None,
+        project_id=project_id,
+    )
 
 
 @router.post("/views")
 def save_view(
     payload: SaveViewRequest,
-    _: Dict[str, Any] = Depends(get_current_user_or_dev),
+    current_user: Dict[str, Any] = Depends(get_current_user_or_dev),
     service: RuntimeBackboneServicePort = Depends(get_runtime_backbone_service),
 ) -> Dict[str, Any]:
-    return service.save_view(payload.model_dump(exclude_none=True))
+    request = payload.model_dump(exclude_none=True)
+    return service.save_view(
+        request,
+        user_id=str(current_user.get("id", "")).strip() or None,
+        project_id=request.get("project_id"),
+    )
 
 
 @router.get("/views/{view_id}")
 def get_saved_view(
     view_id: str,
-    _: Dict[str, Any] = Depends(get_current_user_or_dev),
+    project_id: str | None = Query(default=None),
+    current_user: Dict[str, Any] = Depends(get_current_user_or_dev),
     service: RuntimeBackboneServicePort = Depends(get_runtime_backbone_service),
 ) -> Dict[str, Any]:
-    return service.get_saved_view(view_id)
+    return service.get_saved_view(
+        view_id,
+        user_id=str(current_user.get("id", "")).strip() or None,
+        project_id=project_id,
+    )
 
 
 @router.patch("/views/{view_id}")
 def update_saved_view(
     view_id: str,
     payload: UpdateSavedViewRequest,
-    _: Dict[str, Any] = Depends(get_current_user_or_dev),
+    current_user: Dict[str, Any] = Depends(get_current_user_or_dev),
     service: RuntimeBackboneServicePort = Depends(get_runtime_backbone_service),
 ) -> Dict[str, Any]:
-    return service.update_saved_view(view_id, payload.model_dump(exclude_none=True))
+    request = payload.model_dump(exclude_none=True)
+    return service.update_saved_view(
+        view_id,
+        request,
+        user_id=str(current_user.get("id", "")).strip() or None,
+        project_id=request.get("project_id"),
+    )
 
 
 @router.delete("/views/{view_id}")
 def delete_saved_view(
     view_id: str,
-    _: Dict[str, Any] = Depends(get_current_user_or_dev),
+    project_id: str | None = Query(default=None),
+    current_user: Dict[str, Any] = Depends(get_current_user_or_dev),
     service: RuntimeBackboneServicePort = Depends(get_runtime_backbone_service),
 ) -> Dict[str, Any]:
-    return service.delete_saved_view(view_id)
+    return service.delete_saved_view(
+        view_id,
+        user_id=str(current_user.get("id", "")).strip() or None,
+        project_id=project_id,
+    )
 
 
 @router.post("/views/{view_id}/apply")
 def apply_saved_view(
     view_id: str,
-    _: Dict[str, Any] = Depends(get_current_user_or_dev),
+    project_id: str | None = Query(default=None),
+    current_user: Dict[str, Any] = Depends(get_current_user_or_dev),
     service: RuntimeBackboneServicePort = Depends(get_runtime_backbone_service),
 ) -> Dict[str, Any]:
-    return service.apply_saved_view(view_id)
+    return service.apply_saved_view(
+        view_id,
+        user_id=str(current_user.get("id", "")).strip() or None,
+        project_id=project_id,
+    )
 
 
 @router.get("/files")
 def list_files(
     limit: int = Query(default=50, ge=1, le=200),
+    project_id: str | None = Query(default=None),
     role: str | None = Query(default=None),
     favorite: bool | None = Query(default=None),
-    _: Dict[str, Any] = Depends(get_current_user_or_dev),
+    current_user: Dict[str, Any] = Depends(get_current_user_or_dev),
     service: RuntimeBackboneServicePort = Depends(get_runtime_backbone_service),
 ) -> Dict[str, Any]:
-    return service.list_files(limit=limit, role=role, favorite=favorite)
+    return service.list_files(
+        limit=limit,
+        role=role,
+        favorite=favorite,
+        user_id=str(current_user.get("id", "")).strip() or None,
+        project_id=project_id,
+    )
+
+
+@router.post("/files")
+def create_file(
+    payload: FileCreateRequest,
+    current_user: Dict[str, Any] = Depends(get_current_user_or_dev),
+    service: RuntimeBackboneServicePort = Depends(get_runtime_backbone_service),
+) -> Dict[str, Any]:
+    request = payload.model_dump(exclude_none=True)
+    return service.create_file(
+        request,
+        user_id=str(current_user.get("id", "")).strip() or None,
+        project_id=request.get("project_id"),
+    )
 
 
 @router.get("/files/{file_id}")
 def get_file(
     file_id: str,
-    _: Dict[str, Any] = Depends(get_current_user_or_dev),
+    project_id: str | None = Query(default=None),
+    current_user: Dict[str, Any] = Depends(get_current_user_or_dev),
     service: RuntimeBackboneServicePort = Depends(get_runtime_backbone_service),
 ) -> Dict[str, Any]:
-    return service.get_file(file_id)
+    return service.get_file(
+        file_id,
+        user_id=str(current_user.get("id", "")).strip() or None,
+        project_id=project_id,
+    )
 
 
 @router.patch("/files/{file_id}")
 def update_file(
     file_id: str,
     payload: FileMetadataPatchRequest,
-    _: Dict[str, Any] = Depends(get_current_user_or_dev),
+    current_user: Dict[str, Any] = Depends(get_current_user_or_dev),
     service: RuntimeBackboneServicePort = Depends(get_runtime_backbone_service),
 ) -> Dict[str, Any]:
-    return service.update_file(file_id, payload.model_dump(exclude_none=True))
+    request = payload.model_dump(exclude_none=True)
+    return service.update_file(
+        file_id,
+        request,
+        user_id=str(current_user.get("id", "")).strip() or None,
+        project_id=request.get("project_id"),
+    )
 
 
 @router.delete("/files/{file_id}")
 def delete_file(
     file_id: str,
+    project_id: str | None = Query(default=None),
     delete_file: bool = Query(default=True),
-    _: Dict[str, Any] = Depends(get_current_user_or_dev),
+    current_user: Dict[str, Any] = Depends(get_current_user_or_dev),
     service: RuntimeBackboneServicePort = Depends(get_runtime_backbone_service),
 ) -> Dict[str, Any]:
-    return service.delete_file(file_id, delete_file=delete_file)
+    return service.delete_file(
+        file_id,
+        delete_file=delete_file,
+        user_id=str(current_user.get("id", "")).strip() or None,
+        project_id=project_id,
+    )
+
+
+@router.post("/files/{file_id}/transfer")
+def transfer_file(
+    file_id: str,
+    payload: FileTransferRequest,
+    current_user: Dict[str, Any] = Depends(get_current_user_or_dev),
+    service: RuntimeBackboneServicePort = Depends(get_runtime_backbone_service),
+) -> Dict[str, Any]:
+    request = payload.model_dump(exclude_none=True)
+    return service.transfer_file(
+        file_id,
+        request,
+        user_id=str(current_user.get("id", "")).strip() or None,
+    )
 
 
 @router.post("/files/{file_id}/promote-to-vision")
 def promote_file_to_vision(
     file_id: str,
     payload: PromoteFileRequest,
-    _: Dict[str, Any] = Depends(get_current_user_or_dev),
+    current_user: Dict[str, Any] = Depends(get_current_user_or_dev),
     service: RuntimeBackboneServicePort = Depends(get_runtime_backbone_service),
 ) -> Dict[str, Any]:
+    request = payload.model_dump(exclude_none=True)
     return service.promote_file_to_vision(
         file_id,
-        payload.model_dump(exclude_none=True),
+        request,
+        user_id=str(current_user.get("id", "")).strip() or None,
+        project_id=request.get("project_id"),
     )
 
 
@@ -247,7 +432,8 @@ def list_action_logs(
     tool_name: str | None = Query(default=None),
     status: str | None = Query(default=None),
     job_id: str | None = Query(default=None),
-    _: Dict[str, Any] = Depends(get_current_user_or_dev),
+    project_id: str | None = Query(default=None),
+    current_user: Dict[str, Any] = Depends(get_current_user_or_dev),
     service: RuntimeBackboneServicePort = Depends(get_runtime_backbone_service),
 ) -> Dict[str, Any]:
     return service.list_action_logs(
@@ -255,44 +441,66 @@ def list_action_logs(
         tool_name=tool_name,
         status=status,
         job_id=job_id,
+        user_id=str(current_user.get("id", "")).strip() or None,
+        project_id=project_id,
     )
 
 
 @router.get("/action-logs/{action_id}")
 def get_action_log(
     action_id: str,
-    _: Dict[str, Any] = Depends(get_current_user_or_dev),
+    project_id: str | None = Query(default=None),
+    current_user: Dict[str, Any] = Depends(get_current_user_or_dev),
     service: RuntimeBackboneServicePort = Depends(get_runtime_backbone_service),
 ) -> Dict[str, Any]:
-    return service.get_action_log(action_id)
+    return service.get_action_log(
+        action_id,
+        user_id=str(current_user.get("id", "")).strip() or None,
+        project_id=project_id,
+    )
 
 
 @router.post("/action-logs/{action_id}/approve")
 def approve_action_log(
     action_id: str,
     payload: ActionApprovalRequest,
-    _: Dict[str, Any] = Depends(get_current_user_or_dev),
+    current_user: Dict[str, Any] = Depends(get_current_user_or_dev),
     service: RuntimeBackboneServicePort = Depends(get_runtime_backbone_service),
 ) -> Dict[str, Any]:
-    return service.approve_action_log(action_id, approved=payload.approved)
+    return service.approve_action_log(
+        action_id,
+        approved=payload.approved,
+        user_id=str(current_user.get("id", "")).strip() or None,
+        project_id=payload.project_id,
+    )
 
 
 @router.get("/job-checkpoints/{job_id}")
 def list_job_checkpoints(
     job_id: str,
-    _: Dict[str, Any] = Depends(get_current_user_or_dev),
+    project_id: str | None = Query(default=None),
+    current_user: Dict[str, Any] = Depends(get_current_user_or_dev),
     service: RuntimeBackboneServicePort = Depends(get_runtime_backbone_service),
 ) -> Dict[str, Any]:
-    return service.list_job_checkpoints(job_id)
+    return service.list_job_checkpoints(
+        job_id,
+        user_id=str(current_user.get("id", "")).strip() or None,
+        project_id=project_id,
+    )
 
 
 @router.get("/job-checkpoints/record/{checkpoint_id}")
 def get_job_checkpoint(
     checkpoint_id: str,
-    _: Dict[str, Any] = Depends(get_current_user_or_dev),
+    project_id: str | None = Query(default=None),
+    current_user: Dict[str, Any] = Depends(get_current_user_or_dev),
     service: RuntimeBackboneServicePort = Depends(get_runtime_backbone_service),
 ) -> Dict[str, Any]:
-    return service.get_job_checkpoint(checkpoint_id)
+    return service.get_job_checkpoint(
+        checkpoint_id,
+        user_id=str(current_user.get("id", "")).strip() or None,
+        project_id=project_id,
+    )
 
 
 @router.get("/work-items")
@@ -300,19 +508,61 @@ def list_work_items(
     limit: int = Query(default=50, ge=1, le=200),
     status: str | None = Query(default=None),
     kind: str | None = Query(default=None),
-    _: Dict[str, Any] = Depends(get_current_user_or_dev),
+    project_id: str | None = Query(default=None),
+    current_user: Dict[str, Any] = Depends(get_current_user_or_dev),
     service: RuntimeBackboneServicePort = Depends(get_runtime_backbone_service),
 ) -> Dict[str, Any]:
-    return service.list_work_items(limit=limit, status=status, kind=kind)
+    return service.list_work_items(
+        limit=limit,
+        status=status,
+        kind=kind,
+        user_id=str(current_user.get("id", "")).strip() or None,
+        project_id=project_id,
+    )
 
 
 @router.get("/work-items/{work_item_id}")
 def get_work_item(
     work_item_id: str,
-    _: Dict[str, Any] = Depends(get_current_user_or_dev),
+    project_id: str | None = Query(default=None),
+    current_user: Dict[str, Any] = Depends(get_current_user_or_dev),
     service: RuntimeBackboneServicePort = Depends(get_runtime_backbone_service),
 ) -> Dict[str, Any]:
-    return service.get_work_item(work_item_id)
+    return service.get_work_item(
+        work_item_id,
+        user_id=str(current_user.get("id", "")).strip() or None,
+        project_id=project_id,
+    )
+
+
+@router.patch("/work-items/{work_item_id}")
+def update_work_item(
+    work_item_id: str,
+    payload: WorkItemPatchRequest,
+    current_user: Dict[str, Any] = Depends(get_current_user_or_dev),
+    service: RuntimeBackboneServicePort = Depends(get_runtime_backbone_service),
+) -> Dict[str, Any]:
+    request = payload.model_dump(exclude_none=True)
+    return service.update_work_item(
+        work_item_id,
+        request,
+        user_id=str(current_user.get("id", "")).strip() or None,
+        project_id=request.get("project_id"),
+    )
+
+
+@router.delete("/work-items/{work_item_id}")
+def delete_work_item(
+    work_item_id: str,
+    project_id: str | None = Query(default=None),
+    current_user: Dict[str, Any] = Depends(get_current_user_or_dev),
+    service: RuntimeBackboneServicePort = Depends(get_runtime_backbone_service),
+) -> Dict[str, Any]:
+    return service.delete_work_item(
+        work_item_id,
+        user_id=str(current_user.get("id", "")).strip() or None,
+        project_id=project_id,
+    )
 
 
 @router.get("/visions")
@@ -320,45 +570,74 @@ def list_visions(
     limit: int = Query(default=50, ge=1, le=200),
     kind: str | None = Query(default=None),
     favorite: bool | None = Query(default=None),
-    _: Dict[str, Any] = Depends(get_current_user_or_dev),
+    project_id: str | None = Query(default=None),
+    current_user: Dict[str, Any] = Depends(get_current_user_or_dev),
     service: RuntimeBackboneServicePort = Depends(get_runtime_backbone_service),
 ) -> Dict[str, Any]:
-    return service.list_visions(limit=limit, kind=kind, favorite=favorite)
+    return service.list_visions(
+        limit=limit,
+        kind=kind,
+        favorite=favorite,
+        user_id=str(current_user.get("id", "")).strip() or None,
+        project_id=project_id,
+    )
 
 
 @router.post("/visions")
 def create_vision(
     payload: VisionCreateRequest,
-    _: Dict[str, Any] = Depends(get_current_user_or_dev),
+    current_user: Dict[str, Any] = Depends(get_current_user_or_dev),
     service: RuntimeBackboneServicePort = Depends(get_runtime_backbone_service),
 ) -> Dict[str, Any]:
-    return service.create_vision(payload.model_dump(exclude_none=True))
+    request = payload.model_dump(exclude_none=True)
+    return service.create_vision(
+        request,
+        user_id=str(current_user.get("id", "")).strip() or None,
+        project_id=request.get("project_id"),
+    )
 
 
 @router.get("/visions/{vision_id}")
 def get_vision(
     vision_id: str,
-    _: Dict[str, Any] = Depends(get_current_user_or_dev),
+    project_id: str | None = Query(default=None),
+    current_user: Dict[str, Any] = Depends(get_current_user_or_dev),
     service: RuntimeBackboneServicePort = Depends(get_runtime_backbone_service),
 ) -> Dict[str, Any]:
-    return service.get_vision(vision_id)
+    return service.get_vision(
+        vision_id,
+        user_id=str(current_user.get("id", "")).strip() or None,
+        project_id=project_id,
+    )
 
 
 @router.patch("/visions/{vision_id}")
 def update_vision(
     vision_id: str,
     payload: VisionMetadataPatchRequest,
-    _: Dict[str, Any] = Depends(get_current_user_or_dev),
+    current_user: Dict[str, Any] = Depends(get_current_user_or_dev),
     service: RuntimeBackboneServicePort = Depends(get_runtime_backbone_service),
 ) -> Dict[str, Any]:
-    return service.update_vision(vision_id, payload.model_dump(exclude_none=True))
+    request = payload.model_dump(exclude_none=True)
+    return service.update_vision(
+        vision_id,
+        request,
+        user_id=str(current_user.get("id", "")).strip() or None,
+        project_id=request.get("project_id"),
+    )
 
 
 @router.delete("/visions/{vision_id}")
 def delete_vision(
     vision_id: str,
     delete_file: bool = Query(default=True),
-    _: Dict[str, Any] = Depends(get_current_user_or_dev),
+    project_id: str | None = Query(default=None),
+    current_user: Dict[str, Any] = Depends(get_current_user_or_dev),
     service: RuntimeBackboneServicePort = Depends(get_runtime_backbone_service),
 ) -> Dict[str, Any]:
-    return service.delete_vision(vision_id, delete_file=delete_file)
+    return service.delete_vision(
+        vision_id,
+        delete_file=delete_file,
+        user_id=str(current_user.get("id", "")).strip() or None,
+        project_id=project_id,
+    )

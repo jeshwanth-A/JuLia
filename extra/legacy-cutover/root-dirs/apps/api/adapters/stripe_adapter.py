@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 from typing import Any
 
 try:
@@ -19,6 +20,21 @@ def get_stripe_client(secret_key: str) -> Any | None:
         return None
     stripe.api_key = token
     return stripe
+
+
+def _is_production_mode() -> bool:
+    token = (
+        str(
+            os.getenv("JULIA_ENV")
+            or os.getenv("APP_ENV")
+            or os.getenv("ENV")
+            or os.getenv("PYTHON_ENV")
+            or ""
+        )
+        .strip()
+        .lower()
+    )
+    return token in {"prod", "production"}
 
 
 def construct_stripe_event(
@@ -41,6 +57,10 @@ def construct_stripe_event(
     if not signature_token:
         raise PermissionError("Stripe-Signature header is required.")
     if signature_token == "mock":
+        if _is_production_mode():
+            raise PermissionError(
+                "Mock Stripe webhook signatures are disabled in production."
+            )
         try:
             return json.loads(
                 payload.decode("utf-8") if isinstance(payload, bytes) else str(payload)

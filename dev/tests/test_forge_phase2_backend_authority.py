@@ -60,6 +60,15 @@ def test_phase3_forge_name_migration_exists() -> None:
     )
 
 
+def test_auth_shared_state_migration_exists() -> None:
+    migration_path = ROOT / "backend" / "sql" / "supabase_auth_session_store.sql"
+    text = migration_path.read_text(encoding="utf-8")
+    assert "CREATE TABLE IF NOT EXISTS auth_password_reset_token" in text
+    assert "CREATE TABLE IF NOT EXISTS auth_email_otp_challenge" in text
+    assert "CREATE TABLE IF NOT EXISTS auth_rate_limit_event" in text
+    assert "CREATE OR REPLACE FUNCTION consume_auth_rate_limit" in text
+
+
 def _signup(
     email: str,
     name: str = "Forge User",

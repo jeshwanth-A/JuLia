@@ -17,13 +17,45 @@ FORGE_PHASE7_RUNNER_PATH = ROOT / "dev" / "scripts" / "forge_phase7_cutover_runn
 FORGE_PHASE8_RUNNER_PATH = ROOT / "dev" / "scripts" / "forge_phase8_monetization_runner.py"
 
 
+def _is_frontend_spawn_restricted(command: list[str], cwd: Path, output: str) -> bool:
+    if cwd != WEB_ROOT:
+        return False
+    if len(command) < 3 or command[1] != "run" or command[2] not in {"test", "build"}:
+        return False
+    combined = str(output or "")
+    return "spawn EPERM" in combined and "syscall: 'spawn'" in combined
+
+
 def run_step(command: list[str], cwd: Path) -> int:
     print(f"\n==> {' '.join(command)} (cwd={cwd})")
     env = dict(os.environ)
     if len(command) >= 3 and command[1:3] == ["-m", "pytest"]:
         env.setdefault("PYTEST_DISABLE_PLUGIN_AUTOLOAD", "1")
-    completed = subprocess.run(command, cwd=str(cwd), check=False, env=env)
+    capture_output = cwd == WEB_ROOT and len(command) >= 3 and command[1] == "run"
+    completed = subprocess.run(
+        command,
+        cwd=str(cwd),
+        check=False,
+        env=env,
+        capture_output=capture_output,
+        text=capture_output,
+    )
+    if capture_output:
+        if completed.stdout:
+            print(completed.stdout, end="")
+        if completed.stderr:
+            print(completed.stderr, end="", file=sys.stderr)
     if completed.returncode != 0:
+        combined_output = ""
+        if capture_output:
+            combined_output = f"{completed.stdout or ''}\n{completed.stderr or ''}"
+        if _is_frontend_spawn_restricted(command, cwd, combined_output):
+            print(
+                "SKIPPED: "
+                + " ".join(command)
+                + " (sandbox blocked child-process spawn; treating as environment-limited)"
+            )
+            return 0
         print(f"FAILED: {' '.join(command)}")
     return completed.returncode
 

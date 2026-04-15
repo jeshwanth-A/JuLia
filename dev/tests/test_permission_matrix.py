@@ -1,10 +1,13 @@
 from __future__ import annotations
 
 from copy import deepcopy
+from threading import RLock
+from types import SimpleNamespace
 
 import pytest
 
 from agents import AgentDefinition, AgentManager
+from dev.backend.services.runtime_backbone_service import RuntimeBackboneService
 from system import CapabilityEnvelope
 from system.storage.context_store import ContextStore
 from tools.runtime.tool_manager import ToolManager
@@ -143,6 +146,7 @@ def _definition(agent_id: str, adapter: str) -> AgentDefinition:
 def _build_manager(tmp_path) -> tuple[ToolManager, AgentManager]:
     store = ContextStore(root=tmp_path)
     manager = ToolManager(working_dir=tmp_path, context_store=store)
+    manager.settings_registry.set("plugin.tools.permissions", {"*": "allow"})
     controller = AgentManager(
         default_agent_id="agent.parent",
         fallback_agent_id="agent.parent",
@@ -462,3 +466,143 @@ def test_phase10_read_only_tools_remain_available_without_mutation_permissions(
 
     loaded_vision = manager.execute("get_vision", {"vision_id": created_vision["vision_id"]})
     assert loaded_vision["vision_id"] == created_vision["vision_id"]
+
+
+def test_phase10_runtime_permission_deny_blocks_even_enabled_tools(tmp_path) -> None:
+    manager, _controller = _build_manager(tmp_path)
+    file_path = tmp_path / "phase10-deny.txt"
+    file_path.write_text("phase 10 deny", encoding="utf-8")
+    manager.settings_registry.set(
+        "plugin.tools.permissions",
+        {
+            "*": "allow",
+            "read_file": "deny",
+        },
+    )
+
+    with pytest.raises(PermissionError, match="denied by runtime permissions"):
+        manager.execute("read_file", {"path": str(file_path)})
+
+    action_log = manager.context_store.list_action_logs(
+        limit=1,
+        tool_name="read_file",
+    )[0]
+    assert action_log.status == "unauthorized"
+    assert action_log.approval_request["required"] is False
+
+
+def test_phase10_runtime_permission_ask_requires_confirmation_for_package_tools(
+    tmp_path,
+) -> None:
+    manager, _controller = _build_manager(tmp_path)
+    manager.settings_registry.set(
+        "plugin.tools.permissions",
+        {
+            "*": "allow",
+            "install_package": "ask",
+        },
+    )
+
+    with pytest.raises(RuntimeError, match="Permission confirmation required"):
+        manager.execute("install_package", {"name": "requests"})
+
+    action_log = manager.context_store.list_action_logs(
+        limit=1,
+        tool_name="install_package",
+    )[0]
+    assert action_log.status == "pending_confirmation"
+    assert action_log.approval_request["required"] is True
+    assert action_log.approval_request["tool_name"] == "install_package"
+
+
+def test_phase10_runtime_permission_ask_auto_approves_low_risk_read_only_tools(
+    tmp_path,
+) -> None:
+    manager, _controller = _build_manager(tmp_path)
+    file_path = tmp_path / "phase10-read.txt"
+    file_path.write_text("phase 10 readable", encoding="utf-8")
+    manager.settings_registry.set(
+        "plugin.tools.permissions",
+        {
+            "*": "allow",
+            "read_file": "ask",
+        },
+    )
+
+    result = manager.execute("read_file", {"path": str(file_path)})
+    assert "phase 10 readable" in result["content"]
+
+
+def test_phase10_action_log_approval_replays_permission_gated_tool(
+    tmp_path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    manager, _controller = _build_manager(tmp_path)
+    manager.settings_registry.set(
+        "plugin.tools.permissions",
+        {
+            "*": "allow",
+            "delete_item": "ask",
+        },
+    )
+    created = manager.execute(
+        "create_item",
+        {
+            "title": "Phase 10 Approval Item",
+            "content": "approval gated content",
+        },
+    )
+
+    with pytest.raises(RuntimeError, match="Permission confirmation required"):
+        manager.execute("delete_item", {"item_id": created["item_id"]})
+
+    pending = manager.context_store.list_action_logs(
+        limit=1,
+        tool_name="delete_item",
+        status="pending_confirmation",
+    )[0]
+    runtime_stub = SimpleNamespace(lock=RLock(), tool_manager=manager)
+    monkeypatch.setattr(
+        "dev.backend.services.runtime_backbone_service.get_runtime",
+        lambda: runtime_stub,
+    )
+
+    approved = RuntimeBackboneService().approve_action_log(
+        pending.action_id,
+        approved=True,
+    )
+
+    assert approved["approval"]["status"] == "approved"
+    assert approved["result"]["deleted"] is True
+    assert manager.context_store.get_item(created["item_id"]) is None
+
+
+def test_phase10_create_vision_respects_project_scope_path_boundary(tmp_path) -> None:
+    runtime_root = tmp_path / "runtime"
+    working_dir = tmp_path / "workspace"
+    runtime_root.mkdir(parents=True, exist_ok=True)
+    working_dir.mkdir(parents=True, exist_ok=True)
+
+    manager = ToolManager(
+        project_id="phase10-scope",
+        context_store=ContextStore(root=runtime_root, project_id="phase10-scope"),
+        working_dir=working_dir,
+    )
+    outside_file = tmp_path / "outside-scope.txt"
+    outside_file.write_text("outside scope", encoding="utf-8")
+
+    with manager.access_scope_binding(
+        access_scope="project",
+        project_id="phase10-scope",
+    ):
+        with pytest.raises(
+            PermissionError,
+            match="outside the active project scope boundary",
+        ):
+            manager.execute(
+                "create_vision",
+                {
+                    "location": str(outside_file),
+                    "title": "Blocked scope escape",
+                },
+            )

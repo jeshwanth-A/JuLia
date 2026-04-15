@@ -93,20 +93,27 @@ class ActionContext:
     route_candidates: List[Dict[str, Any]] = field(default_factory=list)
 
     def __post_init__(self) -> None:
-        combined_missing = [
-            *list(self.missing_information or []),
-            *list(self.missing_user_facts or []),
-        ]
         deduped_missing: List[str] = []
-        seen: set[str] = set()
-        for item in combined_missing:
+        seen_missing: set[str] = set()
+        for item in list(self.missing_information or []):
             token = str(item or "").strip()
-            if not token or token in seen:
+            if not token or token in seen_missing:
                 continue
-            seen.add(token)
+            seen_missing.add(token)
             deduped_missing.append(token)
+        deduped_user_facts: List[str] = []
+        seen_user_facts: set[str] = set()
+        for item in list(self.missing_user_facts or []):
+            token = str(item or "").strip()
+            if not token or token in seen_user_facts:
+                continue
+            seen_user_facts.add(token)
+            deduped_user_facts.append(token)
+            if token not in seen_missing:
+                seen_missing.add(token)
+                deduped_missing.append(token)
         self.missing_information = deduped_missing
-        self.missing_user_facts = list(deduped_missing)
+        self.missing_user_facts = deduped_user_facts
 
     def to_dict(self) -> Dict[str, Any]:
         return {
@@ -123,9 +130,7 @@ class ActionContext:
             "is_reversible": bool(self.is_reversible),
             "turn_class": self.turn_class,
             "route_candidates": [
-                dict(item)
-                for item in self.route_candidates
-                if isinstance(item, dict)
+                dict(item) for item in self.route_candidates if isinstance(item, dict)
             ],
         }
 
@@ -375,20 +380,35 @@ class CollaborationPolicyEngine:
         annotation = self._build_annotation(context, effective_risk)
 
         # 1. Missing information that only the user can provide
-        if context.missing_information:
+        if context.missing_user_facts:
             return PolicyDecision(
                 classification=ActionClassification.ASK,
                 reason=(
                     "Missing user-exclusive information: "
-                    + ", ".join(context.missing_information)
+                    + ", ".join(context.missing_user_facts)
                 ),
                 confidence=0.9,
                 source_policy_field="missing_information",
                 annotation=annotation,
             )
 
-        # 2. Irreversible action with ask_before_irreversible
-        if effective_risk in ("irreversible", "destructive") and self._policy.ask_before_irreversible:
+        # 2. Generic missing information may be inferred depending on policy
+        if context.missing_information and not self._policy.prefer_infer_over_ask:
+            return PolicyDecision(
+                classification=ActionClassification.ASK,
+                reason=(
+                    "Missing information: " + ", ".join(context.missing_information)
+                ),
+                confidence=0.9,
+                source_policy_field="missing_information",
+                annotation=annotation,
+            )
+
+        # 3. Irreversible action with ask_before_irreversible
+        if (
+            effective_risk in ("irreversible", "destructive")
+            and self._policy.ask_before_irreversible
+        ):
             return PolicyDecision(
                 classification=ActionClassification.ASK,
                 reason=f"Action is {effective_risk} and policy requires confirmation.",
@@ -397,7 +417,7 @@ class CollaborationPolicyEngine:
                 annotation=annotation,
             )
 
-        # 3. Multi-step action above the plan threshold
+        # 4. Multi-step action above the plan threshold
         if (
             context.is_multi_step
             and context.estimated_steps >= self._policy.propose_plan_threshold
@@ -414,7 +434,7 @@ class CollaborationPolicyEngine:
                 annotation=annotation,
             )
 
-        # 4. External/network action with moderate or higher risk
+        # 5. External/network action with moderate or higher risk
         if context.is_external and effective_risk in ("moderate", "destructive"):
             return PolicyDecision(
                 classification=ActionClassification.ASK,
@@ -424,7 +444,7 @@ class CollaborationPolicyEngine:
                 annotation=annotation,
             )
 
-        # 5. Ambiguous intent — check clarification policy
+        # 6. Ambiguous intent — check clarification policy
         if context.has_ambiguity:
             if self._policy.prefer_infer_over_ask:
                 return PolicyDecision(
@@ -456,7 +476,7 @@ class CollaborationPolicyEngine:
                 annotation=annotation,
             )
 
-        # 6. Default: execute immediately
+        # 7. Default: execute immediately
         return PolicyDecision(
             classification=ActionClassification.EXECUTE,
             reason="Action is routine and within policy bounds — executing.",
@@ -513,30 +533,48 @@ class CollaborationPolicyEngine:
 
         # Autonomy
         if p.ask_before_irreversible:
-            _add("- Before performing any irreversible or destructive action, ask the user for confirmation.")
+            _add(
+                "- Before performing any irreversible or destructive action, ask the user for confirmation."
+            )
         else:
-            _add("- The user prefers autonomous execution. Only pause for hard safety boundaries.")
+            _add(
+                "- The user prefers autonomous execution. Only pause for hard safety boundaries."
+            )
 
         # Plan threshold
-        _add(f"- If an action involves {p.propose_plan_threshold}+ steps, propose a plan for review before executing.")
+        _add(
+            f"- If an action involves {p.propose_plan_threshold}+ steps, propose a plan for review before executing."
+        )
 
         # Clarification
         if p.prefer_infer_over_ask:
-            _add("- When intent is ambiguous, infer a reasonable default and proceed. Do NOT ask clarifying questions unless information is truly missing.")
+            _add(
+                "- When intent is ambiguous, infer a reasonable default and proceed. Do NOT ask clarifying questions unless information is truly missing."
+            )
         else:
-            _add(f"- When intent is ambiguous, you may ask up to {p.max_unsolicited_questions_per_turn} clarifying question(s) per turn.")
+            _add(
+                f"- When intent is ambiguous, you may ask up to {p.max_unsolicited_questions_per_turn} clarifying question(s) per turn."
+            )
 
         # Explanation
         if p.inline_explanation_depth == "none":
-            _add("- Do NOT include inline explanations of your reasoning. Just show results.")
+            _add(
+                "- Do NOT include inline explanations of your reasoning. Just show results."
+            )
         elif p.inline_explanation_depth == "full":
-            _add("- Include detailed step-by-step explanations of your reasoning process.")
+            _add(
+                "- Include detailed step-by-step explanations of your reasoning process."
+            )
         else:
-            _add("- Include a brief one-sentence summary of your reasoning for each action.")
+            _add(
+                "- Include a brief one-sentence summary of your reasoning for each action."
+            )
 
         # Inferred defaults
         if p.show_inferred_defaults:
-            _add("- When you infer a default or make an assumption, briefly note what you assumed.")
+            _add(
+                "- When you infer a default or make an assumption, briefly note what you assumed."
+            )
         else:
             _add("- Do NOT call out inferred defaults. Just proceed.")
 
@@ -546,9 +584,13 @@ class CollaborationPolicyEngine:
 
         # Validation
         if p.auto_run_validation:
-            _add("- After code changes, automatically run tests/validation without asking.")
+            _add(
+                "- After code changes, automatically run tests/validation without asking."
+            )
         else:
-            _add("- After code changes, propose a test plan but do NOT automatically run tests.")
+            _add(
+                "- After code changes, propose a test plan but do NOT automatically run tests."
+            )
 
         # Response style
         if p.response_length == "concise":
@@ -646,9 +688,7 @@ class CollaborationPolicyEngine:
 
         explanation_parts: List[str] = []
         if inferred:
-            defaults_str = ", ".join(
-                f"{k}={v}" for k, v in sorted(inferred.items())
-            )
+            defaults_str = ", ".join(f"{k}={v}" for k, v in sorted(inferred.items()))
             explanation_parts.append(f"Inferred: {defaults_str}")
 
         return ActionAnnotation(
@@ -663,9 +703,16 @@ class CollaborationPolicyEngine:
         field_name = decision.source_policy_field
         if field_name in ("ask_before_irreversible",):
             return "autonomy"
-        if field_name in ("prefer_infer_over_ask", "max_unsolicited_questions_per_turn"):
+        if field_name in (
+            "prefer_infer_over_ask",
+            "max_unsolicited_questions_per_turn",
+        ):
             return "clarification"
-        if field_name in ("inline_explanation_depth", "show_inferred_defaults", "show_tool_usage"):
+        if field_name in (
+            "inline_explanation_depth",
+            "show_inferred_defaults",
+            "show_tool_usage",
+        ):
             return "explanation"
         if field_name in ("auto_run_validation",):
             return "validation"
@@ -707,9 +754,7 @@ class CollaborationPolicyEngine:
                 update["proposed_value"] = False
         elif original == "present_options" and corrected_to == "execute":
             update["field"] = "propose_plan_threshold"
-            update["proposed_value"] = min(
-                self._policy.propose_plan_threshold + 2, 10
-            )
+            update["proposed_value"] = min(self._policy.propose_plan_threshold + 2, 10)
 
         return update
 

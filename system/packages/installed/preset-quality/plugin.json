@@ -15,8 +15,8 @@
     "plugin.tools.tool_confirmation": "destructive_only",
     "plugin.memory.window_size": 24,
     "plugin.router.mode": "automatic",
-    "plugin.router.presets.reasoning": "gpt-5.3-codex",
-    "plugin.router.presets.design": "gpt-5.3-codex"
+    "plugin.router.presets.reasoning": "gpt-5",
+    "plugin.router.presets.design": "gpt-5"
   }
 }
 

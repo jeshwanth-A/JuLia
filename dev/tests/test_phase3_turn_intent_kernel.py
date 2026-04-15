@@ -93,6 +93,17 @@ def test_tool_manager_route_candidates_surface_fact_fields(tmp_path: Path) -> No
     assert "tool_names" in creative_route
 
 
+def test_turn_intent_resolver_treats_scratch_saved_view_cleanup_as_operational(
+    tmp_path: Path,
+) -> None:
+    resolver = TurnIntentResolver(tool_manager=ToolManager(working_dir=tmp_path))
+
+    intent = resolver.resolve("Create and delete a scratch saved view.")
+
+    assert intent.primary_class == TurnClass.OPERATIONAL
+    assert intent.needs_confirmation is False
+
+
 def test_react_agent_meta_turn_uses_deterministic_context_answer(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,

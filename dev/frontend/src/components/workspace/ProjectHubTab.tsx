@@ -5,17 +5,28 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { ConfirmDialog } from "@/components/common/ConfirmDialog";
 import { useOpenCodeContext } from "@/hooks/OpenCodeProvider";
+import { useForgeAccountProfile } from "@/hooks/useForgeAccountProfile";
 import {
   archiveProject,
   createProject,
   deleteProject,
   duplicateProject,
   exportProjectBundle,
+  getProjectBudgetPolicy,
+  getProjectProfile,
+  getProjectSettings,
   listPlugins,
+  listTools,
   listProjects,
   updateProject,
+  updateProjectBudgetPolicy,
+  updateProjectProfile,
+  updateProjectSettings,
+  type ProjectBudgetPolicyRecord,
   type PluginRecord,
+  type ProjectProfile,
   type ProjectRecord,
+  type ProjectSettingsRecord,
 } from "@/lib/api";
 import {
   bindSessionToProject,
@@ -26,8 +37,14 @@ import {
 } from "@/lib/projectSessionBindings";
 import { toast } from "@/lib/toast";
 import { getErrorMessage } from "@/lib/utils";
+import {
+  buildDefaultSpaceName,
+  compareProjectsDefaultFirst,
+  isDefaultSpaceProject,
+} from "@/lib/workspaceProjects";
 
 import { useWorkspaceState } from "./WorkspaceStateContext";
+import { PROJECTS_CHANGED_EVENT } from "./WorkspaceEventContexts";
 
 type ProjectSortMode = "recent" | "name" | "size";
 
@@ -65,6 +82,13 @@ function formatThreshold(value: string): string {
   return `$${parsed.toFixed(2)}`;
 }
 
+function projectDisplayTitle(project: ProjectRecord, spaceLabel: string): string {
+  if (isDefaultSpaceProject(project)) {
+    return spaceLabel;
+  }
+  return project.name || "Untitled project";
+}
+
 export function ProjectHubTab() {
   const searchParams = useSearchParams();
   const handledProjectSettingsQueryRef = useRef<string | null>(null);
@@ -73,6 +97,7 @@ export function ProjectHubTab() {
     setCurrentProjectId,
     setSidebarTab,
   } = useWorkspaceState();
+  const { profile } = useForgeAccountProfile();
   const {
     state: openCode,
     createSession,
@@ -98,7 +123,28 @@ export function ProjectHubTab() {
   const [settingsColor, setSettingsColor] = useState("");
   const [settingsBudgetThreshold, setSettingsBudgetThreshold] = useState("");
   const [settingsPackages, setSettingsPackages] = useState<string[]>([]);
+  const [settingsInstructions, setSettingsInstructions] = useState("");
+  const [settingsInstructionsLoading, setSettingsInstructionsLoading] = useState(false);
   const [settingsSaving, setSettingsSaving] = useState(false);
+  const [settingsToolCount, setSettingsToolCount] = useState(0);
+  const spaceLabel = buildDefaultSpaceName(profile?.forge_name);
+
+  const notifyProjectsChanged = useCallback(() => {
+    if (typeof window === "undefined") {
+      return;
+    }
+    window.dispatchEvent(new CustomEvent(PROJECTS_CHANGED_EVENT));
+  }, []);
+
+  const populateProjectSettings = useCallback((project: ProjectRecord) => {
+    const state = project.state ?? {};
+    setSettingsProjectId(project.id);
+    setSettingsColor(typeof state.color === "string" ? state.color : "");
+    setSettingsBudgetThreshold("");
+    setSettingsPackages([]);
+    setSettingsInstructions("");
+    setSettingsToolCount(0);
+  }, []);
 
   const loadData = useCallback(async (signal?: AbortSignal) => {
     const [projectPayload, pluginPayload] = await Promise.all([
@@ -159,20 +205,72 @@ export function ProjectHubTab() {
       return;
     }
     handledProjectSettingsQueryRef.current = projectId;
-    setSettingsProjectId(project.id);
-    const state = project.state ?? {};
-    setSettingsColor(typeof state.color === "string" ? state.color : "");
-    setSettingsBudgetThreshold(typeof state.budget_threshold === "number" ? String(state.budget_threshold) : "");
-    setSettingsPackages(
-      Array.isArray(state.active_packages)
-        ? state.active_packages.map((value) => String(value)).filter(Boolean)
-        : [],
-    );
-  }, [projects, searchParams]);
+    populateProjectSettings(project);
+  }, [populateProjectSettings, projects, searchParams]);
+
+  useEffect(() => {
+    if (!settingsProjectId) {
+      setSettingsInstructions("");
+      setSettingsInstructionsLoading(false);
+      setSettingsPackages([]);
+      setSettingsBudgetThreshold("");
+      setSettingsToolCount(0);
+      return;
+    }
+    const controller = new AbortController();
+    let mounted = true;
+    setSettingsInstructionsLoading(true);
+    void Promise.all([
+      getProjectProfile(settingsProjectId, controller.signal),
+      getProjectSettings(settingsProjectId, controller.signal),
+      getProjectBudgetPolicy(settingsProjectId, controller.signal),
+      listTools({ projectId: settingsProjectId }, controller.signal).catch(() => ({ tools: [] })),
+    ])
+      .then(([profile, projectSettings, budgetPolicy, toolPayload]) => {
+        if (!mounted || controller.signal.aborted) {
+          return;
+        }
+        const settingsRecord = projectSettings as ProjectSettingsRecord;
+        const budgetRecord = budgetPolicy as ProjectBudgetPolicyRecord;
+        setSettingsInstructions(profile.project_conventions?.description ?? "");
+        setSettingsPackages(Array.isArray(settingsRecord.package_activation) ? settingsRecord.package_activation : []);
+        setSettingsBudgetThreshold(
+          typeof budgetRecord.spend_warning_cents === "number" && budgetRecord.spend_warning_cents > 0
+            ? String(budgetRecord.spend_warning_cents / 100)
+            : "",
+        );
+        setSettingsToolCount(Array.isArray(toolPayload.tools) ? toolPayload.tools.length : 0);
+      })
+      .catch((cause) => {
+        if (!mounted || controller.signal.aborted) {
+          return;
+        }
+        const message = getErrorMessage(cause, "Unable to load project instructions.");
+        setError(message);
+        setSettingsInstructions("");
+        setSettingsPackages([]);
+        setSettingsBudgetThreshold("");
+        setSettingsToolCount(0);
+        toast.error(message);
+      })
+      .finally(() => {
+        if (mounted && !controller.signal.aborted) {
+          setSettingsInstructionsLoading(false);
+        }
+      });
+    return () => {
+      mounted = false;
+      controller.abort();
+    };
+  }, [settingsProjectId]);
 
   const sortedProjects = useMemo(() => {
     const items = [...projects];
     items.sort((left, right) => {
+      const defaultSort = compareProjectsDefaultFirst(left, right);
+      if (defaultSort !== 0) {
+        return defaultSort;
+      }
       if (sortMode === "name") {
         return left.name.localeCompare(right.name, undefined, { sensitivity: "base" });
       }
@@ -189,7 +287,8 @@ export function ProjectHubTab() {
     const fromTimestamp = fromDate ? new Date(`${fromDate}T00:00:00`).getTime() : null;
     const toTimestamp = toDate ? new Date(`${toDate}T23:59:59`).getTime() : null;
     return sortedProjects.filter((project) => {
-      if (normalizedSearch && !project.name.toLowerCase().includes(normalizedSearch)) {
+      const projectTitle = projectDisplayTitle(project, spaceLabel);
+      if (normalizedSearch && !projectTitle.toLowerCase().includes(normalizedSearch)) {
         return false;
       }
       const updatedAt = getTimestampValue(project.updated_at);
@@ -201,7 +300,7 @@ export function ProjectHubTab() {
       }
       return true;
     });
-  }, [fromDate, searchTerm, sortedProjects, toDate]);
+  }, [fromDate, searchTerm, spaceLabel, sortedProjects, toDate]);
 
   const ensureProjectSession = useCallback(async (project: ProjectRecord) => {
     const knownSessionIds = getSessionIdsForProject(project.id);
@@ -226,7 +325,7 @@ export function ProjectHubTab() {
       return;
     }
 
-    const created = await createSession(project.name);
+    const created = await createSession();
     bindSessionToProject(project.id, created.id);
     setLastSessionForProject(project.id, created.id);
   }, [createSession, openCode.session?.id, openCode.sessions, selectSession]);
@@ -260,6 +359,7 @@ export function ProjectHubTab() {
       const payload = await createProject({ name: projectName });
       setProjects((current) => [payload.project, ...current]);
       setNameDraft("");
+      notifyProjectsChanged();
       toast.success("Project created.");
     } catch (cause) {
       const message = getErrorMessage(cause, "Unexpected projects error.");
@@ -268,9 +368,13 @@ export function ProjectHubTab() {
     } finally {
       setBusyProjectAction(null);
     }
-  }, [nameDraft]);
+  }, [nameDraft, notifyProjectsChanged]);
 
   const handleRenameStart = useCallback((project: ProjectRecord) => {
+    if (isDefaultSpaceProject(project)) {
+      toast.error("Forge manages the name of My Space.");
+      return;
+    }
     setEditingProjectId(project.id);
     setRenameDraft(project.name);
   }, []);
@@ -292,6 +396,7 @@ export function ProjectHubTab() {
     try {
       const payload = await updateProject(projectId, { name: nextName });
       setProjects((current) => current.map((project) => (project.id === projectId ? payload.project : project)));
+      notifyProjectsChanged();
       toast.success("Project renamed.");
     } catch (cause) {
       setProjects(previousProjects);
@@ -303,7 +408,7 @@ export function ProjectHubTab() {
     } finally {
       setBusyProjectAction(null);
     }
-  }, [projects, renameDraft]);
+  }, [notifyProjectsChanged, projects, renameDraft]);
 
   const handleDuplicateProject = useCallback(async (projectId: string) => {
     setBusyProjectAction(`duplicate:${projectId}`);
@@ -311,6 +416,7 @@ export function ProjectHubTab() {
     try {
       const payload = await duplicateProject(projectId);
       setProjects((current) => [payload.project, ...current]);
+      notifyProjectsChanged();
       toast.success("Project duplicated.");
     } catch (cause) {
       const message = getErrorMessage(cause, "Unable to duplicate project.");
@@ -319,15 +425,25 @@ export function ProjectHubTab() {
     } finally {
       setBusyProjectAction(null);
     }
-  }, []);
+  }, [notifyProjectsChanged]);
 
   const handleArchiveProject = useCallback((projectId: string, projectName: string) => {
+    const project = projects.find((item) => item.id === projectId);
+    if (isDefaultSpaceProject(project)) {
+      toast.error("My Space is fixed and cannot be archived.");
+      return;
+    }
     setDeleteDialog({ id: projectId, name: projectName, mode: "archive" });
-  }, []);
+  }, [projects]);
 
   const handleDeleteProject = useCallback((projectId: string, projectName: string) => {
+    const project = projects.find((item) => item.id === projectId);
+    if (isDefaultSpaceProject(project)) {
+      toast.error("My Space is fixed and cannot be deleted.");
+      return;
+    }
     setDeleteDialog({ id: projectId, name: projectName, mode: "delete" });
-  }, []);
+  }, [projects]);
 
   const confirmDeleteProject = useCallback(async () => {
     if (!deleteDialog) {
@@ -342,9 +458,15 @@ export function ProjectHubTab() {
       } else {
         await archiveProject(projectId);
       }
-      setProjects((current) => current.filter((project) => project.id !== projectId));
+      let remaining = projects.filter((project) => project.id !== projectId);
+      if (remaining.length === 0) {
+        const refreshed = await listProjects();
+        remaining = refreshed.projects ?? [];
+      }
+      setProjects(remaining);
+      notifyProjectsChanged();
       if (currentProjectId === projectId) {
-        setCurrentProjectId(null);
+        setCurrentProjectId(remaining[0]?.id ?? null);
       }
       toast.success(deleteDialog.mode === "delete" ? "Project deleted." : "Project archived.");
     } catch (cause) {
@@ -358,7 +480,7 @@ export function ProjectHubTab() {
       setDeleteDialog(null);
       setBusyProjectAction(null);
     }
-  }, [currentProjectId, deleteDialog, setCurrentProjectId]);
+  }, [currentProjectId, deleteDialog, notifyProjectsChanged, projects, setCurrentProjectId]);
 
   const handleExportProject = useCallback(async (projectId: string) => {
     setBusyProjectAction(`export:${projectId}`);
@@ -379,19 +501,11 @@ export function ProjectHubTab() {
   }, []);
 
   const handleOpenSettings = useCallback((project: ProjectRecord) => {
-    const state = project.state ?? {};
-    setSettingsProjectId(project.id);
-    setSettingsColor(typeof state.color === "string" ? state.color : "");
-    setSettingsBudgetThreshold(typeof state.budget_threshold === "number" ? String(state.budget_threshold) : "");
-    setSettingsPackages(
-      Array.isArray(state.active_packages)
-        ? state.active_packages.map((value) => String(value)).filter(Boolean)
-        : [],
-    );
-  }, []);
+    populateProjectSettings(project);
+  }, [populateProjectSettings]);
 
   const handleSaveProjectSettings = useCallback(async (closeOnSave = true) => {
-    if (!settingsProjectId) {
+    if (!settingsProjectId || settingsInstructionsLoading) {
       return;
     }
     const project = projects.find((item) => item.id === settingsProjectId);
@@ -404,13 +518,26 @@ export function ProjectHubTab() {
     const parsedThreshold = Number.parseFloat(settingsBudgetThreshold);
     const nextState = {
       ...project.state,
-      budget_threshold: Number.isFinite(parsedThreshold) && parsedThreshold > 0 ? parsedThreshold : null,
-      active_packages: settingsPackages,
       color: settingsColor || undefined,
     };
 
     try {
-      const payload = await updateProject(project.id, { state: nextState });
+      const [payload] = await Promise.all([
+        updateProject(project.id, { state: nextState }),
+        updateProjectSettings(project.id, {
+          package_activation: settingsPackages,
+        } as Partial<ProjectSettingsRecord>),
+        updateProjectBudgetPolicy(project.id, {
+          spend_warning_cents: Number.isFinite(parsedThreshold) && parsedThreshold > 0
+            ? Math.round(parsedThreshold * 100)
+            : 0,
+        } as Partial<ProjectBudgetPolicyRecord>),
+        updateProjectProfile(project.id, {
+          project_conventions: {
+            description: settingsInstructions,
+          },
+        } as Partial<ProjectProfile>),
+      ]);
       setProjects((current) => current.map((item) => (item.id === project.id ? payload.project : item)));
       toast.success("Project setup saved.");
       if (closeOnSave) {
@@ -423,11 +550,12 @@ export function ProjectHubTab() {
     } finally {
       setSettingsSaving(false);
     }
-  }, [projects, settingsBudgetThreshold, settingsPackages, settingsColor, settingsProjectId]);
+  }, [projects, settingsBudgetThreshold, settingsInstructions, settingsInstructionsLoading, settingsPackages, settingsColor, settingsProjectId]);
 
   const settingsProject = settingsProjectId
     ? projects.find((project) => project.id === settingsProjectId) ?? null
     : null;
+  const settingsProjectTitle = settingsProject ? projectDisplayTitle(settingsProject, spaceLabel) : "";
   const availablePlugins = useMemo(
     () => [...plugins].sort((left, right) => left.name.localeCompare(right.name, undefined, { sensitivity: "base" })),
     [plugins],
@@ -511,6 +639,7 @@ export function ProjectHubTab() {
             ))
           ) : (
             visibleProjects.map((project) => {
+              const isSpaceProject = isDefaultSpaceProject(project);
               const isRenaming = editingProjectId === project.id;
               const renameBusy = busyProjectAction === `rename:${project.id}`;
               const duplicateBusy = busyProjectAction === `duplicate:${project.id}`;
@@ -518,6 +647,7 @@ export function ProjectHubTab() {
               const deleteBusy = busyProjectAction === `delete:${project.id}`;
               const exportBusy = busyProjectAction === `export:${project.id}`;
               const openBusy = busyProjectAction === `open:${project.id}`;
+              const projectTitle = projectDisplayTitle(project, spaceLabel);
               return (
                 <article className="route-card route-stack project-card" key={project.id}>
                   <div
@@ -527,7 +657,7 @@ export function ProjectHubTab() {
                     onClick={() => handleOpenSettings(project)}
                     title="Edit project color"
                   >
-                    <span>{project.name.slice(0, 1).toUpperCase() || "P"}</span>
+                    <span>{projectTitle.slice(0, 1).toUpperCase() || "P"}</span>
                   </div>
                   {isRenaming ? (
                     <div className="route-inline">
@@ -541,14 +671,18 @@ export function ProjectHubTab() {
                     </div>
                   ) : (
                     <div className="route-inline" style={{ justifyContent: "space-between", alignItems: "flex-start" }}>
-                      <h3 className="ui-block-title">{project.name}</h3>
-                      <button className="route-btn route-btn--secondary route-btn--small" onClick={() => handleRenameStart(project)} title="Rename project" type="button">
-                        Rename
-                      </button>
+                      <h3 className="ui-block-title">{projectTitle}</h3>
+                      {isSpaceProject ? (
+                        <span className="route-chip">Space</span>
+                      ) : (
+                        <button className="route-btn route-btn--secondary route-btn--small" onClick={() => handleRenameStart(project)} title="Rename project" type="button">
+                          Rename
+                        </button>
+                      )}
                     </div>
                   )}
                   <div className="route-inline">
-                    <span className="route-chip">{currentProjectId === project.id ? "Current" : "Project"}</span>
+                    <span className="route-chip">{isSpaceProject ? "Space" : currentProjectId === project.id ? "Current" : "Project"}</span>
                     <span className="route-chip">{getProjectSizeScore(project)} saved signal{getProjectSizeScore(project) === 1 ? "" : "s"}</span>
                   </div>
                   <p className="route-empty">Updated {formatTimestamp(project.updated_at)}</p>
@@ -564,12 +698,16 @@ export function ProjectHubTab() {
                     <button className="route-btn route-btn--secondary route-btn--small" disabled={duplicateBusy} onClick={() => void handleDuplicateProject(project.id)} type="button">
                       {duplicateBusy ? "Duplicating..." : "Duplicate"}
                     </button>
-                    <button className="route-btn route-btn--secondary route-btn--small" disabled={archiveBusy} onClick={() => handleArchiveProject(project.id, project.name)} type="button">
-                      {archiveBusy ? "Archiving..." : "Archive"}
-                    </button>
-                    <button className="route-btn route-btn--secondary route-btn--small" disabled={deleteBusy} onClick={() => handleDeleteProject(project.id, project.name)} type="button">
-                      {deleteBusy ? "Deleting..." : "Delete"}
-                    </button>
+                    {!isSpaceProject ? (
+                      <button className="route-btn route-btn--secondary route-btn--small" disabled={archiveBusy} onClick={() => handleArchiveProject(project.id, projectTitle)} type="button">
+                        {archiveBusy ? "Archiving..." : "Archive"}
+                      </button>
+                    ) : null}
+                    {!isSpaceProject ? (
+                      <button className="route-btn route-btn--secondary route-btn--small" disabled={deleteBusy} onClick={() => handleDeleteProject(project.id, projectTitle)} type="button">
+                        {deleteBusy ? "Deleting..." : "Delete"}
+                      </button>
+                    ) : null}
                     <button className="route-btn route-btn--secondary route-btn--small" disabled={exportBusy} onClick={() => void handleExportProject(project.id)} type="button">
                       {exportBusy ? "Exporting..." : "Export ZIP"}
                     </button>
@@ -619,7 +757,7 @@ export function ProjectHubTab() {
                 <div className="route-inline" style={{ justifyContent: "space-between", alignItems: "flex-start", gap: 16, flexWrap: "wrap" }}>
                   <div className="route-stack" style={{ gap: 6 }}>
                     <span className="route-label">Project Setup</span>
-                    <h2 className="route-card-title" style={{ marginBottom: 0 }}>{settingsProject.name}</h2>
+                    <h2 className="route-card-title" style={{ marginBottom: 0 }}>{settingsProjectTitle}</h2>
                     <p className="route-copy" style={{ margin: 0 }}>
                       Policies, default packages, and alert thresholds for this project.
                     </p>
@@ -632,19 +770,32 @@ export function ProjectHubTab() {
 
               <section className="route-grid-3">
                 <article className="route-card route-stack">
-                  <span className="route-label">Budget alert</span>
+                  <span className="route-label">Budget</span>
                   <h2 className="route-card-title" style={{ marginBottom: 0 }}>{formatThreshold(settingsBudgetThreshold)}</h2>
-                  <p className="route-empty">Warn the team before this project burns through its account allocation.</p>
+                  <p className="route-empty">Project-bound warning threshold used during routing and execution.</p>
                 </article>
                 <article className="route-card route-stack">
-                  <span className="route-label">Default packages</span>
+                  <span className="route-label">Packages</span>
                   <h2 className="route-card-title" style={{ marginBottom: 0 }}>{settingsPackages.length}</h2>
-                  <p className="route-empty">Packages auto-enabled when this project is loaded.</p>
+                  <p className="route-empty">Only package-bound tools enabled for this project stay active.</p>
                 </article>
                 <article className="route-card route-stack">
-                  <span className="route-label">Project state</span>
-                  <h2 className="route-card-title" style={{ marginBottom: 0 }}>{settingsProject.archived_at ? "Archived" : "Active"}</h2>
-                  <p className="route-empty">Updated {formatTimestamp(settingsProject.updated_at)}</p>
+                  <span className="route-label">Tools</span>
+                  <h2 className="route-card-title" style={{ marginBottom: 0 }}>{settingsToolCount}</h2>
+                  <p className="route-empty">Current-project tool inventory after package and project filtering.</p>
+                </article>
+              </section>
+
+              <section className="route-grid-2">
+                <article className="route-card route-stack">
+                  <span className="route-label">Connectors</span>
+                  <h2 className="route-card-title" style={{ marginBottom: 0 }}>Workspace fallback</h2>
+                  <p className="route-empty">Project-scoped connector overrides bind through project settings when available; otherwise this project inherits workspace configuration.</p>
+                </article>
+                <article className="route-card route-stack">
+                  <span className="route-label">Secrets</span>
+                  <h2 className="route-card-title" style={{ marginBottom: 0 }}>Workspace fallback</h2>
+                  <p className="route-empty">Project setup now owns the project operating config surface; secret overrides continue to fall back to workspace values until a project-specific binding exists.</p>
                 </article>
               </section>
 
@@ -677,11 +828,42 @@ export function ProjectHubTab() {
                       value={settingsColor}
                       style={{ flex: 1 }}
                     />
-                    <button className="route-btn route-btn--primary" disabled={settingsSaving} onClick={() => void handleSaveProjectSettings(false)} type="button">
+                    <button className="route-btn route-btn--primary" disabled={settingsSaving || settingsInstructionsLoading} onClick={() => void handleSaveProjectSettings(false)} type="button">
                       {settingsSaving ? "..." : "Save Color"}
                     </button>
                   </div>
                 </label>
+              </section>
+
+              <section className="route-card route-stack">
+                <div className="route-inline" style={{ justifyContent: "space-between", alignItems: "flex-start", gap: 16 }}>
+                  <div className="route-stack" style={{ gap: 6 }}>
+                    <h2 className="route-card-title">Project instructions</h2>
+                    <p className="route-copy" style={{ margin: 0 }}>
+                      Persistent guidance for Forge when it works inside this project.
+                    </p>
+                  </div>
+                  <span className="route-chip">{settingsInstructions.trim() ? "Configured" : "Optional"}</span>
+                </div>
+
+                <label className="route-field">
+                  <span className="route-label">Instructions for Forge</span>
+                  <textarea
+                    className="route-input"
+                    disabled={settingsInstructionsLoading}
+                    onChange={(event) => setSettingsInstructions(event.target.value)}
+                    placeholder="Describe architecture, domain rules, stack expectations, or project-specific constraints."
+                    rows={7}
+                    value={settingsInstructions}
+                    style={{ width: "100%", resize: "vertical", minHeight: 160 }}
+                  />
+                </label>
+
+                <p className="route-empty" style={{ margin: 0 }}>
+                  {settingsInstructionsLoading
+                    ? "Loading saved project instructions..."
+                    : "These instructions stay scoped to this project and are included in Forge's project context."}
+                </p>
               </section>
 
               <section className="route-card route-stack">
@@ -775,7 +957,7 @@ export function ProjectHubTab() {
                 <p className="route-copy" style={{ margin: 0 }}>
                   Changes stay scoped to this project. They do not overwrite global account or workspace defaults.
                 </p>
-                <button className="route-btn route-btn--primary" disabled={settingsSaving} onClick={() => void handleSaveProjectSettings()} type="button">
+                <button className="route-btn route-btn--primary" disabled={settingsSaving || settingsInstructionsLoading} onClick={() => void handleSaveProjectSettings()} type="button">
                   {settingsSaving ? "Saving..." : "Save project setup"}
                 </button>
               </section>

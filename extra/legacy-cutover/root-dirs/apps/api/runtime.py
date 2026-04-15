@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import os
 from pathlib import Path
 from threading import RLock
@@ -28,18 +29,58 @@ from dev.backend.services.personalization_service import PersonalizationService
 from agents.runtime import AdapterRegistry, AgentAttachmentStore
 from system.kernel.builder import UniversalCodeBuilder
 from system.kernel.paths import (
+    LOCAL_PROFILE_ROOT,
     PACKAGES_AVAILABLE_ROOT,
     PACKAGES_INSTALLED_ROOT,
     USER_SESSIONS_ROOT,
+    USER_SETTINGS_ROOT,
     USER_STATE_ROOT,
     ensure_canonical_roots,
     migrate_workspace_data_once,
 )
+from system.storage.context_store import ContextStore
 from tools.runtime.tool_manager import ToolManager, _FallbackBuilder
 from views import ViewManager
 
 
 SUPPORTED_MODELS = ("chair", "table", "shelf")
+
+
+def _normalize_scope_token(value: Any) -> str | None:
+    token = str(value or "").strip()
+    return token or None
+
+
+def _filesystem_token(value: str) -> str:
+    token = str(value or "").strip()
+    if not token:
+        return "anonymous"
+    return hashlib.sha256(token.encode("utf-8")).hexdigest()[:24]
+
+
+def _resolve_runtime_roots(user_id: str | None) -> tuple[Path, Path, Path]:
+    if user_id is None:
+        return LOCAL_PROFILE_ROOT, USER_STATE_ROOT, USER_SESSIONS_ROOT / "exports"
+
+    account_root = USER_STATE_ROOT / "accounts" / _filesystem_token(user_id)
+    runtime_root = account_root / "runtime"
+    working_dir = account_root / "state"
+    exports_root = account_root / "exports"
+    for path in (account_root, runtime_root, working_dir, exports_root):
+        path.mkdir(parents=True, exist_ok=True)
+    return runtime_root, working_dir, exports_root
+
+
+def _resolve_settings_path(user_id: str | None) -> Path:
+    if user_id is None:
+        USER_SETTINGS_ROOT.mkdir(parents=True, exist_ok=True)
+        return USER_SETTINGS_ROOT / "settings.json"
+
+    settings_root = (
+        USER_STATE_ROOT / "accounts" / _filesystem_token(user_id) / "settings"
+    )
+    settings_root.mkdir(parents=True, exist_ok=True)
+    return settings_root / "settings.json"
 
 
 def _build_model_builder(model_id: str) -> Any:
@@ -57,7 +98,7 @@ def _build_model_builder(model_id: str) -> Any:
 
 
 class APIRuntime:
-    """Singleton runtime that reuses core state between requests."""
+    """Cached API runtime scoped to a user/project tuple."""
 
     def _register_builtin_adapter(
         self,
@@ -110,12 +151,10 @@ class APIRuntime:
         defaults = {
             "api_key": str(
                 os.getenv("OPENAI_API_KEY")
-                or plugin_manager.get_setting("plugin.providers.codex_lb.api_key", "")
                 or plugin_manager.get_setting("plugin.providers.openai.api_key", "")
             ).strip(),
             "base_url": str(
                 os.getenv("OPENAI_BASE_URL")
-                or plugin_manager.get_setting("plugin.providers.codex_lb.base_url", "")
                 or plugin_manager.get_setting("plugin.providers.openai.base_url", "")
                 or "https://api.openai.com/v1"
             ).strip()
@@ -123,7 +162,8 @@ class APIRuntime:
             "model": "gpt-5.3-codex",
             "reasoning_effort": str(
                 plugin_manager.get_setting(
-                    "plugin.providers.codex_lb.reasoning_effort", "medium"
+                    "agent_settings.entries.agents.codex.default.reasoning_effort",
+                    "medium",
                 )
                 or "medium"
             ).strip()
@@ -163,13 +203,22 @@ class APIRuntime:
             ),
         ]
 
-    def __init__(self):
+    def __init__(
+        self,
+        *,
+        user_id: str | None = None,
+        project_id: str | None = None,
+    ):
         ensure_canonical_roots()
+        self.user_id = _normalize_scope_token(user_id)
+        self.project_id = _normalize_scope_token(project_id)
         self.migration_summary = migrate_workspace_data_once()
         self.project_root = PROJECT_ROOT
-        self.workspace_root = USER_STATE_ROOT
+        self.settings_path = _resolve_settings_path(self.user_id)
+        self.context_root, self.workspace_root, self.exports_root = (
+            _resolve_runtime_roots(self.user_id)
+        )
         self.workspace_root.mkdir(parents=True, exist_ok=True)
-        self.exports_root = USER_SESSIONS_ROOT / "exports"
         self.exports_root.mkdir(parents=True, exist_ok=True)
         self.packages_installed_root = PACKAGES_INSTALLED_ROOT
         self.packages_available_root = PACKAGES_AVAILABLE_ROOT
@@ -181,12 +230,24 @@ class APIRuntime:
         }
         self.active_model_id = "chair"
 
-        self.tool_manager = ToolManager(working_dir=self.workspace_root)
+        if self.user_id is None and self.project_id is None:
+            self.tool_manager = ToolManager(working_dir=self.workspace_root)
+        else:
+            self.tool_manager = ToolManager(
+                project_id=self.project_id,
+                context_store=ContextStore(
+                    root=self.context_root,
+                    project_id=self.project_id,
+                ),
+                working_dir=self.workspace_root,
+            )
         self.tool_manager.set_builder(self.model_builders[self.active_model_id])
         self.personalization_service = PersonalizationService()
 
         self.react_agent = ReactAgent(
-            config=AgentConfig(), tool_manager=self.tool_manager
+            config=AgentConfig(),
+            tool_manager=self.tool_manager,
+            settings_path=self.settings_path,
         )
         self.settings_registry = self.react_agent.plugin_manager.settings_registry
         self._seed_builtin_codex_settings()
@@ -314,12 +375,46 @@ class APIRuntime:
 
 
 _runtime: APIRuntime | None = None
+_scoped_runtimes: Dict[tuple[str | None, str | None], APIRuntime] = {}
 _runtime_lock = RLock()
 
 
-def get_runtime() -> APIRuntime:
+def clear_runtime_cache() -> None:
     global _runtime
     with _runtime_lock:
-        if _runtime is None:
-            _runtime = APIRuntime()
-        return _runtime
+        _runtime = None
+        _scoped_runtimes.clear()
+
+
+def list_cached_runtimes() -> list[APIRuntime]:
+    with _runtime_lock:
+        runtimes: list[APIRuntime] = []
+        if _runtime is not None:
+            runtimes.append(_runtime)
+        runtimes.extend(_scoped_runtimes.values())
+        return list(runtimes)
+
+
+def get_runtime(
+    *,
+    user_id: str | None = None,
+    project_id: str | None = None,
+) -> APIRuntime:
+    global _runtime
+    normalized_user_id = _normalize_scope_token(user_id)
+    normalized_project_id = _normalize_scope_token(project_id)
+    with _runtime_lock:
+        if normalized_user_id is None and normalized_project_id is None:
+            if _runtime is None:
+                _runtime = APIRuntime()
+            return _runtime
+
+        key = (normalized_user_id, normalized_project_id)
+        runtime = _scoped_runtimes.get(key)
+        if runtime is None:
+            runtime = APIRuntime(
+                user_id=normalized_user_id,
+                project_id=normalized_project_id,
+            )
+            _scoped_runtimes[key] = runtime
+        return runtime

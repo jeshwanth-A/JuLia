@@ -1,0 +1,31 @@
+{
+  "id": "phase10-release-110da6f9",
+  "name": "Phase10 Release 110Da6F9",
+  "version": "0.1.0",
+  "description": "phase10-release-110da6f9 listing for Phase 10 release-gate coverage.",
+  "type": "tool",
+  "author": "fb96cee9-58eb-4032-b2d5-3fccf5b48de0",
+  "entry": "main.py",
+  "auto_install": false,
+  "removable": true,
+  "requires": [],
+  "python_requires": [],
+  "settings": {},
+  "hooks": {},
+  "overrides": {},
+  "icon": "",
+  "price_cents": 2400,
+  "currency": "usd",
+  "download_url": "",
+  "marketplace": {
+    "price_cents": 2400,
+    "currency": "usd",
+    "download_url": "",
+    "uploaded_by": "fb96cee9-58eb-4032-b2d5-3fccf5b48de0",
+    "uploaded_at": "2026-04-14T05:23:20+00:00",
+    "signature_sha256": "f378daadefb3c2a22575a4c91deb934f9d260637a02950368353e6cdef60bb44",
+    "compatibility": {
+      "min_julia_version": "0.1.0"
+    }
+  }
+}

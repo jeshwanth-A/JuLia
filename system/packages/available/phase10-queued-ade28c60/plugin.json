@@ -1,0 +1,31 @@
+{
+  "id": "phase10-queued-ade28c60",
+  "name": "Phase10 Queued Ade28C60",
+  "version": "0.1.0",
+  "description": "phase10-queued-ade28c60 listing for Phase 10 release-gate coverage.",
+  "type": "tool",
+  "author": "a2ea1cf9-4da3-4ad6-8dbc-5725e83234c6",
+  "entry": "main.py",
+  "auto_install": false,
+  "removable": true,
+  "requires": [],
+  "python_requires": [],
+  "settings": {},
+  "hooks": {},
+  "overrides": {},
+  "icon": "",
+  "price_cents": 1800,
+  "currency": "usd",
+  "download_url": "",
+  "marketplace": {
+    "price_cents": 1800,
+    "currency": "usd",
+    "download_url": "",
+    "uploaded_by": "a2ea1cf9-4da3-4ad6-8dbc-5725e83234c6",
+    "uploaded_at": "2026-04-11T19:06:58+00:00",
+    "signature_sha256": "f378daadefb3c2a22575a4c91deb934f9d260637a02950368353e6cdef60bb44",
+    "compatibility": {
+      "min_julia_version": "0.1.0"
+    }
+  }
+}

@@ -306,7 +306,11 @@ def test_turn_orchestrator_opens_work_item_before_runtime_dispatch_when_supporte
         task_graph_service=task_graph_service,
     ).query(
         "Save a workspace view.",
-        {"session_id": "session.phase2.anchor"},
+        {
+            "session_id": "session.phase2.anchor",
+            "continuation": {"resume": True},
+            "session_overrides": {"selected_model_token": "openai/gpt-5"},
+        },
     )
 
     latest_turn = turn_kernel.get_latest_turn("session.phase2.anchor")
@@ -315,6 +319,15 @@ def test_turn_orchestrator_opens_work_item_before_runtime_dispatch_when_supporte
     assert context_store.events[0] == "create"
     assert "respond" not in context_store.events
     assert agent_manager.calls
+    assert context_store.created[0]["task"]["is_task"] is True
+    assert context_store.created[0]["task"]["task_status"] == "in_progress"
+    assert context_store.created[0]["task"]["selected_model_token"] == "openai/gpt-5"
+    assert context_store.created[0]["task"]["delegation_timeline"]
+    assert context_store.updated
+    assert context_store.updated[-1]["task"]["is_task"] is True
+    assert context_store.updated[-1]["task"]["task_graph_id"]
+    assert context_store.updated[-1]["task"]["selected_model_token"] == "openai/gpt-5"
+    assert context_store.updated[-1]["task"]["delegation_timeline"]
     assert latest_turn is not None
     assert latest_turn.intent_frame["work_item_anchor"]["created_early"] is True
 
@@ -384,6 +397,8 @@ def test_turn_orchestrator_keeps_normal_info_turns_out_of_governed_ui(
     assert "abnormal cells" in payload["public_text"].lower()
     assert payload["response_interaction"] is None
     assert agent_manager.calls
+    assert tool_manager.context_store.created
+    assert tool_manager.context_store.created[-1]["task"] is None
     assert latest_turn is not None
     assert (
         latest_turn.intent_frame["governance_requirement"]["requires_proposal"] is False

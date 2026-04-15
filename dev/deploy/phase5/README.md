@@ -12,7 +12,7 @@ This runbook operationalizes phase `5` of the Forge beta `0.1` launch plan. It p
 - Public ports: `22`, `80`, `443`
 - TLS path: `Caddy` + `Let's Encrypt`
 - Persistent Docker volumes: `caddy_data`, `caddy_config`, `forge_user_data`, `forge_engine_home`
-- Server directories: `/srv/forge/app`, `/srv/forge/config`, `/srv/forge/backups`
+- Server directories: `/srv/forge/releases`, `/srv/forge/config`, `/srv/forge/backups`, `/srv/forge/state`, `/srv/forge/bin`
 - Supabase auth mail: real production SMTP provider required before public traffic
 
 ## Operator Inputs
@@ -84,8 +84,9 @@ What the bootstrap script does:
 - Verifies the host is `Ubuntu 24.04`
 - Installs Docker Engine and the Docker Compose plugin
 - Installs Caddy
+- Disables the host-level `caddy` service so the Dockerized edge can own ports `80` and `443`
 - Opens only `22`, `80`, and `443` with `ufw`
-- Creates `/srv/forge/app`, `/srv/forge/config`, and `/srv/forge/backups`
+- Creates `/srv/forge/releases`, `/srv/forge/config`, `/srv/forge/backups`, `/srv/forge/state`, and `/srv/forge/bin`
 - Creates the persistent Docker volumes needed by the Forge stack
 
 ## 5. Verify the host state
@@ -101,7 +102,8 @@ The verification script checks:
 
 - `Ubuntu 24.04`
 - `docker`, `docker compose`, and `caddy`
-- Active services for Docker, Caddy, and SSH
+- Active services for Docker and SSH
+- The host-level `caddy` service is inactive
 - `ufw` rules for `22`, `80`, and `443`
 - Required directories under `/srv/forge`
 - Required Docker volumes
@@ -148,4 +150,5 @@ Do not treat branded inbox hosting as a blocker. The requirement is working auth
 - Caddy is installed
 - Only `22`, `80`, and `443` are opened publicly
 - `forge_user_data` and `forge_engine_home` exist as Docker volumes
+- `/srv/forge/releases`, `/srv/forge/config`, `/srv/forge/backups`, `/srv/forge/state`, and `/srv/forge/bin` exist
 - Supabase SMTP is configured for real auth email delivery

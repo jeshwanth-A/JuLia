@@ -63,6 +63,10 @@ vi.mock("./SettingsOverlay", () => ({
   SettingsOverlay: () => null,
 }));
 
+vi.mock("./AboutOverlay", () => ({
+  AboutOverlay: () => null,
+}));
+
 vi.mock("./StoreOverlay", () => ({
   StoreOverlay: () => null,
 }));

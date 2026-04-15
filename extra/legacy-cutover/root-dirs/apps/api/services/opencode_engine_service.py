@@ -11,6 +11,12 @@ from threading import RLock
 from typing import Optional
 
 from system.kernel.http_client import fetch_url_bytes
+from system.kernel.paths import (
+    USER_CACHE_ROOT,
+    USER_SETTINGS_ROOT,
+    USER_STATE_ROOT,
+    ensure_canonical_roots,
+)
 
 
 _PROCESS_LOCK = RLock()
@@ -48,6 +54,16 @@ def _port() -> int:
 
 def _health_url() -> str:
     return f"http://{_host()}:{_port()}/global/health"
+
+
+def _opencode_env() -> dict[str, str]:
+    ensure_canonical_roots()
+    env = os.environ.copy()
+    env["XDG_CONFIG_HOME"] = str(USER_SETTINGS_ROOT)
+    env["XDG_DATA_HOME"] = str(USER_STATE_ROOT)
+    env["XDG_STATE_HOME"] = str(USER_STATE_ROOT)
+    env["XDG_CACHE_HOME"] = str(USER_CACHE_ROOT)
+    return env
 
 
 def is_opencode_healthy(timeout_seconds: float = 1.5) -> bool:
@@ -105,6 +121,7 @@ def ensure_opencode_running(*, logger) -> bool:
             _MANAGED_PROCESS = subprocess.Popen(
                 command,
                 cwd=str(opencode_root),
+                env=_opencode_env(),
                 stdout=subprocess.DEVNULL,
                 stderr=subprocess.DEVNULL,
                 creationflags=creationflags,

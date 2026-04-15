@@ -5,7 +5,8 @@ from __future__ import annotations
 import os
 from typing import Any, Dict
 
-from dev.backend.runtime import get_runtime
+from dev.backend.runtime import get_runtime, list_cached_runtimes
+from system.kernel.custom_code_execution_policy import require_custom_code_execution
 
 
 def _modal_configured() -> bool:
@@ -36,6 +37,11 @@ def _provider_name(compute_override: str | None, result: Dict[str, Any]) -> str:
 
 
 class TestService:
+    @staticmethod
+    def _runtime(*, user_id: str | None = None) -> Any:
+        token = str(user_id or "").strip()
+        return get_runtime(user_id=token or None)
+
     def list_tests(self) -> Dict[str, Any]:
         runtime = get_runtime()
         with runtime.lock:
@@ -48,11 +54,12 @@ class TestService:
         parameters: Dict[str, Any] | None = None,
         compute: str | None = None,
         model_id: str | None = None,
+        user_id: str | None = None,
     ) -> Dict[str, Any]:
         token = str(test_id).strip()
         if not token:
             raise ValueError("test_id is required.")
-        runtime = get_runtime()
+        runtime = self._runtime(user_id=user_id)
         resolved_compute = _normalize_compute_override(compute)
 
         with runtime.lock:
@@ -74,7 +81,11 @@ class TestService:
                 compute_payload["provider"] = provider
             else:
                 result["compute"] = {"provider": provider}
-            runtime.record_test_result(result)
+            recorded_result = dict(result)
+            owner_user_id = str(user_id or "").strip()
+            if owner_user_id:
+                recorded_result["owner_user_id"] = owner_user_id
+            runtime.record_test_result(recorded_result)
             return result
 
     def run_custom_test(
@@ -85,11 +96,17 @@ class TestService:
         model_data: str = "bbox",
         compute: str | None = None,
         model_id: str | None = None,
+        user_id: str | None = None,
+        trusted_execution: bool = False,
     ) -> Dict[str, Any]:
         source_code = str(code).strip()
         if not source_code:
             raise ValueError("code is required.")
-        runtime = get_runtime()
+        require_custom_code_execution(
+            source="service.test.run_custom_test",
+            trusted_execution=trusted_execution,
+        )
+        runtime = self._runtime(user_id=user_id)
         resolved_compute = _normalize_compute_override(compute)
 
         with runtime.lock:
@@ -104,6 +121,7 @@ class TestService:
                 model_source=model_source,
                 model_data=str(model_data).strip() or "bbox",
                 compute_override=resolved_compute,
+                trusted_execution=trusted_execution,
             )
             provider = _provider_name(resolved_compute, result)
             result["provider"] = provider
@@ -112,13 +130,40 @@ class TestService:
                 compute_payload["provider"] = provider
             else:
                 result["compute"] = {"provider": provider}
-            runtime.record_test_result(result)
+            recorded_result = dict(result)
+            owner_user_id = str(user_id or "").strip()
+            if owner_user_id:
+                recorded_result["owner_user_id"] = owner_user_id
+            runtime.record_test_result(recorded_result)
             return result
 
-    def list_results(self, limit: int = 50) -> Dict[str, Any]:
-        runtime = get_runtime()
-        with runtime.lock:
-            cap = max(1, min(200, int(limit)))
-            rows = list(reversed(runtime.test_results))[:cap]
-            return {"results": rows}
+    def list_results(
+        self,
+        limit: int = 50,
+        *,
+        user_id: str,
+        is_admin: bool = False,
+    ) -> Dict[str, Any]:
+        viewer_user_id = str(user_id).strip()
+        if not viewer_user_id and not is_admin:
+            raise ValueError("user_id is required.")
+        cap = max(1, min(200, int(limit)))
+        rows = []
+        runtimes = (
+            list_cached_runtimes() if is_admin else [self._runtime(user_id=viewer_user_id)]
+        )
+        for runtime in runtimes:
+            with runtime.lock:
+                for item in reversed(runtime.test_results):
+                    if not isinstance(item, dict):
+                        continue
+                    owner_user_id = str(item.get("owner_user_id", "")).strip()
+                    if not is_admin and owner_user_id != viewer_user_id:
+                        continue
+                    public_row = dict(item)
+                    public_row.pop("owner_user_id", None)
+                    rows.append(public_row)
+                    if len(rows) >= cap:
+                        return {"results": rows}
+        return {"results": rows}
 

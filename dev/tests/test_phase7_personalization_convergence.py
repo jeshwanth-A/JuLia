@@ -24,7 +24,11 @@ def _auth_headers(prefix: str) -> dict[str, str]:
     email = f"{prefix}-{uuid.uuid4().hex[:10]}@example.com"
     signup = client.post(
         "/api/auth/signup",
-        json={"email": email, "password": "password123", "name": "Phase 7 Personalization User"},
+        json={
+            "email": email,
+            "password": "password123",
+            "name": "Phase 7 Personalization User",
+        },
     )
     assert signup.status_code == 200
     token = str(signup.json().get("access_token", "")).strip()
@@ -69,6 +73,7 @@ def test_phase7_prompt_block_includes_project_commands_and_coding_preferences() 
                 "style_guide": "pep8",
                 "naming_convention": "snake_case",
                 "prefer_type_hints": True,
+                "extra_notes": "Keep changes small unless the task explicitly needs a refactor.",
             }
         },
     )
@@ -91,6 +96,10 @@ def test_phase7_prompt_block_includes_project_commands_and_coding_preferences() 
     assert "Preferred style guide: pep8." in prompt
     assert "Preferred naming convention: snake_case." in prompt
     assert "Prefer adding or preserving type hints" in prompt
+    assert (
+        "Additional coding notes: Keep changes small unless the task explicitly needs a refactor."
+        in prompt
+    )
     assert "Project convention: Prefer src/modules layout." in prompt
     assert "Preferred local verification command: pytest -q" in prompt
 
@@ -99,6 +108,15 @@ def test_phase7_turn_payload_exposes_project_conventions_in_safe_slice() -> None
     service = PersonalizationService()
     user_id = f"user-{uuid.uuid4().hex[:8]}"
     project_id = f"project-{uuid.uuid4().hex[:8]}"
+
+    service.update_user_profile(
+        user_id,
+        {
+            "coding_style": {
+                "extra_notes": "Always preserve the public REST contract.",
+            }
+        },
+    )
 
     service.update_project_profile(
         user_id,
@@ -116,8 +134,22 @@ def test_phase7_turn_payload_exposes_project_conventions_in_safe_slice() -> None
     )
 
     payload = service.get_turn_injection_payload(user_id, project_id)
-    assert payload["project_profile_slice"]["project_conventions"]["file_naming"] == "kebab-case"
-    assert payload["project_profile_slice"]["verification_flow"]["local_test_command"] == "npm test"
+    assert (
+        payload["user_profile_slice"]["coding_style"]["extra_notes"]
+        == "Always preserve the public REST contract."
+    )
+    assert (
+        payload["project_profile_slice"]["project_conventions"]["description"]
+        == "Prefer feature folders."
+    )
+    assert (
+        payload["project_profile_slice"]["project_conventions"]["file_naming"]
+        == "kebab-case"
+    )
+    assert (
+        payload["project_profile_slice"]["verification_flow"]["local_test_command"]
+        == "npm test"
+    )
 
 
 def test_phase7_evaluation_route_returns_convergence_report() -> None:

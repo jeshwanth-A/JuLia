@@ -4,10 +4,11 @@ from __future__ import annotations
 
 import bcrypt
 import base64
+from datetime import datetime, timezone
 import hashlib
+import hmac
 import json
 import os
-from pathlib import Path
 import smtplib
 import socket
 import secrets
@@ -24,7 +25,6 @@ from dev.backend.adapters.supabase_adapter import get_supabase_client
 from dev.backend.forge_config import FORGE_ADMIN_EMAIL
 from dev.backend.runtime import get_runtime
 from dev.backend.services.persistence_service import PersistenceService
-from system.kernel.paths import USER_SETTINGS_ROOT, ensure_canonical_roots
 
 
 _USERS_BY_EMAIL: Dict[str, Dict[str, Any]] = {}
@@ -33,6 +33,7 @@ _REFRESH_SESSIONS: Dict[str, Dict[str, Any]] = {}
 _PASSWORD_RESET_TOKENS: Dict[str, Dict[str, Any]] = {}
 _SECURITY_SESSIONS: Dict[str, Dict[str, Any]] = {}
 _EMAIL_OTP_CHALLENGES: Dict[str, Dict[str, Any]] = {}
+_AUTH_RATE_BUCKETS: Dict[str, list[float]] = {}
 _AUTH_LOCK = RLock()
 
 _DEV_USERS: Dict[str, Dict[str, Any]] = {
@@ -57,94 +58,27 @@ _DEV_USERS: Dict[str, Dict[str, Any]] = {
 _HASH_VERSION_SHA256 = "sha256-v1"
 _HASH_VERSION_BCRYPT = "bcrypt-v1"
 
-
-def _auth_state_file() -> Path:
-    override = str(os.getenv("JULIA_AUTH_STATE_FILE", "")).strip()
-    if override:
-        return Path(override).expanduser().resolve()
-    ensure_canonical_roots()
-    return USER_SETTINGS_ROOT / "auth_state.json"
+_AUTH_SECURITY_SESSION_TABLE = "auth_security_session"
+_AUTH_SESSION_TOKEN_TABLE = "auth_session_token"
+_AUTH_PASSWORD_RESET_TOKEN_TABLE = "auth_password_reset_token"
+_AUTH_EMAIL_OTP_CHALLENGE_TABLE = "auth_email_otp_challenge"
+_AUTH_RATE_LIMIT_EVENT_TABLE = "auth_rate_limit_event"
+_AUTH_RATE_LIMIT_RPC = "consume_auth_rate_limit"
+_ACCESS_TOKEN_KIND = "access"
+_REFRESH_TOKEN_KIND = "refresh"
+DEV_BYPASS_HEADER_NAME = "X-Julia-Dev-Bypass"
+DEV_BYPASS_COOKIE_NAME = "julia_dev_bypass"
+DEV_BYPASS_QUERY_PARAM = "dev_bypass"
 
 
 def _load_auth_state() -> None:
-    state_file = _auth_state_file()
-    if not state_file.exists():
-        return
-    try:
-        payload = json.loads(state_file.read_text(encoding="utf-8"))
-    except Exception:
-        return
-    if not isinstance(payload, dict):
-        return
-
-    users = payload.get("users")
-    sessions = payload.get("sessions")
-    refresh_sessions = payload.get("refresh_sessions")
-    reset_tokens = payload.get("password_reset_tokens")
-    security_sessions = payload.get("security_sessions")
-    email_otp_challenges = payload.get("email_otp_challenges")
-    if isinstance(users, dict):
-        _USERS_BY_EMAIL.update(
-            {
-                str(key): value
-                for key, value in users.items()
-                if isinstance(key, str) and isinstance(value, dict)
-            }
-        )
-    if isinstance(sessions, dict):
-        _SESSIONS.update(
-            {
-                str(key): value
-                for key, value in sessions.items()
-                if isinstance(key, str) and isinstance(value, dict)
-            }
-        )
-    if isinstance(refresh_sessions, dict):
-        _REFRESH_SESSIONS.update(
-            {
-                str(key): value
-                for key, value in refresh_sessions.items()
-                if isinstance(key, str) and isinstance(value, dict)
-            }
-        )
-    if isinstance(reset_tokens, dict):
-        _PASSWORD_RESET_TOKENS.update(
-            {
-                str(key): value
-                for key, value in reset_tokens.items()
-                if isinstance(key, str) and isinstance(value, dict)
-            }
-        )
-    if isinstance(security_sessions, dict):
-        _SECURITY_SESSIONS.update(
-            {
-                str(key): value
-                for key, value in security_sessions.items()
-                if isinstance(key, str) and isinstance(value, dict)
-            }
-        )
-    if isinstance(email_otp_challenges, dict):
-        _EMAIL_OTP_CHALLENGES.update(
-            {
-                str(key): value
-                for key, value in email_otp_challenges.items()
-                if isinstance(key, str) and isinstance(value, dict)
-            }
-        )
+    # Auth state no longer persists to local JSON files.
+    return None
 
 
 def _persist_auth_state() -> None:
-    state_file = _auth_state_file()
-    state_file.parent.mkdir(parents=True, exist_ok=True)
-    payload = {
-        "users": _USERS_BY_EMAIL,
-        "sessions": _SESSIONS,
-        "refresh_sessions": _REFRESH_SESSIONS,
-        "password_reset_tokens": _PASSWORD_RESET_TOKENS,
-        "security_sessions": _SECURITY_SESSIONS,
-        "email_otp_challenges": _EMAIL_OTP_CHALLENGES,
-    }
-    state_file.write_text(json.dumps(payload, indent=2), encoding="utf-8")
+    # Auth state no longer persists to local JSON files.
+    return None
 
 
 def _is_dev_mode() -> bool:
@@ -195,16 +129,33 @@ def _is_production_mode() -> bool:
     return token in {"prod", "production"}
 
 
+def is_production_mode() -> bool:
+    return _is_production_mode()
+
+
+def is_dev_bypass_enabled() -> bool:
+    if _is_production_mode():
+        return False
+    return is_dev_mode_enabled() or _auth_mode() == "mock"
+
+
 def resolve_dev_bypass_user(flag: str | None) -> Dict[str, Any] | None:
-    dev_bypass_allowed = is_dev_mode_enabled() or (
-        not _is_production_mode() and _auth_mode() == "mock"
-    )
-    if _is_production_mode() or not dev_bypass_allowed:
+    if not is_dev_bypass_enabled():
         return None
     persona = _normalize_dev_bypass_persona(flag)
     if persona is None:
         return None
     return dict(_DEV_USERS[persona])
+
+
+def _assert_dev_bypass_disabled_in_production() -> None:
+    if not _is_production_mode():
+        return
+    if (
+        resolve_dev_bypass_user("developer") is not None
+        or resolve_dev_bypass_user("buyer") is not None
+    ):
+        raise RuntimeError("Development auth bypass must never resolve in production.")
 
 
 def _supabase_url() -> str:
@@ -241,6 +192,22 @@ def _supabase_key() -> str:
     return _supabase_service_key() or _supabase_public_key()
 
 
+def _auth_shared_state_mode() -> str:
+    token = str(os.getenv("JULIA_AUTH_SHARED_STATE_MODE", "")).strip().lower()
+    if token in {"memory", "supabase", "auto"}:
+        return token
+    return "auto"
+
+
+def _shared_auth_state_enabled() -> bool:
+    mode = _auth_shared_state_mode()
+    if mode == "memory":
+        return False
+    if mode == "supabase":
+        return True
+    return _auth_mode() != "mock"
+
+
 def validate_auth_guardrails() -> None:
     """Reject unsafe auth configuration in production-like environments."""
     if not _is_production_mode():
@@ -255,6 +222,7 @@ def validate_auth_guardrails() -> None:
         raise RuntimeError(
             "SUPABASE_SERVICE_ROLE_KEY or SUPABASE_SERVICE_KEY is required in production."
         )
+    _assert_dev_bypass_disabled_in_production()
 
 
 def _signup_email_otp_required() -> bool:
@@ -439,18 +407,27 @@ def _deliver_email_otp(email: str, code: str, *, mode: str) -> None:
 
 
 def _cleanup_email_otp_challenges() -> None:
-    now = time.time()
-    stale_ids = [
-        challenge_id
-        for challenge_id, payload in _EMAIL_OTP_CHALLENGES.items()
-        if float(payload.get("expires_at", 0.0) or 0.0) <= now
-    ]
-    changed = False
-    for challenge_id in stale_ids:
-        _EMAIL_OTP_CHALLENGES.pop(challenge_id, None)
-        changed = True
-    if changed:
-        _persist_auth_state()
+    client = _auth_session_store_client()
+    if client is None:
+        now = time.time()
+        stale_ids = [
+            challenge_id
+            for challenge_id, payload in _EMAIL_OTP_CHALLENGES.items()
+            if float(payload.get("expires_at", 0.0) or 0.0) <= now
+        ]
+        changed = False
+        for challenge_id in stale_ids:
+            _EMAIL_OTP_CHALLENGES.pop(challenge_id, None)
+            changed = True
+        if changed:
+            _persist_auth_state()
+        return
+    (
+        client.table(_AUTH_EMAIL_OTP_CHALLENGE_TABLE)
+        .delete()
+        .lte("expires_at", _utc_now())
+        .execute()
+    )
 
 
 def _challenge_user_payload(
@@ -545,7 +522,7 @@ def _start_email_otp_challenge(
     _deliver_email_otp(normalized_email, code, mode=challenge["mode"])
     with _AUTH_LOCK:
         _cleanup_email_otp_challenges()
-        _EMAIL_OTP_CHALLENGES[challenge_id] = challenge
+        _store_email_otp_challenge(challenge)
         _persist_auth_state()
     return _email_otp_challenge_response(challenge, code=code)
 
@@ -557,7 +534,7 @@ def _require_email_otp_challenge(challenge_id: str, *, mode: str) -> Dict[str, A
         raise ValueError("challenge_id is required.")
     with _AUTH_LOCK:
         _cleanup_email_otp_challenges()
-        challenge = _EMAIL_OTP_CHALLENGES.get(token)
+        challenge = _get_email_otp_challenge(token)
         if not isinstance(challenge, dict):
             raise PermissionError("Verification code is invalid or expired.")
         if str(challenge.get("mode", "")).strip().lower() != expected_mode:
@@ -580,13 +557,13 @@ def _verify_email_otp_challenge(
 
     with _AUTH_LOCK:
         _cleanup_email_otp_challenges()
-        challenge = _EMAIL_OTP_CHALLENGES.get(token)
+        challenge = _get_email_otp_challenge(token)
         if not isinstance(challenge, dict):
             raise PermissionError("Verification code is invalid or expired.")
         if str(challenge.get("mode", "")).strip().lower() != str(mode).strip().lower():
             raise PermissionError("Verification code is invalid or expired.")
         if float(challenge.get("expires_at", 0.0) or 0.0) <= time.time():
-            _EMAIL_OTP_CHALLENGES.pop(token, None)
+            _delete_email_otp_challenge(token)
             _persist_auth_state()
             raise PermissionError("Verification code is invalid or expired.")
         expected_hash = str(challenge.get("code_hash", "")).strip()
@@ -598,12 +575,12 @@ def _verify_email_otp_challenge(
             )
             challenge["attempts_remaining"] = attempts_remaining
             if attempts_remaining <= 0:
-                _EMAIL_OTP_CHALLENGES.pop(token, None)
+                _delete_email_otp_challenge(token)
             else:
-                _EMAIL_OTP_CHALLENGES[token] = challenge
+                _store_email_otp_challenge(challenge)
             _persist_auth_state()
             raise PermissionError("Verification code is invalid or expired.")
-        _EMAIL_OTP_CHALLENGES.pop(token, None)
+        _delete_email_otp_challenge(token)
         _persist_auth_state()
         return dict(challenge)
 
@@ -615,21 +592,24 @@ def _revoke_user_sessions(user_id: str) -> bool:
 
     cleared = False
     stale_session_ids = [
-        session_id
-        for session_id, payload in _SECURITY_SESSIONS.items()
-        if str(payload.get("user_id", "")).strip() == token
+        str(payload.get("id", "")).strip()
+        for payload in _list_security_session_records(token)
+        if str(payload.get("id", "")).strip()
     ]
     for session_id in stale_session_ids:
         cleared = _clear_security_session(session_id) or cleared
     for store in (_SESSIONS, _REFRESH_SESSIONS):
-        stale_tokens = [
-            session_token
-            for session_token, payload in store.items()
-            if str(payload.get("user_id", "")).strip() == token
-        ]
-        for session_token in stale_tokens:
-            store.pop(session_token, None)
-            cleared = True
+        stale_records = _list_session_records_for_user(token, store)
+        for payload in stale_records:
+            cleared = (
+                _delete_session_record_by_hash(
+                    str(payload.get("token_hash", "")).strip().lower(),
+                    store,
+                    session_id=str(payload.get("session_id", "")).strip(),
+                    prune_session=True,
+                )
+                or cleared
+            )
     return cleared
 
 
@@ -715,6 +695,676 @@ def _verify_password_and_migrate(user: Dict[str, Any], password: str) -> bool:
     return True
 
 
+def _auth_session_store_client() -> Any | None:
+    if not _shared_auth_state_enabled():
+        return None
+    return _supabase_service_auth_client()
+
+
+def _session_store_kind(session_store: Dict[str, Dict[str, Any]]) -> str:
+    if session_store is _REFRESH_SESSIONS:
+        return _REFRESH_TOKEN_KIND
+    return _ACCESS_TOKEN_KIND
+
+
+def _session_token_hash_secret() -> str:
+    token = str(
+        os.getenv("JULIA_AUTH_TOKEN_HASH_SECRET")
+        or _supabase_service_key()
+        or _supabase_public_key()
+        or "julia-auth-dev-session-secret"
+    ).strip()
+    return token or "julia-auth-dev-session-secret"
+
+
+def _hash_session_token(token: str) -> str:
+    raw = str(token).strip()
+    if not raw:
+        return ""
+    return hmac.new(
+        _session_token_hash_secret().encode("utf-8"),
+        raw.encode("utf-8"),
+        hashlib.sha256,
+    ).hexdigest()
+
+
+def _timestamp_to_iso(value: float) -> str:
+    return (
+        datetime.fromtimestamp(float(value), tz=timezone.utc)
+        .replace(microsecond=0)
+        .isoformat()
+        .replace("+00:00", "Z")
+    )
+
+
+def _timestamp_from_value(value: Any) -> float:
+    if isinstance(value, (int, float)):
+        return float(value)
+    token = str(value or "").strip()
+    if not token:
+        return 0.0
+    try:
+        return float(token)
+    except ValueError:
+        pass
+    try:
+        parsed = datetime.fromisoformat(token.replace("Z", "+00:00"))
+    except ValueError:
+        return 0.0
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=timezone.utc)
+    return parsed.astimezone(timezone.utc).timestamp()
+
+
+def _json_object(value: Any) -> Dict[str, Any]:
+    if isinstance(value, dict):
+        return dict(value)
+    return {}
+
+
+def _normalize_session_record(
+    payload: Dict[str, Any],
+    *,
+    token_type: str,
+) -> Dict[str, Any]:
+    return {
+        "token_hash": str(payload.get("token_hash", "")).strip().lower(),
+        "user_id": str(payload.get("user_id", "")).strip(),
+        "session_id": str(payload.get("session_id", "")).strip(),
+        "token_type": token_type,
+        "expires_at": float(_timestamp_from_value(payload.get("expires_at"))),
+        "created_at": str(payload.get("created_at", "")).strip() or _utc_now(),
+    }
+
+
+def _normalize_security_session_record(payload: Dict[str, Any]) -> Dict[str, Any]:
+    return {
+        "id": str(payload.get("id", "")).strip(),
+        "user_id": str(payload.get("user_id", "")).strip(),
+        "provider": str(payload.get("provider", "")).strip().lower(),
+        "created_at": str(payload.get("created_at", "")).strip() or _utc_now(),
+        "last_active_at": str(payload.get("last_active_at", "")).strip() or _utc_now(),
+    }
+
+
+def _normalize_password_reset_record(payload: Dict[str, Any]) -> Dict[str, Any]:
+    return {
+        "token_hash": str(payload.get("token_hash", "")).strip().lower(),
+        "user_id": str(payload.get("user_id", "")).strip(),
+        "email": str(payload.get("email", "")).strip().lower(),
+        "expires_at": float(_timestamp_from_value(payload.get("expires_at"))),
+        "created_at": str(payload.get("created_at", "")).strip() or _utc_now(),
+    }
+
+
+def _normalize_email_otp_challenge_record(payload: Dict[str, Any]) -> Dict[str, Any]:
+    attempts_raw = payload.get("attempts_remaining", _email_otp_max_attempts())
+    try:
+        attempts_remaining = max(0, int(attempts_raw or 0))
+    except (TypeError, ValueError):
+        attempts_remaining = _email_otp_max_attempts()
+    return {
+        "id": str(payload.get("id", "")).strip(),
+        "mode": str(payload.get("mode", "")).strip().lower() or "login",
+        "email": str(payload.get("email", "")).strip().lower(),
+        "user_id": str(payload.get("user_id", "")).strip(),
+        "display_name": str(payload.get("display_name", "")).strip(),
+        "requested_username": str(payload.get("requested_username", "")).strip(),
+        "user": _json_object(payload.get("user_payload", payload.get("user"))),
+        "pending_signup": _json_object(payload.get("pending_signup")),
+        "pending_auth_result": _json_object(payload.get("pending_auth_result")),
+        "code_hash": str(payload.get("code_hash", "")).strip(),
+        "attempts_remaining": attempts_remaining,
+        "created_at": str(payload.get("created_at", "")).strip() or _utc_now(),
+        "last_sent_at": float(_timestamp_from_value(payload.get("last_sent_at"))),
+        "expires_at": float(_timestamp_from_value(payload.get("expires_at"))),
+    }
+
+
+def _cleanup_password_reset_tokens() -> None:
+    client = _auth_session_store_client()
+    if client is None:
+        now = time.time()
+        stale_tokens = [
+            token
+            for token, payload in _PASSWORD_RESET_TOKENS.items()
+            if float(payload.get("expires_at", 0.0) or 0.0) <= now
+        ]
+        changed = False
+        for token in stale_tokens:
+            _PASSWORD_RESET_TOKENS.pop(token, None)
+            changed = True
+        if changed:
+            _persist_auth_state()
+        return
+    (
+        client.table(_AUTH_PASSWORD_RESET_TOKEN_TABLE)
+        .delete()
+        .lte("expires_at", _utc_now())
+        .execute()
+    )
+
+
+def _store_password_reset_token(
+    raw_token: str,
+    *,
+    user_id: str,
+    email: str,
+    expires_at: float,
+) -> Dict[str, Any]:
+    payload = _normalize_password_reset_record(
+        {
+            "token_hash": _hash_session_token(raw_token),
+            "user_id": str(user_id).strip(),
+            "email": str(email).strip().lower(),
+            "expires_at": expires_at,
+            "created_at": _utc_now(),
+        }
+    )
+    client = _auth_session_store_client()
+    if client is None:
+        _PASSWORD_RESET_TOKENS[str(raw_token).strip()] = payload
+        return dict(payload)
+    client.table(_AUTH_PASSWORD_RESET_TOKEN_TABLE).upsert(
+        {
+            "token_hash": payload["token_hash"],
+            "user_id": payload["user_id"],
+            "email": payload["email"],
+            "expires_at": _timestamp_to_iso(payload["expires_at"]),
+            "created_at": payload["created_at"],
+        },
+        on_conflict="token_hash",
+    ).execute()
+    return dict(payload)
+
+
+def _get_password_reset_token_record(raw_token: str) -> Dict[str, Any] | None:
+    token = str(raw_token).strip()
+    if not token:
+        return None
+    client = _auth_session_store_client()
+    if client is None:
+        payload = _PASSWORD_RESET_TOKENS.get(token)
+        if not isinstance(payload, dict):
+            return None
+        return dict(payload)
+    response = (
+        client.table(_AUTH_PASSWORD_RESET_TOKEN_TABLE)
+        .select("*")
+        .eq("token_hash", _hash_session_token(token))
+        .limit(1)
+        .execute()
+    )
+    rows = response.data or []
+    if not rows or not isinstance(rows[0], dict):
+        return None
+    return _normalize_password_reset_record(rows[0])
+
+
+def _delete_password_reset_token_record(raw_token: str) -> bool:
+    token = str(raw_token).strip()
+    if not token:
+        return False
+    client = _auth_session_store_client()
+    if client is None:
+        return isinstance(_PASSWORD_RESET_TOKENS.pop(token, None), dict)
+    response = (
+        client.table(_AUTH_PASSWORD_RESET_TOKEN_TABLE)
+        .delete()
+        .eq("token_hash", _hash_session_token(token))
+        .execute()
+    )
+    return bool(response.data)
+
+
+def _delete_password_reset_tokens_for_user(user_id: str) -> bool:
+    token = str(user_id).strip()
+    if not token:
+        return False
+    client = _auth_session_store_client()
+    if client is None:
+        stale_tokens = [
+            raw_token
+            for raw_token, payload in _PASSWORD_RESET_TOKENS.items()
+            if str(payload.get("user_id", "")).strip() == token
+        ]
+        for raw_token in stale_tokens:
+            _PASSWORD_RESET_TOKENS.pop(raw_token, None)
+        return bool(stale_tokens)
+    response = (
+        client.table(_AUTH_PASSWORD_RESET_TOKEN_TABLE)
+        .delete()
+        .eq("user_id", token)
+        .execute()
+    )
+    return bool(response.data)
+
+
+def _store_email_otp_challenge(challenge: Dict[str, Any]) -> Dict[str, Any]:
+    normalized = _normalize_email_otp_challenge_record(challenge)
+    client = _auth_session_store_client()
+    if client is None:
+        _EMAIL_OTP_CHALLENGES[normalized["id"]] = normalized
+        return dict(normalized)
+    client.table(_AUTH_EMAIL_OTP_CHALLENGE_TABLE).upsert(
+        {
+            "id": normalized["id"],
+            "mode": normalized["mode"],
+            "email": normalized["email"],
+            "user_id": normalized["user_id"],
+            "display_name": normalized["display_name"],
+            "requested_username": normalized["requested_username"],
+            "user_payload": normalized["user"],
+            "pending_signup": normalized["pending_signup"],
+            "pending_auth_result": normalized["pending_auth_result"],
+            "code_hash": normalized["code_hash"],
+            "attempts_remaining": normalized["attempts_remaining"],
+            "created_at": normalized["created_at"],
+            "last_sent_at": _timestamp_to_iso(normalized["last_sent_at"]),
+            "expires_at": _timestamp_to_iso(normalized["expires_at"]),
+        },
+        on_conflict="id",
+    ).execute()
+    return dict(normalized)
+
+
+def _get_email_otp_challenge(challenge_id: str) -> Dict[str, Any] | None:
+    token = str(challenge_id).strip()
+    if not token:
+        return None
+    client = _auth_session_store_client()
+    if client is None:
+        payload = _EMAIL_OTP_CHALLENGES.get(token)
+        if not isinstance(payload, dict):
+            return None
+        return dict(payload)
+    response = (
+        client.table(_AUTH_EMAIL_OTP_CHALLENGE_TABLE)
+        .select("*")
+        .eq("id", token)
+        .limit(1)
+        .execute()
+    )
+    rows = response.data or []
+    if not rows or not isinstance(rows[0], dict):
+        return None
+    return _normalize_email_otp_challenge_record(rows[0])
+
+
+def _delete_email_otp_challenge(challenge_id: str) -> bool:
+    token = str(challenge_id).strip()
+    if not token:
+        return False
+    client = _auth_session_store_client()
+    if client is None:
+        return isinstance(_EMAIL_OTP_CHALLENGES.pop(token, None), dict)
+    response = (
+        client.table(_AUTH_EMAIL_OTP_CHALLENGE_TABLE)
+        .delete()
+        .eq("id", token)
+        .execute()
+    )
+    return bool(response.data)
+
+
+def _store_session_record(
+    raw_token: str,
+    session_store: Dict[str, Dict[str, Any]],
+    *,
+    user_id: str,
+    expires_at: float,
+    session_id: str = "",
+) -> Dict[str, Any]:
+    token_hash = _hash_session_token(raw_token)
+    token_type = _session_store_kind(session_store)
+    payload = _normalize_session_record(
+        {
+            "token_hash": token_hash,
+            "user_id": user_id,
+            "session_id": session_id,
+            "expires_at": expires_at,
+            "created_at": _utc_now(),
+        },
+        token_type=token_type,
+    )
+    client = _auth_session_store_client()
+    if client is None:
+        session_store[token_hash] = payload
+        return dict(payload)
+    client.table(_AUTH_SESSION_TOKEN_TABLE).upsert(
+        {
+            "token_hash": payload["token_hash"],
+            "user_id": payload["user_id"],
+            "session_id": payload["session_id"] or None,
+            "token_type": token_type,
+            "expires_at": _timestamp_to_iso(payload["expires_at"]),
+            "created_at": payload["created_at"],
+        },
+        on_conflict="token_hash",
+    ).execute()
+    return dict(payload)
+
+
+def _get_session_record(
+    raw_token: str,
+    session_store: Dict[str, Dict[str, Any]],
+) -> Dict[str, Any] | None:
+    token_hash = _hash_session_token(raw_token)
+    if not token_hash:
+        return None
+    token_type = _session_store_kind(session_store)
+    client = _auth_session_store_client()
+    if client is None:
+        record = session_store.get(token_hash)
+        if not isinstance(record, dict):
+            return None
+        return dict(record)
+    response = (
+        client.table(_AUTH_SESSION_TOKEN_TABLE)
+        .select("*")
+        .eq("token_hash", token_hash)
+        .eq("token_type", token_type)
+        .limit(1)
+        .execute()
+    )
+    rows = response.data or []
+    if not rows or not isinstance(rows[0], dict):
+        return None
+    return _normalize_session_record(rows[0], token_type=token_type)
+
+
+def _bind_session_to_token(
+    raw_token: str,
+    session_store: Dict[str, Dict[str, Any]],
+    session_id: str,
+) -> None:
+    token = str(session_id).strip()
+    if not token:
+        return
+    record = _get_session_record(raw_token, session_store)
+    if not isinstance(record, dict):
+        return
+    record["session_id"] = token
+    token_type = _session_store_kind(session_store)
+    client = _auth_session_store_client()
+    if client is None:
+        session_store[str(record.get("token_hash", "")).strip().lower()] = record
+        return
+    (
+        client.table(_AUTH_SESSION_TOKEN_TABLE)
+        .update({"session_id": token})
+        .eq("token_hash", str(record.get("token_hash", "")).strip().lower())
+        .eq("token_type", token_type)
+        .execute()
+    )
+
+
+def _delete_security_session_if_orphaned(session_id: str) -> None:
+    token = str(session_id).strip()
+    if not token:
+        return
+    if _list_session_records_for_session(token, _SESSIONS):
+        return
+    if _list_session_records_for_session(token, _REFRESH_SESSIONS):
+        return
+    _delete_security_session_record(token)
+
+
+def _delete_session_record_by_hash(
+    token_hash: str,
+    session_store: Dict[str, Dict[str, Any]],
+    *,
+    session_id: str = "",
+    prune_session: bool = True,
+) -> bool:
+    hash_token = str(token_hash).strip().lower()
+    if not hash_token:
+        return False
+    token_type = _session_store_kind(session_store)
+    session_token = str(session_id).strip()
+    client = _auth_session_store_client()
+    if client is None:
+        removed = session_store.pop(hash_token, None)
+        if not isinstance(removed, dict):
+            return False
+        if not session_token:
+            session_token = str(removed.get("session_id", "")).strip()
+        if prune_session:
+            _delete_security_session_if_orphaned(session_token)
+        return True
+    (
+        client.table(_AUTH_SESSION_TOKEN_TABLE)
+        .delete()
+        .eq("token_hash", hash_token)
+        .eq("token_type", token_type)
+        .execute()
+    )
+    if prune_session:
+        _delete_security_session_if_orphaned(session_token)
+    return True
+
+
+def _delete_session_record(
+    raw_token: str,
+    session_store: Dict[str, Dict[str, Any]],
+    *,
+    prune_session: bool = True,
+) -> bool:
+    record = _get_session_record(raw_token, session_store)
+    if not isinstance(record, dict):
+        return False
+    return _delete_session_record_by_hash(
+        str(record.get("token_hash", "")).strip().lower(),
+        session_store,
+        session_id=str(record.get("session_id", "")).strip(),
+        prune_session=prune_session,
+    )
+
+
+def _delete_session_records_for_session(
+    session_id: str,
+    session_store: Dict[str, Dict[str, Any]],
+) -> bool:
+    token = str(session_id).strip()
+    if not token:
+        return False
+    token_type = _session_store_kind(session_store)
+    client = _auth_session_store_client()
+    if client is None:
+        stale_hashes = [
+            key
+            for key, payload in session_store.items()
+            if str(payload.get("session_id", "")).strip() == token
+        ]
+        for key in stale_hashes:
+            session_store.pop(key, None)
+        return bool(stale_hashes)
+    response = (
+        client.table(_AUTH_SESSION_TOKEN_TABLE)
+        .delete()
+        .eq("session_id", token)
+        .eq("token_type", token_type)
+        .execute()
+    )
+    return bool(response.data)
+
+
+def _list_session_records_for_user(
+    user_id: str,
+    session_store: Dict[str, Dict[str, Any]],
+) -> list[Dict[str, Any]]:
+    token = str(user_id).strip()
+    if not token:
+        return []
+    token_type = _session_store_kind(session_store)
+    client = _auth_session_store_client()
+    if client is None:
+        return [
+            dict(payload)
+            for payload in session_store.values()
+            if str(payload.get("user_id", "")).strip() == token
+        ]
+    response = (
+        client.table(_AUTH_SESSION_TOKEN_TABLE)
+        .select("*")
+        .eq("user_id", token)
+        .eq("token_type", token_type)
+        .execute()
+    )
+    return [
+        _normalize_session_record(row, token_type=token_type)
+        for row in (response.data or [])
+        if isinstance(row, dict)
+    ]
+
+
+def _list_session_records_for_session(
+    session_id: str,
+    session_store: Dict[str, Dict[str, Any]],
+) -> list[Dict[str, Any]]:
+    token = str(session_id).strip()
+    if not token:
+        return []
+    token_type = _session_store_kind(session_store)
+    client = _auth_session_store_client()
+    if client is None:
+        return [
+            dict(payload)
+            for payload in session_store.values()
+            if str(payload.get("session_id", "")).strip() == token
+        ]
+    response = (
+        client.table(_AUTH_SESSION_TOKEN_TABLE)
+        .select("*")
+        .eq("session_id", token)
+        .eq("token_type", token_type)
+        .execute()
+    )
+    return [
+        _normalize_session_record(row, token_type=token_type)
+        for row in (response.data or [])
+        if isinstance(row, dict)
+    ]
+
+
+def _store_security_session_record(payload: Dict[str, Any]) -> Dict[str, Any]:
+    normalized = _normalize_security_session_record(payload)
+    client = _auth_session_store_client()
+    if client is None:
+        _SECURITY_SESSIONS[normalized["id"]] = normalized
+        return dict(normalized)
+    client.table(_AUTH_SECURITY_SESSION_TABLE).upsert(
+        {
+            "id": normalized["id"],
+            "user_id": normalized["user_id"],
+            "provider": normalized["provider"],
+            "created_at": normalized["created_at"],
+            "last_active_at": normalized["last_active_at"],
+        },
+        on_conflict="id",
+    ).execute()
+    return dict(normalized)
+
+
+def _get_security_session_record(session_id: str) -> Dict[str, Any] | None:
+    token = str(session_id).strip()
+    if not token:
+        return None
+    client = _auth_session_store_client()
+    if client is None:
+        payload = _SECURITY_SESSIONS.get(token)
+        if not isinstance(payload, dict):
+            return None
+        return dict(payload)
+    response = (
+        client.table(_AUTH_SECURITY_SESSION_TABLE)
+        .select("*")
+        .eq("id", token)
+        .limit(1)
+        .execute()
+    )
+    rows = response.data or []
+    if not rows or not isinstance(rows[0], dict):
+        return None
+    return _normalize_security_session_record(rows[0])
+
+
+def _list_security_session_records(user_id: str) -> list[Dict[str, Any]]:
+    token = str(user_id).strip()
+    if not token:
+        return []
+    client = _auth_session_store_client()
+    if client is None:
+        return [
+            dict(payload)
+            for payload in _SECURITY_SESSIONS.values()
+            if str(payload.get("user_id", "")).strip() == token
+        ]
+    response = (
+        client.table(_AUTH_SECURITY_SESSION_TABLE)
+        .select("*")
+        .eq("user_id", token)
+        .execute()
+    )
+    return [
+        _normalize_security_session_record(row)
+        for row in (response.data or [])
+        if isinstance(row, dict)
+    ]
+
+
+def _delete_security_session_record(session_id: str) -> bool:
+    token = str(session_id).strip()
+    if not token:
+        return False
+    client = _auth_session_store_client()
+    if client is None:
+        return isinstance(_SECURITY_SESSIONS.pop(token, None), dict)
+    response = (
+        client.table(_AUTH_SECURITY_SESSION_TABLE).delete().eq("id", token).execute()
+    )
+    return bool(response.data)
+
+
+def _touch_security_session(session_id: str) -> None:
+    token = str(session_id).strip()
+    if not token:
+        return
+    client = _auth_session_store_client()
+    if client is None:
+        payload = _SECURITY_SESSIONS.get(token)
+        if isinstance(payload, dict):
+            payload["last_active_at"] = _utc_now()
+            _SECURITY_SESSIONS[token] = payload
+        return
+    (
+        client.table(_AUTH_SECURITY_SESSION_TABLE)
+        .update({"last_active_at": _utc_now()})
+        .eq("id", token)
+        .execute()
+    )
+
+
+def _active_security_session_ids_for_user(user_id: str) -> set[str]:
+    session_ids: set[str] = set()
+    now = time.time()
+    for session_store in (_SESSIONS, _REFRESH_SESSIONS):
+        for record in _list_session_records_for_user(user_id, session_store):
+            expires_at = float(record.get("expires_at", 0.0) or 0.0)
+            session_id = str(record.get("session_id", "")).strip()
+            if expires_at <= now:
+                _delete_session_record_by_hash(
+                    str(record.get("token_hash", "")).strip().lower(),
+                    session_store,
+                    session_id=session_id,
+                    prune_session=True,
+                )
+                continue
+            if session_id:
+                session_ids.add(session_id)
+    return session_ids
+
+
 def _issue_session_token(
     user_id: str,
     session_store: Dict[str, Dict[str, Any]],
@@ -723,8 +1373,12 @@ def _issue_session_token(
     token = secrets.token_urlsafe(32)
     now = time.time()
     expires_at = now + ttl_seconds if ttl_seconds > 0 else now - 1
-    session_store[token] = {"user_id": user_id, "expires_at": float(expires_at)}
-    _persist_auth_state()
+    _store_session_record(
+        token,
+        session_store,
+        user_id=str(user_id).strip(),
+        expires_at=float(expires_at),
+    )
     return token
 
 
@@ -744,13 +1398,17 @@ def _session_expiry(
     token: str,
     session_store: Dict[str, Dict[str, Any]],
 ) -> int | None:
-    session = session_store.get(token)
+    session = _get_session_record(token, session_store)
     if not isinstance(session, dict):
         return None
     expires_at = float(session.get("expires_at", 0.0))
     if expires_at <= time.time():
-        session_store.pop(token, None)
-        _persist_auth_state()
+        _delete_session_record_by_hash(
+            str(session.get("token_hash", "")).strip().lower(),
+            session_store,
+            session_id=str(session.get("session_id", "")).strip(),
+            prune_session=True,
+        )
         return None
     return int(expires_at)
 
@@ -763,21 +1421,17 @@ def _register_security_session(
     provider: str | None = None,
 ) -> str:
     session_id = str(uuid.uuid4())
-    payload = {
-        "id": session_id,
-        "user_id": str(user_id).strip(),
-        "access_token": str(access_token).strip(),
-        "refresh_token": str(refresh_token).strip(),
-        "provider": str(provider or "").strip().lower(),
-        "created_at": _utc_now(),
-        "last_active_at": _utc_now(),
-        "revoked": False,
-    }
-    _SECURITY_SESSIONS[session_id] = payload
-    if access_token in _SESSIONS:
-        _SESSIONS[access_token]["session_id"] = session_id
-    if refresh_token in _REFRESH_SESSIONS:
-        _REFRESH_SESSIONS[refresh_token]["session_id"] = session_id
+    _store_security_session_record(
+        {
+            "id": session_id,
+            "user_id": str(user_id).strip(),
+            "provider": str(provider or "").strip().lower(),
+            "created_at": _utc_now(),
+            "last_active_at": _utc_now(),
+        }
+    )
+    _bind_session_to_token(access_token, _SESSIONS, session_id)
+    _bind_session_to_token(refresh_token, _REFRESH_SESSIONS, session_id)
     return session_id
 
 
@@ -785,16 +1439,11 @@ def _clear_security_session(session_id: str) -> bool:
     token = str(session_id).strip()
     if not token:
         return False
-    session = _SECURITY_SESSIONS.pop(token, None)
-    if not isinstance(session, dict):
-        return False
-    access_token = str(session.get("access_token", "")).strip()
-    refresh_token = str(session.get("refresh_token", "")).strip()
-    if access_token:
-        _SESSIONS.pop(access_token, None)
-    if refresh_token:
-        _REFRESH_SESSIONS.pop(refresh_token, None)
-    return True
+    exists = _get_security_session_record(token) is not None
+    cleared_access = _delete_session_records_for_session(token, _SESSIONS)
+    cleared_refresh = _delete_session_records_for_session(token, _REFRESH_SESSIONS)
+    cleared_session = _delete_security_session_record(token)
+    return bool(exists or cleared_access or cleared_refresh or cleared_session)
 
 
 def _reset_token_ttl_seconds() -> int:
@@ -944,27 +1593,39 @@ def _lookup_user_from_session_token(
     token: str,
     session_store: Dict[str, Dict[str, Any]],
 ) -> Dict[str, Any]:
-    session = session_store.get(token)
+    session = _get_session_record(token, session_store)
     if not isinstance(session, dict):
         raise PermissionError("Invalid or expired token.")
     expires_at = float(session.get("expires_at", 0.0))
     if expires_at <= time.time():
-        session_store.pop(token, None)
-        _persist_auth_state()
+        _delete_session_record_by_hash(
+            str(session.get("token_hash", "")).strip().lower(),
+            session_store,
+            session_id=str(session.get("session_id", "")).strip(),
+            prune_session=True,
+        )
         raise PermissionError("Invalid or expired token.")
     user_id = str(session.get("user_id", "")).strip()
     if not user_id:
-        session_store.pop(token, None)
-        _persist_auth_state()
+        _delete_session_record_by_hash(
+            str(session.get("token_hash", "")).strip().lower(),
+            session_store,
+            session_id=str(session.get("session_id", "")).strip(),
+            prune_session=True,
+        )
         raise PermissionError("Invalid or expired token.")
     user = _find_user_by_id(user_id)
     if user is None:
-        session_store.pop(token, None)
-        _persist_auth_state()
+        _delete_session_record_by_hash(
+            str(session.get("token_hash", "")).strip().lower(),
+            session_store,
+            session_id=str(session.get("session_id", "")).strip(),
+            prune_session=True,
+        )
         raise PermissionError("Session user no longer exists.")
     session_id = str(session.get("session_id", "")).strip()
-    if session_id and session_id in _SECURITY_SESSIONS:
-        _SECURITY_SESSIONS[session_id]["last_active_at"] = _utc_now()
+    if session_id:
+        _touch_security_session(session_id)
     return user
 
 
@@ -1018,6 +1679,19 @@ def _supabase_service_auth_client() -> Any | None:
     return get_supabase_client(_supabase_url(), key)
 
 
+def _auth_state_rest_headers() -> Dict[str, str] | None:
+    if not _shared_auth_state_enabled():
+        return None
+    key = _supabase_service_key()
+    if not _looks_like_jwt(key) or not _supabase_url():
+        return None
+    return {
+        "apikey": key,
+        "Authorization": f"Bearer {key}",
+        "Content-Type": "application/json",
+    }
+
+
 def _supabase_rest_headers(*, use_service_key: bool = False) -> Dict[str, str]:
     key = _supabase_service_key() if use_service_key else _supabase_auth_key()
     return {
@@ -1033,7 +1707,7 @@ def _supabase_rest_request(
     *,
     payload: Dict[str, Any] | None = None,
     headers: Dict[str, str] | None = None,
-) -> Dict[str, Any]:
+) -> Any:
     request = urllib.request.Request(
         f"{_supabase_url().rstrip('/')}{path}",
         data=json.dumps(payload).encode("utf-8") if payload is not None else None,
@@ -1064,6 +1738,74 @@ def _supabase_rest_request(
         raise ValueError(detail or str(exc)) from exc
     except (urllib.error.URLError, socket.gaierror) as exc:
         raise RuntimeError(str(exc)) from exc
+
+
+def _auth_state_rpc_request(function_name: str, payload: Dict[str, Any]) -> Any:
+    headers = _auth_state_rest_headers()
+    if headers is None:
+        return None
+    return _supabase_rest_request(
+        "POST",
+        f"/rest/v1/rpc/{function_name}",
+        payload=payload,
+        headers=headers,
+    )
+
+
+def consume_auth_rate_limit(
+    rate_key: str,
+    *,
+    window_seconds: int,
+    max_attempts: int,
+) -> Dict[str, Any]:
+    key = str(rate_key).strip()
+    window = max(1, int(window_seconds))
+    attempts_limit = max(1, int(max_attempts))
+    headers = _auth_state_rest_headers()
+    if headers is not None:
+        response = _auth_state_rpc_request(
+            _AUTH_RATE_LIMIT_RPC,
+            {
+                "p_rate_key": key,
+                "p_window_seconds": window,
+                "p_max_attempts": attempts_limit,
+            },
+        )
+        row: Dict[str, Any]
+        if isinstance(response, list) and response and isinstance(response[0], dict):
+            row = dict(response[0])
+        elif isinstance(response, dict):
+            row = dict(response)
+        else:
+            raise RuntimeError("Auth rate-limit RPC returned an invalid response.")
+        return {
+            "allowed": bool(row.get("allowed", False)),
+            "attempt_count": max(0, int(row.get("attempt_count", 0) or 0)),
+            "retry_after_seconds": max(
+                0, int(row.get("retry_after_seconds", 0) or 0)
+            ),
+        }
+
+    now = time.time()
+    window_start = now - window
+    with _AUTH_LOCK:
+        recent_attempts = [
+            stamp for stamp in _AUTH_RATE_BUCKETS.get(key, []) if stamp >= window_start
+        ]
+        allowed = len(recent_attempts) < attempts_limit
+        retry_after_seconds = 0
+        if not allowed and recent_attempts:
+            retry_after_seconds = max(1, int(recent_attempts[0] + window - now))
+        if allowed:
+            recent_attempts.append(now)
+            _AUTH_RATE_BUCKETS[key] = recent_attempts
+        else:
+            _AUTH_RATE_BUCKETS[key] = recent_attempts
+        return {
+            "allowed": allowed,
+            "attempt_count": len(recent_attempts),
+            "retry_after_seconds": retry_after_seconds,
+        }
 
 
 class _DictLikeUser:
@@ -1395,15 +2137,11 @@ def list_security_sessions(user_id: str) -> list[Dict[str, Any]]:
     token = str(user_id).strip()
     if not token:
         raise ValueError("user_id is required.")
+    active_session_ids = _active_security_session_ids_for_user(token)
     sessions = [
-        {
-            key: value
-            for key, value in payload.items()
-            if key not in {"access_token", "refresh_token"}
-        }
-        for payload in _SECURITY_SESSIONS.values()
-        if str(payload.get("user_id", "")).strip() == token
-        and not bool(payload.get("revoked"))
+        dict(payload)
+        for payload in _list_security_session_records(token)
+        if str(payload.get("id", "")).strip() in active_session_ids
     ]
     sessions.sort(key=lambda row: str(row.get("last_active_at", "")), reverse=True)
     return sessions
@@ -1414,15 +2152,12 @@ def revoke_security_session(user_id: str, session_id: str) -> bool:
     session_token = str(session_id).strip()
     if not token or not session_token:
         return False
-    session = _SECURITY_SESSIONS.get(session_token)
+    session = _get_security_session_record(session_token)
     if not isinstance(session, dict):
         return False
     if str(session.get("user_id", "")).strip() != token:
         return False
-    revoked = _clear_security_session(session_token)
-    if revoked:
-        _persist_auth_state()
-    return revoked
+    return _clear_security_session(session_token)
 
 
 class AuthService:
@@ -1695,7 +2430,7 @@ class AuthService:
 
         with _AUTH_LOCK:
             _cleanup_email_otp_challenges()
-            challenge = _EMAIL_OTP_CHALLENGES.get(token)
+            challenge = _get_email_otp_challenge(token)
             if not isinstance(challenge, dict):
                 raise PermissionError("Verification code is invalid or expired.")
             last_sent_at = float(challenge.get("last_sent_at", 0.0) or 0.0)
@@ -1709,7 +2444,7 @@ class AuthService:
             challenge["code_hash"] = _hash_email_otp(code)
             challenge["last_sent_at"] = now
             challenge["expires_at"] = now + _email_otp_ttl_seconds()
-            _EMAIL_OTP_CHALLENGES[token] = challenge
+            _store_email_otp_challenge(challenge)
             _persist_auth_state()
 
         _deliver_email_otp(
@@ -1904,6 +2639,18 @@ class AuthService:
         mode = _auth_mode()
         if mode == "supabase":
             token = _parse_bearer_token(authorization)
+            access_session = _get_session_record(token, _SESSIONS)
+            if not isinstance(access_session, dict):
+                raise PermissionError("Invalid or expired token.")
+            expires_at = float(access_session.get("expires_at", 0.0) or 0.0)
+            if expires_at <= time.time():
+                _delete_session_record_by_hash(
+                    str(access_session.get("token_hash", "")).strip().lower(),
+                    _SESSIONS,
+                    session_id=str(access_session.get("session_id", "")).strip(),
+                    prune_session=True,
+                )
+                raise PermissionError("Invalid or expired token.")
             client = _supabase_auth_client()
             if client is None:
                 raise PermissionError("Supabase authentication is not configured.")
@@ -1916,7 +2663,22 @@ class AuthService:
                 raise PermissionError("Invalid or expired token.") from exc
             user = getattr(response, "user", None)
             if user is not None:
-                return _supabase_user_payload(user)
+                user_payload = _supabase_user_payload(user)
+                session_user_id = str(access_session.get("user_id", "")).strip()
+                if session_user_id and session_user_id != str(
+                    user_payload.get("id", "")
+                ).strip():
+                    _delete_session_record_by_hash(
+                        str(access_session.get("token_hash", "")).strip().lower(),
+                        _SESSIONS,
+                        session_id=str(access_session.get("session_id", "")).strip(),
+                        prune_session=True,
+                    )
+                    raise PermissionError("Invalid or expired token.")
+                _touch_security_session(
+                    str(access_session.get("session_id", "")).strip()
+                )
+                return user_payload
             raise PermissionError("Invalid or expired token.")
 
         token = _parse_bearer_token(authorization)
@@ -1954,28 +2716,43 @@ class AuthService:
                 raise RuntimeError("Supabase authentication is not configured.")
             if not refresh_token_value:
                 raise PermissionError("Missing refresh token.")
+            previous_refresh_record = _get_session_record(
+                refresh_token_value,
+                _REFRESH_SESSIONS,
+            )
             try:
                 response = client.auth.refresh_session(refresh_token_value)
             except Exception as exc:
                 raise PermissionError(str(exc)) from exc
-            for session_id, payload in list(_SECURITY_SESSIONS.items()):
-                if str(payload.get("refresh_token", "")).strip() == refresh_token_value:
-                    _clear_security_session(session_id)
+            previous_session_id = (
+                str(previous_refresh_record.get("session_id", "")).strip()
+                if isinstance(previous_refresh_record, dict)
+                else ""
+            )
+            if previous_session_id:
+                _clear_security_session(previous_session_id)
             result = _supabase_auth_response_payload(response, provider="password")
-            _persist_auth_state()
             return result
 
         with _AUTH_LOCK:
             if refresh_token_value:
+                refresh_record = _get_session_record(
+                    refresh_token_value,
+                    _REFRESH_SESSIONS,
+                )
+                if not isinstance(refresh_record, dict):
+                    raise PermissionError("Invalid or expired token.")
                 user = _lookup_user_from_refresh_token(refresh_token_value)
-                session_id = str(
-                    _REFRESH_SESSIONS.get(refresh_token_value, {}).get("session_id", "")
-                ).strip()
+                session_id = str(refresh_record.get("session_id", "")).strip()
                 if session_id:
                     _clear_security_session(session_id)
-                _REFRESH_SESSIONS.pop(refresh_token_value, None)
+                else:
+                    _delete_session_record_by_hash(
+                        str(refresh_record.get("token_hash", "")).strip().lower(),
+                        _REFRESH_SESSIONS,
+                        prune_session=True,
+                    )
                 payload = _auth_response_payload(user)
-                _persist_auth_state()
                 return payload
             raise PermissionError("Missing refresh token.")
 
@@ -1989,76 +2766,94 @@ class AuthService:
             if client is None:
                 raise RuntimeError("Supabase authentication is not configured.")
             access_token = None
+            access_session_id = ""
             if authorization and authorization.strip():
                 access_token = _parse_bearer_token(authorization)
                 self.current_user(authorization)
+                access_record = _get_session_record(access_token, _SESSIONS)
+                if isinstance(access_record, dict):
+                    access_session_id = str(
+                        access_record.get("session_id", "")
+                    ).strip()
             refresh_token_value = str(refresh_token or "").strip()
+            refresh_session_id = ""
+            if refresh_token_value:
+                refresh_record = _get_session_record(
+                    refresh_token_value,
+                    _REFRESH_SESSIONS,
+                )
+                if isinstance(refresh_record, dict):
+                    refresh_session_id = str(
+                        refresh_record.get("session_id", "")
+                    ).strip()
             if access_token and refresh_token_value:
                 try:
                     client.auth.set_session(access_token, refresh_token_value)
                     client.auth.sign_out()
                 except Exception:
                     pass
-            for session_id, payload in list(_SECURITY_SESSIONS.items()):
-                access_matches = (
-                    access_token
-                    and str(payload.get("access_token", "")).strip() == access_token
-                )
-                refresh_matches = (
-                    refresh_token_value
-                    and str(payload.get("refresh_token", "")).strip()
-                    == refresh_token_value
-                )
-                if access_matches or refresh_matches:
+            for session_id in {access_session_id, refresh_session_id}:
+                if session_id:
                     _clear_security_session(session_id)
-            _persist_auth_state()
             return {"logged_out": True}
 
         with _AUTH_LOCK:
             cleared = False
-            cleared_refresh_token = ""
+            cleared_refresh_token_hash = ""
             if authorization and authorization.strip():
                 token = _parse_bearer_token(authorization)
-                if token in _SESSIONS:
-                    session_id = str(
-                        _SESSIONS.get(token, {}).get("session_id", "")
-                    ).strip()
+                access_record = _get_session_record(token, _SESSIONS)
+                if isinstance(access_record, dict):
+                    session_id = str(access_record.get("session_id", "")).strip()
                     if session_id:
-                        cleared_refresh_token = str(
-                            _SECURITY_SESSIONS.get(session_id, {}).get(
-                                "refresh_token", ""
-                            )
-                        ).strip()
+                        refresh_records = _list_session_records_for_session(
+                            session_id,
+                            _REFRESH_SESSIONS,
+                        )
+                        if refresh_records:
+                            cleared_refresh_token_hash = str(
+                                refresh_records[0].get("token_hash", "")
+                            ).strip().lower()
                         _clear_security_session(session_id)
-                    _SESSIONS.pop(token, None)
+                    else:
+                        _delete_session_record_by_hash(
+                            str(access_record.get("token_hash", "")).strip().lower(),
+                            _SESSIONS,
+                            prune_session=True,
+                        )
                     cleared = True
                 else:
                     self.current_user(authorization)
 
             refresh_token_value = str(refresh_token or "").strip()
             if refresh_token_value:
+                refresh_record = _get_session_record(
+                    refresh_token_value,
+                    _REFRESH_SESSIONS,
+                )
+                refresh_token_hash = _hash_session_token(refresh_token_value)
                 if (
-                    cleared_refresh_token
-                    and refresh_token_value == cleared_refresh_token
+                    cleared_refresh_token_hash
+                    and refresh_token_hash
+                    and refresh_token_hash == cleared_refresh_token_hash
                 ):
                     refresh_token_value = ""
                 if refresh_token_value:
-                    if refresh_token_value not in _REFRESH_SESSIONS:
+                    if not isinstance(refresh_record, dict):
                         raise PermissionError("Invalid or expired refresh token.")
-                    session_id = str(
-                        _REFRESH_SESSIONS.get(refresh_token_value, {}).get(
-                            "session_id", ""
-                        )
-                    ).strip()
+                    session_id = str(refresh_record.get("session_id", "")).strip()
                     if session_id:
                         _clear_security_session(session_id)
-                    _REFRESH_SESSIONS.pop(refresh_token_value, None)
+                    else:
+                        _delete_session_record_by_hash(
+                            str(refresh_record.get("token_hash", "")).strip().lower(),
+                            _REFRESH_SESSIONS,
+                            prune_session=True,
+                        )
                     cleared = True
 
             if not cleared and not (authorization and authorization.strip()):
                 raise PermissionError("Missing Authorization header.")
-            if cleared:
-                _persist_auth_state()
             return {"logged_out": True}
 
     def request_password_reset(self, email: str) -> Dict[str, Any]:
@@ -2091,15 +2886,17 @@ class AuthService:
             return {"sent": True, "expires_in_seconds": ttl_seconds}
 
         with _AUTH_LOCK:
+            _cleanup_password_reset_tokens()
             user = _USERS_BY_EMAIL.get(normalized_email)
             if user is None:
                 return {"sent": True, "expires_in_seconds": ttl_seconds}
             token = secrets.token_urlsafe(36)
-            _PASSWORD_RESET_TOKENS[token] = {
-                "user_id": str(user["id"]),
-                "email": normalized_email,
-                "expires_at": time.time() + ttl_seconds,
-            }
+            _store_password_reset_token(
+                token,
+                user_id=str(user["id"]),
+                email=normalized_email,
+                expires_at=time.time() + ttl_seconds,
+            )
             _persist_auth_state()
             return {
                 "sent": True,
@@ -2129,27 +2926,22 @@ class AuthService:
         hashed_password = _hash_password(password)
         now = time.time()
         with _AUTH_LOCK:
-            reset_state = _PASSWORD_RESET_TOKENS.get(reset_token)
+            _cleanup_password_reset_tokens()
+            reset_state = _get_password_reset_token_record(reset_token)
             if not isinstance(reset_state, dict):
                 raise PermissionError("Reset token is invalid or expired.")
             expires_at = float(reset_state.get("expires_at", 0.0))
             if expires_at <= now:
-                _PASSWORD_RESET_TOKENS.pop(reset_token, None)
+                _delete_password_reset_token_record(reset_token)
                 raise PermissionError("Reset token is invalid or expired.")
             user = _find_user_by_id(str(reset_state.get("user_id", "")))
             if user is None:
-                _PASSWORD_RESET_TOKENS.pop(reset_token, None)
+                _delete_password_reset_token_record(reset_token)
                 raise PermissionError("Reset token is invalid or expired.")
             user["password_hash"] = hashed_password
             user["hash_version"] = _HASH_VERSION_BCRYPT
-            _PASSWORD_RESET_TOKENS.pop(reset_token, None)
-            stale_tokens = [
-                key
-                for key, payload in _PASSWORD_RESET_TOKENS.items()
-                if str(payload.get("user_id", "")) == str(user["id"])
-            ]
-            for stale in stale_tokens:
-                _PASSWORD_RESET_TOKENS.pop(stale, None)
+            _delete_password_reset_token_record(reset_token)
+            _delete_password_reset_tokens_for_user(str(user["id"]))
             _revoke_user_sessions(str(user["id"]))
             _persist_auth_state()
             return {"updated": True}

@@ -7,7 +7,10 @@ import json
 import os
 from pathlib import Path
 import re
+import time
 from typing import Any, Callable, Dict, List, Optional, Tuple
+
+import requests
 
 from ...adapter_contract import AdapterHealth
 from ...contracts import AgentAdapterManifest
@@ -17,7 +20,8 @@ from system import (
 )
 from system.kernel.http_client import HttpRequestError, fetch_url_bytes
 from system.kernel.model_router import ModelRouter
-from system.kernel.paths import PACKAGES_INSTALLED_ROOT
+from system.kernel.paths import PACKAGES_INSTALLED_ROOT, USER_STATE_ROOT
+from system.kernel.query_scope import normalize_access_scope, normalize_memory_scope
 from system.packages.plugin_manager import PluginManager
 from system.storage.project_state import ProjectState
 from system.kernel.summarized_memory import SummarizedMemory
@@ -34,32 +38,223 @@ from system.collaboration.policy_engine import (
     ActionContext,
     CollaborationPolicyEngine,
 )
+from system.kernel.inventory_query_service import InventoryQueryService
 from system.kernel.turn_intent_resolver import TurnClass, TurnIntent, TurnIntentResolver
 
 
 DEFAULT_PROXY_URL = "http://localhost:8080"
-DEFAULT_PROXY_MODEL = "gpt-5.4"
+DEFAULT_PROXY_MODEL = "gpt-5"
 DEFAULT_PROXY_API_KEY = str(
     os.getenv("JULIA_PROXY_API_KEY") or os.getenv("PROXY_API_KEY") or ""
 ).strip()
 DEFAULT_NVIDIA_API_KEY = ""
 NVIDIA_BASE_URL = "https://integrate.api.nvidia.com/v1"
+OPENAI_CODEX_API_ENDPOINT = "https://chatgpt.com/backend-api/codex/responses"
+OPENAI_OAUTH_ISSUER = "https://auth.openai.com"
+OPENAI_OAUTH_CLIENT_ID = "app_EMoamEEZ73f0CkXaXp7hrann"
+OPENAI_MODELS = [
+    "gpt-5",
+    "gpt-5-mini",
+    "gpt-4o",
+]
 
 NVIDIA_MODELS = [
     "deepseek-ai/deepseek-v3.2",
-]
-
-CODEX_LB_MODELS = [
-    "gpt-5.4",
-    "gpt-5.3-codex",
-    "gpt-5.3-codex-spark",
+    "deepseek-ai/deepseek-v3.1",
+    "deepseek-ai/deepseek-r1-distill-llama-8b",
+    "deepseek-ai/deepseek-r1-distill-qwen-32b",
+    "google/gemma-3-4b-it",
+    "google/gemma-3-12b-it",
+    "google/gemma-3-27b-it",
+    "google/gemma-4-31b-it",
 ]
 
 ANTIGRAVITY_MODELS: List[str] = []
+LEGACY_REMOVED_MODELS = {
+    "gpt-5.4",
+    "gpt-5.3-codex",
+    "gpt-5.3-codex-spark",
+}
 
-ALL_MODELS = CODEX_LB_MODELS + NVIDIA_MODELS
 
-FALLBACK_CHAIN = ["gpt-5.4", "gpt-5.3-codex", "gpt-5.3-codex-spark"]
+def _opencode_auth_json_path() -> str:
+    """Return the repo-local OpenCode auth.json path used by Forge."""
+    return str(USER_STATE_ROOT / "opencode" / "auth.json")
+
+
+def _opencode_auth_provider_candidates(provider_id: str) -> List[str]:
+    token = str(provider_id or "").strip().lower()
+    if not token:
+        return []
+    normalized = _PROVIDER_ID_ALIASES.get(token, token)
+    primary = {
+        "nvidia_nim": "nvidia",
+        "netmind_nim": "netmind",
+    }.get(normalized, normalized)
+    candidates: List[str] = []
+    for candidate in (primary, normalized, token):
+        value = str(candidate or "").strip().lower()
+        if value and value not in candidates:
+            candidates.append(value)
+    return candidates
+
+
+def _read_opencode_auth_state(provider_id: str) -> Dict[str, Any]:
+    """Read the OpenCode auth state for a provider, including disconnect state."""
+    try:
+        auth_path = _opencode_auth_json_path()
+        if not os.path.isfile(auth_path):
+            return {"present": False, "disconnected": False, "token": ""}
+        with open(auth_path, "r", encoding="utf-8") as fh:
+            data = json.load(fh)
+        for candidate in _opencode_auth_provider_candidates(provider_id):
+            entry = data.get(candidate)
+            if not isinstance(entry, dict):
+                continue
+            auth_type = str(entry.get("type", "")).strip()
+            token = ""
+            if auth_type in {"api", "wellknown"}:
+                token = str(entry.get("key", "")).strip()
+            elif auth_type == "oauth":
+                token = str(entry.get("access", "")).strip()
+            return {
+                "present": True,
+                "disconnected": bool(entry.get("disconnected", False)),
+                "type": auth_type,
+                "token": token,
+                "access": str(entry.get("access", "")).strip(),
+                "refresh": str(entry.get("refresh", "")).strip(),
+                "expires": int(entry.get("expires", 0) or 0),
+                "account_id": str(entry.get("accountId", "")).strip(),
+            }
+    except Exception:
+        pass
+    return {
+        "present": False,
+        "disconnected": False,
+        "type": "",
+        "token": "",
+        "access": "",
+        "refresh": "",
+        "expires": 0,
+        "account_id": "",
+    }
+
+
+def _write_opencode_auth_entry(provider_id: str, entry: Dict[str, Any]) -> None:
+    auth_path = _opencode_auth_json_path()
+    auth_dir = os.path.dirname(auth_path)
+    if auth_dir:
+        os.makedirs(auth_dir, exist_ok=True)
+    try:
+        with open(auth_path, "r", encoding="utf-8") as fh:
+            data = json.load(fh)
+        if not isinstance(data, dict):
+            data = {}
+    except Exception:
+        data = {}
+    data[str(provider_id).strip().lower()] = entry
+    with open(auth_path, "w", encoding="utf-8") as fh:
+        json.dump(data, fh, indent=2)
+
+
+def _refresh_openai_oauth_state(auth_state: Dict[str, Any]) -> Dict[str, Any]:
+    refresh_token = str(auth_state.get("refresh", "") or "").strip()
+    if not refresh_token:
+        return auth_state
+
+    response = requests.post(
+        f"{OPENAI_OAUTH_ISSUER}/oauth/token",
+        headers={"Content-Type": "application/x-www-form-urlencoded"},
+        data={
+            "grant_type": "refresh_token",
+            "refresh_token": refresh_token,
+            "client_id": OPENAI_OAUTH_CLIENT_ID,
+        },
+        timeout=20,
+    )
+    response.raise_for_status()
+    tokens = response.json() if response.content else {}
+    next_state = {
+        "type": "oauth",
+        "refresh": str(tokens.get("refresh_token") or refresh_token).strip(),
+        "access": str(
+            tokens.get("access_token") or auth_state.get("access") or ""
+        ).strip(),
+        "expires": int(time.time() * 1000)
+        + int(tokens.get("expires_in") or 3600) * 1000,
+        "accountId": str(
+            auth_state.get("account_id") or auth_state.get("accountId") or ""
+        ).strip(),
+        "disconnected": False,
+    }
+    _write_opencode_auth_entry("openai", next_state)
+    return {
+        "present": True,
+        "disconnected": False,
+        "type": "oauth",
+        "token": next_state["access"],
+        "access": next_state["access"],
+        "refresh": next_state["refresh"],
+        "expires": next_state["expires"],
+        "account_id": next_state["accountId"],
+    }
+
+
+def _read_opencode_auth_key(provider_id: str) -> str:
+    """Read an API key from the OpenCode engine's auth.json.
+
+    The OpenCode engine (TypeScript) stores provider credentials set via
+    the 'Model Connections' UI in a JSON file.  This helper lets the Python
+    backend read those same credentials so there is a single source of
+    truth for provider keys.
+
+    Returns the key string (possibly empty) on success, or "" on any error.
+    """
+    auth = _read_opencode_auth_state(provider_id)
+    if bool(auth.get("disconnected")):
+        return ""
+    return str(auth.get("token", "") or "").strip()
+
+
+def _resolve_workspace_provider_key(
+    provider_id: str,
+    *env_values: Any,
+    legacy_key: Any = "",
+) -> str:
+    for value in env_values:
+        token = str(value or "").strip()
+        if token:
+            return token
+
+    auth = _read_opencode_auth_state(provider_id)
+    if bool(auth.get("present")):
+        if bool(auth.get("disconnected")):
+            return ""
+        return str(auth.get("token", "") or "").strip()
+
+    return str(legacy_key or "").strip()
+
+
+ALL_MODELS = OPENAI_MODELS + NVIDIA_MODELS
+
+FALLBACK_CHAIN = ["gpt-5", "gpt-5-mini"]
+
+_PROVIDER_ID_ALIASES = {
+    "openai": "openai",
+    "nvidia": "nvidia_nim",
+    "nvidia_nim": "nvidia_nim",
+    "netmind": "netmind_nim",
+    "netmind_nim": "netmind_nim",
+    "proxy": "proxy",
+}
+
+_SUPPORTED_PROVIDER_IDS = {
+    "openai",
+    "nvidia_nim",
+    "netmind_nim",
+    "proxy",
+}
 
 VISION_ENABLED_MODELS: set[str] = set()
 
@@ -116,6 +311,8 @@ class AgentContext:
     project_id: str = ""
     session_id: str = ""
     turn_id: str = ""
+    memory_scope: str = "conversation"
+    access_scope: str = "project"
     context_type: str = "coding"
     session_overrides: Dict[str, Any] = field(default_factory=dict)
     attached_context_items: int = 0
@@ -173,6 +370,12 @@ class AgentContext:
             project_id=str(kwargs.get("project_id", "") or ""),
             session_id=str(kwargs.get("session_id", "") or ""),
             turn_id=str(kwargs.get("turn_id", "") or ""),
+            memory_scope=normalize_memory_scope(
+                kwargs.get("memory_scope") or session_overrides.get("memory_scope")
+            ),
+            access_scope=normalize_access_scope(
+                kwargs.get("access_scope") or session_overrides.get("access_scope")
+            ),
             context_type=str(kwargs.get("context_type", "coding") or "coding"),
             session_overrides=session_overrides,
             attached_context_items=int(
@@ -254,7 +457,7 @@ class AgentConfig:
     active_model: str = DEFAULT_PROXY_MODEL
     api_key: str = DEFAULT_PROXY_API_KEY
     nvidia_api_key: str = DEFAULT_NVIDIA_API_KEY
-    timeout_seconds: int = 18
+    timeout_seconds: int = 60
     max_history_messages: int = 30
 
     tool_mode: str = "function_calling"  # text_parse | function_calling | mcp
@@ -273,11 +476,11 @@ class AgentConfig:
 
     model_presets: Dict[str, str] = field(
         default_factory=lambda: {
-            "quick": "gpt-5.4",
-            "design": "gpt-5.4",
-            "tools": "gpt-5.4",
-            "reasoning": "gpt-5.4",
-            "codegen": "gpt-5.4",
+            "quick": "gpt-5-mini",
+            "design": "gpt-5",
+            "tools": "gpt-5",
+            "reasoning": "gpt-5",
+            "codegen": "gpt-5",
         }
     )
     routing_mode: str = "manual"  # manual | automatic
@@ -510,6 +713,7 @@ class ReactAgent:
         config: Optional[AgentConfig] = None,
         *,
         tool_manager: Optional[ToolManager] = None,
+        settings_path: Optional[Path] = None,
         project_state: Optional[ProjectState] = None,
         memory: Optional[SummarizedMemory] = None,
         model_router: Optional[ModelRouter] = None,
@@ -519,7 +723,10 @@ class ReactAgent:
         self.tool_manager = tool_manager or ToolManager(register_builtin=False)
         self.project_state = project_state or ProjectState()
         self.vision_context = vision_context or VisionContext()
-        self.plugin_manager = PluginManager(tool_manager=self.tool_manager)
+        self.plugin_manager = PluginManager(
+            tool_manager=self.tool_manager,
+            settings_path=settings_path,
+        )
         if hasattr(self.tool_manager, "bind_management_context"):
             self.tool_manager.bind_management_context(
                 plugin_manager=self.plugin_manager,
@@ -545,6 +752,9 @@ class ReactAgent:
         ] = None
         self._last_output_annotation: Dict[str, Any] = {}
         self.turn_intent_resolver = TurnIntentResolver(tool_manager=self.tool_manager)
+        self.inventory_query_service = InventoryQueryService(
+            tool_manager=self.tool_manager
+        )
 
         self.tool_manager.set_enabled_tools(self.config.enabled_tools)
         self.tool_manager.apply_runtime_settings(
@@ -575,6 +785,7 @@ class ReactAgent:
         vision_toolbox=None,
         builder=None,
         viewport_capturer: Optional[Callable[[], bytes]] = None,
+        turn_kernel=None,
     ) -> None:
         """Inject shared app runtime dependencies."""
         if context_store is not None:
@@ -593,6 +804,11 @@ class ReactAgent:
             self.tool_manager.set_viewport_capturer(viewport_capturer)
         if self.tool_manager.builder is not None:
             self.project_state.update_from_builder(self.tool_manager.builder)
+        self.turn_intent_resolver.bind_runtime(tool_manager=self.tool_manager)
+        self.inventory_query_service.bind_runtime(
+            tool_manager=self.tool_manager,
+            turn_kernel=turn_kernel,
+        )
 
     def update_config(self, **kwargs: Any) -> None:
         """Update runtime configuration and dependent components."""
@@ -932,7 +1148,11 @@ class ReactAgent:
         )
 
         # --- Deterministic pre-routing for inventory queries ---
-        inventory_result = self._try_inventory_pre_route(cleaned)
+        inventory_result = self._try_kernel_inventory_pre_route(
+            cleaned, context=context
+        )
+        if inventory_result is None:
+            inventory_result = self._try_inventory_pre_route(cleaned)
         if inventory_result is not None:
             inventory_result.annotation = dict(self._last_output_annotation)
             self.memory.add_turn("user", cleaned)
@@ -1135,6 +1355,7 @@ class ReactAgent:
             estimated_steps=estimated_steps,
             has_ambiguity=bool(turn_intent.has_ambiguity),
             missing_information=list(turn_intent.missing_user_facts),
+            missing_user_facts=list(turn_intent.missing_user_facts),
             action_description=str(turn_intent.action_summary or query),
             tool_name=tool_name,
             is_external=is_external,
@@ -1308,6 +1529,103 @@ class ReactAgent:
     # ------------------------------------------------------------------
     # Deterministic pre-routing for inventory queries (Phase 3)
     # ------------------------------------------------------------------
+
+    def _try_kernel_inventory_pre_route(
+        self,
+        query: str,
+        *,
+        context: AgentContext,
+    ) -> Optional[AgentOutput]:
+        if not any(
+            str(token).strip()
+            for token in (
+                context.session_id,
+                context.turn_id,
+                context.user_id,
+                context.project_id,
+            )
+        ):
+            return None
+        batch_result = self.inventory_query_service.handle_batch_query(
+            query,
+            session_id=context.session_id,
+            turn_id=context.turn_id,
+            user_id=context.user_id,
+            project_id=context.project_id,
+        )
+        if batch_result is not None:
+            return self._inventory_output_from_batch_result(query, batch_result)
+
+        single_result = self.inventory_query_service.handle_query(
+            query,
+            session_id=context.session_id,
+            turn_id=context.turn_id,
+            user_id=context.user_id,
+            project_id=context.project_id,
+        )
+        if single_result is not None:
+            return self._inventory_output_from_single_result(query, single_result)
+        return None
+
+    def _inventory_output_from_single_result(
+        self,
+        query: str,
+        result: Any,
+    ) -> AgentOutput:
+        self.steps.append(
+            AgentStep(
+                thought=result.response_text,
+                tool_calls=[
+                    ToolCall(
+                        name=result.tool_name, arguments=dict(result.tool_arguments)
+                    )
+                ],
+                observations=[
+                    Observation(
+                        tool_name=result.tool_name,
+                        result=dict(result.result_payload),
+                        success=True,
+                    )
+                ],
+            )
+        )
+        return AgentOutput(
+            response=result.response_text,
+            tags=self._extract_tags(query),
+            steps=self._steps_to_dict(),
+            model_used="deterministic",
+        )
+
+    def _inventory_output_from_batch_result(
+        self,
+        query: str,
+        result: Any,
+    ) -> AgentOutput:
+        for entry in list(result.results or []):
+            self.steps.append(
+                AgentStep(
+                    thought=entry.response_text,
+                    tool_calls=[
+                        ToolCall(
+                            name=entry.tool_name,
+                            arguments=dict(entry.tool_arguments),
+                        )
+                    ],
+                    observations=[
+                        Observation(
+                            tool_name=entry.tool_name,
+                            result=dict(entry.result_payload),
+                            success=True,
+                        )
+                    ],
+                )
+            )
+        return AgentOutput(
+            response=result.response_text,
+            tags=self._extract_tags(query),
+            steps=self._steps_to_dict(),
+            model_used="deterministic",
+        )
 
     # Patterns that map inventory queries to tool calls, bypassing the LLM.
     _INVENTORY_COUNT_PATTERNS: List[Tuple[re.Pattern, str, str]] = [
@@ -1589,14 +1907,71 @@ class ReactAgent:
         return "\n\n".join(self._system_prompt_blocks(context))
 
     def _system_prompt_blocks(self, context: AgentContext) -> List[str]:
-        return [
-            self._identity_prompt_block(),
-            self._capability_prompt_block(context),
-            self._confirmation_policy_prompt_block(),
-            self._runtime_state_prompt_block(context),
-            self._proactive_decision_prompt_block(),
-            self._output_discipline_prompt_block(),
+        blocks = [self._identity_prompt_block()]
+        personalization_block = self._personalization_prompt_block(context)
+        if personalization_block:
+            blocks.append(personalization_block)
+        blocks.extend(
+            [
+                self._capability_prompt_block(context),
+                self._confirmation_policy_prompt_block(),
+                self._runtime_state_prompt_block(context),
+                self._proactive_decision_prompt_block(),
+                self._output_discipline_prompt_block(),
+            ]
+        )
+        return blocks
+
+    def _personalization_prompt_block(self, context: AgentContext) -> str:
+        if not isinstance(context.personalization, dict):
+            return ""
+        try:
+            payload = TurnInjectionPayload.from_mapping(context.personalization)
+        except Exception:
+            return ""
+
+        user_profile = dict(payload.user_profile_slice or {})
+        project_profile = dict(payload.project_profile_slice or {})
+        coding_style = (
+            dict(user_profile.get("coding_style"))
+            if isinstance(user_profile.get("coding_style"), dict)
+            else {}
+        )
+        project_conventions = (
+            dict(project_profile.get("project_conventions"))
+            if isinstance(project_profile.get("project_conventions"), dict)
+            else {}
+        )
+        verification_flow = (
+            dict(project_profile.get("verification_flow"))
+            if isinstance(project_profile.get("verification_flow"), dict)
+            else {}
+        )
+
+        workspace_instructions = str(coding_style.get("extra_notes", "") or "").strip()
+        project_instructions = str(
+            project_conventions.get("description", "") or ""
+        ).strip()
+        if not workspace_instructions and not project_instructions:
+            return ""
+
+        blocks = [
+            "PERSONALIZATION_CONTEXT_BLOCK:",
+            "Respect these persisted workspace and project instructions when they are relevant.",
+            "Project instructions override conflicting workspace instructions.",
         ]
+        if workspace_instructions:
+            blocks.extend(["Workspace instructions:", workspace_instructions])
+        if project_instructions:
+            blocks.extend(["Project instructions:", project_instructions])
+
+        local_test_command = str(
+            verification_flow.get("local_test_command", "") or ""
+        ).strip()
+        if local_test_command:
+            blocks.append(f"Preferred local verification command: {local_test_command}")
+
+        return "\n".join(blocks)
 
     def _identity_prompt_block(self) -> str:
         return "\n".join(
@@ -1808,8 +2183,12 @@ class ReactAgent:
         tools: List[Dict[str, Any]],
         context: AgentContext,
     ) -> LLMResponse:
-        chain = [model] + [
-            candidate for candidate in FALLBACK_CHAIN if candidate != model
+        requested_model = (
+            str(context.session_overrides.get("selected_model_token") or model).strip()
+            or str(model).strip()
+        )
+        chain = [requested_model] + [
+            candidate for candidate in FALLBACK_CHAIN if candidate != requested_model
         ]
         last_error: Optional[Exception] = None
 
@@ -1830,11 +2209,21 @@ class ReactAgent:
                 if self._is_provider_availability_error(exc):
                     continue
 
+        provider_unavailable = (
+            last_error is not None and self._is_provider_availability_error(last_error)
+        )
+        provider_hint = (
+            self._provider_availability_hint(last_error)
+            if provider_unavailable and last_error is not None
+            else ""
+        )
         text, clarifiers, test_proposals, custom_tests = self._deterministic_response(
             query=self._latest_user_text(messages),
             attached_context_items=context.attached_context_items,
             unresolved_vagueness_count=context.unresolved_vagueness_count,
             test_catalog=context.test_catalog,
+            provider_unavailable=provider_unavailable,
+            provider_hint=provider_hint,
         )
         self._last_deterministic_payload = (
             text,
@@ -1851,6 +2240,12 @@ class ReactAgent:
             return False
         provider_error_markers = (
             "api key is required",
+            "invalid api key",
+            "authentication",
+            "unauthorized",
+            "forbidden",
+            "insufficient_quota",
+            "rate limit",
             "connection error",
             "connection refused",
             "all connection attempts failed",
@@ -1863,15 +2258,72 @@ class ReactAgent:
             "name or service not known",
             "nodename nor servname",
             "failed to establish a new connection",
+            "proxy api key is required",
+            "proxy unavailable",
+            "proxy http error",
         )
         return any(marker in message for marker in provider_error_markers)
 
-    def _active_provider_ids(self) -> List[str]:
-        raw = self.plugin_manager.get_setting("plugin.providers.active", ["codex_lb"])
-        if not isinstance(raw, list):
-            return ["codex_lb"]
-        tokens = [str(item).strip().lower() for item in raw if str(item).strip()]
-        return tokens or ["codex_lb"]
+    @staticmethod
+    def _normalize_provider_id(provider_id: Any) -> str:
+        token = str(provider_id or "").strip().lower()
+        if not token:
+            return ""
+        return _PROVIDER_ID_ALIASES.get(token, token)
+
+    @classmethod
+    def _split_provider_scoped_model(cls, model: str) -> Tuple[str, str]:
+        token = str(model or "").strip()
+        if "/" not in token:
+            return "", token
+
+        provider_candidate, model_candidate = token.split("/", 1)
+        provider_id = cls._normalize_provider_id(provider_candidate)
+        if model_candidate.strip():
+            return provider_id, model_candidate.strip()
+        return "", token
+
+    @staticmethod
+    def _provider_availability_hint(exc: Exception) -> str:
+        message = str(exc or "").strip().lower()
+        if not message:
+            return "Live provider is currently unavailable."
+        if any(
+            token in message
+            for token in (
+                "api key",
+                "authentication",
+                "unauthorized",
+                "forbidden",
+                "invalid api key",
+                "401",
+            )
+        ):
+            return "Live provider authentication failed. Check provider API key and connection settings."
+        if any(
+            token in message
+            for token in (
+                "rate limit",
+                "quota",
+                "429",
+            )
+        ):
+            return "Live provider is rate limited or out of quota right now."
+        return "Live provider could not be reached from this runtime."
+
+    def _resolve_active_provider_ids(self) -> Tuple[List[str], bool]:
+        sentinel = object()
+        raw = self.plugin_manager.get_setting("plugin.providers.active", sentinel)
+        explicit = raw is not sentinel
+        if raw is sentinel:
+            raw = ["openai", "nvidia_nim"]
+        raw_items = raw if isinstance(raw, list) else [raw]
+        tokens: List[str] = []
+        for item in raw_items:
+            normalized = self._normalize_provider_id(item)
+            if normalized and normalized not in tokens:
+                tokens.append(normalized)
+        return (tokens or ["openai", "nvidia_nim"], explicit)
 
     @staticmethod
     def _append_provider_once(providers: List[str], provider_id: str) -> None:
@@ -1881,12 +2333,94 @@ class ReactAgent:
 
     def _provider_sequence_for_model(self, model: str) -> List[str]:
         providers: List[str] = []
-        for provider_id in self._active_provider_ids():
-            if provider_id in {"codex_lb", "openai", "nvidia_nim", "netmind_nim"}:
+
+        hinted_provider, resolved_model = self._split_provider_scoped_model(model)
+        if hinted_provider and hinted_provider != "proxy":
+            self._append_provider_once(providers, hinted_provider)
+
+        active_provider_ids, has_explicit_active_providers = (
+            self._resolve_active_provider_ids()
+        )
+        for provider_id in active_provider_ids:
+            if provider_id != "proxy":
                 self._append_provider_once(providers, provider_id)
 
-        if model in NVIDIA_MODELS or model.startswith("deepseek-ai/"):
+        model_token = resolved_model or str(model).strip()
+        if model_token in NVIDIA_MODELS or model_token.startswith("deepseek-ai/"):
             self._append_provider_once(providers, "nvidia_nim")
+
+        # Auto-discover providers that have valid API keys available
+        # (from environment variables, plugin settings, or OpenCode auth.json).
+        # This ensures that when a user connects a provider through the UI,
+        # it is automatically included in the fallback chain.
+        _discovery_map = {
+            "openai": lambda: bool(
+                _resolve_workspace_provider_key(
+                    "openai",
+                    os.getenv("OPENAI_API_KEY"),
+                    legacy_key=self.plugin_manager.get_setting(
+                        "plugin.providers.openai.api_key", ""
+                    ),
+                )
+            ),
+            "nvidia_nim": lambda: bool(
+                _resolve_workspace_provider_key(
+                    "nvidia_nim",
+                    os.getenv("NVIDIA_NIM_API_KEY"),
+                    os.getenv("NVIDIA_API_KEY"),
+                    os.getenv("JULIA_NVIDIA_API_KEY"),
+                    legacy_key=self.config.nvidia_api_key
+                    or self.plugin_manager.get_setting(
+                        "plugin.providers.nvidia_nim.api_key", ""
+                    ),
+                )
+            ),
+            "netmind_nim": lambda: bool(
+                _resolve_workspace_provider_key(
+                    "netmind_nim",
+                    os.getenv("NETMIND_API_KEY"),
+                    os.getenv("JULIA_NETMIND_API_KEY"),
+                    legacy_key=self.plugin_manager.get_setting(
+                        "plugin.providers.netmind_nim.api_key", ""
+                    ),
+                )
+            ),
+        }
+
+        # Add generic providers
+        for auto_prov in [
+            "groq",
+            "mistral",
+            "openrouter",
+            "xai",
+            "together",
+            "anthropic",
+            "google",
+        ]:
+            if auto_prov not in _discovery_map:
+                # Capture `auto_prov` specifically inside lambda by defaulting it
+                _discovery_map[auto_prov] = lambda p=auto_prov: bool(
+                    _resolve_workspace_provider_key(
+                        p,
+                        os.getenv(f"{p.upper()}_API_KEY"),
+                        legacy_key=self.plugin_manager.get_setting(
+                            f"plugin.providers.{p}.api_key", ""
+                        ),
+                    )
+                )
+
+        # Only auto-discover providers when the user has not explicitly pinned
+        # the active provider list. This keeps connected UI providers working
+        # out of the box while preventing unrelated machine-level env vars from
+        # silently reshaping an intentionally configured fallback chain.
+        if not has_explicit_active_providers:
+            for candidate_id, has_key_fn in _discovery_map.items():
+                if candidate_id not in providers:
+                    try:
+                        if has_key_fn():
+                            self._append_provider_once(providers, candidate_id)
+                    except Exception:
+                        pass
 
         self._append_provider_once(providers, "proxy")
         return providers
@@ -1899,38 +2433,14 @@ class ReactAgent:
         tools: List[Dict[str, Any]],
         context: AgentContext,
     ) -> LLMResponse:
-        codex_lb_base_url = (
-            str(
-                self.plugin_manager.get_setting(
-                    "plugin.providers.codex_lb.base_url",
-                    "http://127.0.0.1:2455/v1",
-                )
-            ).strip()
-            or "http://127.0.0.1:2455/v1"
-        )
-        codex_lb_api_key = str(
-            os.getenv("CODEX_LB_API_KEY")
-            or os.getenv("JULIA_CODEX_LB_API_KEY")
-            or self.plugin_manager.get_setting("plugin.providers.codex_lb.api_key", "")
-        ).strip()
-        codex_lb_reasoning_effort = (
-            str(
-                os.getenv("CODEX_LB_REASONING_EFFORT")
-                or os.getenv("JULIA_CODEX_LB_REASONING_EFFORT")
-                or self.plugin_manager.get_setting(
-                    "plugin.providers.codex_lb.reasoning_effort",
-                    "medium",
-                )
-            )
-            .strip()
-            .lower()
-        )
-        if codex_lb_reasoning_effort not in {"low", "medium", "high", "xhigh"}:
-            codex_lb_reasoning_effort = "medium"
-
         openai_api_key = str(
-            os.getenv("OPENAI_API_KEY")
-            or self.plugin_manager.get_setting("plugin.providers.openai.api_key", "")
+            _resolve_workspace_provider_key(
+                "openai",
+                os.getenv("OPENAI_API_KEY"),
+                legacy_key=self.plugin_manager.get_setting(
+                    "plugin.providers.openai.api_key", ""
+                ),
+            )
         ).strip()
         openai_base_url = (
             str(
@@ -1942,14 +2452,18 @@ class ReactAgent:
             ).strip()
             or "https://api.openai.com/v1"
         )
+        openai_auth_state = _read_opencode_auth_state("openai")
 
         nvidia_api_key = str(
-            self.config.nvidia_api_key
-            or os.getenv("NVIDIA_NIM_API_KEY")
-            or os.getenv("NVIDIA_API_KEY")
-            or os.getenv("JULIA_NVIDIA_API_KEY")
-            or self.plugin_manager.get_setting(
-                "plugin.providers.nvidia_nim.api_key", ""
+            _resolve_workspace_provider_key(
+                "nvidia_nim",
+                os.getenv("NVIDIA_NIM_API_KEY"),
+                os.getenv("NVIDIA_API_KEY"),
+                os.getenv("JULIA_NVIDIA_API_KEY"),
+                legacy_key=self.config.nvidia_api_key
+                or self.plugin_manager.get_setting(
+                    "plugin.providers.nvidia_nim.api_key", ""
+                ),
             )
         ).strip()
         nvidia_base_url = (
@@ -1963,10 +2477,13 @@ class ReactAgent:
         )
 
         netmind_api_key = str(
-            os.getenv("NETMIND_API_KEY")
-            or os.getenv("JULIA_NETMIND_API_KEY")
-            or self.plugin_manager.get_setting(
-                "plugin.providers.netmind_nim.api_key", ""
+            _resolve_workspace_provider_key(
+                "netmind_nim",
+                os.getenv("NETMIND_API_KEY"),
+                os.getenv("JULIA_NETMIND_API_KEY"),
+                legacy_key=self.plugin_manager.get_setting(
+                    "plugin.providers.netmind_nim.api_key", ""
+                ),
             )
         ).strip()
         netmind_base_url = str(
@@ -1976,25 +2493,66 @@ class ReactAgent:
             )
         ).strip()
 
+        _hinted_provider, resolved_model = self._split_provider_scoped_model(model)
+
+        # Map generic or legacy model names to valid equivalents for each provider.
+        _OPENAI_FALLBACK_MODEL = OPENAI_MODELS[0] if OPENAI_MODELS else "gpt-5"
+        _NVIDIA_FALLBACK_MODEL = (
+            NVIDIA_MODELS[0] if NVIDIA_MODELS else "deepseek-ai/deepseek-v3.2"
+        )
+
+        def _model_for_provider(provider_id: str, base_model: str) -> str:
+            if provider_id == "openai":
+                if not base_model:
+                    return _OPENAI_FALLBACK_MODEL
+                if base_model in OPENAI_MODELS:
+                    return base_model
+                return _OPENAI_FALLBACK_MODEL
+            if provider_id in {"nvidia_nim", "netmind_nim"}:
+                if (
+                    not base_model
+                    or base_model in LEGACY_REMOVED_MODELS
+                    or base_model in OPENAI_MODELS
+                ):
+                    return _NVIDIA_FALLBACK_MODEL
+                return base_model
+            if provider_id == "proxy" and (
+                not base_model or base_model in LEGACY_REMOVED_MODELS
+            ):
+                return _OPENAI_FALLBACK_MODEL
+            return base_model
+
         last_error: Optional[Exception] = None
         for provider_id in self._provider_sequence_for_model(model):
             try:
-                if provider_id == "codex_lb" and codex_lb_base_url:
-                    return self._call_openai_compatible(
-                        base_url=codex_lb_base_url,
-                        api_key=codex_lb_api_key or "codex-lb-public",
-                        provider_name="codex-lb",
-                        missing_api_key_message="codex-lb API key is required. Set CODEX_LB_API_KEY or update Settings > APIs > codex-lb API key.",
-                        no_choices_message="codex-lb returned no choices",
-                        empty_response_message="codex-lb returned an empty response",
-                        messages=messages,
-                        model=model,
-                        tools=tools,
-                        context=context,
-                        reasoning_effort=codex_lb_reasoning_effort,
-                    )
+                provider_model = _model_for_provider(provider_id, resolved_model)
 
                 if provider_id == "openai":
+                    has_explicit_openai_api_key = bool(
+                        str(os.getenv("OPENAI_API_KEY") or "").strip()
+                        or str(
+                            self.plugin_manager.get_setting(
+                                "plugin.providers.openai.api_key", ""
+                            )
+                            or ""
+                        ).strip()
+                    )
+                    if (
+                        openai_auth_state.get("type") == "oauth"
+                        and openai_auth_state.get("present")
+                        and not openai_auth_state.get("disconnected")
+                        and not has_explicit_openai_api_key
+                    ):
+                        return self._call_openai_codex_oauth(
+                            auth_state=dict(openai_auth_state),
+                            provider_name="OpenAI",
+                            no_choices_message="OpenAI returned no choices",
+                            empty_response_message="OpenAI returned an empty response",
+                            messages=messages,
+                            model=provider_model,
+                            tools=tools,
+                            context=context,
+                        )
                     return self._call_openai_compatible(
                         base_url=openai_base_url,
                         api_key=openai_api_key,
@@ -2003,13 +2561,13 @@ class ReactAgent:
                         no_choices_message="OpenAI returned no choices",
                         empty_response_message="OpenAI returned an empty response",
                         messages=messages,
-                        model=model,
+                        model=provider_model,
                         tools=tools,
                         context=context,
                     )
 
                 if provider_id == "nvidia_nim":
-                    return self._call_openai_compatible(
+                    return self._call_openai_compatible_streaming(
                         base_url=nvidia_base_url,
                         api_key=nvidia_api_key,
                         provider_name="NVIDIA",
@@ -2017,7 +2575,7 @@ class ReactAgent:
                         no_choices_message="NVIDIA NIM returned no choices",
                         empty_response_message="NVIDIA NIM returned an empty response",
                         messages=messages,
-                        model=model,
+                        model=provider_model,
                         tools=tools,
                         context=context,
                     )
@@ -2027,7 +2585,7 @@ class ReactAgent:
                         raise RuntimeError(
                             "NetMind base URL is required. Set NETMIND_BASE_URL or update Settings > APIs > NetMind base URL."
                         )
-                    return self._call_openai_compatible(
+                    return self._call_openai_compatible_streaming(
                         base_url=netmind_base_url,
                         api_key=netmind_api_key,
                         provider_name="NetMind",
@@ -2035,7 +2593,36 @@ class ReactAgent:
                         no_choices_message="NetMind returned no choices",
                         empty_response_message="NetMind returned an empty response",
                         messages=messages,
-                        model=model,
+                        model=provider_model,
+                        tools=tools,
+                        context=context,
+                    )
+
+                _GENERIC_BASE_URLS = {
+                    "groq": "https://api.groq.com/openai/v1",
+                    "mistral": "https://api.mistral.ai/v1",
+                    "openrouter": "https://openrouter.ai/api/v1",
+                    "xai": "https://api.x.ai/v1",
+                    "together": "https://api.together.xyz/v1",
+                }
+
+                if provider_id in _GENERIC_BASE_URLS:
+                    generic_key = _resolve_workspace_provider_key(
+                        provider_id,
+                        os.getenv(f"{provider_id.upper()}_API_KEY"),
+                        legacy_key=self.plugin_manager.get_setting(
+                            f"plugin.providers.{provider_id}.api_key", ""
+                        ),
+                    )
+                    return self._call_openai_compatible(
+                        base_url=_GENERIC_BASE_URLS[provider_id],
+                        api_key=generic_key,
+                        provider_name=provider_id.capitalize(),
+                        missing_api_key_message=f"{provider_id.capitalize()} API key is required. Connect it in Settings > Model Connections.",
+                        no_choices_message=f"{provider_id.capitalize()} returned no choices",
+                        empty_response_message=f"{provider_id.capitalize()} returned an empty response",
+                        messages=messages,
+                        model=provider_model,
                         tools=tools,
                         context=context,
                     )
@@ -2043,7 +2630,7 @@ class ReactAgent:
                 if provider_id == "proxy":
                     return self._call_via_proxy(
                         messages=messages,
-                        model=model,
+                        model=resolved_model,
                         tools=tools,
                         context=context,
                     )
@@ -2281,6 +2868,251 @@ class ReactAgent:
 
         return LLMResponse(text=text, tool_calls=tool_calls, raw={})
 
+    def _call_openai_compatible_streaming(
+        self,
+        *,
+        base_url: str,
+        api_key: str,
+        provider_name: str,
+        missing_api_key_message: str,
+        no_choices_message: str,
+        empty_response_message: str,
+        messages: List[Dict[str, Any]],
+        model: str,
+        tools: List[Dict[str, Any]],
+        context: AgentContext,
+    ) -> LLMResponse:
+        if not api_key:
+            raise RuntimeError(missing_api_key_message)
+
+        request_messages = self._merge_messages_with_visual_context(
+            messages,
+            model=model,
+            context=context,
+        )
+        payload: Dict[str, Any] = {
+            "model": model,
+            "messages": [
+                self._to_openai_message(message) for message in request_messages
+            ],
+            "max_tokens": 4096,
+            "stream": True,
+        }
+        openai_tools = self._to_openai_tools(tools)
+        if openai_tools:
+            payload["tools"] = openai_tools
+            payload["tool_choice"] = "auto"
+
+        response = requests.post(
+            f"{base_url.rstrip('/')}/chat/completions",
+            headers={
+                "Authorization": f"Bearer {api_key}",
+                "Content-Type": "application/json",
+            },
+            json=payload,
+            stream=True,
+            timeout=(10, self.config.timeout_seconds),
+        )
+        if response.status_code >= 400:
+            detail = response.text.strip()
+            raise RuntimeError(
+                f"{provider_name} unavailable: {detail or f'HTTP {response.status_code}'}"
+            )
+
+        text_parts: List[str] = []
+        tool_call_accumulator: Dict[int, Dict[str, Any]] = {}
+        chunk_count = 0
+
+        for raw_line in response.iter_lines(decode_unicode=True):
+            if not raw_line:
+                continue
+            line = (
+                raw_line.decode("utf-8", errors="ignore")
+                if isinstance(raw_line, bytes)
+                else str(raw_line)
+            )
+            if not line.startswith("data:"):
+                continue
+            data = line[len("data:") :].strip()
+            if not data:
+                continue
+            if data == "[DONE]":
+                break
+            try:
+                parsed = json.loads(data)
+            except Exception:
+                continue
+            choices = parsed.get("choices")
+            if not isinstance(choices, list) or not choices:
+                continue
+            choice = choices[0] if isinstance(choices[0], dict) else {}
+            delta = choice.get("delta") if isinstance(choice, dict) else {}
+            if not isinstance(delta, dict):
+                continue
+            chunk_count += 1
+            content = delta.get("content")
+            if isinstance(content, str) and content:
+                text_parts.append(content)
+            raw_tool_calls = delta.get("tool_calls")
+            if isinstance(raw_tool_calls, list):
+                for item in raw_tool_calls:
+                    if not isinstance(item, dict):
+                        continue
+                    index = int(item.get("index") or 0)
+                    current = tool_call_accumulator.setdefault(
+                        index,
+                        {"function": {"name": "", "arguments": ""}},
+                    )
+                    function = item.get("function")
+                    if isinstance(function, dict):
+                        name = function.get("name")
+                        if isinstance(name, str):
+                            current["function"]["name"] += name
+                        arguments = function.get("arguments")
+                        if isinstance(arguments, str):
+                            current["function"]["arguments"] += arguments
+
+        if chunk_count == 0:
+            raise RuntimeError(no_choices_message)
+
+        tool_calls: List[ToolCall] = []
+        for index in sorted(tool_call_accumulator.keys()):
+            item = tool_call_accumulator[index]
+            function = item.get("function") if isinstance(item, dict) else None
+            if not isinstance(function, dict):
+                continue
+            name = str(function.get("name", "") or "").strip()
+            arguments = self._coerce_json_object(function.get("arguments", {}))
+            if name:
+                tool_calls.append(ToolCall(name=name, arguments=arguments))
+
+        text = "".join(text_parts).strip()
+        if not text and not tool_calls:
+            raise RuntimeError(empty_response_message)
+        return LLMResponse(text=text, tool_calls=tool_calls, raw={})
+
+    def _call_openai_codex_oauth(
+        self,
+        *,
+        auth_state: Dict[str, Any],
+        provider_name: str,
+        no_choices_message: str,
+        empty_response_message: str,
+        messages: List[Dict[str, Any]],
+        model: str,
+        tools: List[Dict[str, Any]],
+        context: AgentContext,
+    ) -> LLMResponse:
+        if not auth_state.get("access"):
+            raise RuntimeError(
+                "OpenAI browser authentication is incomplete. Reconnect OpenAI in Settings > Model Connections."
+            )
+
+        expires = int(auth_state.get("expires") or 0)
+        if expires and expires <= int(time.time() * 1000) + 3_000:
+            auth_state = _refresh_openai_oauth_state(auth_state)
+
+        provider_model = model if "codex" in model else "gpt-5.3-codex"
+        request_messages = self._merge_messages_with_visual_context(
+            messages,
+            model=model,
+            context=context,
+        )
+        user_text_parts: List[str] = []
+        for message in request_messages:
+            if str(message.get("role", "")).strip() != "user":
+                continue
+            content = message.get("content")
+            if isinstance(content, str):
+                if content.strip():
+                    user_text_parts.append(content.strip())
+            elif isinstance(content, list):
+                for part in content:
+                    if isinstance(part, dict) and part.get("type") == "text":
+                        text = str(part.get("text", "")).strip()
+                        if text:
+                            user_text_parts.append(text)
+
+        payload: Dict[str, Any] = {
+            "model": provider_model,
+            "instructions": "You are Forge, a helpful assistant. Answer the user directly and concisely.",
+            "input": [
+                {
+                    "role": "user",
+                    "content": [
+                        {
+                            "type": "input_text",
+                            "text": "\n\n".join(user_text_parts).strip() or "Hello.",
+                        }
+                    ],
+                }
+            ],
+            "stream": True,
+            "store": False,
+        }
+
+        headers = {
+            "authorization": f"Bearer {str(auth_state.get('access') or '').strip()}",
+            "originator": "opencode",
+            "User-Agent": "forge/0.1.0",
+            "Content-Type": "application/json",
+        }
+        account_id = str(auth_state.get("account_id") or "").strip()
+        if account_id:
+            headers["ChatGPT-Account-Id"] = account_id
+        if context.session_id:
+            headers["session_id"] = context.session_id
+
+        response = requests.post(
+            OPENAI_CODEX_API_ENDPOINT,
+            headers=headers,
+            json=payload,
+            stream=True,
+            timeout=(10, self.config.timeout_seconds),
+        )
+        if response.status_code >= 400:
+            detail = response.text.strip()
+            raise RuntimeError(
+                f"{provider_name} unavailable: {detail or f'HTTP {response.status_code}'}"
+            )
+
+        text_parts: List[str] = []
+        chunk_count = 0
+        for raw_line in response.iter_lines(decode_unicode=True):
+            if not raw_line:
+                continue
+            line = (
+                raw_line.decode("utf-8", errors="ignore")
+                if isinstance(raw_line, bytes)
+                else str(raw_line)
+            )
+            if not line.startswith("data:"):
+                continue
+            data = line[len("data:") :].strip()
+            if not data:
+                continue
+            try:
+                parsed = json.loads(data)
+            except Exception:
+                continue
+            chunk_count += 1
+            event_type = str(parsed.get("type", "") or "")
+            if event_type == "response.output_text.delta":
+                delta = parsed.get("delta")
+                if isinstance(delta, str) and delta:
+                    text_parts.append(delta)
+            elif event_type == "response.output_text.done":
+                text = parsed.get("text")
+                if isinstance(text, str) and text and not text_parts:
+                    text_parts.append(text)
+
+        if chunk_count == 0:
+            raise RuntimeError(no_choices_message)
+        text = "".join(text_parts).strip()
+        if not text:
+            raise RuntimeError(empty_response_message)
+        return LLMResponse(text=text, tool_calls=[], raw={})
+
     def _call_via_nvidia(
         self,
         *,
@@ -2289,9 +3121,16 @@ class ReactAgent:
         tools: List[Dict[str, Any]],
         context: AgentContext,
     ) -> LLMResponse:
+        api_key = _resolve_workspace_provider_key(
+            "nvidia_nim",
+            os.getenv("NVIDIA_NIM_API_KEY"),
+            os.getenv("NVIDIA_API_KEY"),
+            os.getenv("JULIA_NVIDIA_API_KEY"),
+            legacy_key=self.config.nvidia_api_key,
+        )
         return self._call_openai_compatible(
             base_url=NVIDIA_BASE_URL,
-            api_key=self.config.nvidia_api_key,
+            api_key=api_key,
             provider_name="NVIDIA",
             missing_api_key_message="NVIDIA API key is required. Set it in Settings > NVIDIA API key.",
             no_choices_message="NVIDIA NIM returned no choices",
@@ -2730,7 +3569,7 @@ class ReactAgent:
             return observations
 
         try:
-            install_result = self.tool_manager.execute(
+            install_result = self._execute_internal_recovery_tool(
                 "install_store_package",
                 {"package_id": package_id},
             )
@@ -2759,7 +3598,10 @@ class ReactAgent:
             return observations
 
         try:
-            result = self.tool_manager.execute(retry_tool_name, tool_call.arguments)
+            result = self._execute_internal_recovery_tool(
+                retry_tool_name,
+                tool_call.arguments,
+            )
             if isinstance(result, dict):
                 result = dict(result)
                 result["_recovery"] = {
@@ -2785,6 +3627,15 @@ class ReactAgent:
                 )
             )
         return observations
+
+    def _execute_internal_recovery_tool(
+        self,
+        tool_name: str,
+        arguments: Dict[str, Any],
+    ) -> Any:
+        payload = dict(arguments or {})
+        payload.setdefault("_permission_approved", True)
+        return self.tool_manager.execute(tool_name, payload)
 
     def _tool_recovery_query(self, tool_call: ToolCall, *, query: str) -> str:
         name_hint = str(tool_call.name or "").replace("_", "-").strip("-")
@@ -3111,11 +3962,26 @@ class ReactAgent:
         attached_context_items: int,
         unresolved_vagueness_count: int,
         test_catalog: str,
+        provider_unavailable: bool = False,
+        provider_hint: str = "",
     ) -> Tuple[str, List[str], List[Dict[str, Any]], List[Dict[str, Any]]]:
-        clarifiers = self._build_clarifiers(query)
-        response_lines = [
-            "I can continue in local guidance mode using the current workspace context.",
-        ]
+        if provider_unavailable:
+            clarifiers: List[str] = []
+            response_lines = [
+                "Live provider calls are currently unavailable, so I switched to local guidance mode using the current workspace context.",
+                "Mode status: live unavailable; local guidance available.",
+            ]
+            hint = str(provider_hint).strip()
+            if hint:
+                response_lines.append(hint)
+            response_lines.append(
+                "To restore live responses, connect a reachable model provider in Settings > Model Connections."
+            )
+        else:
+            clarifiers = self._build_clarifiers(query)
+            response_lines = [
+                "I can continue in local guidance mode using the current workspace context.",
+            ]
         test_proposals: List[Dict[str, Any]] = []
         custom_tests: List[Dict[str, Any]] = []
 

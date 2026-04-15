@@ -36,6 +36,7 @@ export function ContextPanel({ onCollapse: _onCollapse }: ContextPanelProps) {
   const {
     state: { currentProjectId, resourceSubTab },
     setResourceSubTab,
+    setAboutOverlayOpen,
     setSettingsOverlayOpen,
     setStoreOverlayOpen,
   } = useWorkspaceState();
@@ -53,35 +54,37 @@ export function ContextPanel({ onCollapse: _onCollapse }: ContextPanelProps) {
     );
   }, [resourceSubTab]);
 
-  const topRowColumnClass = _onCollapse
-    ? "context-panel-nav-group context-panel-nav-group--three"
-    : "context-panel-nav-group context-panel-nav-group--two";
-
   return (
     <div className="context-tabs-shell" data-active-tab={resourceSubTab}>
       <div className="context-panel-nav-stack">
         <nav className="sidebar-nav context-panel-nav-row" role="tablist" aria-label="Workspace right rail top">
-          <div className={topRowColumnClass}>
+          <div className="context-panel-nav-group context-panel-nav-group--three">
             <button className="sidebar-nav-btn context-panel-nav-btn" onClick={() => setStoreOverlayOpen(true)} type="button">
               <span className="sidebar-nav-label">Store</span>
             </button>
             <button className="sidebar-nav-btn context-panel-nav-btn" onClick={() => setSettingsOverlayOpen(true)} type="button">
               <span className="sidebar-nav-label">Settings</span>
             </button>
-            {_onCollapse ? (
-              <button
-                aria-label="Collapse context panel"
-                className="sidebar-nav-btn context-panel-nav-btn context-panel-nav-close"
-                onClick={_onCollapse}
-                title="Collapse context"
-                type="button"
-              >
-                <CloseIcon />
-                <span className="sidebar-nav-label">Close</span>
-              </button>
-            ) : null}
+            <button className="sidebar-nav-btn context-panel-nav-btn" onClick={() => setAboutOverlayOpen(true)} type="button">
+              <span className="sidebar-nav-label">About</span>
+            </button>
           </div>
         </nav>
+
+        {_onCollapse ? (
+          <div style={{ padding: "0 14px 10px", display: "flex", justifyContent: "center" }}>
+            <button
+              aria-label="Collapse context panel"
+              className="route-btn route-btn--secondary route-btn--small"
+              onClick={_onCollapse}
+              title="Collapse context"
+              type="button"
+            >
+              <CloseIcon />
+              <span>Close</span>
+            </button>
+          </div>
+        ) : null}
 
         <nav className="sidebar-nav context-panel-nav-row" role="tablist" aria-label="Workspace right rail middle">
           <div className="context-panel-nav-group context-panel-nav-group--three">

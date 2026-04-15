@@ -13,6 +13,93 @@ export const WORKSPACE_APPEARANCE_DEFAULTS = {
   accentColor: "#4e9ec7",
 } as const;
 
+const SYSTEM_FONT_VALUE = "system";
+
+type FontFamilyOption = {
+  value: string;
+  label: string;
+  fontFamily: string;
+};
+
+export const FONT_FAMILY_OPTIONS: Array<FontFamilyOption> = [
+  {
+    value: SYSTEM_FONT_VALUE,
+    label: "System default",
+    fontFamily:
+      "system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', 'Helvetica Neue', Arial, sans-serif",
+  },
+  {
+    value: "Inter",
+    label: "Inter",
+    fontFamily: 'var(--font-inter), Inter, sans-serif',
+  },
+  {
+    value: "Roboto",
+    label: "Roboto",
+    fontFamily: 'var(--font-roboto), Roboto, sans-serif',
+  },
+  {
+    value: "Outfit",
+    label: "Outfit",
+    fontFamily: 'var(--font-outfit), Outfit, sans-serif',
+  },
+  {
+    value: "Cascadia Mono",
+    label: "Cascadia Mono",
+    fontFamily: '"Cascadia Mono", "Consolas", "Liberation Mono", "Courier New", monospace',
+  },
+  {
+    value: "Manrope",
+    label: "Manrope",
+    fontFamily: 'var(--font-manrope), Manrope, sans-serif',
+  },
+  {
+    value: "Poppins",
+    label: "Poppins",
+    fontFamily: 'var(--font-poppins), Poppins, sans-serif',
+  },
+  {
+    value: "DM Sans",
+    label: "DM Sans",
+    fontFamily: 'var(--font-dm-sans), "DM Sans", sans-serif',
+  },
+  {
+    value: "Nunito",
+    label: "Nunito",
+    fontFamily: 'var(--font-nunito), Nunito, sans-serif',
+  },
+  {
+    value: "Plus Jakarta Sans",
+    label: "Plus Jakarta Sans",
+    fontFamily: 'var(--font-plus-jakarta-sans), "Plus Jakarta Sans", sans-serif',
+  },
+  {
+    value: "Space Grotesk",
+    label: "Space Grotesk",
+    fontFamily: 'var(--font-space-grotesk), "Space Grotesk", sans-serif',
+  },
+  {
+    value: "IBM Plex Mono",
+    label: "IBM Plex Mono",
+    fontFamily: 'var(--font-ibm-plex-mono), "IBM Plex Mono", monospace',
+  },
+  {
+    value: "JetBrains Mono",
+    label: "JetBrains Mono",
+    fontFamily: 'var(--font-jetbrains-mono), "JetBrains Mono", monospace',
+  },
+  {
+    value: "Fira Code",
+    label: "Fira Code",
+    fontFamily: 'var(--font-fira-code), "Fira Code", monospace',
+  },
+  {
+    value: "Source Code Pro",
+    label: "Source Code Pro",
+    fontFamily: 'var(--font-source-code-pro), "Source Code Pro", monospace',
+  },
+] as const;
+
 export const CORE_THEME_OPTIONS = [
   {
     value: "julia",
@@ -82,6 +169,21 @@ function shiftHexColor(hex: string, delta: number): string {
   return `#${next}`;
 }
 
+const FONT_FAMILY_BY_VALUE = new Map(
+  FONT_FAMILY_OPTIONS.map((option) => [option.value.toLowerCase(), option.value]),
+);
+
+const FONT_STACK_BY_VALUE = new Map(
+  FONT_FAMILY_OPTIONS.map((option) => [option.value.toLowerCase(), option.fontFamily]),
+);
+
+const FONT_FAMILY_ALIASES = new Map<string, string>([
+  ["", WORKSPACE_APPEARANCE_DEFAULTS.fontFamily],
+  [SYSTEM_FONT_VALUE, SYSTEM_FONT_VALUE],
+  ["system default", SYSTEM_FONT_VALUE],
+  ["default", SYSTEM_FONT_VALUE],
+]);
+
 function hexToRgba(hex: string, alpha: number): string {
   const value = hex.replace("#", "");
   if (!/^[0-9a-fA-F]{6}$/.test(value)) {
@@ -100,7 +202,24 @@ export function normalizeCoreTheme(value: unknown): CoreThemeId {
 
 export function normalizeFontFamily(value: unknown): string {
   const token = String(value ?? "").trim();
-  return token || WORKSPACE_APPEARANCE_DEFAULTS.fontFamily;
+  const baseToken = token.split(",")[0]?.trim() ?? "";
+  const cleanedToken = baseToken.replace(/^"(.*)"$/, "$1").trim();
+
+  if (!cleanedToken) {
+    return WORKSPACE_APPEARANCE_DEFAULTS.fontFamily;
+  }
+
+  const alias = FONT_FAMILY_ALIASES.get(cleanedToken.toLowerCase());
+  if (alias) {
+    return alias;
+  }
+
+  return FONT_FAMILY_BY_VALUE.get(cleanedToken.toLowerCase()) || WORKSPACE_APPEARANCE_DEFAULTS.fontFamily;
+}
+
+function resolveFontFamily(value: unknown): string {
+  const normalized = normalizeFontFamily(value);
+  return FONT_STACK_BY_VALUE.get(normalized.toLowerCase()) || normalized;
 }
 
 export function normalizeFontSize(value: unknown): number {
@@ -134,7 +253,7 @@ export function applyWorkspaceAppearance(settings: unknown): void {
   const root = document.documentElement;
   const appearance = extractWorkspaceAppearance(settings);
   root.dataset.coreTheme = appearance.coreTheme;
-  root.style.setProperty("--workspace-font-family", appearance.fontFamily);
+  root.style.setProperty("--workspace-font-family", resolveFontFamily(appearance.fontFamily));
   root.style.setProperty("--workspace-font-size", `${appearance.fontSize}px`);
   root.style.setProperty("--workspace-accent-color", appearance.accentColor);
   root.style.setProperty("--accent", appearance.accentColor);

@@ -6,7 +6,10 @@ import pytest
 from fastapi.testclient import TestClient
 
 from dev.backend.main import app
+from dev.backend.runtime import get_runtime
+from dev.backend.services.marketplace_account_service import get_scoped_context_store
 from dev.backend.services.persistence_service import PersistenceService
+from system.storage.context_store import ContextStore
 
 
 client = TestClient(app)
@@ -155,6 +158,48 @@ def test_account_routes_cover_profile_sessions_limits_and_project_settings() -> 
     assert budget_policy.json()["notification_email"] is True
 
 
+def test_project_duplicate_respects_quota_and_records_usage() -> None:
+    headers, user_id = _auth_context("phase3-duplicate")
+    persistence = PersistenceService()
+    persistence.upsert_account_plan(
+        user_id,
+        {"quota_overrides": {"max_active_projects": 2}},
+    )
+
+    source_project_id = _create_project(headers, "Phase 3 Duplicate Project")
+
+    duplicated = client.post(
+        f"/api/projects/{source_project_id}/duplicate",
+        headers=headers,
+    )
+    assert duplicated.status_code == 200
+    duplicated_project = duplicated.json()["project"]
+    assert duplicated_project["name"] == "Phase 3 Duplicate Project (copy)"
+
+    quota_snapshot = persistence.get_quota_snapshot(user_id)
+    assert quota_snapshot["active_project_count"] == 2
+
+    project_events = persistence.list_usage_metering_events(
+        user_id,
+        limit=20,
+        resource_type="project",
+    )
+    duplicate_event = next(
+        event
+        for event in project_events
+        if event["event_source"] == "project_duplicate"
+    )
+    assert duplicate_event["project_id"] == duplicated_project["id"]
+    assert duplicate_event["delta_count"] == 1
+
+    blocked = client.post(
+        f"/api/projects/{source_project_id}/duplicate",
+        headers=headers,
+    )
+    assert blocked.status_code == 403
+    assert "Active project limit reached" in blocked.json()["detail"]
+
+
 def test_project_owned_runtime_scope_blocks_other_users() -> None:
     owner_headers, _owner_id = _auth_context("phase3-owner")
     intruder_headers, _intruder_id = _auth_context("phase3-intruder")
@@ -192,6 +237,585 @@ def test_project_owned_runtime_scope_blocks_other_users() -> None:
         params={"project_id": project_id},
     )
     assert forbidden_tool_scope.status_code == 404
+
+
+def test_project_owned_runtime_files_and_work_items_block_other_users() -> None:
+    owner_headers, _owner_id = _auth_context("phase3-runtime-owner")
+    intruder_headers, _intruder_id = _auth_context("phase3-runtime-intruder")
+    project_id = _create_project(owner_headers, "Phase 3 Runtime Ownership Project")
+
+    created_file = client.post(
+        "/api/runtime/files",
+        headers=owner_headers,
+        json={
+            "project_id": project_id,
+            "filename": "owner-only.txt",
+            "content": "owner runtime file",
+        },
+    )
+    assert created_file.status_code == 200
+    file_id = created_file.json()["file_id"]
+
+    runtime = get_runtime()
+    with runtime.lock:
+        project_store = ContextStore(
+            root=runtime.tool_manager.context_store.root,
+            project_id=project_id,
+        )
+        work_item = project_store.create_work_item(
+            title="Owner runtime work item",
+            content="visible only to owner",
+        )
+
+    forbidden_file_create = client.post(
+        "/api/runtime/files",
+        headers=intruder_headers,
+        json={
+            "project_id": project_id,
+            "filename": "intruder-write.txt",
+            "content": "attempted cross-user write",
+        },
+    )
+    assert forbidden_file_create.status_code == 404
+
+    forbidden_file_listing = client.get(
+        "/api/runtime/files",
+        headers=intruder_headers,
+        params={"project_id": project_id},
+    )
+    assert forbidden_file_listing.status_code == 404
+
+    forbidden_file = client.get(
+        f"/api/runtime/files/{file_id}",
+        headers=intruder_headers,
+        params={"project_id": project_id},
+    )
+    assert forbidden_file.status_code == 404
+
+    forbidden_work_items = client.get(
+        "/api/runtime/work-items",
+        headers=intruder_headers,
+        params={"project_id": project_id},
+    )
+    assert forbidden_work_items.status_code == 404
+
+    forbidden_work_item = client.get(
+        f"/api/runtime/work-items/{work_item.work_item_id}",
+        headers=intruder_headers,
+        params={"project_id": project_id},
+    )
+    assert forbidden_work_item.status_code == 404
+
+    forbidden_work_item_update = client.patch(
+        f"/api/runtime/work-items/{work_item.work_item_id}",
+        headers=intruder_headers,
+        json={"project_id": project_id, "status": "completed"},
+    )
+    assert forbidden_work_item_update.status_code == 404
+
+
+def test_project_owned_runtime_visions_require_project_scope_and_block_other_users() -> None:
+    owner_headers, _owner_id = _auth_context("phase3-runtime-vision-owner")
+    intruder_headers, _intruder_id = _auth_context("phase3-runtime-vision-intruder")
+    project_id = _create_project(owner_headers, "Phase 3 Runtime Vision Ownership Project")
+
+    created_file = client.post(
+        "/api/runtime/files",
+        headers=owner_headers,
+        json={
+            "project_id": project_id,
+            "filename": "owner-runtime-vision.txt",
+            "content": "project-owned runtime vision source",
+        },
+    )
+    assert created_file.status_code == 200
+    file_id = created_file.json()["file_id"]
+
+    promoted = client.post(
+        f"/api/runtime/files/{file_id}/promote-to-vision",
+        headers=owner_headers,
+        json={
+            "project_id": project_id,
+            "title": "Project runtime vision",
+            "role": "reference",
+        },
+    )
+    assert promoted.status_code == 200
+    vision_id = promoted.json()["vision_id"]
+
+    owner_listing = client.get(
+        "/api/runtime/visions",
+        headers=owner_headers,
+        params={"project_id": project_id},
+    )
+    assert owner_listing.status_code == 200
+    assert any(
+        item["vision_id"] == vision_id for item in owner_listing.json()["visions"]
+    )
+
+    unscoped_owner_get = client.get(
+        f"/api/runtime/visions/{vision_id}",
+        headers=owner_headers,
+    )
+    assert unscoped_owner_get.status_code == 404
+
+    owner_get = client.get(
+        f"/api/runtime/visions/{vision_id}",
+        headers=owner_headers,
+        params={"project_id": project_id},
+    )
+    assert owner_get.status_code == 200
+    assert owner_get.json()["vision_id"] == vision_id
+    assert owner_get.json()["project_id"] == project_id
+
+    owner_update = client.patch(
+        f"/api/runtime/visions/{vision_id}",
+        headers=owner_headers,
+        json={"project_id": project_id, "description": "owner scoped update"},
+    )
+    assert owner_update.status_code == 200
+    assert owner_update.json()["description"] == "owner scoped update"
+
+    forbidden_listing = client.get(
+        "/api/runtime/visions",
+        headers=intruder_headers,
+        params={"project_id": project_id},
+    )
+    assert forbidden_listing.status_code == 404
+
+    forbidden_get = client.get(
+        f"/api/runtime/visions/{vision_id}",
+        headers=intruder_headers,
+        params={"project_id": project_id},
+    )
+    assert forbidden_get.status_code == 404
+
+    forbidden_update = client.patch(
+        f"/api/runtime/visions/{vision_id}",
+        headers=intruder_headers,
+        json={"project_id": project_id, "description": "intruder update"},
+    )
+    assert forbidden_update.status_code == 404
+
+    forbidden_delete = client.delete(
+        f"/api/runtime/visions/{vision_id}",
+        headers=intruder_headers,
+        params={"project_id": project_id},
+    )
+    assert forbidden_delete.status_code == 404
+
+    deleted = client.delete(
+        f"/api/runtime/visions/{vision_id}",
+        headers=owner_headers,
+        params={"project_id": project_id},
+    )
+    assert deleted.status_code == 200
+    assert deleted.json()["deleted"] is True
+
+    missing = client.get(
+        f"/api/runtime/visions/{vision_id}",
+        headers=owner_headers,
+        params={"project_id": project_id},
+    )
+    assert missing.status_code == 404
+
+
+def test_default_space_items_and_visions_are_isolated_per_user() -> None:
+    owner_headers, _owner_id = _auth_context("phase3-default-owner")
+    intruder_headers, _intruder_id = _auth_context("phase3-default-intruder")
+
+    created_item = client.post(
+        "/api/items",
+        headers=owner_headers,
+        json={
+            "title": "Owner default item",
+            "content": "owner-only default content",
+        },
+    )
+    assert created_item.status_code == 200
+    item_id = created_item.json()["item_id"]
+
+    owner_items = client.get("/api/items", headers=owner_headers)
+    assert owner_items.status_code == 200
+    assert any(item["item_id"] == item_id for item in owner_items.json()["items"])
+
+    intruder_items = client.get("/api/items", headers=intruder_headers)
+    assert intruder_items.status_code == 200
+    assert all(item["item_id"] != item_id for item in intruder_items.json()["items"])
+
+    intruder_item = client.get(f"/api/items/{item_id}", headers=intruder_headers)
+    assert intruder_item.status_code == 404
+
+    promoted = client.post(
+        "/api/visions/promote",
+        headers=owner_headers,
+        json={
+            "item_id": item_id,
+            "title": "Owner default vision",
+        },
+    )
+    assert promoted.status_code == 200
+    vision_id = promoted.json()["vision_id"]
+
+    intruder_promote = client.post(
+        "/api/visions/promote",
+        headers=intruder_headers,
+        json={
+            "item_id": item_id,
+            "title": "Intruder vision",
+        },
+    )
+    assert intruder_promote.status_code == 404
+
+    owner_visions = client.get("/api/visions", headers=owner_headers)
+    assert owner_visions.status_code == 200
+    assert any(
+        item["vision_id"] == vision_id for item in owner_visions.json()["visions"]
+    )
+
+    intruder_visions = client.get("/api/visions", headers=intruder_headers)
+    assert intruder_visions.status_code == 200
+    assert all(
+        item["vision_id"] != vision_id for item in intruder_visions.json()["visions"]
+    )
+
+    intruder_vision = client.get(
+        f"/api/visions/{vision_id}",
+        headers=intruder_headers,
+    )
+    assert intruder_vision.status_code == 404
+
+
+def test_default_space_runtime_resources_are_isolated_per_user() -> None:
+    owner_headers, owner_id = _auth_context("phase3-default-runtime-owner")
+    intruder_headers, intruder_id = _auth_context("phase3-default-runtime-intruder")
+
+    created_file = client.post(
+        "/api/runtime/files",
+        headers=owner_headers,
+        json={
+            "filename": "owner-default.txt",
+            "content": "owner-only runtime file",
+        },
+    )
+    assert created_file.status_code == 200
+    file_id = created_file.json()["file_id"]
+
+    tool_name = f"phase3_default_tool_{uuid.uuid4().hex[:8]}"
+    created_tool = client.post(
+        "/api/tools",
+        headers=owner_headers,
+        json={
+            "name": tool_name,
+            "description": "Owner-only default tool",
+            "interaction_type": "configure",
+            "parameters": {"value": {"type": "integer", "required": True}},
+            "defaults": {"value": 5},
+        },
+    )
+    assert created_tool.status_code == 200
+
+    saved_view = client.post(
+        "/api/runtime/views",
+        headers=owner_headers,
+        json={
+            "name": "Owner default view",
+            "state": {
+                "name": "Owner default view",
+                "layout": {"split_ratio": 0.42},
+                "panels": {"context": {"visible": True}},
+            },
+        },
+    )
+    assert saved_view.status_code == 200
+    view_id = saved_view.json()["view_id"]
+
+    owner_store = get_scoped_context_store(owner_id)
+    intruder_store = get_scoped_context_store(intruder_id)
+    owner_action = owner_store.create_action_log(
+        tool_name="read_file",
+        output={"ok": True},
+    )
+    intruder_action = intruder_store.create_action_log(
+        tool_name="read_file",
+        output={"ok": True},
+    )
+    owner_checkpoint = owner_store.create_job_checkpoint(
+        job_id="phase3-default-job",
+        state={"owner": True},
+    )
+    intruder_checkpoint = intruder_store.create_job_checkpoint(
+        job_id="phase3-default-job",
+        state={"owner": False},
+    )
+
+    owner_files = client.get("/api/runtime/files", headers=owner_headers)
+    assert owner_files.status_code == 200
+    assert any(item["file_id"] == file_id for item in owner_files.json()["files"])
+
+    intruder_files = client.get("/api/runtime/files", headers=intruder_headers)
+    assert intruder_files.status_code == 200
+    assert all(item["file_id"] != file_id for item in intruder_files.json()["files"])
+
+    intruder_file = client.get(
+        f"/api/runtime/files/{file_id}",
+        headers=intruder_headers,
+    )
+    assert intruder_file.status_code == 404
+
+    owner_tools = client.get("/api/tools", headers=owner_headers)
+    assert owner_tools.status_code == 200
+    assert any(item["name"] == tool_name for item in owner_tools.json()["tools"])
+
+    intruder_tools = client.get("/api/tools", headers=intruder_headers)
+    assert intruder_tools.status_code == 200
+    assert all(item["name"] != tool_name for item in intruder_tools.json()["tools"])
+
+    intruder_tool_update = client.patch(
+        f"/api/tools/{tool_name}",
+        headers=intruder_headers,
+        json={"enabled": False},
+    )
+    assert intruder_tool_update.status_code == 404
+
+    owner_views = client.get("/api/runtime/views", headers=owner_headers)
+    assert owner_views.status_code == 200
+    assert any(item["view_id"] == view_id for item in owner_views.json()["views"])
+
+    intruder_views = client.get("/api/runtime/views", headers=intruder_headers)
+    assert intruder_views.status_code == 200
+    assert all(item["view_id"] != view_id for item in intruder_views.json()["views"])
+
+    intruder_view = client.get(
+        f"/api/runtime/views/{view_id}",
+        headers=intruder_headers,
+    )
+    assert intruder_view.status_code == 404
+
+    owner_actions = client.get("/api/runtime/action-logs", headers=owner_headers)
+    assert owner_actions.status_code == 200
+    assert any(
+        item["action_id"] == owner_action.action_id
+        for item in owner_actions.json()["action_logs"]
+    )
+    assert all(
+        item["action_id"] != intruder_action.action_id
+        for item in owner_actions.json()["action_logs"]
+    )
+
+    intruder_actions = client.get("/api/runtime/action-logs", headers=intruder_headers)
+    assert intruder_actions.status_code == 200
+    assert any(
+        item["action_id"] == intruder_action.action_id
+        for item in intruder_actions.json()["action_logs"]
+    )
+    assert all(
+        item["action_id"] != owner_action.action_id
+        for item in intruder_actions.json()["action_logs"]
+    )
+
+    intruder_owner_action = client.get(
+        f"/api/runtime/action-logs/{owner_action.action_id}",
+        headers=intruder_headers,
+    )
+    assert intruder_owner_action.status_code == 404
+
+    owner_checkpoints = client.get(
+        "/api/runtime/job-checkpoints/phase3-default-job",
+        headers=owner_headers,
+    )
+    assert owner_checkpoints.status_code == 200
+    assert any(
+        item["checkpoint_id"] == owner_checkpoint["checkpoint_id"]
+        for item in owner_checkpoints.json()["checkpoints"]
+    )
+    assert all(
+        item["checkpoint_id"] != intruder_checkpoint["checkpoint_id"]
+        for item in owner_checkpoints.json()["checkpoints"]
+    )
+
+    intruder_checkpoints = client.get(
+        "/api/runtime/job-checkpoints/phase3-default-job",
+        headers=intruder_headers,
+    )
+    assert intruder_checkpoints.status_code == 200
+    assert any(
+        item["checkpoint_id"] == intruder_checkpoint["checkpoint_id"]
+        for item in intruder_checkpoints.json()["checkpoints"]
+    )
+    assert all(
+        item["checkpoint_id"] != owner_checkpoint["checkpoint_id"]
+        for item in intruder_checkpoints.json()["checkpoints"]
+    )
+
+    intruder_owner_checkpoint = client.get(
+        f"/api/runtime/job-checkpoints/record/{owner_checkpoint['checkpoint_id']}",
+        headers=intruder_headers,
+    )
+    assert intruder_owner_checkpoint.status_code == 404
+
+
+def test_project_owned_tool_management_surfaces_block_other_users() -> None:
+    owner_headers, _owner_id = _auth_context("phase3-tool-owner")
+    intruder_headers, _intruder_id = _auth_context("phase3-tool-intruder")
+    project_id = _create_project(owner_headers, "Phase 3 Tool Ownership Project")
+    tool_name = f"phase3_tool_{uuid.uuid4().hex[:8]}"
+
+    created = client.post(
+        "/api/tools",
+        headers=owner_headers,
+        params={"project_id": project_id},
+        json={
+            "name": tool_name,
+            "description": "Owner-only project tool",
+            "interaction_type": "configure",
+            "parameters": {"value": {"type": "integer", "required": True}},
+            "defaults": {"value": 3},
+        },
+    )
+    assert created.status_code == 200
+    assert created.json()["tool"]["name"] == tool_name
+
+    owner_agent_listing = client.get(
+        "/api/agent/tools",
+        headers=owner_headers,
+        params={"project_id": project_id},
+    )
+    assert owner_agent_listing.status_code == 200
+    assert any(
+        item["name"] == tool_name
+        for item in owner_agent_listing.json().get("tools", [])
+    )
+
+    forbidden_agent_listing = client.get(
+        "/api/agent/tools",
+        headers=intruder_headers,
+        params={"project_id": project_id},
+    )
+    assert forbidden_agent_listing.status_code == 404
+
+    forbidden_connector_list = client.post(
+        "/api/connectors/external/invoke",
+        headers=intruder_headers,
+        json={
+            "operation": "tools.list",
+            "payload": {"project_id": project_id},
+        },
+    )
+    assert forbidden_connector_list.status_code == 404
+
+    forbidden_connector_create = client.post(
+        "/api/connectors/external/invoke",
+        headers=intruder_headers,
+        json={
+            "operation": "tools.create",
+            "payload": {
+                "project_id": project_id,
+                "name": f"{tool_name}_intruder",
+                "description": "Cross-user write attempt",
+                "interaction_type": "configure",
+                "parameters": {"value": {"type": "integer", "required": True}},
+            },
+        },
+    )
+    assert forbidden_connector_create.status_code == 404
+
+    forbidden_connector_update = client.post(
+        "/api/connectors/external/invoke",
+        headers=intruder_headers,
+        json={
+            "operation": "tools.update",
+            "payload": {
+                "project_id": project_id,
+                "tool_id": tool_name,
+                "enabled": False,
+            },
+        },
+    )
+    assert forbidden_connector_update.status_code == 404
+
+    forbidden_connector_delete = client.post(
+        "/api/connectors/external/invoke",
+        headers=intruder_headers,
+        json={
+            "operation": "tools.delete",
+            "payload": {
+                "project_id": project_id,
+                "tool_id": tool_name,
+            },
+        },
+    )
+    assert forbidden_connector_delete.status_code == 404
+
+
+def test_project_owned_visions_block_other_users() -> None:
+    owner_headers, _owner_id = _auth_context("phase3-vision-owner")
+    intruder_headers, _intruder_id = _auth_context("phase3-vision-intruder")
+    project_id = _create_project(owner_headers, "Phase 3 Vision Ownership Project")
+
+    created_item = client.post(
+        "/api/items",
+        headers=owner_headers,
+        json={
+            "project_id": project_id,
+            "title": "Owner vision source",
+            "content": "owner-only vision source",
+        },
+    )
+    assert created_item.status_code == 200
+    item_id = created_item.json()["item_id"]
+
+    promoted = client.post(
+        "/api/visions/promote",
+        headers=owner_headers,
+        json={
+            "project_id": project_id,
+            "item_id": item_id,
+            "title": "Owner-only vision",
+        },
+    )
+    assert promoted.status_code == 200
+    vision_id = promoted.json()["vision_id"]
+
+    forbidden_listing = client.get(
+        "/api/visions",
+        headers=intruder_headers,
+        params={"project_id": project_id},
+    )
+    assert forbidden_listing.status_code == 404
+
+    forbidden_get = client.get(
+        f"/api/visions/{vision_id}",
+        headers=intruder_headers,
+        params={"project_id": project_id},
+    )
+    assert forbidden_get.status_code == 404
+
+    forbidden_update = client.patch(
+        f"/api/visions/{vision_id}",
+        headers=intruder_headers,
+        params={"project_id": project_id},
+        json={"description": "intruder edit"},
+    )
+    assert forbidden_update.status_code == 404
+
+    forbidden_delete = client.delete(
+        f"/api/visions/{vision_id}",
+        headers=intruder_headers,
+        params={"project_id": project_id},
+    )
+    assert forbidden_delete.status_code == 404
+
+    forbidden_promote = client.post(
+        "/api/visions/promote",
+        headers=intruder_headers,
+        json={
+            "project_id": project_id,
+            "item_id": item_id,
+            "title": "intruder vision",
+        },
+    )
+    assert forbidden_promote.status_code == 404
 
 
 def test_private_listing_visibility_and_paid_entitlement_gate() -> None:
@@ -299,3 +923,21 @@ def test_private_listing_visibility_and_paid_entitlement_gate() -> None:
     assert installed.status_code == 200
     assert installed.json()["id"] == plugin_id
     assert installed.json()["installed"] is True
+
+
+def test_runtime_package_mutations_require_admin() -> None:
+    buyer_headers, _buyer_id = _auth_context("phase3-package-admin-boundary")
+    blocked_paths = [
+        "/api/packages/base-tools/disable",
+        "/api/packages/base-tools/enable",
+        "/api/packages/base-tools/uninstall",
+        "/api/packages/base-tools/rollback",
+        "/api/packages/preset/preset-default/apply",
+    ]
+
+    for path in blocked_paths:
+        response = client.post(path, headers=buyer_headers)
+        assert response.status_code == 403
+        assert "Admin access is required for runtime package management." in (
+            response.json()["detail"]
+        )

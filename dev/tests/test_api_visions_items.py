@@ -10,6 +10,7 @@ from agents import AgentDefinition
 from agents.adapter_contract import AgentAdapter
 from dev.backend.main import app
 from dev.backend.runtime import get_runtime
+from system.storage.context_store import ContextStore
 from tools.runtime.tool_manager import ToolManager
 
 
@@ -165,16 +166,25 @@ def test_vision_delete_uses_standard_error_contract() -> None:
 
 def test_tools_and_agent_phase4_routes_work() -> None:
     headers = _auth_headers("phase4-tools-agent")
+    me = client.get("/api/auth/me", headers=headers)
+    assert me.status_code == 200
+    user_id = me.json()["user"]["id"]
     runtime = get_runtime()
+    scoped_runtime = get_runtime(user_id=user_id, project_id=None)
     project_id = f"project-{uuid.uuid4().hex[:8]}"
     tool_name = f"dynamic_tool_{uuid.uuid4().hex[:8]}"
     agent_id = f"agent.phase4.{uuid.uuid4().hex[:8]}"
 
     scoped_manager = ToolManager(
         project_id=project_id,
-        working_dir=runtime.tool_manager.working_dir,
-        builder=runtime.current_builder(),
+        context_store=ContextStore(
+            root=scoped_runtime.tool_manager.context_store.root,
+            project_id=project_id,
+        ),
+        working_dir=scoped_runtime.tool_manager.working_dir,
+        builder=scoped_runtime.current_builder(),
     )
+    scoped_manager.settings_registry.set("plugin.tools.permissions", {"*": "allow"})
     scoped_manager.execute(
         "register_tool",
         {
@@ -222,7 +232,9 @@ def test_tools_and_agent_phase4_routes_work() -> None:
 
 def test_phase1_tool_create_view_update_and_vision_create_routes_work() -> None:
     headers = _auth_headers("phase1-routes")
-    runtime = get_runtime()
+    me = client.get("/api/auth/me", headers=headers)
+    assert me.status_code == 200
+    user_id = me.json()["user"]["id"]
     project_id = f"project-{uuid.uuid4().hex[:8]}"
     tool_name = f"phase1_tool_{uuid.uuid4().hex[:8]}"
     token = uuid.uuid4().hex[:8]
@@ -276,8 +288,11 @@ def test_phase1_tool_create_view_update_and_vision_create_routes_work() -> None:
     assert updated_view.json()["name"] == f"Phase1 view updated {token}"
     assert updated_view.json()["state"]["layout"]["split_ratio"] == 0.52
 
-    with runtime.lock:
-        file_path = runtime.workspace_root / f"phase1-vision-{token}.txt"
+    scoped_runtime = get_runtime(user_id=user_id, project_id=project_id)
+    with scoped_runtime.lock:
+        project_store = scoped_runtime.tool_manager.context_store
+        file_path = project_store.files_dir / f"phase1-vision-{token}.txt"
+        file_path.parent.mkdir(parents=True, exist_ok=True)
         file_path.write_text("phase1 vision payload", encoding="utf-8")
 
     created_vision = client.post(
@@ -316,5 +331,101 @@ def test_phase1_tool_create_view_update_and_vision_create_routes_work() -> None:
     assert deleted_vision.status_code == 200
     assert deleted_vision.json()["deleted"] is True
 
-    with runtime.lock:
+    with scoped_runtime.lock:
         file_path.unlink(missing_ok=True)
+
+
+def test_runtime_vision_create_rejects_paths_outside_managed_storage(
+    tmp_path,
+) -> None:
+    headers = _auth_headers("phase1-runtime-vision-guard")
+    project_id = f"project-{uuid.uuid4().hex[:8]}"
+    outside_file = tmp_path / "outside-runtime-vision.txt"
+    outside_file.write_text("outside managed storage", encoding="utf-8")
+
+    response = client.post(
+        "/api/runtime/visions",
+        headers=headers,
+        json={
+            "project_id": project_id,
+            "location": str(outside_file),
+            "title": "Blocked vision",
+            "kind": "text",
+        },
+    )
+
+    assert response.status_code == 403
+    assert "outside the active storage boundary" in response.json()["detail"]
+
+
+def test_project_scoped_storage_surfaces_are_isolated_per_user() -> None:
+    owner_headers = _auth_headers("phase4-storage-owner")
+    intruder_headers = _auth_headers("phase4-storage-intruder")
+    project_id = f"project-{uuid.uuid4().hex[:8]}"
+    session_id = f"session-{uuid.uuid4().hex[:8]}"
+    tool_name = f"isolated_tool_{uuid.uuid4().hex[:8]}"
+
+    created_item = client.post(
+        "/api/items",
+        headers=owner_headers,
+        json={
+            "project_id": project_id,
+            "session_id": session_id,
+            "kind": "draft",
+            "title": "Owner draft",
+            "content": "owner-only content",
+        },
+    )
+    assert created_item.status_code == 200
+    item_id = created_item.json()["item_id"]
+
+    promoted = client.post(
+        "/api/visions/promote",
+        headers=owner_headers,
+        json={
+            "project_id": project_id,
+            "item_id": item_id,
+            "title": "Owner private vision",
+        },
+    )
+    assert promoted.status_code == 200
+    vision_id = promoted.json()["vision_id"]
+
+    created_tool = client.post(
+        "/api/tools",
+        headers=owner_headers,
+        params={"project_id": project_id},
+        json={
+            "name": tool_name,
+            "description": "Owner-only tool",
+            "interaction_type": "configure",
+            "parameters": {"value": {"type": "integer", "required": True}},
+            "defaults": {"value": 1},
+        },
+    )
+    assert created_tool.status_code == 200
+
+    intruder_items = client.get(
+        "/api/items",
+        headers=intruder_headers,
+        params={"project_id": project_id, "session_id": session_id},
+    )
+    assert intruder_items.status_code == 200
+    assert intruder_items.json()["count"] == 0
+
+    intruder_vision = client.get(
+        f"/api/visions/{vision_id}",
+        headers=intruder_headers,
+        params={"project_id": project_id},
+    )
+    assert intruder_vision.status_code == 404
+
+    intruder_tools = client.get(
+        "/api/tools",
+        headers=intruder_headers,
+        params={"project_id": project_id},
+    )
+    assert intruder_tools.status_code == 200
+    assert all(
+        tool["id"] != tool_name for tool in intruder_tools.json()["tools"]
+    )

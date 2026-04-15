@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterator, Mapping
+from types import MethodType
 from inspect import Parameter, signature
 from typing import Any, Dict, Optional
 from uuid import uuid4
@@ -192,6 +193,17 @@ def _call_adapter_method(
     method(**filtered)
 
 
+def _is_self_recursive_respond_override(manager: "AgentManager", override: Any) -> bool:
+    if not isinstance(override, MethodType):
+        return False
+    if getattr(override, "__self__", None) is not manager:
+        return False
+    return getattr(override, "__func__", None) in {
+        AgentManager.respond,
+        AgentManager.respond_bounded,
+    }
+
+
 class AgentManager:
     """Registers agents and controls active lifecycle state."""
 
@@ -234,9 +246,10 @@ class AgentManager:
                 default=None,
             )
             if stored is None:
-                raise ValueError(
-                    f"settings_ref '{reference.settings_ref}' does not resolve to a settings store entry"
-                )
+                # Stale persisted agent definitions should degrade into honest adapter
+                # health, not crash runtime bootstrap before the adapter can report it.
+                self._settings_registry.put_settings_by_ref(reference.settings_ref, {})
+                stored = {}
             if isinstance(stored, dict):
                 payload.update(dict(stored))
         inline_settings = _inline_adapter_settings(reference)
@@ -912,10 +925,15 @@ class AgentManager:
         self._active_agent_id = None
 
         stored_active_id: Optional[str] = None
+        pruned_persisted_agents = False
         if self._attachment_store is not None:
             payload = self._attachment_store.load()
             stored_active_id = _optional_text(payload.get("active_agent_id"))
             for definition in self._attachment_store.load_definitions():
+                adapter_token = str(definition.adapter).strip().lower()
+                if adapter_token and not self._adapter_registry.has(adapter_token):
+                    pruned_persisted_agents = True
+                    continue
                 self.register_agent(definition, persist=False)
 
         for definition in list(seed_definitions or []):
@@ -930,7 +948,7 @@ class AgentManager:
         else:
             self._active_agent_id = self._resolve_preferred_active_id()
 
-        if self._definitions:
+        if self._definitions or pruned_persisted_agents:
             self._persist_state()
         return [
             _clone_definition(self._definitions[agent_id])
@@ -1550,7 +1568,9 @@ class AgentManager:
             route_candidates=route_candidates,
         )
         override = self.__dict__.get("respond")
-        if callable(override):
+        if callable(override) and not _is_self_recursive_respond_override(
+            self, override
+        ):
             # Preserve the legacy instance-level interception seam used by tests
             # and shims while still feeding the bounded context through.
             return override(query, bounded_context)
@@ -1630,3 +1650,14 @@ class AgentManager:
 
 
 __all__ = ["AgentManager"]
+
+from .agent_manager_support import AgentManagerSupportMixin as _AgentManagerSupportMixin
+from .agent_manager_catalog import AgentManagerCatalogMixin as _AgentManagerCatalogMixin
+from .agent_manager_lifecycle import AgentManagerLifecycleMixin as _AgentManagerLifecycleMixin
+
+# Keep the extracted runtime-support module as the canonical method source.
+AgentManager._resolve_runtime_adapter = _AgentManagerSupportMixin.__dict__[
+    "_resolve_runtime_adapter"
+]
+AgentManager.get_brain_status = _AgentManagerCatalogMixin.__dict__["get_brain_status"]
+AgentManager.update_agent = _AgentManagerLifecycleMixin.__dict__["update_agent"]

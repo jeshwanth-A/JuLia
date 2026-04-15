@@ -86,9 +86,9 @@ Use this note during the first `24` hours after Forge beta `0.1` goes public. It
 
 ## Immediate capture before rollback
 
-- Current bad commit:
+- Current bad release tag:
 - Launch tag:
-- Last known good commit or tag:
+- Last known good release tag:
 - Time the incident started:
 - Time rollback started:
 - Incident summary:
@@ -97,11 +97,11 @@ Use this note during the first `24` hours after Forge beta `0.1` goes public. It
 
 1. Open `extra/reports/forge-phase6-rollback-steps.md`.
 2. SSH into the production host.
-3. Confirm the currently deployed commit and the intended rollback target.
-4. Rebuild and restart the known-good production stack:
+3. Confirm the currently deployed release and the intended rollback target.
+4. Run the scripted rollback:
 
 ```bash
-docker compose -f docker-compose.prod.yml --env-file dev/deploy/.env.production up -d --build --remove-orphans
+/srv/forge/bin/rollback-release.sh
 ```
 
 5. Re-check `https://forgefora.com`, login, account card, and one workspace boot before closing the incident.

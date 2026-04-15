@@ -6,7 +6,8 @@ from dataclasses import dataclass, field
 import hashlib
 import json
 import os
-from pathlib import Path
+from pathlib import Path, PurePosixPath
+import re
 import shutil
 import tarfile
 import tempfile
@@ -24,6 +25,37 @@ from system.kernel.paths import USER_STATE_ROOT, ensure_canonical_roots
 
 class SecurityError(RuntimeError):
     """Raised when downloaded store package verification fails."""
+
+
+_WINDOWS_DRIVE_SEGMENT = re.compile(r"^[A-Za-z]:$")
+
+
+def _safe_archive_member_path(extract_root: Path, member_name: str) -> Path:
+    normalized = str(member_name or "").replace("\\", "/").strip()
+    if not normalized:
+        raise SecurityError("Archive contains an empty member path.")
+
+    relative = PurePosixPath(normalized)
+    if relative.is_absolute():
+        raise SecurityError(
+            f"Archive member '{member_name}' uses an absolute path."
+        )
+    if relative.parts and _WINDOWS_DRIVE_SEGMENT.match(relative.parts[0]):
+        raise SecurityError(
+            f"Archive member '{member_name}' uses a drive-qualified path."
+        )
+    if any(part in {"", ".", ".."} for part in relative.parts):
+        raise SecurityError(
+            f"Archive member '{member_name}' contains unsafe path traversal."
+        )
+
+    root = extract_root.resolve()
+    target = (root / Path(*relative.parts)).resolve()
+    if target != root and root not in target.parents:
+        raise SecurityError(
+            f"Archive member '{member_name}' resolves outside the extraction root."
+        )
+    return target
 
 
 @dataclass
@@ -545,24 +577,73 @@ class StoreClient:
 
         extract_dir = tmp_dir / "extracted"
         extract_dir.mkdir(parents=True, exist_ok=True)
-        name_lower = archive_path.name.lower()
-        if archive_path.suffix.lower() == ".zip" or name_lower.endswith(".zip"):
-            with zipfile.ZipFile(archive_path) as archive:
-                archive.extractall(extract_dir)
-        elif (
-            archive_path.suffix.lower() in {".gz", ".tgz"}
-            or ".tar" in name_lower
-            or name_lower.endswith(".tar.gz")
-        ):
-            with tarfile.open(archive_path) as archive:
-                archive.extractall(extract_dir)
-        else:
-            raise ValueError(f"Unsupported archive format: {archive_path.name}")
+        try:
+            name_lower = archive_path.name.lower()
+            if archive_path.suffix.lower() == ".zip" or name_lower.endswith(".zip"):
+                self._extract_zip_archive(archive_path, extract_dir)
+            elif (
+                archive_path.suffix.lower() in {".gz", ".tgz"}
+                or ".tar" in name_lower
+                or name_lower.endswith(".tar.gz")
+            ):
+                self._extract_tar_archive(archive_path, extract_dir)
+            else:
+                raise ValueError(f"Unsupported archive format: {archive_path.name}")
 
-        subdirs = [item for item in extract_dir.iterdir() if item.is_dir()]
-        if len(subdirs) == 1:
-            return subdirs[0]
-        return extract_dir
+            subdirs = [item for item in extract_dir.iterdir() if item.is_dir()]
+            if len(subdirs) == 1:
+                return subdirs[0]
+            return extract_dir
+        except Exception:
+            shutil.rmtree(tmp_dir, ignore_errors=True)
+            raise
+
+    def _extract_zip_archive(self, archive_path: Path, extract_dir: Path) -> None:
+        with zipfile.ZipFile(archive_path) as archive:
+            for member in archive.infolist():
+                target = _safe_archive_member_path(extract_dir, member.filename)
+                if member.is_dir():
+                    target.mkdir(parents=True, exist_ok=True)
+                    continue
+                target.parent.mkdir(parents=True, exist_ok=True)
+                with archive.open(member, "r") as source, target.open("wb") as dest:
+                    shutil.copyfileobj(source, dest)
+                mode = (member.external_attr >> 16) & 0o777
+                if mode:
+                    try:
+                        target.chmod(mode)
+                    except OSError:
+                        pass
+
+    def _extract_tar_archive(self, archive_path: Path, extract_dir: Path) -> None:
+        with tarfile.open(archive_path) as archive:
+            for member in archive.getmembers():
+                target = _safe_archive_member_path(extract_dir, member.name)
+                if member.isdir():
+                    target.mkdir(parents=True, exist_ok=True)
+                    continue
+                if member.issym() or member.islnk():
+                    raise SecurityError(
+                        f"Archive member '{member.name}' uses an unsupported link entry."
+                    )
+                if not member.isreg():
+                    raise SecurityError(
+                        f"Archive member '{member.name}' uses an unsupported file type."
+                    )
+                source = archive.extractfile(member)
+                if source is None:
+                    raise SecurityError(
+                        f"Archive member '{member.name}' could not be read."
+                    )
+                target.parent.mkdir(parents=True, exist_ok=True)
+                with source, target.open("wb") as dest:
+                    shutil.copyfileobj(source, dest)
+                mode = int(member.mode) & 0o777
+                if mode:
+                    try:
+                        target.chmod(mode)
+                    except OSError:
+                        pass
 
     def _load_subscriptions(self) -> set[str]:
         if self.subscriptions_path.exists():

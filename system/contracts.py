@@ -905,7 +905,9 @@ class WorkItemRecord:
     related_file_ids: List[str] = field(default_factory=list)
     related_tool_ids: List[str] = field(default_factory=list)
     related_action_ids: List[str] = field(default_factory=list)
+    task: Dict[str, Any] = field(default_factory=dict)
     response_interaction: Dict[str, Any] = field(default_factory=dict)
+    project_id: Optional[str] = None
     storage_ref: str = ""
     created_at: str = field(default_factory=_utc_now)
     updated_at: str = field(default_factory=_utc_now)
@@ -931,7 +933,9 @@ class WorkItemRecord:
             "related_file_ids": list(self.related_file_ids),
             "related_tool_ids": list(self.related_tool_ids),
             "related_action_ids": list(self.related_action_ids),
+            "task": deepcopy(self.task),
             "response_interaction": deepcopy(self.response_interaction),
+            "project_id": self.project_id,
             "storage_ref": self.storage_ref,
             "created_at": self.created_at,
             "updated_at": self.updated_at,

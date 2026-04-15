@@ -38,13 +38,28 @@ def list_items(
     project_id: str | None = Query(default=None),
     limit: int = Query(default=50, ge=1, le=200),
     kind: str | None = Query(default=None),
-    _: Dict[str, Any] = Depends(get_current_user_or_dev),
+    current_user: Dict[str, Any] = Depends(get_current_user_or_dev),
     service: ItemsServicePort = Depends(get_items_service),
 ) -> Dict[str, Any]:
     return service.list_items(
         limit=limit,
         kind=kind,
         session_id=session_id,
+        user_id=str(current_user.get("id", "")).strip() or None,
+        project_id=project_id,
+    )
+
+
+@router.get("/{item_id}")
+def get_item(
+    item_id: str,
+    project_id: str | None = Query(default=None),
+    current_user: Dict[str, Any] = Depends(get_current_user_or_dev),
+    service: ItemsServicePort = Depends(get_items_service),
+) -> Dict[str, Any]:
+    return service.get_item(
+        item_id,
+        user_id=str(current_user.get("id", "")).strip() or None,
         project_id=project_id,
     )
 
@@ -52,17 +67,24 @@ def list_items(
 @router.post("")
 def create_item(
     payload: ItemCreateRequest,
-    _: Dict[str, Any] = Depends(get_current_user_or_dev),
+    current_user: Dict[str, Any] = Depends(get_current_user_or_dev),
     service: ItemsServicePort = Depends(get_items_service),
 ) -> Dict[str, Any]:
-    return service.create_item(payload.model_dump(exclude_none=True))
+    return service.create_item(
+        payload.model_dump(exclude_none=True),
+        user_id=str(current_user.get("id", "")).strip() or None,
+    )
 
 
 @router.delete("/{item_id}")
 def delete_item(
     item_id: str,
     project_id: str | None = Query(default=None),
-    _: Dict[str, Any] = Depends(get_current_user_or_dev),
+    current_user: Dict[str, Any] = Depends(get_current_user_or_dev),
     service: ItemsServicePort = Depends(get_items_service),
 ) -> Dict[str, Any]:
-    return service.delete_item(item_id, project_id=project_id)
+    return service.delete_item(
+        item_id,
+        user_id=str(current_user.get("id", "")).strip() or None,
+        project_id=project_id,
+    )

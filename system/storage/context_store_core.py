@@ -15,8 +15,8 @@ class ContextStoreCoreMixin:
         self.storage_root = self.project_root if self.project_id is not None else self.root
 
         if self.project_id is not None:
-            self.files_dir = self.project_root / "files"
-            self.file_records_dir = self.files_dir / "_records"
+            self.files_dir = self.project_root
+            self.file_records_dir = self.project_root / "_records"
             self.media_dir = self.project_root / "visions"
             self.items_dir = self.project_root / "sessions" / "items"
             self.index_file = self.project_root / "sessions" / "context.json"

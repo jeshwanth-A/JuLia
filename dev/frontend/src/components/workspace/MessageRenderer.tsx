@@ -50,7 +50,7 @@ function renderTextWithCodeBlocks(text: string) {
         {segment.value}
       </div>
     ) : (
-      <div className="chat-msg__code my-3 rounded-xl overflow-hidden shadow-soft border border-app-border" key={`code-${index}`}>
+      <div className="chat-msg__code my-3 rounded-xl overflow-hidden shadow-soft border-none" key={`code-${index}`}>
         <div className="flex items-center justify-between px-4 py-1.5 bg-black/80 text-white/70 text-[12px] font-mono tracking-wide">
           <span>{segment.language}</span>
         </div>
@@ -213,7 +213,7 @@ export function MessageRenderer({
             return <div key={part.id} className="my-4 h-px w-full bg-gradient-to-r from-transparent via-app-border to-transparent opacity-60"></div>;
           case "step-finish":
             return (
-              <div key={part.id} className="flex justify-between items-center text-[12px] text-app-text-muted bg-app-surface-muted/30 px-3 py-1.5 rounded-md border border-app-border-subtle">
+              <div key={part.id} className="flex justify-between items-center text-[12px] text-app-text-muted bg-app-surface-muted/30 px-3 py-1.5 rounded-md border-none-subtle">
                 <span className="flex items-center gap-1.5"><CheckCircle2 className="w-3.5 h-3.5 text-app-success" /> Step finished</span>
                 <span className="font-mono">${part.cost?.toFixed(4) || "0.0000"} <span className="opacity-40">|</span> {part.tokens?.input || 0} in <span className="opacity-40">·</span> {part.tokens?.output || 0} out</span>
               </div>
@@ -227,7 +227,7 @@ export function MessageRenderer({
             );
           case "file":
             return (
-              <div key={part.id} className="flex items-center gap-2 p-2 border border-app-border bg-app-surface rounded-lg w-fit text-[13px] shadow-sm transition-transform hover:-translate-y-0.5">
+              <div key={part.id} className="flex items-center gap-2 p-2 border-none bg-app-surface rounded-lg w-fit text-[13px] shadow-sm transition-transform hover:-translate-y-0.5">
                 <WorkspaceSigil kind="file" size={16} tone="muted" />
                 <span className="font-medium text-app-text">{part.filename || "File"}</span>
               </div>

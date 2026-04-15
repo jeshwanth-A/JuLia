@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent } from "react";
 
 import { useOpenCodeContext } from "@/hooks/OpenCodeProvider";
+import { useForgeAccountProfile } from "@/hooks/useForgeAccountProfile";
 import {
   archiveProject,
   createProject,
@@ -23,8 +24,14 @@ import {
 } from "@/lib/projectSessionBindings";
 import { toast } from "@/lib/toast";
 import { ConfirmDialog } from "@/components/common/ConfirmDialog";
+import {
+  buildDefaultSpaceName,
+  compareProjectsDefaultFirst,
+  isDefaultSpaceProject,
+} from "@/lib/workspaceProjects";
 
 import { useWorkspaceState } from "../WorkspaceStateContext";
+import { PROJECTS_CHANGED_EVENT } from "../WorkspaceEventContexts";
 
 const PlusIcon = () => (
   <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
@@ -41,7 +48,12 @@ const FolderIcon = () => (
     <path d="M3 7h5l2 2h11v9H3V7z" />
   </svg>
 );
-
+const LockIcon = () => (
+  <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
+    <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+  </svg>
+);
 function formatTimestamp(value: string): string {
   if (!value.trim()) return "";
   const date = new Date(value);
@@ -84,12 +96,11 @@ function clearPersistedProjectSelection(projectId: string) {
     if (parsed.currentProjectId !== projectId) {
       return;
     }
+    const nextState = { ...parsed };
+    delete nextState.currentProjectId;
     window.localStorage.setItem(
       "julia-workspace-state-v1",
-      JSON.stringify({
-        ...parsed,
-        currentProjectId: null,
-      }),
+      JSON.stringify(nextState),
     );
   } catch {
     window.localStorage.removeItem("julia-workspace-state-v1");
@@ -107,6 +118,7 @@ export function ProjectsPanel() {
     createSession,
     selectSession,
   } = useOpenCodeContext();
+  const { profile } = useForgeAccountProfile();
 
   const [projects, setProjects] = useState<ProjectRecord[]>([]);
   const [loading, setLoading] = useState(true);
@@ -125,6 +137,14 @@ export function ProjectsPanel() {
   const [deleteDialog, setDeleteDialog] = useState<DeleteDialogState | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
   const [isCreating, setIsCreating] = useState(false);
+  const spaceLabel = buildDefaultSpaceName(profile?.forge_name);
+
+  const notifyProjectsChanged = useCallback(() => {
+    if (typeof window === "undefined") {
+      return;
+    }
+    window.dispatchEvent(new CustomEvent(PROJECTS_CHANGED_EVENT));
+  }, []);
 
   const refreshProjects = useCallback(async (signal?: AbortSignal) => {
     try {
@@ -132,19 +152,29 @@ export function ProjectsPanel() {
       const response = await listProjects(signal);
       setProjects(response.projects ?? []);
       setError(null);
+      notifyProjectsChanged();
     } catch (cause) {
       if (cause instanceof Error && cause.name === "AbortError") return;
       setError(cause instanceof Error ? cause.message : "Failed to load projects.");
     } finally {
       if (!signal?.aborted) setLoading(false);
     }
-  }, []);
+  }, [notifyProjectsChanged]);
 
   useEffect(() => {
     const controller = new AbortController();
     void refreshProjects(controller.signal);
     return () => controller.abort();
   }, [refreshProjects]);
+
+  useEffect(() => {
+    if (projects.length === 0) {
+      return;
+    }
+    if (!currentProjectId || !projects.some((project) => project.id === currentProjectId)) {
+      setCurrentProjectId(projects[0].id);
+    }
+  }, [currentProjectId, projects, setCurrentProjectId]);
 
   useEffect(() => {
     const handleBindingsChanged = () => setBindingsVersion((current) => current + 1);
@@ -177,7 +207,13 @@ export function ProjectsPanel() {
   const visibleProjects = useMemo(() => {
     const term = searchTerm.trim().toLowerCase();
     return [...projects]
-      .sort((left, right) => right.updated_at.localeCompare(left.updated_at))
+      .sort((left, right) => {
+        const defaultSort = compareProjectsDefaultFirst(left, right);
+        if (defaultSort !== 0) {
+          return defaultSort;
+        }
+        return right.updated_at.localeCompare(left.updated_at);
+      })
       .filter((project) => {
         if (!term) return true;
         return project.name.toLowerCase().includes(term);
@@ -218,7 +254,7 @@ export function ProjectsPanel() {
       return;
     }
 
-    const created = await createSession(project.name);
+    const created = await createSession();
     bindSessionToProject(project.id, created.id);
     setLastSessionForProject(project.id, created.id);
   }, [createSession, opencode.session?.id, opencode.sessions, selectSession]);
@@ -248,13 +284,14 @@ export function ProjectsPanel() {
       // Start rename immediately
       setEditingProjectId(newProject.id);
       setEditingTitle(newProject.name);
+      notifyProjectsChanged();
       toast.success("Project created.");
     } catch (cause) {
       toast.error(cause instanceof Error ? cause.message : "Failed to create project.");
     } finally {
       setIsCreating(false);
     }
-  }, [isCreating, setCurrentProjectId]);
+  }, [isCreating, notifyProjectsChanged, setCurrentProjectId]);
 
   // Rename
   const commitRename = useCallback(async () => {
@@ -268,10 +305,11 @@ export function ProjectsPanel() {
       setProjects((list) =>
         list.map((p) => (p.id === editingProjectId ? { ...p, name: next } : p)),
       );
+      notifyProjectsChanged();
     } catch (cause) {
       toast.error(cause instanceof Error ? cause.message : "Failed to rename project.");
     }
-  }, [editingProjectId, editingTitle, projects]);
+  }, [editingProjectId, editingTitle, notifyProjectsChanged, projects]);
 
   const beginRename = useCallback((projectId: string, name: string) => {
     setContextMenu(null);
@@ -285,22 +323,33 @@ export function ProjectsPanel() {
     try {
       const response = await duplicateProject(projectId);
       setProjects((current) => [response.project, ...current]);
+      notifyProjectsChanged();
       toast.success("Project duplicated.");
     } catch (cause) {
       toast.error(cause instanceof Error ? cause.message : "Failed to duplicate project.");
     }
-  }, []);
+  }, [notifyProjectsChanged]);
 
   // Archive
   const handleArchive = useCallback((projectId: string, name: string) => {
+    const project = projects.find((item) => item.id === projectId);
+    if (isDefaultSpaceProject(project)) {
+      toast.error("My Space is fixed and cannot be archived.");
+      return;
+    }
     setContextMenu(null);
     setDeleteDialog({ id: projectId, name, mode: "archive" });
-  }, []);
+  }, [projects]);
 
   const handleDelete = useCallback((projectId: string, name: string) => {
+    const project = projects.find((item) => item.id === projectId);
+    if (isDefaultSpaceProject(project)) {
+      toast.error("My Space is fixed and cannot be deleted.");
+      return;
+    }
     setContextMenu(null);
     setDeleteDialog({ id: projectId, name, mode: "delete" });
-  }, []);
+  }, [projects]);
 
   const confirmDeleteDialog = useCallback(async () => {
     if (!deleteDialog || isDeleting) return;
@@ -313,10 +362,16 @@ export function ProjectsPanel() {
         await archiveProject(deleteDialog.id);
       }
       clearPersistedProjectSelection(deleteDialog.id);
-      setProjects((current) => current.filter((p) => p.id !== deleteDialog.id));
+      const remaining = projects.filter((project) => project.id !== deleteDialog.id);
+      setProjects(remaining);
       if (currentProjectId === deleteDialog.id) {
-        setCurrentProjectId(null);
+        if (remaining.length > 0) {
+          setCurrentProjectId(remaining[0].id);
+        } else {
+          await refreshProjects();
+        }
       }
+      notifyProjectsChanged();
       toast.success(deleteDialog.mode === "delete" ? "Project deleted." : "Project archived.");
     } catch (cause) {
       toast.error(
@@ -330,7 +385,7 @@ export function ProjectsPanel() {
       setDeleteDialog(null);
       setIsDeleting(false);
     }
-  }, [currentProjectId, deleteDialog, isDeleting, setCurrentProjectId]);
+  }, [currentProjectId, deleteDialog, isDeleting, notifyProjectsChanged, projects, refreshProjects, setCurrentProjectId]);
 
   const handleOpenContextMenu = useCallback((event: ReactMouseEvent<HTMLButtonElement>, projectId: string) => {
     event.preventDefault();
@@ -385,8 +440,9 @@ export function ProjectsPanel() {
         ) : (
           visibleProjects.map((project) => {
             const isActive = currentProjectId === project.id;
+            const isSpaceProject = isDefaultSpaceProject(project);
             const sessionCount = sessionCountByProject.get(project.id) ?? 0;
-            const projectTitle = project.name || "Untitled project";
+            const projectTitle = isSpaceProject ? spaceLabel : project.name || "Untitled project";
             const metaParts = [formatProjectSessionLabel(sessionCount)];
             const updatedLabel = formatTimestamp(project.updated_at);
             if (updatedLabel) {
@@ -407,9 +463,9 @@ export function ProjectsPanel() {
                   aria-busy={busyProjectId === project.id}
                   aria-current={isActive ? "true" : undefined}
                   onClick={() => void handleSelectProject(project)}
-                  onDoubleClick={() => beginRename(project.id, project.name || "")}
-                  onContextMenu={(e) => handleOpenContextMenu(e, project.id)}
-                  title="Double-click to rename"
+                  onDoubleClick={() => { if (!isSpaceProject) beginRename(project.id, project.name || ""); }}
+                  onContextMenu={(e) => { if (!isSpaceProject) handleOpenContextMenu(e, project.id); }}
+                  title={isSpaceProject ? "Forge-managed default space" : "Double-click to rename"}
                   type="button"
                 >
                   <div className="sidebar-list-item-main">
@@ -429,7 +485,7 @@ export function ProjectsPanel() {
                     ) : (
                       <span className="sidebar-list-item-title">
                         <span aria-hidden="true" className="sidebar-list-item-icon">
-                          <FolderIcon />
+                          {isSpaceProject ? <LockIcon /> : <FolderIcon />}
                         </span>
                         {projectTitle}
                       </span>

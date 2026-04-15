@@ -23,6 +23,7 @@ from dev.backend.services.contracts import (
     ToolsServicePort,
 )
 from system.kernel.logging import get_logger, log_event
+from system.kernel.query_scope import resolve_query_scopes
 
 
 router = APIRouter(
@@ -105,6 +106,8 @@ class QueryRequest(BaseModel):
     project_id: str | None = None
     conversation_id: str | None = None
     session_id: str | None = None
+    memory_scope: str | None = None
+    access_scope: str | None = None
     context_type: str = "coding"
     session_overrides: Dict[str, Any] = Field(default_factory=dict)
     persist: bool = True
@@ -113,6 +116,16 @@ class QueryRequest(BaseModel):
 class ToolRequest(BaseModel):
     name: str = Field(min_length=1, max_length=128, pattern=r"^[a-zA-Z0-9_.-]+$")
     args: Dict[str, Any] = Field(default_factory=dict)
+
+
+class ScopedMemoryCreateRequest(BaseModel):
+    scope: str = "conversation"
+    project_id: str | None = None
+    session_id: str | None = None
+    text: str = Field(min_length=1)
+    source: str | None = None
+    anchor_message_id: str | None = None
+    metadata: Dict[str, Any] = Field(default_factory=dict)
 
 
 class SelectionProposalRequest(BaseModel):
@@ -260,6 +273,16 @@ def _run_query_request(
             "session_overrides": session_overrides,
         }
     )
+    memory_scope, access_scope = resolve_query_scopes(
+        memory_scope=payload.memory_scope,
+        access_scope=payload.access_scope,
+        context=context_payload,
+        session_overrides=session_overrides,
+    )
+    context_payload["memory_scope"] = memory_scope
+    context_payload["access_scope"] = access_scope
+    session_overrides["memory_scope"] = memory_scope
+    session_overrides["access_scope"] = access_scope
     if payload.parts:
         context_payload["attachment_parts"] = [
             dict(part) for part in payload.parts if isinstance(part, dict)
@@ -309,9 +332,13 @@ def get_adapter_settings_schema(
 @router.get("/tools")
 def list_tool_schemas(
     project_id: str | None = None,
+    current_user: Dict[str, Any] = Depends(get_current_user),
     service: ToolsServicePort = Depends(get_tools_service),
 ) -> Dict[str, Any]:
-    payload = service.list_tool_schemas(project_id=project_id)
+    payload = service.list_tool_schemas(
+        user_id=str(current_user.get("id", "")).strip() or None,
+        project_id=project_id,
+    )
     payload["protocol"] = JULIA_AGENT_CONNECTOR_PROTOCOL
     payload["tool_execution"] = "julia_managed"
     return payload
@@ -350,14 +377,20 @@ def get_connector_context(
     return {
         "protocol": JULIA_AGENT_CONNECTOR_PROTOCOL,
         "platform": {
-            "authority": "Forge",
+            "authority": "JuLia",
             "tool_execution": "julia_managed",
         },
         "active_agent_id": active_agent_id,
         "active_agent": _active_agent_payload(lifecycle),
         "agents": lifecycle.get("agents", []),
-        "capability_matrix": runtime_backbone_service.get_capability_matrix(),
-        "view_state": runtime_backbone_service.get_view_state(),
+        "capability_matrix": runtime_backbone_service.get_capability_matrix(
+            user_id=str(current_user.get("id", "")).strip() or None,
+            project_id=project_id,
+        ),
+        "view_state": runtime_backbone_service.get_view_state(
+            user_id=str(current_user.get("id", "")).strip() or None,
+            project_id=project_id,
+        ),
         "personalization": personalization,
         "selection_state": selection_state,
         "supported_lifecycle_actions": sorted(_SUPPORTED_CONNECTOR_LIFECYCLE_ACTIONS),
@@ -762,3 +795,69 @@ def reset(service: AgentServicePort = Depends(get_agent_service)) -> Dict[str, b
 @router.get("/budget")
 def budget(service: AgentServicePort = Depends(get_agent_service)) -> Dict[str, Any]:
     return service.budget()
+
+
+@router.get("/memory")
+def list_scoped_memory(
+    scope: str = "conversation",
+    project_id: str | None = None,
+    session_id: str | None = None,
+    include_inherited: bool = False,
+    limit: int = 50,
+    current_user: Dict[str, Any] = Depends(get_current_user),
+    personalization_service: PersonalizationServicePort = Depends(
+        get_personalization_service
+    ),
+) -> Dict[str, Any]:
+    try:
+        return personalization_service.list_scoped_memory(
+            current_user["id"],
+            scope=scope,
+            project_id=str(project_id or ""),
+            session_id=str(session_id or ""),
+            include_inherited=include_inherited,
+            limit=limit,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+
+@router.post("/memory")
+def create_scoped_memory(
+    payload: ScopedMemoryCreateRequest,
+    current_user: Dict[str, Any] = Depends(get_current_user),
+    personalization_service: PersonalizationServicePort = Depends(
+        get_personalization_service
+    ),
+) -> Dict[str, Any]:
+    try:
+        return personalization_service.create_scoped_memory(
+            current_user["id"],
+            payload.model_dump(exclude_none=True),
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+
+@router.delete("/memory/{memory_id}")
+def delete_scoped_memory(
+    memory_id: str,
+    current_user: Dict[str, Any] = Depends(get_current_user),
+    personalization_service: PersonalizationServicePort = Depends(
+        get_personalization_service
+    ),
+) -> Dict[str, Any]:
+    try:
+        return personalization_service.delete_scoped_memory(
+            current_user["id"], memory_id
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc

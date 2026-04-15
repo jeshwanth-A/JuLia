@@ -13,8 +13,8 @@ def test_get_set_with_defaults(tmp_path) -> None:
     assert defaults["security"]["email_otp_on_login"] is False
     assert defaults["security"]["signup_email_otp_required"] is True
     assert defaults["plugin"]["tools"]["max_iterations"] == 5
-    assert defaults["plugin"]["router"]["active_model"] == "gpt-5.4"
-    assert defaults["plugin"]["router"]["presets"]["reasoning"] == "gpt-5.4"
+    assert defaults["plugin"]["router"]["active_model"] == "gpt-5"
+    assert defaults["plugin"]["router"]["presets"]["reasoning"] == "gpt-5"
 
     registry.set("plugin.tools.max_iterations", 7)
     assert registry.get("plugin.tools.max_iterations") == 7
@@ -34,6 +34,32 @@ def test_normalization_clamps_out_of_range_values(tmp_path) -> None:
     assert normalized["core"]["font_size"] == 30
     assert normalized["plugin"]["tools"]["max_iterations"] == 1
     assert normalized["plugin"]["router"]["mode"] == "manual"
+
+
+def test_task_routing_headings_default_and_normalize(tmp_path) -> None:
+    registry = SettingsRegistry(path=tmp_path / "settings.json")
+
+    defaults = registry.load()
+    headings = defaults["plugin"]["loop"]["routing_headings"]
+
+    assert headings == SettingsRegistry.DEFAULT_TASK_ROUTING_HEADINGS
+
+    normalized = registry.apply_overrides(
+        registry.default_payload(),
+        {
+            "plugin.loop.routing_headings": [
+                {"name": "Frontend", "default_model": "openai/gpt-5"},
+                {"name": "frontend", "default_model": "openai/gpt-5-mini"},
+                {"name": "Backend", "default_model": ""},
+                {"name": "", "default_model": "openai/gpt-5"},
+            ]
+        },
+    )
+
+    assert normalized["plugin"]["loop"]["routing_headings"] == [
+        {"name": "Frontend", "default_model": "openai/gpt-5"},
+        {"name": "Backend", "default_model": "openai/gpt-5"},
+    ]
 
 
 def test_secret_masking_redacts_sensitive_values() -> None:

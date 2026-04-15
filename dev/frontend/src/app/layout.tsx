@@ -1,16 +1,12 @@
 import type { Metadata } from "next";
-import { Inter, JetBrains_Mono, Space_Grotesk } from "next/font/google";
 
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { ToastViewport } from "@/components/common/ToastViewport";
+import { workspaceFontVariables } from "@/app/fonts";
 import { ThemePreferenceController } from "@/components/layout/ThemePreferenceController";
 import { WorkspaceAppearanceController } from "@/components/layout/WorkspaceAppearanceController";
 
 import "./globals.css";
-
-const spaceGrotesk = Space_Grotesk({ subsets: ["latin"], variable: "--font-display-loaded" });
-const inter = Inter({ subsets: ["latin"], variable: "--font-body-loaded" });
-const jetbrainsMono = JetBrains_Mono({ subsets: ["latin"], variable: "--font-mono-loaded" });
 
 export const metadata: Metadata = {
   title: "Forge — AI Workspace",
@@ -19,7 +15,7 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={`${spaceGrotesk.variable} ${inter.variable} ${jetbrainsMono.variable}`} suppressHydrationWarning>
+    <html className={workspaceFontVariables} lang="en" suppressHydrationWarning>
       <body className="app-bg font-body antialiased" suppressHydrationWarning>
         <ThemePreferenceController />
         <WorkspaceAppearanceController />

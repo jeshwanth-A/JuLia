@@ -1,0 +1,29 @@
+{
+  "id": "runtime-package-a8f32943",
+  "name": "Runtime Scoped Package",
+  "version": "0.1.0",
+  "description": "Ensures package activation follows the caller runtime.",
+  "type": "tool",
+  "author": "a092ebef-91cb-4f94-bf35-7cc10432c6d7",
+  "entry": "main.py",
+  "auto_install": false,
+  "removable": true,
+  "requires": [],
+  "python_requires": [],
+  "settings": {},
+  "hooks": {},
+  "overrides": {},
+  "icon": "",
+  "price_cents": 0,
+  "currency": "usd",
+  "download_url": "",
+  "marketplace": {
+    "price_cents": 0,
+    "currency": "usd",
+    "download_url": "",
+    "uploaded_by": "a092ebef-91cb-4f94-bf35-7cc10432c6d7",
+    "uploaded_at": "2026-04-15T09:04:57+00:00",
+    "signature_sha256": "f378daadefb3c2a22575a4c91deb934f9d260637a02950368353e6cdef60bb44",
+    "compatibility": {}
+  }
+}

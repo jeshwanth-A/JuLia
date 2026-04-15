@@ -24,7 +24,7 @@ from .adapter_registry import AdapterRegistry
 from .attachment_store import AgentAttachmentStore
 
 try:
-    from system import BrainStatusPayload, CapabilityEnvelope, ProvenanceMetadata
+    from system import CapabilityEnvelope, ProvenanceMetadata
     from system.collaboration.policy_engine import CollaborationPolicyEngine
     from system.contracts import (
         CollaborationPolicy,
@@ -39,7 +39,7 @@ try:
     )
     from system.settings.settings_registry import SettingsRegistry
 except ModuleNotFoundError:  # pragma: no cover - package import fallback
-    from JuLia.system import BrainStatusPayload, CapabilityEnvelope, ProvenanceMetadata
+    from JuLia.system import CapabilityEnvelope, ProvenanceMetadata
     from JuLia.system.collaboration.policy_engine import CollaborationPolicyEngine
     from JuLia.system.contracts import (
         CollaborationPolicy,

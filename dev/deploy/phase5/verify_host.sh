@@ -3,9 +3,11 @@ set -euo pipefail
 
 FORGE_DOMAIN="${FORGE_DOMAIN:-forgefora.com}"
 FORGE_SERVER_ROOT="${FORGE_SERVER_ROOT:-/srv/forge}"
-FORGE_SERVER_APP_DIR="${FORGE_SERVER_APP_DIR:-/srv/forge/app}"
+FORGE_SERVER_RELEASES_DIR="${FORGE_SERVER_RELEASES_DIR:-/srv/forge/releases}"
 FORGE_SERVER_CONFIG_DIR="${FORGE_SERVER_CONFIG_DIR:-/srv/forge/config}"
 FORGE_SERVER_BACKUP_DIR="${FORGE_SERVER_BACKUP_DIR:-/srv/forge/backups}"
+FORGE_SERVER_STATE_DIR="${FORGE_SERVER_STATE_DIR:-/srv/forge/state}"
+FORGE_SERVER_BIN_DIR="${FORGE_SERVER_BIN_DIR:-/srv/forge/bin}"
 
 fail() {
   echo "[forge-phase5] FAIL: $*" >&2
@@ -24,6 +26,14 @@ check_service() {
   echo "[forge-phase5] OK: service ${service_name}"
 }
 
+check_service_inactive() {
+  local service_name="$1"
+  if systemctl is-active --quiet "${service_name}"; then
+    fail "Service should be inactive: ${service_name}"
+  fi
+  echo "[forge-phase5] OK: service ${service_name} is inactive"
+}
+
 . /etc/os-release
 
 if [[ "${ID:-}" != "ubuntu" || "${VERSION_ID:-}" != "24.04" ]]; then
@@ -38,7 +48,7 @@ check_command caddy
 check_command ufw
 
 check_service docker
-check_service caddy
+check_service_inactive caddy
 
 if systemctl list-unit-files | grep -q "^ssh.service"; then
   check_service ssh
@@ -48,7 +58,7 @@ else
   fail "Could not find an SSH service unit"
 fi
 
-for required_dir in "${FORGE_SERVER_ROOT}" "${FORGE_SERVER_APP_DIR}" "${FORGE_SERVER_CONFIG_DIR}" "${FORGE_SERVER_BACKUP_DIR}"; do
+for required_dir in "${FORGE_SERVER_ROOT}" "${FORGE_SERVER_RELEASES_DIR}" "${FORGE_SERVER_CONFIG_DIR}" "${FORGE_SERVER_BACKUP_DIR}" "${FORGE_SERVER_STATE_DIR}" "${FORGE_SERVER_BIN_DIR}"; do
   [[ -d "${required_dir}" ]] || fail "Missing directory: ${required_dir}"
   echo "[forge-phase5] OK: directory ${required_dir}"
 done

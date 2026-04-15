@@ -1,0 +1,58 @@
+groups:
+  - name: forge-api
+    rules:
+      - alert: ForgeAPIInstanceDown
+        expr: up{job="forge-api"} == 0
+        for: 2m
+        labels:
+          severity: critical
+          service: forge-api
+        annotations:
+          summary: Forge API is down
+          description: Prometheus cannot scrape the Forge API metrics endpoint.
+          runbook_url: https://forgefora.com/health
+
+      - alert: ForgeAPIHigh5xxErrorRate
+        expr: |
+          (
+            sum(rate(forge_api_requests_total{job="forge-api", slo="true", status_class="5xx"}[5m]))
+            /
+            clamp_min(sum(rate(forge_api_requests_total{job="forge-api", slo="true"}[5m])), 0.001)
+          ) > 0.02
+        for: 10m
+        labels:
+          severity: warning
+          service: forge-api
+        annotations:
+          summary: Forge API 5xx error rate is above budget
+          description: The rolling 5 minute 5xx ratio is above 2% for user traffic.
+
+      - alert: ForgeAPIHighP95Latency
+        expr: |
+          histogram_quantile(
+            0.95,
+            sum by (le) (
+              rate(forge_api_request_duration_seconds_bucket{job="forge-api", slo="true"}[10m])
+            )
+          ) > 0.75
+        for: 15m
+        labels:
+          severity: warning
+          service: forge-api
+        annotations:
+          summary: Forge API p95 latency is above SLO
+          description: The rolling 10 minute p95 latency is above 750ms for user traffic.
+
+      - alert: ForgeCriticalDependencyNotReady
+        expr: |
+          min by (dependency) (
+            forge_dependency_health{critical="true"}
+          ) == 0
+        for: 5m
+        labels:
+          severity: critical
+          service: forge-api
+        annotations:
+          summary: A critical Forge dependency is not ready
+          description: One or more critical readiness dependencies have been unhealthy for 5 minutes.
+

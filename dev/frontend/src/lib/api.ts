@@ -1,7 +1,34 @@
 import { API_PROTOCOL_VERSION, type ApiErrorEnvelope, type ApiPath } from "./generated/contracts";
+import {
+  normalizeActionLogRecord,
+  normalizeResponseInteractionCanvas,
+  normalizeResponseInteractionResult,
+  normalizeWorkItemRecord,
+} from "./api/runtimeRecords";
+import type {
+  ActionLogRecord,
+  ActionLogsListResponse,
+  ResponseInteractionResult,
+  WorkItemRecord,
+  WorkItemsListResponse,
+} from "./api/runtimeRecords";
+export type {
+  ActionLogRecord,
+  ActionLogsListResponse,
+  ResponseBarView,
+  ResponseInteractionAction,
+  ResponseInteractionBlock,
+  ResponseInteractionCanvas,
+  ResponseInteractionField,
+  ResponseInteractionOption,
+  ResponseInteractionResult,
+  WorkItemRecord,
+  WorkItemsListResponse,
+  WorkItemTaskPayload,
+  WorkItemTaskTimelineEntry,
+} from "./api/runtimeRecords";
 
 import { isPublicOrAuthPathname } from "@/lib/authRoutes";
-import { sanitizeVisibleText, sanitizeVisibleValue } from "@/lib/publicText";
 
 export interface AgentBudget {
   budget_total_usd: number;
@@ -204,6 +231,9 @@ export interface ToolRecord {
   requires_model: boolean;
   parameters: Record<string, unknown>;
   schema: ToolInputSchema;
+  project_id?: string | null;
+  package_id?: string | null;
+  scope_class?: string;
   choice?: ToolChoiceControl;
 }
 
@@ -372,6 +402,43 @@ export interface ProjectRecord {
   updated_at: string;
 }
 
+export interface ProjectSettingsRecord {
+  project_id: string;
+  user_id: string;
+  default_model: string;
+  default_agent: string;
+  package_activation: string[];
+  archive_state: string;
+  theme: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ProjectBudgetPolicyRecord {
+  project_id: string;
+  user_id: string;
+  spend_warning_cents: number;
+  hard_cap_cents: number;
+  notification_email: boolean;
+  notification_in_app: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ScopedMemoryRecord {
+  id: string;
+  user_id: string;
+  scope: string;
+  project_id?: string | null;
+  session_id?: string | null;
+  text: string;
+  source: string;
+  anchor_message_id?: string | null;
+  metadata: Record<string, unknown>;
+  created_at: string;
+  updated_at: string;
+}
+
 export interface ProjectListResponse {
   projects: ProjectRecord[];
 }
@@ -425,6 +492,16 @@ export interface RuntimeFileRecord {
 export interface RuntimeFilesListResponse {
   count: number;
   files: RuntimeFileRecord[];
+}
+
+export type RuntimeFileTransferMode = "copy" | "move";
+
+export interface RuntimeFileTransferResponse {
+  file: RuntimeFileRecord;
+  mode: RuntimeFileTransferMode;
+  source_file_id: string;
+  source_project_id?: string | null;
+  target_project_id?: string | null;
 }
 
 const API_BASE_URL = (process.env.NEXT_PUBLIC_API_BASE_URL ?? process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000").replace(
@@ -1197,16 +1274,50 @@ export function deleteRuntimeFile(
   if (typeof options?.deleteFile === "boolean") query.set("delete_file", String(options.deleteFile));
   const suffix = query.toString() ? `?${query.toString()}` : "";
   return request<{ file_id: string; deleted: boolean }>(`/api/runtime/files/${encodeURIComponent(fileId)}${suffix}`, {
-    method: "DELETE",
-  });
+      method: "DELETE",
+    });
 }
 
-export function listTools(signal?: AbortSignal) {
+export function transferRuntimeFile(
+  fileId: string,
+  payload: {
+    source_project_id?: string | null;
+    target_project_id: string;
+    path?: string;
+    mode?: RuntimeFileTransferMode;
+  },
+) {
+  return request<RuntimeFileTransferResponse>(`/api/runtime/files/${encodeURIComponent(fileId)}/transfer`, {
+    method: "POST",
+    body: JSON.stringify(payload),
+  }).then((response) => ({
+    ...response,
+    file: normalizeRuntimeFileRecord(response?.file),
+    mode: response?.mode === "move" ? "move" : "copy",
+    source_file_id: asString(response?.source_file_id),
+    source_project_id: asOptionalString(response?.source_project_id),
+    target_project_id: asOptionalString(response?.target_project_id),
+  }));
+}
+
+function isAbortSignal(value: unknown): value is AbortSignal {
+  return typeof AbortSignal !== "undefined" && value instanceof AbortSignal;
+}
+
+export function listTools(
+  options?: { projectId?: string | null } | AbortSignal,
+  signal?: AbortSignal,
+) {
+  const resolvedOptions = isAbortSignal(options) ? undefined : options;
+  const resolvedSignal = isAbortSignal(options) ? options : signal;
   const normalizeToolType = (value: unknown): string => {
     const raw = String(value ?? "").trim().toLowerCase();
     return raw === "legacy-image" ? "file" : raw || "system";
   };
-  return request<ToolsListResponse>("/api/tools", { signal }).then((payload) => ({
+  const query = new URLSearchParams();
+  if (resolvedOptions?.projectId) query.set("project_id", resolvedOptions.projectId);
+  const suffix = query.toString() ? `?${query.toString()}` : "";
+  return request<ToolsListResponse>(`/api/tools${suffix}`, { signal: resolvedSignal }).then((payload) => ({
     tools: Array.isArray(payload?.tools)
       ? payload.tools
           .filter((tool) => isVisibleUserTool(tool))
@@ -1220,12 +1331,19 @@ export function listTools(signal?: AbortSignal) {
   }));
 }
 
-export function updateTool(toolId: string, payload: { enabled?: boolean; parameters?: Record<string, unknown> }) {
+export function updateTool(
+  toolId: string,
+  payload: { enabled?: boolean; parameters?: Record<string, unknown> },
+  options?: { projectId?: string | null },
+) {
   const normalizeToolType = (value: unknown): string => {
     const raw = String(value ?? "").trim().toLowerCase();
     return raw === "legacy-image" ? "file" : raw || "system";
   };
-  return request<ToolUpdateResponse>(`/api/tools/${encodeURIComponent(toolId)}`, {
+  const query = new URLSearchParams();
+  if (options?.projectId) query.set("project_id", options.projectId);
+  const suffix = query.toString() ? `?${query.toString()}` : "";
+  return request<ToolUpdateResponse>(`/api/tools/${encodeURIComponent(toolId)}${suffix}`, {
     method: "PATCH",
     body: JSON.stringify(payload),
   }).then((response) => ({
@@ -1450,6 +1568,11 @@ function asString(value: unknown): string {
   return typeof value === "string" ? value : "";
 }
 
+function asOptionalString(value: unknown): string | null {
+  const normalized = asString(value).trim();
+  return normalized || null;
+}
+
 function asStringArray(value: unknown): string[] {
   if (!Array.isArray(value)) return [];
   return value.filter((item): item is string => typeof item === "string");
@@ -1484,301 +1607,15 @@ function normalizeRuntimeFileRecord(value: unknown): RuntimeFileRecord {
   };
 }
 
-function asNullableNumber(value: unknown): number | null {
-  return typeof value === "number" && Number.isFinite(value) ? value : null;
-}
-
-export interface ResponseInteractionOption {
-  option_id: string;
-  label: string;
-  value: unknown;
-  description: string;
-  selected: boolean;
-  disabled: boolean;
-  metadata: Record<string, unknown>;
-}
-
-export interface ResponseInteractionField {
-  field_id: string;
-  label: string;
-  field_type: string;
-  value: unknown;
-  default: unknown;
-  recommendation: unknown;
-  required: boolean;
-  description: string;
-  placeholder: string;
-  options: ResponseInteractionOption[];
-  metadata: Record<string, unknown>;
-}
-
-export interface ResponseInteractionAction {
-  action_id: string;
-  label: string;
-  action_type: string;
-  prompt: string;
-  state_patch: Record<string, unknown>;
-  metadata: Record<string, unknown>;
-}
-
-export interface ResponseInteractionBlock {
-  block_id: string;
-  block_type: string;
-  label: string;
-  description: string;
-  state_key?: string | null;
-  mode: string;
-  value: unknown;
-  options: ResponseInteractionOption[];
-  fields: ResponseInteractionField[];
-  media: Record<string, unknown>;
-  children: string[];
-  metadata: Record<string, unknown>;
-}
-
-export interface ResponseBarView {
-  schema: string;
-  region: string;
-  layout: Record<string, unknown>[];
-  workspace_state_refs: string[];
-  workspace_preview_refs: string[];
-  saved_view_refs: string[];
-  viewport_preview_refs: string[];
-  reload_behavior: string;
-  relaunch_behavior: string;
-  metadata: Record<string, unknown>;
-}
-
-export interface ResponseInteractionCanvas {
-  schema: string;
-  canvas_id: string;
-  session_id: string;
-  turn_id: string;
-  work_item_id?: string | null;
-  work_item_ref?: string | null;
-  status: string;
-  title: string;
-  subtitle: string;
-  blocks: ResponseInteractionBlock[];
-  actions: ResponseInteractionAction[];
-  state: Record<string, unknown>;
-  recommended_state: Record<string, unknown>;
-  response_bar: ResponseBarView;
-  rehydrate: Record<string, unknown>;
-  metadata: Record<string, unknown>;
-  interaction_phase?: "preflight" | "post_execution" | "continuation";
-  updated_at: string;
-}
-
-export interface ResponseInteractionResult {
-  session_id: string;
-  turn_id?: string | null;
-  work_item_id?: string | null;
-  action_id?: string | null;
-  response_interaction?: ResponseInteractionCanvas | null;
-}
-
-function normalizeResponseInteractionOption(value: unknown): ResponseInteractionOption {
-  const record = asRecord(value);
-  return {
-    option_id: asString(record.option_id),
-    label: sanitizeVisibleText(record.label),
-    value: sanitizeVisibleValue(record.value),
-    description: sanitizeVisibleText(record.description),
-    selected: Boolean(record.selected),
-    disabled: Boolean(record.disabled),
-    metadata: asRecord(sanitizeVisibleValue(record.metadata)),
-  };
-}
-
-function normalizeResponseInteractionField(value: unknown): ResponseInteractionField {
-  const record = asRecord(value);
-  return {
-    field_id: asString(record.field_id),
-    label: sanitizeVisibleText(record.label),
-    field_type: asString(record.field_type),
-    value: sanitizeVisibleValue(record.value),
-    default: sanitizeVisibleValue(record.default),
-    recommendation: sanitizeVisibleValue(record.recommendation),
-    required: Boolean(record.required),
-    description: sanitizeVisibleText(record.description),
-    placeholder: sanitizeVisibleText(record.placeholder),
-    options: Array.isArray(record.options) ? record.options.map(normalizeResponseInteractionOption) : [],
-    metadata: asRecord(sanitizeVisibleValue(record.metadata)),
-  };
-}
-
-function normalizeResponseInteractionAction(value: unknown): ResponseInteractionAction {
-  const record = asRecord(value);
-  return {
-    action_id: asString(record.action_id),
-    label: sanitizeVisibleText(record.label),
-    action_type: asString(record.action_type),
-    prompt: sanitizeVisibleText(record.prompt),
-    state_patch: asRecord(record.state_patch),
-    metadata: asRecord(sanitizeVisibleValue(record.metadata)),
-  };
-}
-
-function normalizeResponseInteractionBlock(value: unknown): ResponseInteractionBlock {
-  const record = asRecord(value);
-  return {
-    block_id: asString(record.block_id),
-    block_type: asString(record.block_type),
-    label: sanitizeVisibleText(record.label),
-    description: sanitizeVisibleText(record.description),
-    state_key: typeof record.state_key === "string" ? record.state_key : null,
-    mode: asString(record.mode),
-    value: sanitizeVisibleValue(record.value),
-    options: Array.isArray(record.options) ? record.options.map(normalizeResponseInteractionOption) : [],
-    fields: Array.isArray(record.fields) ? record.fields.map(normalizeResponseInteractionField) : [],
-    media: asRecord(sanitizeVisibleValue(record.media)),
-    children: asStringArray(record.children),
-    metadata: asRecord(sanitizeVisibleValue(record.metadata)),
-  };
-}
-
-function normalizeResponseBarView(value: unknown): ResponseBarView {
-  const record = asRecord(value);
-  return {
-    schema: asString(record.schema),
-    region: asString(record.region),
-    layout: Array.isArray(record.layout) ? record.layout.map((item) => asRecord(sanitizeVisibleValue(item))) : [],
-    workspace_state_refs: asStringArray(record.workspace_state_refs),
-    workspace_preview_refs: asStringArray(record.workspace_preview_refs),
-    saved_view_refs: asStringArray(record.saved_view_refs),
-    viewport_preview_refs: asStringArray(record.viewport_preview_refs),
-    reload_behavior: asString(record.reload_behavior),
-    relaunch_behavior: asString(record.relaunch_behavior),
-    metadata: asRecord(sanitizeVisibleValue(record.metadata)),
-  };
-}
-
-function normalizeResponseInteractionCanvas(value: unknown): ResponseInteractionCanvas | null {
-  const record = asRecord(value);
-  if (!record || !Object.keys(record).length) {
-    return null;
-  }
-  return {
-    schema: asString(record.schema),
-    canvas_id: asString(record.canvas_id),
-    session_id: asString(record.session_id),
-    turn_id: asString(record.turn_id),
-    work_item_id: typeof record.work_item_id === "string" ? record.work_item_id : null,
-    work_item_ref: typeof record.work_item_ref === "string" ? record.work_item_ref : null,
-    status: asString(record.status),
-    title: sanitizeVisibleText(record.title),
-    subtitle: sanitizeVisibleText(record.subtitle),
-    blocks: Array.isArray(record.blocks) ? record.blocks.map(normalizeResponseInteractionBlock) : [],
-    actions: Array.isArray(record.actions) ? record.actions.map(normalizeResponseInteractionAction) : [],
-    state: asRecord(sanitizeVisibleValue(record.state)),
-    recommended_state: asRecord(sanitizeVisibleValue(record.recommended_state)),
-    response_bar: normalizeResponseBarView(record.response_bar),
-    rehydrate: asRecord(sanitizeVisibleValue(record.rehydrate)),
-    metadata: asRecord(sanitizeVisibleValue(record.metadata)),
-    interaction_phase:
-      record.interaction_phase === "preflight" ||
-      record.interaction_phase === "post_execution" ||
-      record.interaction_phase === "continuation"
-        ? record.interaction_phase
-        : undefined,
-    updated_at: asString(record.updated_at),
-  };
-}
-
-function normalizeResponseInteractionResult(value: unknown): ResponseInteractionResult {
-  const record = asRecord(value);
-  return {
-    session_id: asString(record.session_id),
-    turn_id: typeof record.turn_id === "string" ? record.turn_id : null,
-    work_item_id: typeof record.work_item_id === "string" ? record.work_item_id : null,
-    action_id: typeof record.action_id === "string" ? record.action_id : null,
-    response_interaction: normalizeResponseInteractionCanvas(record.response_interaction),
-  };
-}
-
-/* ------------------------------------------------------------------ */
-/*  Work Items                                                         */
-/* ------------------------------------------------------------------ */
-
-export interface WorkItemRecord {
-  schema: string;
-  work_item_id: string;
-  kind: string;
-  title: string;
-  summary: string;
-  status: string;
-  query_text?: string;
-  content?: string;
-  clarifying_questions?: string[];
-  test_proposals?: Record<string, unknown>[];
-  custom_tests?: Record<string, unknown>[];
-  steps?: Record<string, unknown>[];
-  related_context_files: string[];
-  related_files: string[];
-  related_tools: string[];
-  related_action_ids?: string[];
-  tags: string[];
-  response_interaction?: ResponseInteractionCanvas | null;
-  storage_ref: string;
-  created_at: string;
-  updated_at: string;
-  provenance: Record<string, unknown>;
-}
-
-export interface WorkItemsListResponse {
-  count: number;
-  work_items: WorkItemRecord[];
-}
-
-function normalizeWorkItemRecord(value: unknown): WorkItemRecord {
-  const record = asRecord(value);
-  const relatedContextFiles = asStringArray(record.related_context_files).length
-    ? asStringArray(record.related_context_files)
-    : asStringArray(record.related_visions).length
-      ? asStringArray(record.related_visions)
-    : asStringArray(record.related_vision_ids);
-  const relatedFiles = asStringArray(record.related_files).length
-    ? asStringArray(record.related_files)
-    : asStringArray(record.related_file_ids);
-  const relatedTools = asStringArray(record.related_tools).length
-    ? asStringArray(record.related_tools)
-    : asStringArray(record.related_tool_ids);
-  const content = asString(record.content);
-  return {
-    schema: asString(record.schema),
-    work_item_id: asString(record.work_item_id),
-    kind: asString(record.kind),
-    title: asString(record.title),
-    summary: asString(record.summary) || content,
-    status: asString(record.status),
-    query_text: asString(record.query_text),
-    content,
-    clarifying_questions: asStringArray(record.clarifying_questions),
-    test_proposals: Array.isArray(record.test_proposals) ? record.test_proposals.map(asRecord) : [],
-    custom_tests: Array.isArray(record.custom_tests) ? record.custom_tests.map(asRecord) : [],
-    steps: Array.isArray(record.steps) ? record.steps.map(asRecord) : [],
-    related_context_files: relatedContextFiles,
-    related_files: relatedFiles,
-    related_tools: relatedTools,
-    related_action_ids: asStringArray(record.related_action_ids),
-    tags: asStringArray(record.tags),
-    response_interaction: normalizeResponseInteractionCanvas(record.response_interaction),
-    storage_ref: asString(record.storage_ref),
-    created_at: asString(record.created_at),
-    updated_at: asString(record.updated_at),
-    provenance: asRecord(record.provenance),
-  };
-}
-
 export function listWorkItems(
-  options?: { limit?: number; status?: string; kind?: string },
+  options?: { limit?: number; status?: string; kind?: string; projectId?: string | null },
   signal?: AbortSignal,
 ) {
   const params = new URLSearchParams();
   if (options?.limit) params.set("limit", String(options.limit));
   if (options?.status) params.set("status", options.status);
   if (options?.kind) params.set("kind", options.kind);
+  if (options?.projectId) params.set("project_id", options.projectId);
   const qs = params.toString();
   return request<WorkItemsListResponse>(`/api/runtime/work-items${qs ? `?${qs}` : ""}`, { signal }).then((response) => ({
     count: typeof response?.count === "number" ? response.count : 0,
@@ -1786,14 +1623,56 @@ export function listWorkItems(
   }));
 }
 
-export function getWorkItem(workItemId: string, signal?: AbortSignal) {
-  return request<WorkItemRecord>(`/api/runtime/work-items/${encodeURIComponent(workItemId)}`, { signal }).then(
+export function getWorkItem(
+  workItemId: string,
+  options?: { projectId?: string | null; signal?: AbortSignal },
+) {
+  const params = new URLSearchParams();
+  if (options?.projectId) params.set("project_id", options.projectId);
+  const qs = params.toString();
+  return request<WorkItemRecord>(
+    `/api/runtime/work-items/${encodeURIComponent(workItemId)}${qs ? `?${qs}` : ""}`,
+    { signal: options?.signal },
+  ).then(
     normalizeWorkItemRecord,
   );
 }
 
-export function deleteWorkItem(workItemId: string) {
-  return request<{ work_item_id?: string; deleted?: boolean }>(`/api/runtime/work-items/${encodeURIComponent(workItemId)}`, {
+export function updateWorkItem(
+  workItemId: string,
+  updates: {
+    project_id?: string | null;
+    title?: string;
+    status?: string;
+    query_text?: string;
+    content?: string;
+    tags?: string[];
+    clarifying_questions?: string[];
+    test_proposals?: Record<string, unknown>[];
+    custom_tests?: Record<string, unknown>[];
+    steps?: Record<string, unknown>[];
+    related_vision_ids?: string[];
+    related_file_ids?: string[];
+    related_tool_ids?: string[];
+    related_action_ids?: string[];
+    task?: Record<string, unknown>;
+    response_interaction?: Record<string, unknown>;
+  },
+) {
+  return request<WorkItemRecord>(`/api/runtime/work-items/${encodeURIComponent(workItemId)}`, {
+    method: "PATCH",
+    body: JSON.stringify(updates),
+  }).then(normalizeWorkItemRecord);
+}
+
+export function deleteWorkItem(
+  workItemId: string,
+  options?: { projectId?: string | null },
+) {
+  const params = new URLSearchParams();
+  if (options?.projectId) params.set("project_id", options.projectId);
+  const qs = params.toString();
+  return request<{ work_item_id?: string; deleted?: boolean }>(`/api/runtime/work-items/${encodeURIComponent(workItemId)}${qs ? `?${qs}` : ""}`, {
     method: "DELETE",
   });
 }
@@ -1856,82 +1735,6 @@ export function continueResponseInteraction(payload: {
     }
     return record;
   });
-}
-
-/* ------------------------------------------------------------------ */
-/*  Action Logs                                                        */
-/* ------------------------------------------------------------------ */
-
-export interface ActionLogRecord {
-  schema: string;
-  action_id: string;
-  tool_name: string;
-  tool_type: string;
-  action_type: string;
-  status: string;
-  input_summary?: string;
-  input_summary_text?: string;
-  output_summary?: string;
-  output_summary_text?: string;
-  object_type?: string;
-  output_type: string;
-  storage_ref: string;
-  cost_usd: number | null;
-  duration_ms: number | null;
-  created_at: string;
-  provenance: Record<string, unknown>;
-  error?: string;
-  truth?: {
-    storage_ref?: string;
-    object_type?: string;
-    [key: string]: unknown;
-  };
-  actor_id?: string;
-  durable_write?: boolean;
-  durable_metadata_mutation?: boolean;
-  record_refs?: string[];
-  [key: string]: unknown;
-}
-
-export interface ActionLogsListResponse {
-  count: number;
-  actions: ActionLogRecord[];
-}
-
-function normalizeActionLogRecord(value: unknown): ActionLogRecord {
-  const record = asRecord(value);
-  const truthRecord =
-    typeof record.truth === "object" && record.truth !== null ? asRecord(record.truth) : undefined;
-  return {
-    schema: asString(record.schema),
-    action_id: asString(record.action_id),
-    tool_name: asString(record.tool_name),
-    tool_type: asString(record.tool_type),
-    action_type: asString(record.action_type),
-    status: asString(record.status),
-    input_summary: typeof record.input_summary === "string" ? record.input_summary : undefined,
-    input_summary_text: typeof record.input_summary_text === "string" ? record.input_summary_text : asString(record.input_summary),
-    output_summary: typeof record.output_summary === "string" ? record.output_summary : undefined,
-    output_summary_text: typeof record.output_summary_text === "string" ? record.output_summary_text : asString(record.output_summary),
-    object_type:
-      typeof record.object_type === "string"
-        ? record.object_type
-        : typeof truthRecord?.object_type === "string"
-          ? truthRecord.object_type
-          : undefined,
-    output_type: asString(record.output_type),
-    storage_ref: asString(record.storage_ref),
-    cost_usd: asNullableNumber(record.cost_usd),
-    duration_ms: asNullableNumber(record.duration_ms),
-    created_at: asString(record.created_at),
-    provenance: asRecord(record.provenance),
-    error: typeof record.error === "string" ? record.error : undefined,
-    truth: truthRecord,
-    actor_id: typeof record.actor_id === "string" ? record.actor_id : undefined,
-    durable_write: Boolean(record.durable_write),
-    durable_metadata_mutation: Boolean(record.durable_metadata_mutation),
-    record_refs: Array.isArray(record.record_refs) ? record.record_refs.map(String) : []
-  };
 }
 
 export function listActionLogs(
@@ -2296,6 +2099,93 @@ export function resetProjectProfile(projectId: string) {
       method: "POST",
     },
   ).then(normalizeProjectProfileEnvelope);
+}
+
+export function getProjectSettings(projectId: string, signal?: AbortSignal) {
+  return request<ProjectSettingsRecord>(
+    `/api/account/projects/${encodeURIComponent(projectId)}/settings`,
+    { signal },
+  );
+}
+
+export function updateProjectSettings(
+  projectId: string,
+  changes: Partial<ProjectSettingsRecord>,
+) {
+  return request<ProjectSettingsRecord>(
+    `/api/account/projects/${encodeURIComponent(projectId)}/settings`,
+    {
+      method: "PATCH",
+      body: JSON.stringify(changes),
+    },
+  );
+}
+
+export function getProjectBudgetPolicy(projectId: string, signal?: AbortSignal) {
+  return request<ProjectBudgetPolicyRecord>(
+    `/api/account/projects/${encodeURIComponent(projectId)}/budget-policy`,
+    { signal },
+  );
+}
+
+export function updateProjectBudgetPolicy(
+  projectId: string,
+  changes: Partial<ProjectBudgetPolicyRecord>,
+) {
+  return request<ProjectBudgetPolicyRecord>(
+    `/api/account/projects/${encodeURIComponent(projectId)}/budget-policy`,
+    {
+      method: "PATCH",
+      body: JSON.stringify(changes),
+    },
+  );
+}
+
+export function listScopedMemoryRecords(
+  options?: {
+    scope?: string;
+    projectId?: string | null;
+    sessionId?: string | null;
+    includeInherited?: boolean;
+    limit?: number;
+  },
+  signal?: AbortSignal,
+) {
+  const query = new URLSearchParams();
+  if (options?.scope) query.set("scope", options.scope);
+  if (options?.projectId) query.set("project_id", options.projectId);
+  if (options?.sessionId) query.set("session_id", options.sessionId);
+  if (options?.includeInherited) query.set("include_inherited", "true");
+  if (typeof options?.limit === "number" && Number.isFinite(options.limit)) {
+    query.set("limit", String(options.limit));
+  }
+  const suffix = query.toString() ? `?${query.toString()}` : "";
+  return request<{ count: number; records: ScopedMemoryRecord[] }>(
+    `/api/agent/memory${suffix}`,
+    { signal },
+  );
+}
+
+export function createScopedMemoryRecord(payload: {
+  scope: string;
+  project_id?: string | null;
+  session_id?: string | null;
+  text: string;
+  source?: string;
+  anchor_message_id?: string | null;
+  metadata?: Record<string, unknown>;
+}) {
+  return request<{ record: ScopedMemoryRecord }>("/api/agent/memory", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function deleteScopedMemoryRecord(memoryId: string) {
+  return request<{ memory_id: string; deleted: boolean }>(
+    `/api/agent/memory/${encodeURIComponent(memoryId)}`,
+    { method: "DELETE" },
+  );
 }
 
 export function previewTurnPayload(options: { 

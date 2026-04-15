@@ -1,6 +1,6 @@
 ## Release Contract
 
-Work locally first. Push only after local verification is acceptable. Merge only when the branch is ready for `main`. Deploy manually from the server after merge; never deploy from a feature branch.
+Work locally first. Push only after local verification is acceptable. Merge only when the branch is ready for `main`. Production deploys happen from an immutable tagged release, never from a feature branch or a mutable server checkout.
 
 - [ ] Local verification is complete or any exceptions are explained below.
 - [ ] No real secrets or live deploy env files were added to the diff.
@@ -11,4 +11,5 @@ Work locally first. Push only after local verification is acceptable. Merge only
 
 - Deploy impact:
 - Env changes:
-- Manual operator step after merge:
+- Release tag to cut after merge:
+- Manual operator step after release publish:

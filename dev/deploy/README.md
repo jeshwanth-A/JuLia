@@ -37,12 +37,13 @@ Replace `<owner>/<repo>` with the real private GitHub repository location. The U
 - Embedded engine proxy: `/opencode`
 - Public ingress: `Caddy`
 - Internal services: `web`, `api`, `engine`
+- Optional operator profile: `observability` (`prometheus`, `loki`, `promtail`, `grafana`, `alertmanager`)
 
 ## Release Contract
 
 - Repository: private GitHub
 - Deploy branch: `main`
-- Release flow: manual operator deploy after `main` is updated
+- Release flow: tag the vetted `main` commit, let GitHub publish immutable images and a release bundle, then deploy that tag on the host
 - Remote host: DigitalOcean droplet
 - Host OS: Ubuntu `24.04`
 - Remote access: SSH keys only
@@ -50,13 +51,13 @@ Replace `<owner>/<repo>` with the real private GitHub repository location. The U
 Manual deploy command:
 
 ```bash
-docker compose -f docker-compose.prod.yml --env-file dev/deploy/.env.production up -d --build
+/srv/forge/bin/deploy-release.sh <release-tag>
 ```
 
-Scripted server deploy:
+Scripted rollback command:
 
 ```bash
-bash dev/deploy/deploy-main.sh
+/srv/forge/bin/rollback-release.sh [release-tag]
 ```
 
 ## Secrets Matrix
@@ -65,7 +66,7 @@ The production contract spans both app secrets and operator-only credentials.
 
 | System | Required | Notes |
 | --- | --- | --- |
-| GitHub | private repo access key or operator credentials | Needed to pull the private repository onto the server |
+| GitHub | `contents:read` release token and `packages:read` registry token | Needed to download immutable release bundles and pull GHCR images onto the server |
 | Supabase | `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Required for auth and account authority |
 | Supabase SMTP | SMTP host, port, username, password, sender email | Required before public auth traffic |
 | Google Cloud | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Optional for beta `0.1`; do not block launch if unavailable |
@@ -77,7 +78,7 @@ The production contract spans both app secrets and operator-only credentials.
 
 - Supabase owns auth, account, and relational authority.
 - The server-owned `forge_user_data` volume persists runtime files under `/app/user`.
-- The server-owned `forge_engine_home` volume persists embedded engine state.
+- The server-owned `forge_engine_home` volume persists embedded engine state under `/home/julia/.local/share/opencode`.
 - Caddy persists certificates and config in `caddy_data` and `caddy_config`.
 
 ## SMTP Rule
@@ -92,28 +93,33 @@ Google OAuth ships in beta `0.1` only if `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_S
 
 Start from `dev/deploy/.env.production.example` and keep the real `dev/deploy/.env.production` out of git.
 
+Observability-specific values now live in that same file:
+
+- `OBSERVABILITY_GRAFANA_ADMIN_USER`
+- `OBSERVABILITY_GRAFANA_ADMIN_PASSWORD`
+- `OBSERVABILITY_ALERT_WEBHOOK_URL`
+- `JULIA_SENTRY_DSN`
+
 ## Server Bootstrap Metadata
 
-Start from `dev/deploy/.env.server.example` for non-secret server-side defaults such as:
+Start from `dev/deploy/.env.server.example` for server-side release metadata such as:
 
-- private GitHub SSH remote URL
-- checkout path on the server
-- deploy branch, frozen to `main`
+- GitHub repository slug
+- release-download and registry credentials
+- server root, release, config, state, and bin paths
+- compose project name
 
-Keep the real `dev/deploy/.env.server` out of git even though it should not contain application secrets.
+Keep the real `.env.server` out of git; the live copy belongs on the host under `/srv/forge/config/.env.server`.
 
 ## First Server Bootstrap
 
-The first server-side bootstrap is:
+Copy `dev/deploy/` to the host and run:
 
 ```bash
-cp dev/deploy/.env.server.example dev/deploy/.env.server
-cp dev/deploy/.env.production.example dev/deploy/.env.production
-# Fill in both files, then:
 bash dev/deploy/bootstrap-server.sh
 ```
 
-`bootstrap-server.sh` clones the private GitHub repository onto the host without guessing the remote URL, and `deploy-main.sh` fast-forwards `main` before rebuilding the production stack.
+`bootstrap-server.sh` prepares `/srv/forge/releases`, `/srv/forge/config`, `/srv/forge/state`, and `/srv/forge/bin`, installs the deploy/rollback/smoke scripts, and seeds `/srv/forge/config/.env.server` plus `/srv/forge/config/.env.production` from the checked-in examples.
 
 ## Normal Release Loop
 
@@ -170,6 +176,7 @@ Use it to freeze:
 - the founder admin path for `aiearngrok@gmail.com`
 - the signup-order account numbering and identity behavior
 - the first `24` hours rollback note and watch list
+- the Grafana/admin access path and alert webhook used for the first production window
 
 ## Phase 8 Monetization Contract Freeze
 

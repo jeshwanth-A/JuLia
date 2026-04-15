@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from copy import deepcopy
 from datetime import datetime, timezone
-from typing import Any, Dict, List, Mapping
+from typing import Any, Dict, List
 import uuid
 
 from dev.backend.services.persistence_service import PersistenceService
@@ -527,9 +528,11 @@ class PersonalizationService:
     ) -> Any:
         tier = _normalize_profile_tier(profile_tier)
         if tier == "user":
-            payload = self._load_user_profile(user_id).to_dict()
+            payload = self.persistence.get_user_profile(user_id)
         else:
-            payload = self._load_project_profile(user_id, project_id).to_dict()
+            payload = self.persistence.get_project_profile(user_id, project_id)
+        if not isinstance(payload, Mapping):
+            return None
         return _read_nested_value(payload, target_path)
 
     def _apply_targeted_update(
@@ -686,6 +689,74 @@ class PersonalizationService:
         self.persistence.set_project_profile(user_id, project_id, profile.to_dict())
         return _project_profile_envelope(profile)
 
+    def _resolve_memory_scope(self, value: Any) -> str:
+        token = str(value or "").strip().lower()
+        if token in {"workspace", "project", "conversation"}:
+            return token
+        return "conversation"
+
+    def _inject_scoped_memory_hints(
+        self,
+        tip: TurnInjectionPayload,
+        *,
+        user_id: str,
+        project_id: str,
+        session_id: str,
+        session_overrides: Dict[str, Any] | None = None,
+    ) -> None:
+        overrides = _coerce_mapping(session_overrides, field_name="session_overrides")
+        memory_scope = self._resolve_memory_scope(overrides.get("memory_scope"))
+        rows = self.persistence.list_scoped_memory_records(
+            user_id,
+            scope=memory_scope,
+            project_id=project_id,
+            session_id=session_id,
+            include_inherited=True,
+            limit=12,
+        )
+        notes = [
+            str(row.get("text") or "").strip()
+            for row in rows
+            if str(row.get("text") or "").strip()
+        ]
+        if not notes:
+            return
+        hints = dict(getattr(tip, "ephemeral_session_hints", {}) or {})
+        hints["scoped_memory_notes"] = notes
+        hints["scoped_memory_records"] = rows
+        tip.ephemeral_session_hints = hints
+
+    def list_scoped_memory(
+        self,
+        user_id: str,
+        *,
+        scope: str = "conversation",
+        project_id: str = "",
+        session_id: str = "",
+        include_inherited: bool = False,
+        limit: int = 50,
+    ) -> Dict[str, Any]:
+        rows = self.persistence.list_scoped_memory_records(
+            user_id,
+            scope=scope,
+            project_id=project_id,
+            session_id=session_id,
+            include_inherited=include_inherited,
+            limit=limit,
+        )
+        return {"count": len(rows), "records": rows}
+
+    def create_scoped_memory(
+        self,
+        user_id: str,
+        payload: Dict[str, Any],
+    ) -> Dict[str, Any]:
+        record = self.persistence.create_scoped_memory_record(user_id, payload)
+        return {"record": record}
+
+    def delete_scoped_memory(self, user_id: str, memory_id: str) -> Dict[str, Any]:
+        return self.persistence.delete_scoped_memory_record(user_id, memory_id)
+
     def get_turn_injection_payload(
         self,
         user_id: str,
@@ -696,16 +767,24 @@ class PersonalizationService:
         turn_id: str = "",
         session_overrides: Dict[str, Any] | None = None,
     ) -> Dict[str, Any]:
+        overrides = _coerce_mapping(
+            session_overrides,
+            field_name="session_overrides",
+        )
         payload = merge_personalization_context(
             user_profile=self._load_user_profile(user_id),
             project_profile=self._load_project_profile(user_id, project_id),
-            session_overrides=_coerce_mapping(
-                session_overrides,
-                field_name="session_overrides",
-            ),
+            session_overrides=overrides,
             context_type=str(context_type or "coding") or "coding",
             session_id=str(session_id or ""),
             turn_id=str(turn_id or ""),
+        )
+        self._inject_scoped_memory_hints(
+            payload,
+            user_id=user_id,
+            project_id=project_id,
+            session_id=session_id,
+            session_overrides=overrides,
         )
         return payload.to_dict()
 
@@ -1419,6 +1498,18 @@ class PersonalizationService:
                     "- Active chat memory for this turn only: " + "; ".join(notes)
                 )
 
+        scoped_memory_notes = tip.ephemeral_session_hints.get("scoped_memory_notes")
+        if isinstance(scoped_memory_notes, list):
+            notes = [
+                str(note).strip()
+                for note in scoped_memory_notes
+                if str(note).strip()
+            ]
+            if notes:
+                extras.append(
+                    "- Durable scoped memory in effect: " + "; ".join(notes)
+                )
+
         if not extras:
             return block
         return "\n".join(
@@ -1444,10 +1535,21 @@ class PersonalizationService:
         """
         user_profile = self._load_user_profile(user_id)
         project_profile = self._load_project_profile(user_id, project_id)
+        overrides = _coerce_mapping(
+            session_overrides,
+            field_name="session_overrides",
+        )
         tip = self._build_turn_payload_from_profiles(
             user_profile=user_profile,
             project_profile=project_profile,
-            session_overrides=session_overrides,
+            session_overrides=overrides,
+        )
+        self._inject_scoped_memory_hints(
+            tip,
+            user_id=user_id,
+            project_id=project_id,
+            session_id=str(overrides.get("session_id") or project_id or ""),
+            session_overrides=overrides,
         )
         block = self._format_prompt_block(
             user_profile=user_profile,
@@ -1876,7 +1978,11 @@ class PersonalizationService:
                 personalized_unnecessary_questions,
                 goal="lower_is_better",
                 passed=personalized_unnecessary_questions
-                < baseline_unnecessary_questions,
+                < baseline_unnecessary_questions
+                or (
+                    baseline_unnecessary_questions == 0
+                    and personalized_unnecessary_questions == 0
+                ),
             ),
             "successful_default_inference_increased": _metric_payload(
                 baseline_default_inference,

@@ -23,7 +23,7 @@ def test_phase1_topology_constants_are_importable() -> None:
     assert forge_config.FORGE_API_PREFIX == "/api"
     assert forge_config.FORGE_WS_PREFIX == "/ws"
     assert forge_config.FORGE_ENGINE_PROXY_PREFIX == "/opencode"
-    assert forge_config.FORGE_RELEASE_WORKFLOW == "manual_from_main"
+    assert forge_config.FORGE_RELEASE_WORKFLOW == "tagged_release_bundle"
     assert forge_config.FORGE_RELEASE_BRANCH == "main"
     assert forge_config.FORGE_REPOSITORY_VISIBILITY == "private_github"
     assert forge_config.FORGE_PRODUCTION_HOST == "digitalocean"
@@ -61,7 +61,9 @@ def test_prod_compose_freezes_single_origin_contract() -> None:
     )
     assert "CORS_ALLOW_ORIGINS: https://${FORGE_DOMAIN:-forgefora.com}" in text
     assert "forge_user_data:/app/user" in text
-    assert "forge_engine_home:/root/.local/share/opencode" in text
+    assert "forge_engine_home:/home/julia/.local/share/opencode" in text
+    assert "read_only: true" in text
+    assert "no-new-privileges:true" in text
 
 
 def test_caddyfile_routes_backend_and_engine_under_one_origin() -> None:
@@ -77,7 +79,7 @@ def test_caddyfile_routes_backend_and_engine_under_one_origin() -> None:
 def test_deploy_runbook_freezes_manual_main_release_and_secrets_matrix() -> None:
     text = _read("dev/deploy/README.md")
     assert "Deploy branch: `main`" in text
-    assert "Release flow: manual operator deploy" in text
+    assert "Release flow: tag the vetted `main` commit" in text
     assert "private GitHub" in text
     assert "DigitalOcean droplet" in text
     assert "SSH keys only" in text

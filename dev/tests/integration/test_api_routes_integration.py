@@ -182,15 +182,35 @@ def test_plugin_lifecycle_flow() -> None:
     assert installed.json()["id"] == plugin_id
     assert installed.json()["installed"] is True
 
-    disabled = client.post(f"/api/packages/{plugin_id}/disable", headers=headers)
+    blocked_disable = client.post(f"/api/packages/{plugin_id}/disable", headers=headers)
+    assert blocked_disable.status_code == 403
+
+    blocked_enable = client.post(f"/api/packages/{plugin_id}/enable", headers=headers)
+    assert blocked_enable.status_code == 403
+
+    blocked_uninstall = client.post(
+        f"/api/packages/{plugin_id}/uninstall",
+        headers=headers,
+    )
+    assert blocked_uninstall.status_code == 403
+
+    admin_headers = _auth_headers("integration-plugin-admin")
+    admin_me = client.get("/api/auth/me", headers=admin_headers)
+    assert admin_me.status_code == 200
+    auth_module.grant_user_role(admin_me.json()["user"]["id"], "admin")
+
+    disabled = client.post(f"/api/packages/{plugin_id}/disable", headers=admin_headers)
     assert disabled.status_code == 200
     assert disabled.json()["enabled"] is False
 
-    enabled = client.post(f"/api/packages/{plugin_id}/enable", headers=headers)
+    enabled = client.post(f"/api/packages/{plugin_id}/enable", headers=admin_headers)
     assert enabled.status_code == 200
     assert enabled.json()["enabled"] is True
 
-    uninstalled = client.post(f"/api/packages/{plugin_id}/uninstall", headers=headers)
+    uninstalled = client.post(
+        f"/api/packages/{plugin_id}/uninstall",
+        headers=admin_headers,
+    )
     assert uninstalled.status_code == 200
     assert uninstalled.json()["plugin_id"] == plugin_id
     assert uninstalled.json()["uninstalled"] is True

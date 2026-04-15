@@ -16,9 +16,11 @@ fi
 export DEBIAN_FRONTEND=noninteractive
 
 FORGE_SERVER_ROOT="${FORGE_SERVER_ROOT:-/srv/forge}"
-FORGE_SERVER_APP_DIR="${FORGE_SERVER_APP_DIR:-/srv/forge/app}"
+FORGE_SERVER_RELEASES_DIR="${FORGE_SERVER_RELEASES_DIR:-/srv/forge/releases}"
 FORGE_SERVER_CONFIG_DIR="${FORGE_SERVER_CONFIG_DIR:-/srv/forge/config}"
 FORGE_SERVER_BACKUP_DIR="${FORGE_SERVER_BACKUP_DIR:-/srv/forge/backups}"
+FORGE_SERVER_STATE_DIR="${FORGE_SERVER_STATE_DIR:-/srv/forge/state}"
+FORGE_SERVER_BIN_DIR="${FORGE_SERVER_BIN_DIR:-/srv/forge/bin}"
 
 echo "[forge-phase5] Installing base packages..."
 apt-get update
@@ -55,9 +57,11 @@ systemctl disable --now caddy || true
 
 echo "[forge-phase5] Creating operator directories..."
 install -d -m 0755 "${FORGE_SERVER_ROOT}"
-install -d -m 0755 "${FORGE_SERVER_APP_DIR}"
+install -d -m 0755 "${FORGE_SERVER_RELEASES_DIR}"
 install -d -m 0755 "${FORGE_SERVER_CONFIG_DIR}"
 install -d -m 0755 "${FORGE_SERVER_BACKUP_DIR}"
+install -d -m 0755 "${FORGE_SERVER_STATE_DIR}"
+install -d -m 0755 "${FORGE_SERVER_BIN_DIR}"
 
 echo "[forge-phase5] Creating persistent Docker volumes..."
 docker volume create caddy_data >/dev/null
@@ -76,8 +80,8 @@ cat <<EOF
 [forge-phase5] Host bootstrap complete.
 
 Next steps:
-1. Copy or clone the repository to ${FORGE_SERVER_APP_DIR}.
-2. Place the real production environment file under ${FORGE_SERVER_CONFIG_DIR}.
+1. Copy dev/deploy/ to the host and run bootstrap-server.sh to install the release scripts.
+2. Fill in ${FORGE_SERVER_CONFIG_DIR}/.env.server and ${FORGE_SERVER_CONFIG_DIR}/.env.production.
 3. Point forgefora.com at this host in Spaceship DNS.
 4. Run verify_host.sh after DNS propagates.
 

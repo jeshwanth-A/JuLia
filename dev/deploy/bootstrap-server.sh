@@ -1,42 +1,37 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-if [[ $# -gt 1 ]]; then
-  echo "usage: $0 [git@github.com:owner/repo.git]"
-  exit 64
-fi
-
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-ROOT_DIR="$(cd "${SCRIPT_DIR}/../.." && pwd)"
-SERVER_ENV_FILE="${ROOT_DIR}/dev/deploy/.env.server"
+FORGE_SERVER_ROOT="${FORGE_SERVER_ROOT:-/srv/forge}"
+FORGE_SERVER_RELEASES_DIR="${FORGE_SERVER_RELEASES_DIR:-${FORGE_SERVER_ROOT}/releases}"
+FORGE_SERVER_CURRENT_DIR="${FORGE_SERVER_CURRENT_DIR:-${FORGE_SERVER_ROOT}/current}"
+FORGE_SERVER_CONFIG_DIR="${FORGE_SERVER_CONFIG_DIR:-${FORGE_SERVER_ROOT}/config}"
+FORGE_SERVER_BACKUP_DIR="${FORGE_SERVER_BACKUP_DIR:-${FORGE_SERVER_ROOT}/backups}"
+FORGE_SERVER_STATE_DIR="${FORGE_SERVER_STATE_DIR:-${FORGE_SERVER_ROOT}/state}"
+FORGE_SERVER_BIN_DIR="${FORGE_SERVER_BIN_DIR:-${FORGE_SERVER_ROOT}/bin}"
 
-if [[ -f "${SERVER_ENV_FILE}" ]]; then
-  set -a
-  # shellcheck disable=SC1090
-  source "${SERVER_ENV_FILE}"
-  set +a
+mkdir -p \
+  "${FORGE_SERVER_ROOT}" \
+  "${FORGE_SERVER_RELEASES_DIR}" \
+  "${FORGE_SERVER_CONFIG_DIR}" \
+  "${FORGE_SERVER_BACKUP_DIR}" \
+  "${FORGE_SERVER_STATE_DIR}" \
+  "${FORGE_SERVER_BIN_DIR}"
+
+install -m 0644 "${SCRIPT_DIR}/lib.sh" "${FORGE_SERVER_BIN_DIR}/lib.sh"
+install -m 0755 "${SCRIPT_DIR}/current-stack.sh" "${FORGE_SERVER_BIN_DIR}/current-stack.sh"
+install -m 0755 "${SCRIPT_DIR}/deploy-release.sh" "${FORGE_SERVER_BIN_DIR}/deploy-release.sh"
+install -m 0755 "${SCRIPT_DIR}/rollback-release.sh" "${FORGE_SERVER_BIN_DIR}/rollback-release.sh"
+install -m 0755 "${SCRIPT_DIR}/smoke-check.sh" "${FORGE_SERVER_BIN_DIR}/smoke-check.sh"
+
+if [[ ! -f "${FORGE_SERVER_CONFIG_DIR}/.env.production" ]]; then
+  cp "${SCRIPT_DIR}/.env.production.example" "${FORGE_SERVER_CONFIG_DIR}/.env.production"
 fi
 
-REPO_URL="${1:-${FORGE_GITHUB_REMOTE_URL:-}}"
-APP_DIR="${FORGE_SERVER_APP_DIR:-/srv/forge}"
-BRANCH="${FORGE_DEPLOY_BRANCH:-main}"
-
-if [[ -z "${REPO_URL}" ]]; then
-  echo "Set FORGE_GITHUB_REMOTE_URL or pass the private GitHub SSH URL as the first argument."
-  exit 64
+if [[ ! -f "${FORGE_SERVER_CONFIG_DIR}/.env.server" ]]; then
+  cp "${SCRIPT_DIR}/.env.server.example" "${FORGE_SERVER_CONFIG_DIR}/.env.server"
 fi
 
-if [[ -e "${APP_DIR}" ]]; then
-  echo "${APP_DIR} already exists. Refusing to overwrite an existing checkout."
-  exit 1
-fi
-
-git clone --branch "${BRANCH}" "${REPO_URL}" "${APP_DIR}"
-
-if [[ ! -f "${APP_DIR}/dev/deploy/.env.production" ]]; then
-  cp "${APP_DIR}/dev/deploy/.env.production.example" "${APP_DIR}/dev/deploy/.env.production"
-fi
-
-echo "Repository cloned to ${APP_DIR}."
-echo "Fill in ${APP_DIR}/dev/deploy/.env.production before the first deploy."
-echo "Run: bash ${APP_DIR}/dev/deploy/deploy-main.sh"
+echo "Forge release directories prepared under ${FORGE_SERVER_ROOT}."
+echo "Fill in ${FORGE_SERVER_CONFIG_DIR}/.env.server and ${FORGE_SERVER_CONFIG_DIR}/.env.production."
+echo "Run: ${FORGE_SERVER_BIN_DIR}/deploy-release.sh <release-tag>"

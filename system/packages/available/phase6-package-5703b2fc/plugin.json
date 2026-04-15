@@ -1,0 +1,31 @@
+{
+  "id": "phase6-package-5703b2fc",
+  "name": "Phase 6 Package",
+  "version": "0.1.0",
+  "description": "Seller console listing created during Phase 6 backend test.",
+  "type": "tool",
+  "author": "93f68f99-ab5d-4290-b393-af804e24e1a3",
+  "entry": "main.py",
+  "auto_install": false,
+  "removable": true,
+  "requires": [],
+  "python_requires": [],
+  "settings": {},
+  "hooks": {},
+  "overrides": {},
+  "icon": "",
+  "price_cents": 1800,
+  "currency": "usd",
+  "download_url": "",
+  "marketplace": {
+    "price_cents": 1800,
+    "currency": "usd",
+    "download_url": "",
+    "uploaded_by": "93f68f99-ab5d-4290-b393-af804e24e1a3",
+    "uploaded_at": "2026-04-14T06:36:29+00:00",
+    "signature_sha256": "f378daadefb3c2a22575a4c91deb934f9d260637a02950368353e6cdef60bb44",
+    "compatibility": {
+      "min_julia_version": "0.1.0"
+    }
+  }
+}

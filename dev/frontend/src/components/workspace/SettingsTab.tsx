@@ -1,9 +1,7 @@
 "use client";
 
-import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
-import { useAuth } from "@/hooks/useAuth";
 import { ConfirmDialog } from "@/components/common/ConfirmDialog";
 import { toast } from "@/lib/toast";
 import {
@@ -12,24 +10,45 @@ import {
   updateSettings,
   type PluginSettingsSchemaGroup,
   type SettingsPayload,
-  type UserProfile,
 } from "@/lib/api";
-import { useUserProfile } from "@/hooks/useUserProfile";
-import {
-  SETTINGS_CHANGED_EVENT,
-  type SettingsChangedDetail,
-} from "./WorkspaceEventContexts";
 import {
   useOpenCodeContext,
   type OpenCodeProviderAuthMethod,
   type OpenCodeProviderDirectoryItem,
 } from "@/hooks/OpenCodeProvider";
-import { JULIA_RUNTIME_COPY } from "@/lib/juliaRuntime";
+import {
+  filterJuLiaCompatibleProviders,
+  JULIA_RUNTIME_COPY,
+  resolveJuLiaProviderConnectionState,
+} from "@/lib/juliaRuntime";
 import { buildPathPatch, getErrorMessage } from "@/lib/utils";
-
-type PermissionState = "allow" | "ask" | "deny";
-type SaveState = "idle" | "saving" | "saved" | "error";
-type McpType = "local" | "remote";
+import { AgentPersonalizationPanel } from "@/components/workspace/settings/AgentPersonalizationPanel";
+import { OpenCodeOAuthDialog } from "@/components/workspace/settings/OpenCodeOAuthDialog";
+import {
+  CompactionSettingsSection,
+  McpServersSection,
+  OpenCodeProviderSettingsSection,
+  PermissionsSettingsSection,
+  TaskRoutingSection,
+} from "@/components/workspace/settings/SettingsPanels";
+import {
+  extractAuthorizationCode,
+  getAtPath,
+  getSchemaChoices,
+  mergePatch,
+  normalizeTaskRoutingHeadings,
+  publishSettingsChanged,
+  resolvePermission,
+  toMcpServerEntries,
+  isRecord,
+} from "@/components/workspace/settings/settingsUtils";
+import type {
+  McpType,
+  OpenCodeOAuthDialogState,
+  PermissionState,
+  SaveState,
+  TaskRoutingHeading,
+} from "@/components/workspace/settings/settingsTypes";
 
 const SAVE_DEBOUNCE_MS = 500;
 const PERMISSION_OPTIONS: PermissionState[] = ["allow", "ask", "deny"];
@@ -70,83 +89,6 @@ const TOOL_LABELS: Record<string, string> = {
   delete_agent: "Delete agent",
 };
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function getAtPath(source: unknown, path: string): unknown {
-  const parts = path.split(".").filter(Boolean);
-  let current: unknown = source;
-  for (const part of parts) {
-    if (!isRecord(current)) {
-      return undefined;
-    }
-    current = current[part];
-  }
-  return current;
-}
-
-function publishSettingsChanged(settings: SettingsPayload): void {
-  if (typeof window === "undefined") {
-    return;
-  }
-  window.dispatchEvent(
-    new CustomEvent<SettingsChangedDetail>(SETTINGS_CHANGED_EVENT, {
-      detail: { settings },
-    }),
-  );
-}
-
-function mergePatch(base: unknown, patch: Record<string, unknown>): SettingsPayload {
-  const source = isRecord(base) ? base : {};
-  const merged: Record<string, unknown> = { ...source };
-  for (const [key, value] of Object.entries(patch)) {
-    if (isRecord(value) && isRecord(merged[key])) {
-      merged[key] = mergePatch(merged[key], value);
-      continue;
-    }
-    if (isRecord(value)) {
-      merged[key] = mergePatch({}, value);
-      continue;
-    }
-    merged[key] = value;
-  }
-  return merged;
-}
-
-function toMcpServerEntries(value: unknown): Array<[string, Record<string, unknown>]> {
-  if (!isRecord(value)) {
-    return [];
-  }
-  return Object.entries(value)
-    .filter((entry): entry is [string, Record<string, unknown>] => isRecord(entry[1]))
-    .sort((a, b) => a[0].localeCompare(b[0]));
-}
-
-function getSchemaChoices(
-  schemaGroups: PluginSettingsSchemaGroup[],
-  pluginId: string,
-  key: string,
-): string[] {
-  const section = schemaGroups.find((group) => group.plugin_id === pluginId);
-  if (!section) {
-    return [];
-  }
-  const item = section.schema.find((candidate) => candidate.key === key);
-  if (!item || !Array.isArray(item.choices)) {
-    return [];
-  }
-  return item.choices.map((choice) => String(choice).trim()).filter(Boolean);
-}
-
-function resolvePermission(value: unknown): PermissionState {
-  const token = String(value ?? "").trim().toLowerCase();
-  if (token === "allow" || token === "ask" || token === "deny") {
-    return token;
-  }
-  return "ask";
-}
-
 function formatToolLabel(toolId: string): string {
   return (
     TOOL_LABELS[toolId] ??
@@ -158,177 +100,16 @@ function formatToolLabel(toolId: string): string {
   );
 }
 
-function AgentPersonalizationPanel() {
-  const { user, isAuthenticated, loading: authLoading } = useAuth();
-  const {
-    profile,
-    loading: profileLoading,
-    error: profileError,
-    updateProfile,
-  } = useUserProfile();
-  const [saveState, setSaveState] = useState<SaveState>("idle");
-  const [saveError, setSaveError] = useState<string | null>(null);
-  const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  useEffect(
-    () => () => {
-      if (saveTimerRef.current) {
-        clearTimeout(saveTimerRef.current);
-      }
-    },
-    [],
-  );
-
-  const handleProfileUpdate = useCallback(
-    async (section: keyof UserProfile, field: string, value: unknown) => {
-      if (!profile) {
-        return;
-      }
-      const currentSection = isRecord(profile[section]) ? (profile[section] as Record<string, unknown>) : {};
-      setSaveError(null);
-      setSaveState("saving");
-      try {
-        await updateProfile({ [section]: { ...currentSection, [field]: value } } as Partial<UserProfile>);
-        setSaveState("saved");
-        if (saveTimerRef.current) {
-          clearTimeout(saveTimerRef.current);
-        }
-        saveTimerRef.current = setTimeout(() => {
-          saveTimerRef.current = null;
-          setSaveState("idle");
-        }, 1500);
-      } catch (cause) {
-        setSaveError(getErrorMessage(cause, "Failed to update personalization."));
-        setSaveState("error");
-      }
-    },
-    [profile, updateProfile],
-  );
-
-  if (authLoading) {
-    return (
-      <section className="route-card">
-        <div className="route-inline" style={{ justifyContent: "space-between", alignItems: "flex-start", gap: 16, flexWrap: "wrap" }}>
-          <div className="route-stack" style={{ gap: 6 }}>
-            <h3 className="route-card-title" style={{ marginBottom: 0 }}>Personalization</h3>
-            <p className="route-copy" style={{ margin: 0 }}>Loading collaboration controls.</p>
-          </div>
-          
-        </div>
-        <div className="route-stack" style={{ marginTop: 16 }}>
-          <p className="route-empty">Loading account state...</p>
-        </div>
-      </section>
-    );
-  }
-
-  if (!isAuthenticated || !user) {
-    return (
-      <section className="route-card">
-        <div className="route-inline" style={{ justifyContent: "space-between", alignItems: "flex-start", gap: 16, flexWrap: "wrap" }}>
-          <div className="route-stack" style={{ gap: 6 }}>
-            <h3 className="route-card-title" style={{ marginBottom: 0 }}>Personalization</h3>
-            <p className="route-copy" style={{ margin: 0 }}>Sign in to tune how Forge plans, asks, validates, and explains.</p>
-          </div>
-          
-        </div>
-        <div className="route-stack" style={{ marginTop: 16 }}>
-          <div className="route-inline" style={{ gap: 8, flexWrap: "wrap" }}>
-            <Link className="route-btn route-btn--primary route-btn--small" href="/login?next=/workspace">
-              Log in
-            </Link>
-            <Link className="route-btn route-btn--secondary route-btn--small" href="/signup">
-              Create account
-            </Link>
-          </div>
-        </div>
-      </section>
-    );
-  }
-
-  return (
-    <section className="route-card">
-        <div className="route-inline" style={{ justifyContent: "space-between", alignItems: "flex-start", gap: 16, flexWrap: "wrap" }}>
-          <div className="route-stack" style={{ gap: 6 }}>
-            <h3 className="route-card-title" style={{ marginBottom: 0 }}>Personalization</h3>
-            <p className="route-copy" style={{ margin: 0 }}>High-signal collaboration defaults for workspace chat.</p>
-          </div>
-          {saveState === "idle" ? null : (
-          <span className={`settings-save-indicator settings-save-indicator--${saveState}`} role="status" aria-live="polite">
-            {saveState === "saving" ? "Saving..." : saveState === "saved" ? "Saved" : "Save failed"}
-          </span>
-        )}
-        </div>
-        <div className="route-stack" style={{ marginTop: 16 }}>
-          {profileError ? <p className="route-error">{profileError.message}</p> : null}
-        {saveError ? <p className="route-error">{saveError}</p> : null}
-        {profileLoading || !profile ? (
-          <p className="route-empty">Loading personalization controls...</p>
-        ) : (
-          <div className="route-stack">
-            <div className="route-grid-2">
-              <label className="route-field">
-                <span className="route-label">Autonomy level</span>
-                <select className="route-select" onChange={(event) => void handleProfileUpdate("autonomy", "level", event.target.value)} value={profile.autonomy?.level || "medium"}>
-                  <option value="low">Low</option>
-                  <option value="medium">Medium</option>
-                  <option value="high">High</option>
-                </select>
-              </label>
-              <label className="route-field">
-                <span className="route-label">Clarification frequency</span>
-                <select className="route-select" onChange={(event) => void handleProfileUpdate("clarification", "frequency", event.target.value)} value={profile.clarification?.frequency || "medium"}>
-                  <option value="low">Low</option>
-                  <option value="medium">Medium</option>
-                  <option value="high">High</option>
-                </select>
-              </label>
-              <label className="route-field">
-                <span className="route-label">Response length</span>
-                <select className="route-select" onChange={(event) => void handleProfileUpdate("communication", "response_length", event.target.value)} value={profile.communication?.response_length || "balanced"}>
-                  <option value="concise">Concise</option>
-                  <option value="balanced">Balanced</option>
-                  <option value="verbose">Verbose</option>
-                </select>
-              </label>
-              <label className="route-field">
-                <span className="route-label">Validation mode</span>
-                <select className="route-select" onChange={(event) => void handleProfileUpdate("validation", "mode", event.target.value)} value={profile.validation?.mode || "propose"}>
-                  <option value="auto">Auto-run</option>
-                  <option value="propose">Propose</option>
-                  <option value="skip">Skip</option>
-                </select>
-              </label>
-            </div>
-
-            <div className="route-stack" style={{ gap: 10 }}>
-              <label className="route-inline" style={{ alignItems: "center", gap: 8 }}>
-                <input checked={profile.autonomy?.ask_before_irreversible ?? true} className="route-checkbox" onChange={(event) => void handleProfileUpdate("autonomy", "ask_before_irreversible", event.target.checked)} type="checkbox" />
-                <span className="route-label" style={{ margin: 0 }}>Ask before irreversible actions</span>
-              </label>
-              <label className="route-inline" style={{ alignItems: "center", gap: 8 }}>
-                <input checked={profile.clarification?.prefer_infer_over_ask ?? false} className="route-checkbox" onChange={(event) => void handleProfileUpdate("clarification", "prefer_infer_over_ask", event.target.checked)} type="checkbox" />
-                <span className="route-label" style={{ margin: 0 }}>Prefer inferring over asking</span>
-              </label>
-              <label className="route-inline" style={{ alignItems: "center", gap: 8 }}>
-                <input checked={profile.explanation?.show_tool_usage ?? false} className="route-checkbox" onChange={(event) => void handleProfileUpdate("explanation", "show_tool_usage", event.target.checked)} type="checkbox" />
-                <span className="route-label" style={{ margin: 0 }}>Show tool usage</span>
-              </label>
-            </div>
-
-          </div>
-        )}
-        </div>
-      </section>
-  );
-}
-
 export function SettingsTab() {
   const {
     state: openCodeState,
+    refreshRuntimeConnection,
     listAvailableProviders,
     listProviderAuthMethods,
     connectProviderApiKey,
+    reconnectProvider,
+    authorizeProviderOAuth,
+    completeProviderOAuth,
     disconnectProvider,
     deleteProviderCredentials,
   } = useOpenCodeContext();
@@ -348,6 +129,10 @@ export function SettingsTab() {
   const [selectedOpenCodeMethodIndex, setSelectedOpenCodeMethodIndex] = useState(0);
   const [openCodeApiKey, setOpenCodeApiKey] = useState("");
   const [openCodeBusyProviderID, setOpenCodeBusyProviderID] = useState<string | null>(null);
+  const [openCodeOauthCompleting, setOpenCodeOauthCompleting] = useState(false);
+  const [openCodeOauthDialog, setOpenCodeOauthDialog] = useState<OpenCodeOAuthDialogState | null>(null);
+  const [openCodeOauthCode, setOpenCodeOauthCode] = useState("");
+  const [openCodeOauthError, setOpenCodeOauthError] = useState<string | null>(null);
   const [pendingDeleteProvider, setPendingDeleteProvider] = useState<OpenCodeProviderDirectoryItem | null>(null);
 
   const [newMcpName, setNewMcpName] = useState("");
@@ -389,6 +174,10 @@ export function SettingsTab() {
     () => toMcpServerEntries(getAtPath(settings, "plugin.tools.mcp_servers")),
     [settings],
   );
+  const routingHeadings = useMemo(
+    () => normalizeTaskRoutingHeadings(getAtPath(settings, "plugin.loop.routing_headings")),
+    [settings],
+  );
 
   const selectedOpenCodeMethods = useMemo(() => {
     if (!selectedOpenCodeProviderID) {
@@ -396,11 +185,45 @@ export function SettingsTab() {
     }
     return openCodeAuthMethods[selectedOpenCodeProviderID] ?? [{ type: "api", label: "API key" }];
   }, [openCodeAuthMethods, selectedOpenCodeProviderID]);
-
-  const connectedOpenCodeProviders = useMemo(
-    () => openCodeProviders.filter((provider) => openCodeConnectedIDs.includes(provider.id)),
-    [openCodeConnectedIDs, openCodeProviders],
+  const selectedOpenCodeMethod = useMemo(
+    () => selectedOpenCodeMethods[selectedOpenCodeMethodIndex] ?? selectedOpenCodeMethods[0] ?? null,
+    [selectedOpenCodeMethodIndex, selectedOpenCodeMethods],
   );
+  const forgeCompatibleOpenCodeProviders = useMemo(
+    () => filterJuLiaCompatibleProviders(openCodeProviders),
+    [openCodeProviders],
+  );
+  const openCodeConnectedSet = useMemo(() => new Set(openCodeConnectedIDs), [openCodeConnectedIDs]);
+  const openCodeOauthDisplayCode = useMemo(
+    () => (openCodeOauthDialog?.mode === "auto" ? extractAuthorizationCode(openCodeOauthDialog.instructions) : ""),
+    [openCodeOauthDialog],
+  );
+
+  const allProviderStatuses = useMemo(
+    () =>
+      forgeCompatibleOpenCodeProviders
+        .map((provider) => {
+          const state = resolveJuLiaProviderConnectionState(
+            provider,
+            openCodeConnectedSet,
+            openCodeAuthMethods[provider.id]?.length ?? 0,
+          );
+          return {
+            provider,
+            connected: state.connected,
+            detail: state.detail,
+            manageable: state.manageable,
+          };
+        })
+        .filter(({ provider, connected }) => connected || provider.disconnected),
+    [forgeCompatibleOpenCodeProviders, openCodeAuthMethods, openCodeConnectedSet],
+  );
+
+  const closeOpenCodeOauthDialog = useCallback(() => {
+    setOpenCodeOauthDialog(null);
+    setOpenCodeOauthCode("");
+    setOpenCodeOauthError(null);
+  }, []);
 
   const applyPatch = useCallback((patch: Record<string, unknown>) => {
     if (!Object.keys(patch).length) {
@@ -501,16 +324,70 @@ export function SettingsTab() {
     [settings, updateValue],
   );
 
+  const updateRoutingHeadings = useCallback((next: TaskRoutingHeading[]) => {
+    updateValue("plugin.loop.routing_headings", next);
+  }, [updateValue]);
+
+  const addRoutingHeading = useCallback(() => {
+    const activeModel = String(getAtPath(settings, "plugin.router.active_model") ?? "gpt-5").trim() || "gpt-5";
+    const fallbackModel = activeModel.includes("/") ? activeModel : `openai/${activeModel}`;
+    const existingKeys = new Set(routingHeadings.map((item) => item.name.toLowerCase()));
+    let index = routingHeadings.length + 1;
+    let nextName = `Heading ${index}`;
+    while (existingKeys.has(nextName.toLowerCase())) {
+      index += 1;
+      nextName = `Heading ${index}`;
+    }
+    updateRoutingHeadings([
+      ...routingHeadings,
+      { name: nextName, default_model: fallbackModel },
+    ]);
+  }, [routingHeadings, settings, updateRoutingHeadings]);
+
+  const patchRoutingHeading = useCallback((index: number, patch: Partial<TaskRoutingHeading>) => {
+    updateRoutingHeadings(
+      routingHeadings.map((item, itemIndex) =>
+        itemIndex === index
+          ? {
+              name: String(patch.name ?? item.name).trim(),
+              default_model: String(patch.default_model ?? item.default_model).trim(),
+            }
+          : item,
+      ),
+    );
+  }, [routingHeadings, updateRoutingHeadings]);
+
+  const removeRoutingHeading = useCallback((index: number) => {
+    updateRoutingHeadings(routingHeadings.filter((_, itemIndex) => itemIndex !== index));
+  }, [routingHeadings, updateRoutingHeadings]);
+
+  useEffect(() => {
+    if (forgeCompatibleOpenCodeProviders.length === 0) {
+      if (selectedOpenCodeProviderID) {
+        setSelectedOpenCodeProviderID("");
+      }
+      return;
+    }
+    if (!forgeCompatibleOpenCodeProviders.some((provider) => provider.id === selectedOpenCodeProviderID)) {
+      setSelectedOpenCodeProviderID(forgeCompatibleOpenCodeProviders[0].id);
+      setSelectedOpenCodeMethodIndex(0);
+    }
+  }, [forgeCompatibleOpenCodeProviders, selectedOpenCodeProviderID]);
+
   const refreshOpenCodeProviders = useCallback(async () => {
-    if (!openCodeState.connected) {
+    setOpenCodeLoading(true);
+    setOpenCodeError(null);
+
+    const runtimeConnected = openCodeState.connected || (await refreshRuntimeConnection());
+    if (!runtimeConnected) {
       setOpenCodeProviders([]);
       setOpenCodeConnectedIDs([]);
       setOpenCodeAuthMethods({});
       setOpenCodeError(JULIA_RUNTIME_COPY.providerSettingsOffline);
+      setOpenCodeLoading(false);
       return;
     }
-    setOpenCodeLoading(true);
-    setOpenCodeError(null);
+
     try {
       const [directory, methods] = await Promise.all([
         listAvailableProviders(),
@@ -519,8 +396,9 @@ export function SettingsTab() {
       setOpenCodeProviders(directory.all ?? []);
       setOpenCodeConnectedIDs(directory.connected ?? []);
       setOpenCodeAuthMethods(methods ?? {});
-      if (!selectedOpenCodeProviderID && (directory.all?.length ?? 0) > 0) {
-        setSelectedOpenCodeProviderID(directory.all[0].id);
+      const compatibleProviders = filterJuLiaCompatibleProviders(directory.all ?? []);
+      if (!selectedOpenCodeProviderID && compatibleProviders.length > 0) {
+        setSelectedOpenCodeProviderID(compatibleProviders[0].id);
       }
     } catch (cause) {
       setOpenCodeError(getErrorMessage(cause, JULIA_RUNTIME_COPY.providerSettingsLoadFailed));
@@ -531,8 +409,29 @@ export function SettingsTab() {
     listAvailableProviders,
     listProviderAuthMethods,
     openCodeState.connected,
+    refreshRuntimeConnection,
     selectedOpenCodeProviderID,
   ]);
+
+  const completeOpenCodeOauth = useCallback(
+    async (dialog: OpenCodeOAuthDialogState, code?: string) => {
+      setOpenCodeOauthCompleting(true);
+      setOpenCodeOauthError(null);
+      try {
+        await completeProviderOAuth(dialog.providerID, dialog.methodIndex, code);
+        closeOpenCodeOauthDialog();
+        toast.success(`Connected ${dialog.providerName} successfully.`);
+        await refreshOpenCodeProviders();
+      } catch (cause) {
+        const message = getErrorMessage(cause, `Failed to connect ${dialog.providerName}.`);
+        setOpenCodeOauthError(message);
+        toast.error(message);
+      } finally {
+        setOpenCodeOauthCompleting(false);
+      }
+    },
+    [closeOpenCodeOauthDialog, completeProviderOAuth, refreshOpenCodeProviders],
+  );
 
   const connectSelectedOpenCodeProvider = useCallback(async () => {
     const providerID = selectedOpenCodeProviderID.trim();
@@ -540,39 +439,73 @@ export function SettingsTab() {
       setOpenCodeError(JULIA_RUNTIME_COPY.providerSelectionRequired);
       return;
     }
-    const method = selectedOpenCodeMethods[selectedOpenCodeMethodIndex] ?? selectedOpenCodeMethods[0];
+    const method = selectedOpenCodeMethod;
     if (!method) {
       setOpenCodeError(JULIA_RUNTIME_COPY.providerSettingsNoAuthMethod);
       return;
     }
-    if (method.type !== "api") {
-      setOpenCodeError(JULIA_RUNTIME_COPY.providerSettingsChatOauthOnly);
+    const providerName = forgeCompatibleOpenCodeProviders.find((provider) => provider.id === providerID)?.name ?? providerID;
+    if (method.type === "api") {
+      if (!openCodeApiKey.trim()) {
+        setOpenCodeError(JULIA_RUNTIME_COPY.providerApiKeyRequired);
+        return;
+      }
+      setOpenCodeBusyProviderID(providerID);
+      setOpenCodeError(null);
+      try {
+        await connectProviderApiKey(providerID, openCodeApiKey.trim());
+        setOpenCodeApiKey("");
+        await refreshOpenCodeProviders();
+        toast.success(`Connected ${providerName} successfully.`);
+      } catch (cause) {
+        const message = getErrorMessage(cause, `Failed to connect ${providerName}.`);
+        setOpenCodeError(message);
+        toast.error(message);
+      } finally {
+        setOpenCodeBusyProviderID(null);
+      }
       return;
     }
-    if (!openCodeApiKey.trim()) {
-      setOpenCodeError(JULIA_RUNTIME_COPY.providerApiKeyRequired);
-      return;
-    }
+
     setOpenCodeBusyProviderID(providerID);
     setOpenCodeError(null);
+    setOpenCodeOauthError(null);
     try {
-      await connectProviderApiKey(providerID, openCodeApiKey.trim());
-      setOpenCodeApiKey("");
-      toast.success(`Connected ${providerID} successfully.`);
-      await refreshOpenCodeProviders();
+      const authorization = await authorizeProviderOAuth(providerID, selectedOpenCodeMethodIndex);
+      const dialog: OpenCodeOAuthDialogState = {
+        providerID,
+        providerName,
+        methodIndex: selectedOpenCodeMethodIndex,
+        methodLabel: method.label || "OAuth",
+        instructions: authorization?.instructions ?? "",
+        url: authorization?.url ?? "",
+        mode: authorization?.method ?? "code",
+      };
+      setOpenCodeOauthDialog(dialog);
+      setOpenCodeOauthCode("");
+      if (dialog.url) {
+        window.open(dialog.url, "_blank", "noopener,noreferrer");
+      }
+      if (dialog.mode === "auto") {
+        await completeOpenCodeOauth(dialog);
+      }
     } catch (cause) {
-      const message = getErrorMessage(cause, `Failed to connect ${providerID}.`);
-      setOpenCodeError(message);
+      const message = getErrorMessage(cause, `Failed to start ${providerName} sign-in.`);
+      setOpenCodeOauthError(message);
       toast.error(message);
+      return;
     } finally {
       setOpenCodeBusyProviderID(null);
     }
   }, [
+    authorizeProviderOAuth,
     connectProviderApiKey,
+    forgeCompatibleOpenCodeProviders,
     openCodeApiKey,
     refreshOpenCodeProviders,
+    completeOpenCodeOauth,
     selectedOpenCodeMethodIndex,
-    selectedOpenCodeMethods,
+    selectedOpenCodeMethod,
     selectedOpenCodeProviderID,
   ]);
 
@@ -585,13 +518,14 @@ export function SettingsTab() {
       try {
         await disconnectProvider(id);
         await refreshOpenCodeProviders();
+        toast.success(`Disconnected ${forgeCompatibleOpenCodeProviders.find((p) => p.id === id)?.name ?? id}.`);
       } catch (cause) {
         setOpenCodeError(getErrorMessage(cause, `Failed to disconnect ${id}.`));
       } finally {
         setOpenCodeBusyProviderID(null);
       }
     },
-    [disconnectProvider, refreshOpenCodeProviders],
+    [disconnectProvider, forgeCompatibleOpenCodeProviders, refreshOpenCodeProviders],
   );
 
   const deleteOpenCodeProvider = useCallback(
@@ -604,6 +538,7 @@ export function SettingsTab() {
         await deleteProviderCredentials(id);
         await refreshOpenCodeProviders();
         setPendingDeleteProvider(null);
+        toast.success(`Deleted ${forgeCompatibleOpenCodeProviders.find((p) => p.id === id)?.name ?? id} connection.`);
       } catch (cause) {
         setOpenCodeError(
           getErrorMessage(cause, JULIA_RUNTIME_COPY.providerSettingsDeleteFailed),
@@ -612,7 +547,26 @@ export function SettingsTab() {
         setOpenCodeBusyProviderID(null);
       }
     },
-    [deleteProviderCredentials, refreshOpenCodeProviders],
+    [deleteProviderCredentials, forgeCompatibleOpenCodeProviders, refreshOpenCodeProviders],
+  );
+
+  const reconnectOpenCodeProvider = useCallback(
+    async (providerID: string) => {
+      const id = providerID.trim();
+      if (!id) return;
+      setOpenCodeBusyProviderID(id);
+      setOpenCodeError(null);
+      try {
+        await reconnectProvider(id);
+        await refreshOpenCodeProviders();
+        toast.success(`Connected ${forgeCompatibleOpenCodeProviders.find((p) => p.id === id)?.name ?? id}.`);
+      } catch (cause) {
+        setOpenCodeError(getErrorMessage(cause, `Failed to connect ${id}.`));
+      } finally {
+        setOpenCodeBusyProviderID(null);
+      }
+    },
+    [forgeCompatibleOpenCodeProviders, reconnectProvider, refreshOpenCodeProviders],
   );
 
   useEffect(() => {
@@ -673,390 +627,112 @@ export function SettingsTab() {
     );
   }
 
+  const currentSettings: SettingsPayload = settings ?? {};
+  const defaultPermission = resolvePermission(getAtPath(settings, "plugin.tools.permissions.*"));
+
   return (
     <div className="route-stack">
       <AgentPersonalizationPanel />
 
-      <section className="route-card">
-        <div className="route-inline" style={{ justifyContent: "space-between", alignItems: "flex-start", gap: 16, flexWrap: "wrap" }}>
-          <div className="route-stack" style={{ gap: 6 }}>
-            <h3 className="route-card-title" style={{ marginBottom: 0 }}>Compaction</h3>
-            <p className="route-copy" style={{ margin: 0 }}>Configure context window token management limits.</p>
-          </div>
-          
-        </div>
-        <div className="route-stack" style={{ marginTop: 16 }}>
-          <div className="route-grid-2">
-            <label className="route-field">
-              <span className="route-label">Auto compaction</span>
-              <select
-                className="route-select"
-                onChange={(event) => updateValue("plugin.tools.compaction.auto", event.target.value === "true")}
-                value={String(Boolean(getAtPath(settings, "plugin.tools.compaction.auto")))}
-              >
-                <option value="true">enabled</option>
-                <option value="false">disabled</option>
-              </select>
-            </label>
-            <label className="route-field" style={{ gridColumn: "1 / -1" }}>
-              <span className="route-label">Reserved tokens</span>
-              <input
-                className="route-input"
-                min={0}
-                onChange={(event) => updateValue("plugin.tools.compaction.reserved", Number(event.target.value || "0"))}
-                type="number"
-                value={String(Number(getAtPath(settings, "plugin.tools.compaction.reserved") ?? 2048))}
-              />
-            </label>
-          </div>
-        </div>
-      </section>
+      <CompactionSettingsSection
+        settings={currentSettings}
+        onUpdateValue={updateValue}
+      />
 
-      <section className="route-card">
-        <div className="route-inline" style={{ justifyContent: "space-between", alignItems: "flex-start", gap: 16, flexWrap: "wrap" }}>
-          <div className="route-stack" style={{ gap: 6 }}>
-            <h3 className="route-card-title" style={{ marginBottom: 0 }}>Provider &amp; Model Runtime</h3>
-            
-          </div>
-          {saveState === "idle" ? null : (
-            <span className={`settings-save-indicator settings-save-indicator--${saveState}`} role="status" aria-live="polite">
-              {saveState === "saving" ? "Saving..." : saveState === "saved" ? "Saved" : "Save failed"}
-            </span>
-          )}
-        </div>
-        <div className="route-stack" style={{ marginTop: 16 }}>
-          {error ? <p className="route-error">{error}</p> : null}
-          <div className="route-stack">
+      <OpenCodeProviderSettingsSection
+        runtimeConnected={openCodeState.connected}
+        saveState={saveState}
+        error={error}
+        providerError={openCodeError}
+        providers={forgeCompatibleOpenCodeProviders}
+        selectedProviderId={selectedOpenCodeProviderID}
+        selectedMethods={selectedOpenCodeMethods}
+        selectedMethodIndex={selectedOpenCodeMethodIndex}
+        selectedMethod={selectedOpenCodeMethod}
+        apiKey={openCodeApiKey}
+        busyProviderId={openCodeBusyProviderID}
+        oauthCompleting={openCodeOauthCompleting}
+        loading={openCodeLoading}
+        allProviderStatuses={allProviderStatuses}
+        onRefresh={() => {
+          void refreshOpenCodeProviders();
+        }}
+        onSelectProvider={(providerId) => {
+          setSelectedOpenCodeProviderID(providerId);
+          setSelectedOpenCodeMethodIndex(0);
+          setOpenCodeError(null);
+          closeOpenCodeOauthDialog();
+        }}
+        onSelectMethod={(methodIndex) => {
+          setSelectedOpenCodeMethodIndex(Number.isFinite(methodIndex) ? methodIndex : 0);
+          setOpenCodeError(null);
+          closeOpenCodeOauthDialog();
+        }}
+        onChangeApiKey={(value) => {
+          setOpenCodeApiKey(value);
+          setOpenCodeError(null);
+        }}
+        onConnect={() => {
+          void connectSelectedOpenCodeProvider();
+        }}
+        onDisconnect={(providerId) => {
+          void disconnectOpenCodeProvider(providerId);
+        }}
+        onReconnect={(providerId) => {
+          const provider = forgeCompatibleOpenCodeProviders.find((item) => item.id === providerId);
+          if (provider?.disconnected) {
+            void reconnectOpenCodeProvider(providerId);
+            return;
+          }
+          setSelectedOpenCodeProviderID(providerId);
+          setSelectedOpenCodeMethodIndex(0);
+          setOpenCodeError(null);
+          closeOpenCodeOauthDialog();
+          requestAnimationFrame(() => {
+            const apiKeyInput = document.querySelector<HTMLInputElement>(
+              'input[type="password"][placeholder*="sk-"]'
+            );
+            if (apiKeyInput) {
+              apiKeyInput.scrollIntoView({ behavior: "smooth", block: "center" });
+              apiKeyInput.focus();
+            }
+          });
+        }}
+        onRequestDelete={setPendingDeleteProvider}
+      />
 
-                <div className="route-card" style={{ padding: 12 }}>
-                  <div className="route-inline" style={{ justifyContent: "space-between", alignItems: "center" }}>
-                    <div>
-                      <div className="ui-block-title">{JULIA_RUNTIME_COPY.providerSettingsTitle}</div>
-                      <p className="route-empty" style={{ marginTop: 4 }}>
-                        {JULIA_RUNTIME_COPY.providerSettingsDescription}
-                      </p>
-                    </div>
-                    <div className="route-inline" style={{ gap: 8, alignItems: "center" }}>
-                      <span
-                        className="route-chip"
-                        style={{
-                          background: openCodeState.connected
-                            ? "rgba(34, 197, 94, 0.1)"
-                            : "rgba(239, 68, 68, 0.1)",
-                          color: openCodeState.connected ? "#166534" : "#b91c1c",
-                          borderColor: openCodeState.connected
-                            ? "rgba(34, 197, 94, 0.24)"
-                            : "rgba(239, 68, 68, 0.22)",
-                        }}
-                      >
-                        {openCodeState.connected ? "Runtime Online" : "Runtime Offline"}
-                      </span>
-                      <button
-                        className="route-btn route-btn--secondary route-btn--small"
-                        onClick={() => {
-                          void refreshOpenCodeProviders();
-                        }}
-                        type="button"
-                      >
-                        Refresh
-                      </button>
-                    </div>
-                  </div>
+      <PermissionsSettingsSection
+        defaultPermission={defaultPermission}
+        permissionOptions={PERMISSION_OPTIONS}
+        permissionToolIds={permissionToolIds}
+        permissionFor={permissionFor}
+        formatToolLabel={formatToolLabel}
+        onChangeDefaultPermission={(permission) => updateValue("plugin.tools.permissions.*", permission)}
+        onChangePermission={(toolId, permission) => updateValue(`plugin.tools.permissions.${toolId}`, permission)}
+      />
 
-                  {openCodeError && (
-                    <div className="app-border" style={{ marginTop: 8, padding: "10px 12px", background: "rgba(239, 68, 68, 0.06)", borderColor: "rgba(239, 68, 68, 0.18)" }}>
-                      <p className="route-error" style={{ margin: 0 }}>{openCodeError}</p>
-                      {!openCodeState.connected && (
-                        <p className="route-empty" style={{ margin: "6px 0 0", fontSize: "0.78rem" }}>
-                          The Forge runtime engine is not reachable. Make sure it is running, then click Refresh.
-                        </p>
-                      )}
-                    </div>
-                  )}
+      <McpServersSection
+        entries={mcpEntries}
+        newName={newMcpName}
+        newType={newMcpType}
+        newCommand={newMcpCommand}
+        newUrl={newMcpUrl}
+        onSetNewName={setNewMcpName}
+        onSetNewType={setNewMcpType}
+        onSetNewCommand={setNewMcpCommand}
+        onSetNewUrl={setNewMcpUrl}
+        onToggleEnabled={(name, enabled) => updateValue(`plugin.tools.mcp_servers.${name}.enabled`, enabled)}
+        onRemove={removeMcpServer}
+        onAdd={addMcpServer}
+      />
 
-                  <div className="route-grid-2" style={{ marginTop: 8 }}>
-                    <label className="route-field">
-                      <span className="route-label">Provider</span>
-                      <select
-                        className="route-select"
-                        value={selectedOpenCodeProviderID}
-                        onChange={(event) => {
-                          setSelectedOpenCodeProviderID(event.target.value);
-                          setSelectedOpenCodeMethodIndex(0);
-                          setOpenCodeError(null);
-                        }}
-                      >
-                        {openCodeProviders.length === 0 ? <option value="">No providers available</option> : null}
-                        {openCodeProviders.map((provider) => (
-                          <option key={provider.id} value={provider.id}>
-                            {provider.name} ({provider.id})
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-
-                    <label className="route-field">
-                      <span className="route-label">Auth method</span>
-                      <select
-                        className="route-select"
-                        value={String(selectedOpenCodeMethodIndex)}
-                        onChange={(event) => {
-                          const next = Number(event.target.value);
-                          setSelectedOpenCodeMethodIndex(Number.isFinite(next) ? next : 0);
-                          setOpenCodeError(null);
-                        }}
-                      >
-                        {selectedOpenCodeMethods.map((method, index) => (
-                          <option key={`${method.type}-${index}`} value={String(index)}>
-                            {method.label || method.type}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-
-                    <label className="route-field" style={{ gridColumn: "1 / -1" }}>
-                      <span className="route-label">API key</span>
-                      <input
-                        className="route-input"
-                        type="password"
-                        placeholder="sk-..."
-                        value={openCodeApiKey}
-                        onChange={(event) => {
-                          setOpenCodeApiKey(event.target.value);
-                          setOpenCodeError(null);
-                        }}
-                        disabled={selectedOpenCodeMethods[selectedOpenCodeMethodIndex]?.type !== "api"}
-                      />
-                    </label>
-                  </div>
-
-                  <div className="route-inline" style={{ justifyContent: "flex-end", marginTop: 8 }}>
-                    <button
-                      className="route-btn route-btn--secondary route-btn--small"
-                      onClick={() => {
-                        void connectSelectedOpenCodeProvider();
-                      }}
-                      disabled={
-                        !selectedOpenCodeProviderID ||
-                        openCodeBusyProviderID !== null ||
-                        selectedOpenCodeMethods[selectedOpenCodeMethodIndex]?.type !== "api"
-                      }
-                      type="button"
-                    >
-                      {openCodeBusyProviderID ? "Working..." : "Connect"}
-                    </button>
-                  </div>
-
-                  <div className="route-inline" style={{ justifyContent: "space-between", marginTop: 8 }}>
-                    <span className="route-empty">
-                      Connected: {openCodeConnectedIDs.length} / {openCodeProviders.length}
-                      {openCodeLoading ? " (loading...)" : ""}
-                    </span>
-                    <span className="route-empty">{JULIA_RUNTIME_COPY.providerSettingsConnectHint}</span>
-                  </div>
-
-                  <div className="route-stack" style={{ marginTop: 8 }}>
-                    {connectedOpenCodeProviders.map((provider) => (
-                        <div className="route-inline" key={`opencode-${provider.id}`} style={{ justifyContent: "space-between" }}>
-                          <span className="route-label" style={{ margin: 0 }}>
-                            {provider.name} ({provider.id})
-                          </span>
-                          <div className="route-inline" style={{ gap: 8 }}>
-                            <button
-                              className="route-btn route-btn--secondary route-btn--small"
-                              onClick={() => {
-                                void disconnectOpenCodeProvider(provider.id);
-                              }}
-                              disabled={openCodeBusyProviderID === provider.id}
-                              type="button"
-                            >
-                              {openCodeBusyProviderID === provider.id ? "Disconnecting..." : "Disconnect"}
-                            </button>
-                            <button
-                              className="route-btn route-btn--secondary route-btn--small"
-                              onClick={() => setPendingDeleteProvider(provider)}
-                              disabled={openCodeBusyProviderID === provider.id}
-                              type="button"
-                            >
-                              Delete
-                            </button>
-                          </div>
-                        </div>
-                      ))}
-                    {connectedOpenCodeProviders.length === 0 && (
-                      <p className="route-empty">{JULIA_RUNTIME_COPY.providerSettingsEmpty}</p>
-                    )}
-                  </div>
-                </div>
-          </div>
-        </div>
-      </section>
-
-      <section className="route-card">
-        <div className="route-inline" style={{ justifyContent: "space-between", alignItems: "flex-start", gap: 16, flexWrap: "wrap" }}>
-          <div className="route-stack" style={{ gap: 6 }}>
-            <h3 className="route-card-title" style={{ marginBottom: 0 }}>Permissions</h3>
-            <p className="route-copy" style={{ margin: 0 }}>Configure default approval modes for Forge actions.</p>
-          </div>
-          
-        </div>
-        <div className="route-stack" style={{ marginTop: 16 }}>
-          <div className="route-stack">
-            <div className="route-inline" style={{ justifyContent: "space-between" }}>
-              <span className="route-label" style={{ margin: 0 }}>Default</span>
-              <div className="route-inline">
-                {PERMISSION_OPTIONS.map((option) => {
-                  const current = resolvePermission(getAtPath(settings, "plugin.tools.permissions.*"));
-                  return (
-                    <button
-                      className={`route-chip${current === option ? " plugin-filter-chip--active" : ""}`}
-                      key={`default-${option}`}
-                      onClick={() => updateValue("plugin.tools.permissions.*", option)}
-                      type="button"
-                    >
-                      {option}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-            {permissionToolIds.length > 0 ? (
-              permissionToolIds.map((toolId) => {
-                const current = permissionFor(toolId);
-                return (
-                  <div className="route-inline" key={toolId} style={{ justifyContent: "space-between" }}>
-                    <span className="route-label" style={{ margin: 0 }}>{formatToolLabel(toolId)}</span>
-                    <div className="route-inline">
-                      {PERMISSION_OPTIONS.map((option) => (
-                        <button
-                          className={`route-chip${current === option ? " plugin-filter-chip--active" : ""}`}
-                          key={`${toolId}-${option}`}
-                          onClick={() => updateValue(`plugin.tools.permissions.${toolId}`, option)}
-                          type="button"
-                        >
-                          {option}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                );
-              })
-            ) : (
-              <p className="route-empty">No key permission controls available.</p>
-            )}
-          </div>
-        </div>
-      </section>
-
-      <section className="route-card">
-        <div className="route-inline" style={{ justifyContent: "space-between", alignItems: "flex-start", gap: 16, flexWrap: "wrap" }}>
-          <div className="route-stack" style={{ gap: 6 }}>
-            <h3 className="route-card-title" style={{ marginBottom: 0 }}>MCP Servers</h3>
-            <p className="route-copy" style={{ margin: 0 }}>Connect local and remote servers for extended Agent context.</p>
-          </div>
-          
-        </div>
-        <div className="route-stack" style={{ marginTop: 16 }}>
-          <div className="route-stack">
-                {mcpEntries.length === 0 ? (
-                  <p className="route-empty">No MCP servers configured.</p>
-                ) : (
-                  mcpEntries.map(([name, entry]) => (
-                    <div className="route-inline" key={name} style={{ justifyContent: "space-between" }}>
-                      <div>
-                        <div className="ui-block-title">{name}</div>
-                        <p className="route-empty">{String(entry.type ?? "local")}</p>
-                      </div>
-                      <div className="route-inline">
-                        <button
-                          className="route-btn route-btn--secondary route-btn--small"
-                          onClick={() => updateValue(`plugin.tools.mcp_servers.${name}.enabled`, !Boolean(entry.enabled))}
-                          type="button"
-                        >
-                          {Boolean(entry.enabled) ? "Disable" : "Enable"}
-                        </button>
-                        <button
-                          className="route-btn route-btn--secondary route-btn--small"
-                          onClick={() => removeMcpServer(name)}
-                          type="button"
-                        >
-                          Remove
-                        </button>
-                      </div>
-                    </div>
-                  ))
-                )}
-                <div className="route-grid-2">
-                  <label className="route-field">
-                    <span className="route-label">Server name</span>
-                    <input
-                      className="route-input"
-                      onChange={(event) => setNewMcpName(event.target.value)}
-                      placeholder="filesystem"
-                      type="text"
-                      value={newMcpName}
-                    />
-                  </label>
-                  <label className="route-field">
-                    <span className="route-label">Type</span>
-                    <select
-                      className="route-select"
-                      onChange={(event) => setNewMcpType(event.target.value === "remote" ? "remote" : "local")}
-                      value={newMcpType}
-                    >
-                      <option value="local">local</option>
-                      <option value="remote">remote</option>
-                    </select>
-                  </label>
-                  {newMcpType === "local" ? (
-                    <label className="route-field" style={{ gridColumn: "1 / -1" }}>
-                      <span className="route-label">Command</span>
-                      <input
-                        className="route-input"
-                        onChange={(event) => setNewMcpCommand(event.target.value)}
-                        type="text"
-                        value={newMcpCommand}
-                      />
-                    </label>
-                  ) : (
-                    <label className="route-field" style={{ gridColumn: "1 / -1" }}>
-                      <span className="route-label">URL</span>
-                      <input
-                        className="route-input"
-                        onChange={(event) => setNewMcpUrl(event.target.value)}
-                        placeholder="https://example.com/mcp"
-                        type="url"
-                        value={newMcpUrl}
-                      />
-                    </label>
-                  )}
-                </div>
-                <button className="route-btn route-btn--secondary" onClick={addMcpServer} type="button">
-                  Add MCP server
-                </button>
-              </div>
-        </div>
-      </section>
-
-      <section className="route-card">
-        <div className="route-inline" style={{ justifyContent: "space-between", alignItems: "flex-start", gap: 16, flexWrap: "wrap" }}>
-          <div className="route-stack" style={{ gap: 6 }}>
-            <h3 className="route-card-title" style={{ marginBottom: 0 }}>About Forge</h3>
-            <p className="route-copy" style={{ margin: 0 }}>Provenance and licensing information.</p>
-          </div>
-          
-        </div>
-        <div className="route-stack" style={{ marginTop: 16 }}>
-          <div className="route-stack">
-            <p className="route-copy" style={{ margin: 0 }}>
-              {JULIA_RUNTIME_COPY.aboutSummary}
-            </p>
-            <p className="route-copy" style={{ margin: 0 }}>
-              {JULIA_RUNTIME_COPY.aboutLicense}
-            </p>
-          </div>
-        </div>
-      </section>
+      <TaskRoutingSection
+        headings={routingHeadings}
+        modelOptions={(openCodeState.supportedModels ?? []).map((m) => `${m.providerID}/${m.id}`)}
+        onAdd={addRoutingHeading}
+        onPatch={patchRoutingHeading}
+        onRemove={removeRoutingHeading}
+      />
 
       <ConfirmDialog
         cancelLabel="Keep connection"
@@ -1072,6 +748,21 @@ export function SettingsTab() {
         open={pendingDeleteProvider !== null}
         title="Delete saved provider connection?"
         tone="danger"
+      />
+      <OpenCodeOAuthDialog
+        dialog={openCodeOauthDialog}
+        displayCode={openCodeOauthDisplayCode}
+        code={openCodeOauthCode}
+        error={openCodeOauthError}
+        isCompleting={openCodeOauthCompleting}
+        onClose={closeOpenCodeOauthDialog}
+        onCodeChange={(value) => {
+          setOpenCodeOauthCode(value);
+          setOpenCodeOauthError(null);
+        }}
+        onSubmit={(dialog, code) => {
+          void completeOpenCodeOauth(dialog, code);
+        }}
       />
     </div>
   );

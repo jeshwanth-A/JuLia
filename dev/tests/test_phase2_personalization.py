@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections import UserDict
 import os
 import uuid
 
@@ -158,6 +159,26 @@ def test_phase2_manager_injects_personalization_into_embedded_adapter_context() 
     assert captured_calls[0]["session_overrides"]["response_length"] == "concise"
 
 
+def test_phase2_turn_injection_accepts_mapping_like_session_overrides() -> None:
+    service = PersonalizationService()
+    user_id = f"user-{uuid.uuid4().hex[:8]}"
+    project_id = f"project-{uuid.uuid4().hex[:8]}"
+
+    payload = service.get_turn_injection_payload(
+        user_id,
+        project_id,
+        session_overrides=UserDict(
+            {
+                "response_length": "concise",
+                "show_tool_usage": True,
+            }
+        ),
+    )
+
+    assert payload["collaboration_policy"]["response_length"] == "concise"
+    assert payload["collaboration_policy"]["show_tool_usage"] is True
+
+
 def test_phase2_manager_injects_personalization_into_external_adapter_payload() -> None:
     requests: list[dict[str, object]] = []
 
@@ -214,6 +235,34 @@ def test_phase2_manager_injects_personalization_into_external_adapter_payload() 
         turn_context["personalization"]["collaboration_policy"]["active_brain_id"]
         == "agent.external"
     )
+
+
+def test_phase2_manager_ignores_restored_bound_respond_override() -> None:
+    manager = AgentManager(default_agent_id="agent.capture", fallback_agent_id="agent.capture")
+    adapter = _CaptureAdapter()
+    manager.register_agent(_definition("agent.capture", "capture"), adapter=adapter)
+    manager.bind_runtime(
+        personalization_resolver=lambda **kwargs: {
+            "schema_version": "turn_injection_payload_v1",
+            "project_id": kwargs["project_id"],
+            "user_id": kwargs["user_id"],
+            "collaboration_policy": {},
+        }
+    )
+
+    # Simulate pytest monkeypatch restoring a bound method onto the instance.
+    manager.respond = manager.respond  # type: ignore[method-assign]
+
+    output = manager.respond(
+        "phase2 restored override",
+        AgentContext.from_legacy(
+            user_id="user-restored",
+            project_id="project-restored",
+        ),
+    )
+
+    assert output["query"] == "phase2 restored override"
+    assert adapter.last_context.personalization["project_id"] == "project-restored"
 
 
 def test_phase2_preferences_routes_mask_backend_only_fields_and_preview_effective_payload() -> None:

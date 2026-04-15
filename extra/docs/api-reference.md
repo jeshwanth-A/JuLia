@@ -148,8 +148,10 @@ Legacy `/api/plugins/*` endpoints remain available as deprecated aliases.
 
 | Method | Path | Purpose |
 | --- | --- | --- |
-| `GET` | `/health` | Service health probe |
-| `GET` | `/api/health` | API health probe |
+| `GET` | `/health` | Liveness probe |
+| `GET` | `/ready` | Readiness probe with dependency checks |
+| `GET` | `/api/health` | Detailed API health payload with SLO metadata |
+| `GET` | `/metrics` | Prometheus metrics export |
 
 ## WebSocket protocol (`/ws/agent`)
 

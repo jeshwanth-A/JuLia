@@ -74,7 +74,7 @@ class SettingsRegistryDefaultsMixin:
                 },
                 "router": {
                     "mode": "manual",
-                    "active_model": "gpt-5.4",
+                    "active_model": cls.DEFAULT_ACTIVE_MODEL,
                     "presets": cls.model_preset_defaults(),
                 },
                 "loop": {
@@ -83,14 +83,29 @@ class SettingsRegistryDefaultsMixin:
                     "show_thinking": True,
                     "thinking_display": "collapsible",
                     "planning_for_complex": True,
+                    "routing_headings": copy.deepcopy(
+                        getattr(
+                            cls,
+                            "DEFAULT_TASK_ROUTING_HEADINGS",
+                            [
+                                {
+                                    "name": "Frontend",
+                                    "default_model": cls.DEFAULT_ROUTING_MODEL_TOKEN,
+                                },
+                                {
+                                    "name": "Backend",
+                                    "default_model": cls.DEFAULT_ROUTING_MODEL_TOKEN,
+                                },
+                                {
+                                    "name": "Architecture",
+                                    "default_model": cls.DEFAULT_ROUTING_MODEL_TOKEN,
+                                },
+                            ],
+                        )
+                    ),
                 },
                 "providers": {
-                    "active": ["codex_lb"],
-                    "codex_lb": {
-                        "api_key": "",
-                        "base_url": "http://127.0.0.1:2455/v1",
-                        "reasoning_effort": "medium",
-                    },
+                    "active": list(cls.DEFAULT_ACTIVE_PROVIDERS),
                     "nvidia_nim": {
                         "api_key": "",
                         "base_url": "",

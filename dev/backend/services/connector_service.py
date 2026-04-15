@@ -11,6 +11,7 @@ from dev.backend.services.project_service import ProjectService
 from dev.backend.services.runtime_backbone_service import RuntimeBackboneService
 from dev.backend.services.tools_service import ToolsService
 from dev.backend.services.visions_service import VisionsService
+from system.kernel.query_scope import resolve_query_scopes
 
 CONNECTOR_ID = "julia.external.websocket"
 CONNECTOR_PROTOCOL_ID = "julia.external.v1"
@@ -115,6 +116,8 @@ _OPERATION_SPECS: Dict[str, Dict[str, Any]] = {
                 "project_id": _schema_string(),
                 "conversation_id": _schema_string(),
                 "session_id": _schema_string(),
+                "memory_scope": _schema_string(),
+                "access_scope": _schema_string(),
                 "context_type": _schema_string(),
                 "session_overrides": _schema_object(),
                 "persist": _schema_boolean(),
@@ -693,7 +696,9 @@ def _coerce_payload(payload: Dict[str, Any] | None) -> Dict[str, Any]:
     return dict(payload)
 
 
-def _coerce_changes(payload: Dict[str, Any], identifier_key: str) -> tuple[str, Dict[str, Any]]:
+def _coerce_changes(
+    payload: Dict[str, Any], identifier_key: str
+) -> tuple[str, Dict[str, Any]]:
     request = dict(payload)
     identifier = str(request.pop(identifier_key, "")).strip()
     if not identifier:
@@ -766,7 +771,9 @@ class ConnectorService:
             active_agent_id = runtime.agent_manager.get_active_agent_id()
             if active_agent_id is None:
                 return None, None
-            return active_agent_id, runtime.agent_manager.get_definition(active_agent_id)
+            return active_agent_id, runtime.agent_manager.get_definition(
+                active_agent_id
+            )
 
     def _require_agent_capability(self, capability_name: str) -> str | None:
         active_agent_id, definition = self._active_agent_context()
@@ -779,7 +786,9 @@ class ConnectorService:
         return active_agent_id
 
     def get_manifest(self) -> Dict[str, Any]:
-        capability_matrix = deepcopy(self._runtime_backbone_service.get_capability_matrix())
+        capability_matrix = deepcopy(
+            self._runtime_backbone_service.get_capability_matrix()
+        )
         adapter_manifests = deepcopy(self._agent_service.list_adapter_manifests())
         ownership_rules = {}
         if isinstance(capability_matrix, dict):
@@ -813,9 +822,9 @@ class ConnectorService:
                     "http": "Authorization: Bearer <token>",
                     "websocket": [
                         "Authorization: Bearer <token>",
-                        "token query parameter",
-                        "access_token query parameter",
                         "julia_access_token cookie",
+                        "token query parameter (development only)",
+                        "access_token query parameter (development only)",
                     ],
                 },
                 "message_envelopes": {
@@ -841,7 +850,7 @@ class ConnectorService:
                 },
             },
             "authority": {
-                "platform": ownership_rules.get("platform_authority") or "Forge",
+                "platform": ownership_rules.get("platform_authority") or "JuLia",
                 "state_owner": "Forge",
                 "tool_execution_owner": "Forge",
                 "permissions": "Capability envelopes remain Forge-enforced.",
@@ -881,7 +890,10 @@ class ConnectorService:
                         "type": "invoke",
                         "request_id": "req-1",
                         "operation": "query.respond",
-                        "payload": {"text": "Summarize the active agent.", "persist": False},
+                        "payload": {
+                            "text": "Summarize the active agent.",
+                            "persist": False,
+                        },
                     },
                 },
             },
@@ -938,10 +950,19 @@ class ConnectorService:
             raise ValueError("session_overrides must be an object.")
         merged_overrides.update(dict(raw_session_overrides or {}))
 
+        memory_scope, access_scope = resolve_query_scopes(
+            memory_scope=payload.get("memory_scope"),
+            access_scope=payload.get("access_scope"),
+            context=context,
+            session_overrides=merged_overrides,
+        )
+
         context = {
             **context,
             "user_id": str(_user_id(current_user) or ""),
-            "project_id": str(payload.get("project_id", "") or context.get("project_id", "") or ""),
+            "project_id": str(
+                payload.get("project_id", "") or context.get("project_id", "") or ""
+            ),
             "session_id": str(
                 payload.get("session_id")
                 or payload.get("conversation_id")
@@ -949,11 +970,17 @@ class ConnectorService:
                 or context.get("session_id", "")
                 or ""
             ),
+            "memory_scope": memory_scope,
+            "access_scope": access_scope,
             "context_type": str(
-                payload.get("context_type") or context.get("context_type", "coding") or "coding"
+                payload.get("context_type")
+                or context.get("context_type", "coding")
+                or "coding"
             ),
             "session_overrides": merged_overrides,
         }
+        merged_overrides["memory_scope"] = memory_scope
+        merged_overrides["access_scope"] = access_scope
 
         result = self._agent_service.query(text, context)
         project_id = str(payload.get("project_id", "")).strip()
@@ -1087,7 +1114,10 @@ class ConnectorService:
         *,
         current_user: Dict[str, Any] | None = None,
     ) -> Dict[str, Any]:
-        return self._tools_service.list_tools(project_id=payload.get("project_id"))
+        return self._tools_service.list_tools(
+            user_id=_user_id(current_user),
+            project_id=payload.get("project_id"),
+        )
 
     def _invoke_tools_create(
         self,
@@ -1101,6 +1131,7 @@ class ConnectorService:
         request.pop("project_id", None)
         return self._tools_service.create_tool(
             request,
+            user_id=_user_id(current_user),
             project_id=project_id,
             audit_actor="agent",
         )
@@ -1119,6 +1150,7 @@ class ConnectorService:
             tool_id,
             enabled=payload.get("enabled"),
             parameters=payload.get("parameters"),
+            user_id=_user_id(current_user),
             project_id=payload.get("project_id"),
             audit_actor="agent",
         )
@@ -1136,6 +1168,7 @@ class ConnectorService:
             raise ValueError("tool_id is required.")
         return self._tools_service.delete_tool(
             tool_id,
+            user_id=_user_id(current_user),
             project_id=payload.get("project_id"),
             audit_actor="agent",
         )
@@ -1147,7 +1180,8 @@ class ConnectorService:
         current_user: Dict[str, Any] | None = None,
     ) -> Dict[str, Any]:
         return self._runtime_backbone_service.list_saved_views(
-            limit=payload.get("limit", 50)
+            limit=payload.get("limit", 50),
+            user_id=_user_id(current_user),
         )
 
     def _invoke_views_get(
@@ -1159,7 +1193,10 @@ class ConnectorService:
         view_id = str(payload.get("view_id", "")).strip()
         if not view_id:
             raise ValueError("view_id is required.")
-        return self._runtime_backbone_service.get_saved_view(view_id)
+        return self._runtime_backbone_service.get_saved_view(
+            view_id,
+            user_id=_user_id(current_user),
+        )
 
     def _invoke_views_create(
         self,
@@ -1168,7 +1205,11 @@ class ConnectorService:
         current_user: Dict[str, Any] | None = None,
     ) -> Dict[str, Any]:
         self._require_agent_capability("can_manage_views")
-        return self._runtime_backbone_service.save_view(payload, audit_actor="agent")
+        return self._runtime_backbone_service.save_view(
+            payload,
+            user_id=_user_id(current_user),
+            audit_actor="agent",
+        )
 
     def _invoke_views_update(
         self,
@@ -1181,6 +1222,7 @@ class ConnectorService:
         return self._runtime_backbone_service.update_saved_view(
             view_id,
             changes,
+            user_id=_user_id(current_user),
             audit_actor="agent",
         )
 
@@ -1196,6 +1238,7 @@ class ConnectorService:
             raise ValueError("view_id is required.")
         return self._runtime_backbone_service.delete_saved_view(
             view_id,
+            user_id=_user_id(current_user),
             audit_actor="agent",
         )
 
@@ -1209,7 +1252,11 @@ class ConnectorService:
         view_id = str(payload.get("view_id", "")).strip()
         if not view_id:
             raise ValueError("view_id is required.")
-        return self._runtime_backbone_service.apply_saved_view(view_id)
+        return self._runtime_backbone_service.apply_saved_view(
+            view_id,
+            user_id=_user_id(current_user),
+            project_id=payload.get("project_id"),
+        )
 
     def _invoke_visions_list(
         self,
@@ -1221,6 +1268,7 @@ class ConnectorService:
             limit=payload.get("limit", 50),
             kind=payload.get("kind"),
             favorite=payload.get("favorite"),
+            user_id=_user_id(current_user),
             project_id=payload.get("project_id"),
         )
 
@@ -1235,6 +1283,7 @@ class ConnectorService:
             raise ValueError("vision_id is required.")
         return self._visions_service.get_vision(
             vision_id,
+            user_id=_user_id(current_user),
             project_id=payload.get("project_id"),
         )
 
@@ -1250,6 +1299,7 @@ class ConnectorService:
         request.pop("project_id", None)
         return self._visions_service.create_vision(
             request,
+            user_id=_user_id(current_user),
             project_id=project_id,
             audit_actor="agent",
         )
@@ -1266,6 +1316,7 @@ class ConnectorService:
         return self._visions_service.update_vision(
             vision_id,
             changes,
+            user_id=_user_id(current_user),
             project_id=project_id,
             audit_actor="agent",
         )
@@ -1283,6 +1334,7 @@ class ConnectorService:
         return self._visions_service.delete_vision(
             vision_id,
             delete_file=bool(payload.get("delete_file", True)),
+            user_id=_user_id(current_user),
             project_id=payload.get("project_id"),
             audit_actor="agent",
         )

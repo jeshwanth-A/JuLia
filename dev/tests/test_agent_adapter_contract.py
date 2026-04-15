@@ -404,3 +404,44 @@ def test_load_persisted_agents_refreshes_seeded_builtin_metadata(tmp_path) -> No
         == "Transparent fallback adapter backed by ReAct"
     )
     assert reloaded.get_active_agent_id() == "agent.fallback"
+
+
+def test_load_persisted_agents_skips_unknown_adapter_types_and_prunes_store(
+    tmp_path,
+) -> None:
+    store = AgentAttachmentStore(tmp_path)
+    registry = AdapterRegistry()
+    _register_stub_provider(
+        registry,
+        "react",
+        runtime_binding_key="shared.react",
+        supports_streaming_flag=True,
+    )
+    manager = AgentManager(
+        default_agent_id="agent.react",
+        fallback_agent_id="agent.react",
+        adapter_registry=registry,
+        attachment_store=store,
+    )
+    manager.register_agent(_definition("agent.react", "react"))
+    store.save(
+        definitions=[
+            _definition("agent.react", "react"),
+            _definition("agent.custom", "custom_external"),
+        ],
+        active_agent_id="agent.custom",
+    )
+
+    reloaded = AgentManager(
+        default_agent_id="agent.react",
+        fallback_agent_id="agent.react",
+        adapter_registry=registry,
+        attachment_store=store,
+    )
+    loaded = reloaded.load_persisted_agents(restore_active=True)
+
+    assert [item.agent_id for item in loaded] == ["agent.react"]
+    assert reloaded.get_active_agent_id() == "agent.react"
+    persisted = store.load()
+    assert persisted["active_agent_id"] == "agent.react"
+    assert [row["agent_id"] for row in persisted["agents"]] == ["agent.react"]

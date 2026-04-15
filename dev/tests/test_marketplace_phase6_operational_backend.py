@@ -19,10 +19,18 @@ client = TestClient(app)
 
 
 @pytest.fixture(autouse=True)
-def reset_state(monkeypatch: pytest.MonkeyPatch) -> None:
+def reset_state(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path,
+) -> None:
     client.cookies.clear()
     monkeypatch.setenv("JULIA_AUTH_MODE", "mock")
     monkeypatch.setenv("JULIA_PERSISTENCE_MODE", "memory")
+    monkeypatch.setenv("JULIA_AUTH_STATE_FILE", str(tmp_path / "auth_state.json"))
+    monkeypatch.setenv(
+        "JULIA_PERSISTENCE_STATE_FILE",
+        str(tmp_path / "persistence_state.json"),
+    )
     clear_local_persistence_state()
     clear_service_container()
     auth_module._USERS_BY_EMAIL.clear()

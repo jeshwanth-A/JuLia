@@ -1,0 +1,31 @@
+{
+  "id": "phase10-release-74448757",
+  "name": "Phase10 Release 74448757",
+  "version": "0.1.0",
+  "description": "phase10-release-74448757 listing for Phase 10 release-gate coverage.",
+  "type": "tool",
+  "author": "6606340d-c24d-4fdc-b3af-42ed9c9bd0cf",
+  "entry": "main.py",
+  "auto_install": false,
+  "removable": true,
+  "requires": [],
+  "python_requires": [],
+  "settings": {},
+  "hooks": {},
+  "overrides": {},
+  "icon": "",
+  "price_cents": 2400,
+  "currency": "usd",
+  "download_url": "",
+  "marketplace": {
+    "price_cents": 2400,
+    "currency": "usd",
+    "download_url": "",
+    "uploaded_by": "6606340d-c24d-4fdc-b3af-42ed9c9bd0cf",
+    "uploaded_at": "2026-04-12T01:13:06+00:00",
+    "signature_sha256": "f378daadefb3c2a22575a4c91deb934f9d260637a02950368353e6cdef60bb44",
+    "compatibility": {
+      "min_julia_version": "0.1.0"
+    }
+  }
+}

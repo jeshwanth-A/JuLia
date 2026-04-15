@@ -16,6 +16,7 @@ import uuid
 from dev.backend.runtime import get_runtime
 from dev.backend.services.test_service import TestService
 from system import ProvenanceMetadata
+from system.kernel.custom_code_execution_policy import require_custom_code_execution
 from system.kernel.utils import retry, safe_json_load_file
 
 
@@ -82,6 +83,23 @@ def _job_store_path() -> Path:
     return runtime.workspace_root / "compute_jobs.json"
 
 
+def _normalize_owner_user_id(user_id: str | None) -> str:
+    token = str(user_id or "").strip()
+    if not token:
+        raise ValueError("user_id is required.")
+    return token
+
+
+def _job_owner_user_id(payload: Dict[str, Any]) -> str:
+    return str(payload.get("owner_user_id", "")).strip()
+
+
+def _public_job_payload(payload: Dict[str, Any]) -> Dict[str, Any]:
+    public_payload = deepcopy(payload)
+    public_payload.pop("owner_user_id", None)
+    return public_payload
+
+
 def _persist_state_locked() -> None:
     path = _job_store_path()
     payload = {
@@ -142,6 +160,35 @@ class ComputeService:
         runtime = get_runtime()
         return runtime.tool_manager.context_store
 
+    def _can_access_job(
+        self,
+        payload: Dict[str, Any],
+        *,
+        user_id: str,
+        is_admin: bool,
+    ) -> bool:
+        if is_admin:
+            return True
+        viewer_user_id = str(user_id).strip()
+        owner_user_id = _job_owner_user_id(payload)
+        return bool(viewer_user_id and owner_user_id == viewer_user_id)
+
+    def _require_job_access(
+        self,
+        job_id: str,
+        *,
+        user_id: str,
+        is_admin: bool,
+    ) -> Dict[str, Any]:
+        payload = _JOBS.get(job_id)
+        if payload is None or not self._can_access_job(
+            payload,
+            user_id=user_id,
+            is_admin=is_admin,
+        ):
+            raise KeyError(f"Unknown compute job '{job_id}'")
+        return payload
+
     def provider_status(self) -> Dict[str, Any]:
         modal_ready = _modal_configured()
         return {
@@ -165,6 +212,7 @@ class ComputeService:
         parameters: Dict[str, Any] | None = None,
         compute: str | None = None,
         model_id: str | None = None,
+        user_id: str | None = None,
     ) -> Dict[str, Any]:
         resolved_compute = _normalize_compute_override(compute)
         result = self.tests.run_test(
@@ -172,6 +220,7 @@ class ComputeService:
             parameters=parameters,
             compute=resolved_compute,
             model_id=model_id,
+            user_id=user_id,
         )
         result["provider"] = str(
             result.get("provider") or _provider_name(resolved_compute)
@@ -188,7 +237,13 @@ class ComputeService:
         model_data: str = "bbox",
         compute: str | None = None,
         model_id: str | None = None,
+        user_id: str | None = None,
+        trusted_execution: bool = False,
     ) -> Dict[str, Any]:
+        require_custom_code_execution(
+            source="service.compute.run_custom_test",
+            trusted_execution=trusted_execution,
+        )
         resolved_compute = _normalize_compute_override(compute)
         result = self.tests.run_custom_test(
             code=code,
@@ -197,6 +252,8 @@ class ComputeService:
             model_data=model_data,
             compute=resolved_compute,
             model_id=model_id,
+            user_id=user_id,
+            trusted_execution=trusted_execution,
         )
         result["provider"] = str(
             result.get("provider") or _provider_name(resolved_compute)
@@ -207,12 +264,14 @@ class ComputeService:
     def submit_test_job(
         self,
         *,
+        user_id: str,
         test_id: str,
         parameters: Dict[str, Any] | None = None,
         compute: str | None = None,
         model_id: str | None = None,
     ) -> Dict[str, Any]:
         resolved_compute = _normalize_compute_override(compute)
+        owner_user_id = _normalize_owner_user_id(user_id)
         payload = {
             "test_id": str(test_id).strip(),
             "parameters": dict(parameters or {}),
@@ -220,7 +279,10 @@ class ComputeService:
             "model_id": str(model_id).strip() if isinstance(model_id, str) else None,
         }
         job = self._create_job(
-            "stored_test", payload=payload, compute_override=resolved_compute
+            "stored_test",
+            payload=payload,
+            compute_override=resolved_compute,
+            owner_user_id=owner_user_id,
         )
         _JOB_EXECUTOR.submit(
             self._execute_test_job,
@@ -235,14 +297,23 @@ class ComputeService:
     def submit_custom_test_job(
         self,
         *,
+        user_id: str,
         code: str,
         name: str = "Custom Test",
         parameters: Dict[str, Any] | None = None,
         model_data: str = "bbox",
         compute: str | None = None,
         model_id: str | None = None,
+        current_user: Dict[str, Any] | None = None,
+        trusted_execution: bool = False,
     ) -> Dict[str, Any]:
+        require_custom_code_execution(
+            source="service.compute.submit_custom_test_job",
+            current_user=current_user,
+            trusted_execution=trusted_execution,
+        )
         resolved_compute = _normalize_compute_override(compute)
+        owner_user_id = _normalize_owner_user_id(user_id)
         payload = {
             "code": str(code),
             "name": str(name).strip() or "Custom Test",
@@ -252,7 +323,10 @@ class ComputeService:
             "model_id": str(model_id).strip() if isinstance(model_id, str) else None,
         }
         job = self._create_job(
-            "custom_test", payload=payload, compute_override=resolved_compute
+            "custom_test",
+            payload=payload,
+            compute_override=resolved_compute,
+            owner_user_id=owner_user_id,
         )
         _JOB_EXECUTOR.submit(
             self._execute_custom_job,
@@ -269,6 +343,7 @@ class ComputeService:
     def submit_simulation_job(
         self,
         *,
+        user_id: str,
         name: str,
         content: str,
         view_state: Dict[str, Any] | None = None,
@@ -277,6 +352,7 @@ class ComputeService:
         model_id: str | None = None,
     ) -> Dict[str, Any]:
         resolved_compute = _normalize_compute_override(compute)
+        owner_user_id = _normalize_owner_user_id(user_id)
         payload = {
             "name": str(name).strip() or "Simulation",
             "content": str(content or ""),
@@ -289,47 +365,109 @@ class ComputeService:
             "simulation",
             payload=payload,
             compute_override=resolved_compute,
+            owner_user_id=owner_user_id,
         )
         _JOB_EXECUTOR.submit(self._execute_simulation_job, job["id"])
         return job
 
-    def get_job(self, job_id: str) -> Dict[str, Any]:
+    def get_job(
+        self,
+        job_id: str,
+        *,
+        user_id: str,
+        is_admin: bool = False,
+    ) -> Dict[str, Any]:
         token = str(job_id).strip()
         if not token:
             raise ValueError("job_id is required.")
         with _JOB_LOCK:
-            payload = _JOBS.get(token)
-            if payload is None:
-                raise KeyError(f"Unknown compute job '{token}'")
-            return deepcopy(payload)
+            payload = self._require_job_access(
+                token,
+                user_id=user_id,
+                is_admin=is_admin,
+            )
+            return _public_job_payload(payload)
 
-    def list_jobs(self, limit: int = 50) -> Dict[str, Any]:
+    def list_jobs(
+        self,
+        limit: int = 50,
+        *,
+        user_id: str,
+        is_admin: bool = False,
+    ) -> Dict[str, Any]:
         cap = max(1, min(200, int(limit)))
         with _JOB_LOCK:
-            rows = [deepcopy(_JOBS[job_id]) for job_id in reversed(_JOB_ORDER[-cap:])]
+            rows: List[Dict[str, Any]] = []
+            for job_id in reversed(_JOB_ORDER):
+                payload = _JOBS.get(job_id)
+                if payload is None:
+                    continue
+                if not self._can_access_job(
+                    payload,
+                    user_id=user_id,
+                    is_admin=is_admin,
+                ):
+                    continue
+                rows.append(_public_job_payload(payload))
+                if len(rows) >= cap:
+                    break
         return {"jobs": rows}
 
-    def list_history(self, limit: int = 100) -> Dict[str, Any]:
+    def list_history(
+        self,
+        limit: int = 100,
+        *,
+        user_id: str,
+        is_admin: bool = False,
+    ) -> Dict[str, Any]:
         cap = max(1, min(500, int(limit)))
         with _JOB_LOCK:
-            rows = [deepcopy(item) for item in reversed(_JOB_HISTORY[-cap:])]
+            rows: List[Dict[str, Any]] = []
+            for item in reversed(_JOB_HISTORY):
+                if not isinstance(item, dict):
+                    continue
+                if not self._can_access_job(
+                    item,
+                    user_id=user_id,
+                    is_admin=is_admin,
+                ):
+                    continue
+                rows.append(_public_job_payload(item))
+                if len(rows) >= cap:
+                    break
         return {"history": rows}
 
-    def list_checkpoints(self, job_id: str) -> Dict[str, Any]:
+    def list_checkpoints(
+        self,
+        job_id: str,
+        *,
+        user_id: str,
+        is_admin: bool = False,
+    ) -> Dict[str, Any]:
         token = str(job_id).strip()
         if not token:
             raise ValueError("job_id is required.")
+        with _JOB_LOCK:
+            self._require_job_access(token, user_id=user_id, is_admin=is_admin)
         checkpoints = self._context_store().list_job_checkpoints(token, limit=100)
         return {"job_id": token, "count": len(checkpoints), "checkpoints": checkpoints}
 
-    def pause_job(self, job_id: str) -> Dict[str, Any]:
+    def pause_job(
+        self,
+        job_id: str,
+        *,
+        user_id: str,
+        is_admin: bool = False,
+    ) -> Dict[str, Any]:
         token = str(job_id).strip()
         if not token:
             raise ValueError("job_id is required.")
         with _JOB_LOCK:
-            payload = _JOBS.get(token)
-            if payload is None:
-                raise KeyError(f"Unknown compute job '{token}'")
+            payload = self._require_job_access(
+                token,
+                user_id=user_id,
+                is_admin=is_admin,
+            )
             status = str(payload.get("status", "")).strip().lower()
             if status not in {"queued", "running", "retrying"}:
                 raise ValueError(
@@ -354,19 +492,26 @@ class ComputeService:
                 )
             _persist_state_locked()
             self._sync_action_log_locked(token)
-            return deepcopy(payload)
+            return _public_job_payload(payload)
 
     def resume_job(
-        self, job_id: str, checkpoint_id: str | None = None
+        self,
+        job_id: str,
+        checkpoint_id: str | None = None,
+        *,
+        user_id: str,
+        is_admin: bool = False,
     ) -> Dict[str, Any]:
         token = str(job_id).strip()
         if not token:
             raise ValueError("job_id is required.")
         requested_checkpoint = str(checkpoint_id or "").strip() or None
         with _JOB_LOCK:
-            payload = _JOBS.get(token)
-            if payload is None:
-                raise KeyError(f"Unknown compute job '{token}'")
+            payload = self._require_job_access(
+                token,
+                user_id=user_id,
+                is_admin=is_admin,
+            )
             status = str(payload.get("status", "")).strip().lower()
             if status != "paused":
                 raise ValueError("Only paused jobs can be resumed.")
@@ -425,25 +570,37 @@ class ComputeService:
                 str(request.get("model_data", "bbox")),
                 str(request.get("compute", "")).strip() or None,
                 str(request.get("model_id", "")).strip() or None,
+                True,
             )
         elif job_type == "simulation":
             _JOB_EXECUTOR.submit(self._execute_simulation_job, token)
         else:
             raise ValueError(f"Unsupported job type '{job_type}'")
-        return self.get_job(token)
+        return self.get_job(token, user_id=user_id, is_admin=is_admin)
 
-    def restore_checkpoint(self, job_id: str, checkpoint_id: str) -> Dict[str, Any]:
+    def restore_checkpoint(
+        self,
+        job_id: str,
+        checkpoint_id: str,
+        *,
+        user_id: str,
+        is_admin: bool = False,
+    ) -> Dict[str, Any]:
         token = str(job_id).strip()
         checkpoint_token = str(checkpoint_id).strip()
         if not token or not checkpoint_token:
             raise ValueError("job_id and checkpoint_id are required.")
+        with _JOB_LOCK:
+            self._require_job_access(token, user_id=user_id, is_admin=is_admin)
         checkpoint = self._context_store().restore_job_checkpoint(checkpoint_token)
         if str(checkpoint.get("job_id", "")).strip() != token:
             raise ValueError("Checkpoint does not belong to the requested job.")
         with _JOB_LOCK:
-            payload = _JOBS.get(token)
-            if payload is None:
-                raise KeyError(f"Unknown compute job '{token}'")
+            payload = self._require_job_access(
+                token,
+                user_id=user_id,
+                is_admin=is_admin,
+            )
             state = dict(checkpoint.get("state", {}) or {})
             if isinstance(state.get("request"), dict):
                 payload["request"] = deepcopy(dict(state.get("request", {}) or {}))
@@ -458,16 +615,24 @@ class ComputeService:
             )
             _persist_state_locked()
             self._sync_action_log_locked(token)
-            return deepcopy(payload)
+            return _public_job_payload(payload)
 
-    def cancel_job(self, job_id: str) -> Dict[str, Any]:
+    def cancel_job(
+        self,
+        job_id: str,
+        *,
+        user_id: str,
+        is_admin: bool = False,
+    ) -> Dict[str, Any]:
         token = str(job_id).strip()
         if not token:
             raise ValueError("job_id is required.")
         with _JOB_LOCK:
-            payload = _JOBS.get(token)
-            if payload is None:
-                raise KeyError(f"Unknown compute job '{token}'")
+            payload = self._require_job_access(
+                token,
+                user_id=user_id,
+                is_admin=is_admin,
+            )
             payload["cancel_requested"] = True
             if payload.get("status") in {"queued", "retrying", "paused"}:
                 self._finalize_job_locked(
@@ -482,10 +647,16 @@ class ComputeService:
                 )
             self._sync_action_log_locked(token)
             _persist_state_locked()
-            return deepcopy(payload)
+            return _public_job_payload(payload)
 
-    def retry_job(self, job_id: str) -> Dict[str, Any]:
-        current = self.get_job(job_id)
+    def retry_job(
+        self,
+        job_id: str,
+        *,
+        user_id: str,
+        is_admin: bool = False,
+    ) -> Dict[str, Any]:
+        current = self.get_job(job_id, user_id=user_id, is_admin=is_admin)
         status = str(current.get("status", "")).strip().lower()
         if status not in {"failed", "cancelled"}:
             raise ValueError("Only failed or cancelled jobs can be retried.")
@@ -495,6 +666,7 @@ class ComputeService:
         job_type = str(current.get("type", "")).strip().lower()
         if job_type == "stored_test":
             return self.submit_test_job(
+                user_id=user_id,
                 test_id=str(request.get("test_id", "")).strip(),
                 parameters=dict(request.get("parameters", {}))
                 if isinstance(request.get("parameters", {}), dict)
@@ -504,6 +676,7 @@ class ComputeService:
             )
         if job_type == "custom_test":
             return self.submit_custom_test_job(
+                user_id=user_id,
                 code=str(request.get("code", "")),
                 name=str(request.get("name", "Custom Test")),
                 parameters=dict(request.get("parameters", {}))
@@ -512,9 +685,12 @@ class ComputeService:
                 model_data=str(request.get("model_data", "bbox")),
                 compute=str(request.get("compute", "")).strip() or None,
                 model_id=str(request.get("model_id", "")).strip() or None,
+                current_user={"id": user_id, "is_admin": is_admin},
+                trusted_execution=True,
             )
         if job_type == "simulation":
             return self.submit_simulation_job(
+                user_id=user_id,
                 name=str(request.get("name", "Simulation")),
                 content=str(request.get("content", "")),
                 view_state=dict(request.get("view_state", {}) or {}),
@@ -530,11 +706,13 @@ class ComputeService:
         *,
         payload: Dict[str, Any],
         compute_override: str | None,
+        owner_user_id: str,
     ) -> Dict[str, Any]:
         job_id = str(uuid.uuid4())
         now = _utc_now()
         record = {
             "id": job_id,
+            "owner_user_id": owner_user_id,
             "type": str(job_type),
             "status": "queued",
             "provider": _provider_name(compute_override),
@@ -565,7 +743,7 @@ class ComputeService:
                 del _JOB_ORDER[:stale]
             self._ensure_action_log_locked(job_id)
             _persist_state_locked()
-        return deepcopy(record)
+        return _public_job_payload(record)
 
     def _ensure_action_log_locked(self, job_id: str) -> None:
         payload = _JOBS.get(job_id)
@@ -725,6 +903,8 @@ class ComputeService:
     ) -> None:
         max_attempts = _job_max_attempts()
         backoff = _job_backoff_seconds()
+        with _JOB_LOCK:
+            owner_user_id = _job_owner_user_id(_JOBS.get(job_id, {}))
         self._update_job(job_id, status="running", started_at=_utc_now(), attempt=1)
 
         for attempt in range(1, max_attempts + 1):
@@ -757,6 +937,7 @@ class ComputeService:
                     parameters=parameters,
                     compute=compute,
                     model_id=model_id,
+                    user_id=owner_user_id or None,
                 )
                 status = _result_job_state(result)
                 if status == "completed":
@@ -806,9 +987,12 @@ class ComputeService:
         model_data: str,
         compute: str | None,
         model_id: str | None,
+        trusted_execution: bool = True,
     ) -> None:
         max_attempts = _job_max_attempts()
         backoff = _job_backoff_seconds()
+        with _JOB_LOCK:
+            owner_user_id = _job_owner_user_id(_JOBS.get(job_id, {}))
         self._update_job(job_id, status="running", started_at=_utc_now(), attempt=1)
 
         for attempt in range(1, max_attempts + 1):
@@ -843,6 +1027,8 @@ class ComputeService:
                     model_data=model_data,
                     compute=compute,
                     model_id=model_id,
+                    user_id=owner_user_id or None,
+                    trusted_execution=trusted_execution,
                 )
                 status = _result_job_state(result)
                 if status == "completed":
@@ -944,6 +1130,8 @@ class ComputeService:
         result: Dict[str, Any],
     ) -> Dict[str, Any]:
         store = self._context_store()
+        with _JOB_LOCK:
+            action_id = str(_JOBS.get(job_id, {}).get("action_id", "") or "").strip()
         simulation_name = str(payload.get("name", "Simulation") or "Simulation")
         file_record = store.create_file(
             filename=f"simulations\\{job_id}.json",
@@ -988,11 +1176,7 @@ class ComputeService:
             tags=["simulation", "environment"],
             related_vision_ids=[vision.id],
             related_file_ids=[file_record.file_id],
-            related_action_ids=[
-                str(self.get_job(job_id).get("action_id", "") or "").strip()
-            ]
-            if str(self.get_job(job_id).get("action_id", "") or "").strip()
-            else [],
+            related_action_ids=[action_id] if action_id else [],
             provenance=ProvenanceMetadata(
                 created_by="compute.runtime",
                 source="generated",

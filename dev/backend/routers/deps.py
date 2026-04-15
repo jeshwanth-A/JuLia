@@ -11,7 +11,11 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.routing import APIRoute
 
 from dev.backend.services.container import get_auth_service
-from dev.backend.services.auth_service import resolve_dev_bypass_user
+from dev.backend.services.auth_service import (
+    DEV_BYPASS_HEADER_NAME,
+    is_production_mode,
+    resolve_dev_bypass_user,
+)
 from system.kernel.logging import get_logger, log_event
 
 
@@ -111,20 +115,26 @@ class ErrorHandlingRoute(APIRoute):
         return wrapped
 
 
+def resolve_request_dev_bypass_user(request: Request) -> Dict[str, Any] | None:
+    if is_production_mode():
+        return None
+    return resolve_dev_bypass_user(request.headers.get(DEV_BYPASS_HEADER_NAME))
+
+
 def get_current_user(
+    request: Request,
     authorization: str | None = Header(default=None, alias="Authorization"),
     access_cookie: str | None = Cookie(
         default=None,
         alias="julia_access_token",
         title="Forge Access Token",
     ),
-    dev_bypass: str | None = Header(default=None, alias="X-Julia-Dev-Bypass"),
 ) -> Dict[str, Any]:
     resolved = authorization
     token = str(access_cookie or "").strip()
     if (not resolved or not resolved.strip()) and token:
         resolved = f"Bearer {token}"
-    dev_user = resolve_dev_bypass_user(dev_bypass)
+    dev_user = resolve_request_dev_bypass_user(request)
     if dev_user is not None:
         return dev_user
     try:
@@ -134,12 +144,12 @@ def get_current_user(
 
 
 def get_current_user_or_dev(
+    request: Request,
     authorization: str | None = Header(default=None, alias="Authorization"),
     access_cookie: str | None = Cookie(
         default=None,
         alias="julia_access_token",
         title="Forge Access Token",
     ),
-    dev_bypass: str | None = Header(default=None, alias="X-Julia-Dev-Bypass"),
 ) -> Dict[str, Any]:
-    return get_current_user(authorization, access_cookie, dev_bypass)
+    return get_current_user(request, authorization, access_cookie)

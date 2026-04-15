@@ -11,6 +11,7 @@ from dev.backend.runtime import get_runtime
 from dev.backend.services.agent_service import AgentService
 from dev.backend.services.container import get_connector_service
 from dev.backend.services.connector_service import CONNECTOR_PROTOCOL_ID
+from dev.backend.services.marketplace_account_service import get_scoped_context_store
 from dev.backend.services.runtime_backbone_service import RuntimeBackboneService
 from dev.backend.services.tools_service import ToolsService
 from dev.backend.services.visions_service import VisionsService
@@ -35,6 +36,21 @@ def _auth_headers(prefix: str) -> dict[str, str]:
     token = str(signup.json().get("access_token", "")).strip()
     assert token
     return {"Authorization": f"Bearer {token}"}
+
+
+def _auth_context(prefix: str) -> tuple[dict[str, str], str]:
+    email = f"{prefix}-{uuid.uuid4().hex[:10]}@example.com"
+    signup = client.post(
+        "/api/auth/signup",
+        json={"email": email, "password": "password123", "name": "Phase 7 User"},
+    )
+    assert signup.status_code == 200
+    payload = signup.json()
+    token = str(payload.get("access_token", "")).strip()
+    user_id = str((payload.get("user") or {}).get("id", "")).strip()
+    assert token
+    assert user_id
+    return {"Authorization": f"Bearer {token}"}, user_id
 
 
 def _invoke(
@@ -191,18 +207,22 @@ def _register_phase7_adapter(adapter_id: str) -> None:
 def test_phase7_user_and_connector_flows_converge_on_audited_contracts(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    headers = _auth_headers("phase7-convergence")
+    headers, user_id = _auth_context("phase7-convergence")
     runtime = get_runtime()
     token = uuid.uuid4().hex[:8]
     agent_id = f"agent.phase7.{token}"
     tool_id = f"phase7_tool_{token}"
     view_id = ""
     vision_id = ""
-    output_path = runtime.workspace_root / f"phase7-connector-{token}.txt"
+    scoped_store = get_scoped_context_store(user_id)
+    output_path = scoped_store.files_dir / f"phase7-connector-{token}.txt"
 
     with runtime.lock:
-        baseline_action_ids = {
+        baseline_global_action_ids = {
             row.action_id for row in runtime.tool_manager.context_store.action_logs
+        }
+        baseline_scoped_action_ids = {
+            row.action_id for row in get_scoped_context_store(user_id).action_logs
         }
     with runtime.agent_lock:
         previous_active_agent_id = runtime.agent_manager.get_active_agent_id()
@@ -331,8 +351,13 @@ def test_phase7_user_and_connector_flows_converge_on_audited_contracts(
             new_logs = [
                 row.to_dict()
                 for row in runtime.tool_manager.context_store.action_logs
-                if row.action_id not in baseline_action_ids
+                if row.action_id not in baseline_global_action_ids
             ]
+            new_logs.extend(
+                row.to_dict()
+                for row in get_scoped_context_store(user_id).action_logs
+                if row.action_id not in baseline_scoped_action_ids
+            )
 
         logs_by_tool = {row["tool_name"]: row for row in new_logs}
         assert logs_by_tool["agents.create"]["input_summary"]["actor"] == "user"
@@ -349,16 +374,23 @@ def test_phase7_user_and_connector_flows_converge_on_audited_contracts(
                 pass
         if vision_id:
             try:
-                VisionsService().delete_vision(vision_id, delete_file=False)
+                VisionsService().delete_vision(
+                    vision_id,
+                    delete_file=False,
+                    user_id=user_id,
+                )
             except Exception:
                 pass
         if view_id:
             try:
-                RuntimeBackboneService().delete_saved_view(view_id)
+                RuntimeBackboneService().delete_saved_view(
+                    view_id,
+                    user_id=user_id,
+                )
             except Exception:
                 pass
         try:
-            ToolsService().delete_tool(tool_id)
+            ToolsService().delete_tool(tool_id, user_id=user_id)
         except Exception:
             pass
         try:

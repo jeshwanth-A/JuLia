@@ -14,6 +14,7 @@ import sys
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
+from system.kernel.custom_code_execution_policy import require_custom_code_execution
 from system.storage.test_store import TestManifest, TestStore
 
 
@@ -103,8 +104,13 @@ class ComputeBridge:
         model_data: str = "bbox",
         pass_criteria: Optional[List[Dict[str, Any]]] = None,
         compute_override: Optional[str] = None,
+        trusted_execution: bool = False,
     ) -> Dict[str, Any]:
         """Run ad-hoc user/agent provided test code."""
+        require_custom_code_execution(
+            source="system.compute_bridge.run_custom_test",
+            trusted_execution=trusted_execution,
+        )
         model_mode = str(model_data).strip().lower()
         if model_mode not in {"bbox", "mesh"}:
             model_mode = "bbox"

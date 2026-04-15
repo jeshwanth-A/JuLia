@@ -2,9 +2,9 @@ from __future__ import annotations
 
 from copy import deepcopy
 import json
-
 import pytest
 import system
+from agents.implementations.react import runtime_agent
 
 from agents.implementations.react.react_agent import (
     DEFAULT_PROXY_MODEL,
@@ -47,13 +47,13 @@ def _extract_prompt_json(system_text: str, prefix: str) -> dict:
     raise AssertionError(f"Missing prompt block: {prefix}")
 
 
-def test_codex_lb_defaults_prefer_gpt_5_4() -> None:
+def test_openai_defaults_prefer_gpt_5() -> None:
     config = AgentConfig()
 
-    assert DEFAULT_PROXY_MODEL == "gpt-5.4"
-    assert config.active_model == "gpt-5.4"
-    assert config.model_presets["reasoning"] == "gpt-5.4"
-    assert FALLBACK_CHAIN[0] == "gpt-5.4"
+    assert DEFAULT_PROXY_MODEL == "gpt-5"
+    assert config.active_model == "gpt-5"
+    assert config.model_presets["reasoning"] == "gpt-5"
+    assert FALLBACK_CHAIN[0] == "gpt-5"
 
 
 def test_call_llm_with_fallback_tries_next_provider_candidate(
@@ -65,7 +65,7 @@ def test_call_llm_with_fallback_tries_next_provider_candidate(
     def fake_call_llm_single(*, messages, model, tools, context):
         del messages, tools, context
         attempts.append(model)
-        if model in {"gpt-5.4", "gpt-5.3-codex"}:
+        if model == "gpt-5":
             raise RuntimeError("connection error")
         return LLMResponse(text="provider-ok", tool_calls=[], raw={}, model=model)
 
@@ -73,14 +73,14 @@ def test_call_llm_with_fallback_tries_next_provider_candidate(
 
     response = agent._call_llm_with_fallback(
         messages=[{"role": "user", "content": "hello"}],
-        model="gpt-5.4",
+        model="gpt-5",
         tools=[],
         context=AgentContext(),
     )
 
-    assert attempts == ["gpt-5.4", "gpt-5.3-codex", "gpt-5.3-codex-spark"]
+    assert attempts == ["gpt-5", "gpt-5-mini"]
     assert response.text == "provider-ok"
-    assert response.model == "gpt-5.3-codex-spark"
+    assert response.model == "gpt-5-mini"
 
 
 def test_call_llm_with_fallback_hides_internal_provider_error_details(
@@ -96,7 +96,7 @@ def test_call_llm_with_fallback_hides_internal_provider_error_details(
 
     response = agent._call_llm_with_fallback(
         messages=[{"role": "user", "content": "hello"}],
-        model="gpt-5.4",
+        model="gpt-5",
         tools=[],
         context=AgentContext(),
     )
@@ -106,17 +106,16 @@ def test_call_llm_with_fallback_hides_internal_provider_error_details(
     assert "compatible model provider" not in response.text
 
 
-def test_call_llm_single_falls_back_to_proxy_when_codex_lb_unavailable(
+def test_call_llm_single_falls_back_to_proxy_when_openai_unavailable(
     monkeypatch: pytest.MonkeyPatch, tmp_path
 ) -> None:
     agent = _build_agent(monkeypatch, tmp_path)
 
     def fake_get_setting(path: str, default=None):
         values = {
-            "plugin.providers.active": ["codex_lb"],
-            "plugin.providers.codex_lb.base_url": "http://127.0.0.1:2455/v1",
-            "plugin.providers.codex_lb.api_key": "",
-            "plugin.providers.codex_lb.reasoning_effort": "medium",
+            "plugin.providers.active": ["openai"],
+            "plugin.providers.openai.base_url": "https://api.openai.com/v1",
+            "plugin.providers.openai.api_key": "",
         }
         return values.get(path, default)
 
@@ -136,28 +135,27 @@ def test_call_llm_single_falls_back_to_proxy_when_codex_lb_unavailable(
 
     response = agent._call_llm_single(
         messages=[{"role": "user", "content": "hello"}],
-        model="gpt-5.4",
+        model="gpt-5",
         tools=[],
         context=AgentContext(),
     )
 
     assert response.text == "proxy-ok"
-    assert calls == ["codex-lb"]
+    assert calls == ["OpenAI"]
 
 
-def test_call_llm_single_uses_openai_after_codex_lb_failure_when_active(
+def test_call_llm_single_uses_nvidia_after_openai_failure_when_active(
     monkeypatch: pytest.MonkeyPatch, tmp_path
 ) -> None:
     agent = _build_agent(monkeypatch, tmp_path)
 
     def fake_get_setting(path: str, default=None):
         values = {
-            "plugin.providers.active": ["codex_lb", "openai"],
-            "plugin.providers.codex_lb.base_url": "http://127.0.0.1:2455/v1",
-            "plugin.providers.codex_lb.api_key": "",
-            "plugin.providers.codex_lb.reasoning_effort": "medium",
+            "plugin.providers.active": ["openai", "nvidia_nim"],
             "plugin.providers.openai.api_key": "openai-key",
             "plugin.providers.openai.base_url": "https://api.openai.com/v1",
+            "plugin.providers.nvidia_nim.api_key": "nvidia-key",
+            "plugin.providers.nvidia_nim.base_url": "https://integrate.api.nvidia.com/v1",
         }
         return values.get(path, default)
 
@@ -166,9 +164,55 @@ def test_call_llm_single_uses_openai_after_codex_lb_failure_when_active(
     def fake_openai_compatible(**kwargs):
         provider_name = str(kwargs.get("provider_name", ""))
         calls.append(provider_name)
-        if provider_name == "codex-lb":
+        if provider_name == "OpenAI":
             raise RuntimeError("connection error")
-        return LLMResponse(text="openai-ok", tool_calls=[], raw={}, model="openai")
+        return LLMResponse(text="nvidia-ok", tool_calls=[], raw={}, model="nvidia")
+
+    def fail_proxy(*, messages, model, tools, context):
+        del messages, model, tools, context
+        raise AssertionError("proxy should not be used when OpenAI succeeds")
+
+    monkeypatch.setattr(agent.plugin_manager, "get_setting", fake_get_setting)
+    monkeypatch.setattr(agent, "_call_openai_compatible", fake_openai_compatible)
+    monkeypatch.setattr(
+        agent, "_call_openai_compatible_streaming", fake_openai_compatible
+    )
+    monkeypatch.setattr(agent, "_call_via_proxy", fail_proxy)
+
+    response = agent._call_llm_single(
+        messages=[{"role": "user", "content": "hello"}],
+        model="gpt-5",
+        tools=[],
+        context=AgentContext(),
+    )
+
+    assert response.text == "nvidia-ok"
+    assert calls == ["OpenAI", "NVIDIA"]
+
+
+def test_call_llm_single_normalizes_provider_scoped_model_tokens(
+    monkeypatch: pytest.MonkeyPatch, tmp_path
+) -> None:
+    agent = _build_agent(monkeypatch, tmp_path)
+
+    def fake_get_setting(path: str, default=None):
+        values = {
+            "plugin.providers.active": ["openai"],
+            "plugin.providers.openai.base_url": "https://api.openai.com/v1",
+            "plugin.providers.openai.api_key": "openai-key",
+        }
+        return values.get(path, default)
+
+    captured: list[dict[str, str]] = []
+
+    def fake_openai_compatible(**kwargs):
+        captured.append(
+            {
+                "provider_name": str(kwargs.get("provider_name", "")),
+                "model": str(kwargs.get("model", "")),
+            }
+        )
+        return LLMResponse(text="codex-ok", tool_calls=[], raw={}, model="codex")
 
     def fail_proxy(*, messages, model, tools, context):
         del messages, model, tools, context
@@ -180,13 +224,192 @@ def test_call_llm_single_uses_openai_after_codex_lb_failure_when_active(
 
     response = agent._call_llm_single(
         messages=[{"role": "user", "content": "hello"}],
-        model="gpt-5.4",
+        model="openai/gpt-5",
         tools=[],
         context=AgentContext(),
     )
 
-    assert response.text == "openai-ok"
-    assert calls == ["codex-lb", "OpenAI"]
+    assert response.text == "codex-ok"
+    assert captured == [{"provider_name": "OpenAI", "model": "gpt-5"}]
+
+
+def test_call_llm_single_respects_engine_disconnect_over_legacy_provider_setting(
+    monkeypatch: pytest.MonkeyPatch, tmp_path
+) -> None:
+    agent = _build_agent(monkeypatch, tmp_path)
+    auth_path = tmp_path / "auth.json"
+    auth_path.write_text(
+        json.dumps(
+            {
+                "openai": {
+                    "type": "api",
+                    "key": "engine-openai-key",
+                    "disconnected": True,
+                }
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    def fake_get_setting(path: str, default=None):
+        values = {
+            "plugin.providers.active": ["openai"],
+            "plugin.providers.openai.base_url": "https://api.openai.com/v1",
+            "plugin.providers.openai.api_key": "legacy-openai-key",
+        }
+        return values.get(path, default)
+
+    captured_api_keys: list[str] = []
+
+    def fake_openai_compatible(**kwargs):
+        captured_api_keys.append(str(kwargs.get("api_key", "")))
+        raise RuntimeError(
+            str(kwargs.get("missing_api_key_message", "api key is required"))
+        )
+
+    def fake_via_proxy(*, messages, model, tools, context):
+        del messages, model, tools, context
+        return LLMResponse(text="proxy-ok", tool_calls=[], raw={}, model="proxy")
+
+    monkeypatch.setattr(
+        runtime_agent, "_opencode_auth_json_path", lambda: str(auth_path)
+    )
+    monkeypatch.setattr(agent.plugin_manager, "get_setting", fake_get_setting)
+    monkeypatch.setattr(agent, "_call_openai_compatible", fake_openai_compatible)
+    monkeypatch.setattr(agent, "_call_via_proxy", fake_via_proxy)
+
+    response = agent._call_llm_single(
+        messages=[{"role": "user", "content": "hello"}],
+        model="openai/gpt-5",
+        tools=[],
+        context=AgentContext(),
+    )
+
+    assert response.text == "proxy-ok"
+    assert captured_api_keys == [""]
+
+
+def test_call_llm_single_uses_codex_oauth_transport_for_openai_oauth(
+    monkeypatch: pytest.MonkeyPatch, tmp_path
+) -> None:
+    agent = _build_agent(monkeypatch, tmp_path)
+    auth_path = tmp_path / "auth.json"
+    auth_path.write_text(
+        json.dumps(
+            {
+                "openai": {
+                    "type": "oauth",
+                    "access": "oauth-access-token",
+                    "refresh": "oauth-refresh-token",
+                    "expires": 9999999999999,
+                    "accountId": "acct_123",
+                    "disconnected": False,
+                }
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    def fake_get_setting(path: str, default=None):
+        values = {
+            "plugin.providers.active": ["openai"],
+            "plugin.providers.openai.api_key": "",
+            "plugin.providers.openai.base_url": "https://api.openai.com/v1",
+        }
+        return values.get(path, default)
+
+    captured: dict[str, object] = {}
+
+    class _Response:
+        status_code = 200
+        text = ""
+
+        def __init__(self):
+            self.content = b'event: response.output_text.delta\ndata: {"type":"response.output_text.delta","delta":"oauth-ok"}\n'
+
+        def iter_lines(self, decode_unicode=False):
+            lines = [
+                "event: response.output_text.delta",
+                'data: {"type":"response.output_text.delta","delta":"oauth-ok"}',
+            ]
+            if decode_unicode:
+                return iter(lines)
+            return iter([line.encode("utf-8") for line in lines])
+
+    def fake_post(url, headers=None, json=None, timeout=None, **kwargs):
+        captured["url"] = url
+        captured["headers"] = headers or {}
+        captured["json"] = json or {}
+        captured["timeout"] = timeout
+        captured["kwargs"] = kwargs
+        return _Response()
+
+    def fail_standard_openai(**kwargs):
+        raise AssertionError(f"standard OpenAI path should not be used: {kwargs}")
+
+    def fail_proxy(*, messages, model, tools, context):
+        del messages, model, tools, context
+        raise AssertionError("proxy should not be used when OpenAI OAuth succeeds")
+
+    monkeypatch.setattr(
+        runtime_agent, "_opencode_auth_json_path", lambda: str(auth_path)
+    )
+    monkeypatch.setattr(agent.plugin_manager, "get_setting", fake_get_setting)
+    monkeypatch.setattr(runtime_agent.requests, "post", fake_post)
+    monkeypatch.setattr(agent, "_call_openai_compatible", fail_standard_openai)
+    monkeypatch.setattr(agent, "_call_via_proxy", fail_proxy)
+
+    response = agent._call_llm_single(
+        messages=[
+            {
+                "role": "user",
+                "content": "Write three short taglines for a note-taking app.",
+            }
+        ],
+        model="openai/gpt-5",
+        tools=[],
+        context=AgentContext(session_id="session.oauth"),
+    )
+
+    assert response.text == "oauth-ok"
+    assert captured["url"] == runtime_agent.OPENAI_CODEX_API_ENDPOINT
+    headers = captured["headers"]
+    assert isinstance(headers, dict)
+    assert headers["authorization"] == "Bearer oauth-access-token"
+    assert headers["ChatGPT-Account-Id"] == "acct_123"
+    assert headers["session_id"] == "session.oauth"
+    payload = captured["json"]
+    assert isinstance(payload, dict)
+    assert payload["model"] == "gpt-5.3-codex"
+    assert payload["stream"] is True
+    assert payload["store"] is False
+    assert "instructions" in payload
+
+
+def test_call_llm_with_fallback_reports_live_local_mode_when_provider_unavailable(
+    monkeypatch: pytest.MonkeyPatch, tmp_path
+) -> None:
+    agent = _build_agent(monkeypatch, tmp_path)
+
+    def fail_provider(*, messages, model, tools, context):
+        del messages, model, tools, context
+        raise RuntimeError("connection error")
+
+    monkeypatch.setattr(agent, "_call_llm_single", fail_provider)
+
+    response = agent._call_llm_with_fallback(
+        messages=[{"role": "user", "content": "in live and local"}],
+        model="gpt-5",
+        tools=[],
+        context=AgentContext(),
+    )
+
+    assert response.model == "deterministic"
+    assert "Mode status: live unavailable; local guidance available." in response.text
+    assert "I need these clarifications:" not in response.text
+    assert agent._last_deterministic_payload is not None
+    _, clarifiers, _, _ = agent._last_deterministic_payload
+    assert clarifiers == []
 
 
 def test_post_messages_rejects_non_http_proxy_urls(
@@ -197,7 +420,7 @@ def test_post_messages_rejects_non_http_proxy_urls(
     agent.config.base_url = "file:///tmp/julia-proxy"
 
     with pytest.raises(RuntimeError, match="Only http/https URLs are supported"):
-        agent._post_messages({"model": "gpt-5.4"})
+        agent._post_messages({"model": "gpt-5"})
 
 
 def test_build_prompt_includes_context_and_state(
@@ -334,6 +557,39 @@ def test_build_prompt_includes_visual_attachment_response_block(
     system_text = str(messages[0]["content"])
     assert "VISUAL_ATTACHMENT_RESPONSE_BLOCK:" in system_text
     assert "Prefer answering directly from the image content" in system_text
+
+
+def test_build_prompt_includes_workspace_and_project_instructions(
+    monkeypatch: pytest.MonkeyPatch, tmp_path
+) -> None:
+    agent = _build_agent(monkeypatch, tmp_path)
+    context = AgentContext(
+        personalization={
+            "user_profile_slice": {
+                "coding_style": {
+                    "extra_notes": "Prefer minimal diffs and preserve public APIs.",
+                }
+            },
+            "project_profile_slice": {
+                "project_conventions": {
+                    "description": "Keep checkout flows PCI-safe and avoid client-side secrets.",
+                },
+                "verification_flow": {
+                    "local_test_command": "pnpm test -- checkout",
+                },
+            },
+        }
+    )
+
+    messages = agent._build_prompt("Update the billing form", context)
+
+    system_text = str(messages[0]["content"])
+    assert "PERSONALIZATION_CONTEXT_BLOCK:" in system_text
+    assert "Workspace instructions:" in system_text
+    assert "Prefer minimal diffs and preserve public APIs." in system_text
+    assert "Project instructions:" in system_text
+    assert "Keep checkout flows PCI-safe and avoid client-side secrets." in system_text
+    assert "Preferred local verification command: pnpm test -- checkout" in system_text
 
 
 def test_call_via_proxy_retries_text_only_when_multimodal_is_rejected(

@@ -80,3 +80,120 @@ jobs:
 
       - name: Run focused hardening regression
         run: python dev/scripts/verify.py --only-focused-hardening
+
+  production-stack:
+    name: Production Stack Validation
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      FORGE_DOMAIN: forgefora.com
+      ACME_EMAIL: ci@example.com
+      WEB_BASE_URL: https://forgefora.com
+      JULIA_AUTH_OAUTH_REDIRECT_URL: https://forgefora.com/auth/callback
+      JULIA_AUTH_RESET_PASSWORD_REDIRECT_URL: https://forgefora.com/reset-password
+      NEXT_PUBLIC_GOOGLE_OAUTH_ENABLED: "false"
+      NEXT_PUBLIC_SUPABASE_URL: https://example.supabase.co
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: ci-anon-key
+      SUPABASE_URL: https://example.supabase.co
+      SUPABASE_SERVICE_ROLE_KEY: ci-service-role-key
+      FORGE_WEB_IMAGE: ghcr.io/example/forge/web:test
+      FORGE_API_IMAGE: ghcr.io/example/forge/api:test
+      FORGE_ENGINE_IMAGE: ghcr.io/example/forge/engine:test
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Validate production compose file
+        run: docker compose -f docker-compose.prod.yml config > /tmp/docker-compose.prod.rendered.yml
+
+      - name: Package immutable release bundle
+        run: |
+          cat > /tmp/release-manifest.env <<EOF
+          FORGE_WEB_IMAGE=${FORGE_WEB_IMAGE}
+          FORGE_API_IMAGE=${FORGE_API_IMAGE}
+          FORGE_ENGINE_IMAGE=${FORGE_ENGINE_IMAGE}
+          EOF
+          bash dev/deploy/package-release.sh ci-${{ github.sha }} /tmp/release-manifest.env /tmp/forge-release-ci-${{ github.sha }}.tar.gz
+          tar -tzf /tmp/forge-release-ci-${{ github.sha }}.tar.gz > /tmp/forge-release-ci-contents.txt
+
+      - name: Validate Caddyfile
+        run: |
+          docker run --rm \
+            -e ACME_EMAIL="${ACME_EMAIL}" \
+            -e FORGE_DOMAIN="${FORGE_DOMAIN}" \
+            -v "${PWD}/Caddyfile:/etc/caddy/Caddyfile:ro" \
+            caddy:2.8.4-alpine \
+            caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
+
+      - name: Build production backend image
+        run: docker build --pull --file dev/backend/Dockerfile --tag julia-api:${{ github.sha }} .
+
+      - name: Build production frontend image
+        run: |
+          docker build \
+            --pull \
+            --file dev/frontend/Dockerfile \
+            --tag julia-web:${{ github.sha }} \
+            --build-arg NEXT_PUBLIC_API_BASE_URL="https://${FORGE_DOMAIN}" \
+            --build-arg NEXT_PUBLIC_API_URL="https://${FORGE_DOMAIN}" \
+            --build-arg NEXT_PUBLIC_WS_URL="wss://${FORGE_DOMAIN}" \
+            --build-arg NEXT_PUBLIC_OPENCODE_URL="https://${FORGE_DOMAIN}/opencode" \
+            --build-arg NEXT_PUBLIC_SITE_URL="https://${FORGE_DOMAIN}" \
+            --build-arg NEXT_PUBLIC_GOOGLE_OAUTH_ENABLED="${NEXT_PUBLIC_GOOGLE_OAUTH_ENABLED}" \
+            --build-arg NEXT_PUBLIC_JULIA_DEV_MODE="false" \
+            .
+
+      - name: Build production engine image
+        run: docker build --pull --file dev/engine/Dockerfile --tag julia-engine:${{ github.sha }} .
+
+      - name: Install Trivy
+        uses: aquasecurity/setup-trivy@e07451d2e059ed86c2870430ea286b3a9e0bf241 # v0.2.6
+        with:
+          version: v0.69.3
+          cache: true
+
+      - name: Scan production backend image
+        run: trivy image --ignore-unfixed --severity HIGH,CRITICAL --scanners vuln --exit-code 1 julia-api:${{ github.sha }}
+
+      - name: Scan production frontend image
+        run: trivy image --ignore-unfixed --severity HIGH,CRITICAL --scanners vuln --exit-code 1 julia-web:${{ github.sha }}
+
+      - name: Scan production engine image
+        run: trivy image --ignore-unfixed --severity HIGH,CRITICAL --scanners vuln --exit-code 1 julia-engine:${{ github.sha }}
+
+  dependency-security:
+    name: Dependency and Security Scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Install Trivy
+        uses: aquasecurity/setup-trivy@e07451d2e059ed86c2870430ea286b3a9e0bf241 # v0.2.6
+        with:
+          version: v0.69.3
+          cache: true
+
+      - name: Scan dependencies and infrastructure definitions
+        run: trivy fs --ignore-unfixed --severity HIGH,CRITICAL --scanners vuln,misconfig --exit-code 1 .
+
+  secret-scan:
+    name: Secret Scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Install Trivy
+        uses: aquasecurity/setup-trivy@e07451d2e059ed86c2870430ea286b3a9e0bf241 # v0.2.6
+        with:
+          version: v0.69.3
+          cache: true
+
+      - name: Scan repository for secrets
+        run: trivy fs --scanners secret --exit-code 1 .

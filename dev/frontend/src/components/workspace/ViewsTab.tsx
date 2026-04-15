@@ -10,6 +10,7 @@ import {
 } from "@/lib/api";
 import {
   CORE_THEME_OPTIONS,
+  FONT_FAMILY_OPTIONS,
   FONT_SIZE_MAX,
   FONT_SIZE_MIN,
   WORKSPACE_APPEARANCE_DEFAULTS as USER_PREFERENCE_DEFAULTS,
@@ -656,12 +657,11 @@ export function ViewsTab() {
                 <label className="route-field">
                   <span className="route-label">Font family</span>
                   <select className="route-select" onChange={(event) => queuePathPatch("core.font_family", normalizeFontFamily(event.target.value))} value={fontFamily}>
-                    <option value="">System Default</option>
-                    <option value="Inter, sans-serif">Inter</option>
-                    <option value="Roboto, sans-serif">Roboto</option>
-                    <option value="Outfit, sans-serif">Outfit</option>
-                    <option value="JetBrains Mono, monospace">JetBrains Mono</option>
-                    <option value="Fira Code, monospace">Fira Code</option>
+                    {FONT_FAMILY_OPTIONS.map((option) => (
+                      <option key={option.value} value={option.value}>
+                        {option.label}
+                      </option>
+                    ))}
                   </select>
                 </label>
                 <label className="route-field">

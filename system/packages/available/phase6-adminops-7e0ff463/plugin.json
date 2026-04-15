@@ -1,0 +1,31 @@
+{
+  "id": "phase6-adminops-7e0ff463",
+  "name": "Admin Ops Package",
+  "version": "0.1.0",
+  "description": "Package used for admin Phase 6 support tooling coverage.",
+  "type": "tool",
+  "author": "71e9950a-4622-4cc1-8026-165f126c4b85",
+  "entry": "main.py",
+  "auto_install": false,
+  "removable": true,
+  "requires": [],
+  "python_requires": [],
+  "settings": {},
+  "hooks": {},
+  "overrides": {},
+  "icon": "",
+  "price_cents": 1500,
+  "currency": "usd",
+  "download_url": "",
+  "marketplace": {
+    "price_cents": 1500,
+    "currency": "usd",
+    "download_url": "",
+    "uploaded_by": "71e9950a-4622-4cc1-8026-165f126c4b85",
+    "uploaded_at": "2026-04-13T03:08:12+00:00",
+    "signature_sha256": "f378daadefb3c2a22575a4c91deb934f9d260637a02950368353e6cdef60bb44",
+    "compatibility": {
+      "min_julia_version": "0.1.0"
+    }
+  }
+}

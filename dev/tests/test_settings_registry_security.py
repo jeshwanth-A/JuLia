@@ -42,19 +42,14 @@ def test_to_legacy_falls_back_to_settings_provider_keys(
     assert legacy["netmind_api_key"] == "file-netmind-key"
 
 
-def test_codex_lb_defaults_prefer_medium_reasoning_effort(
+def test_removed_legacy_provider_settings_do_not_appear_in_legacy_payload(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.delenv("CODEX_LB_REASONING_EFFORT", raising=False)
-    monkeypatch.delenv("JULIA_CODEX_LB_REASONING_EFFORT", raising=False)
-
     payload = SettingsRegistry.default_payload()
     legacy = SettingsRegistry().to_legacy(payload)
 
-    assert (
-        SettingsRegistry.get_payload_value(
-            payload, "plugin.providers.codex_lb.reasoning_effort"
-        )
-        == "medium"
-    )
-    assert legacy["codex_lb_reasoning_effort"] == "medium"
+    assert SettingsRegistry.get_payload_value(payload, "plugin.providers.active") == [
+        "openai",
+        "nvidia_nim",
+    ]
+    assert not any(key.startswith("codex_") for key in legacy)

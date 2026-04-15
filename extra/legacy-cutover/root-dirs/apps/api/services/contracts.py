@@ -157,14 +157,24 @@ class ConnectorServicePort(Protocol):
 
 
 class ModelServicePort(Protocol):
-    def list_models(self) -> Dict[str, Any]: ...
+    def list_models(self, *, user_id: str | None = None) -> Dict[str, Any]: ...
 
-    def get_model(self, model_id: str) -> Dict[str, Any]: ...
+    def get_model(self, model_id: str, *, user_id: str | None = None) -> Dict[str, Any]: ...
 
-    def get_mesh(self, model_id: str, tolerance: float = 0.1) -> Dict[str, Any]: ...
+    def get_mesh(
+        self,
+        model_id: str,
+        tolerance: float = 0.1,
+        *,
+        user_id: str | None = None,
+    ) -> Dict[str, Any]: ...
 
     def update_params(
-        self, model_id: str, params: Dict[str, Any]
+        self,
+        model_id: str,
+        params: Dict[str, Any],
+        *,
+        user_id: str | None = None,
     ) -> Dict[str, Any]: ...
 
     def export_model(
@@ -172,37 +182,85 @@ class ModelServicePort(Protocol):
         model_id: str,
         export_format: str,
         filename: str | None = None,
+        *,
+        user_id: str | None = None,
     ) -> Dict[str, Any]: ...
 
-    def resolve_export_file(self, model_id: str, file_name: str) -> Path: ...
+    def resolve_export_file(
+        self,
+        model_id: str,
+        file_name: str,
+        *,
+        user_id: str | None = None,
+    ) -> Path: ...
 
-    def snapshot(self, model_id: str) -> Dict[str, Any]: ...
+    def snapshot(self, model_id: str, *, user_id: str | None = None) -> Dict[str, Any]: ...
 
 
 class PluginServicePort(Protocol):
-    def list_plugins(self) -> Dict[str, Any]: ...
+    def list_plugins(self, *, user_id: str | None = None) -> Dict[str, Any]: ...
 
-    def get_plugin(self, plugin_id: str) -> Dict[str, Any]: ...
-
-    def install_plugin(self, plugin_id: str) -> Dict[str, Any]: ...
-
-    def uninstall_plugin(self, plugin_id: str) -> Dict[str, Any]: ...
-
-    def enable_plugin(self, plugin_id: str) -> Dict[str, Any]: ...
-
-    def disable_plugin(self, plugin_id: str) -> Dict[str, Any]: ...
-
-    def rollback_plugin(
-        self, plugin_id: str, version: str | None = None
+    def get_plugin(
+        self,
+        plugin_id: str,
+        *,
+        user_id: str | None = None,
     ) -> Dict[str, Any]: ...
 
-    def marketplace(self, page: int = 1, per_page: int = 20) -> Dict[str, Any]: ...
+    def install_plugin(
+        self,
+        plugin_id: str,
+        *,
+        user_id: str | None = None,
+    ) -> Dict[str, Any]: ...
+
+    def uninstall_plugin(
+        self,
+        plugin_id: str,
+        *,
+        user_id: str | None = None,
+    ) -> Dict[str, Any]: ...
+
+    def enable_plugin(
+        self,
+        plugin_id: str,
+        *,
+        user_id: str | None = None,
+    ) -> Dict[str, Any]: ...
+
+    def disable_plugin(
+        self,
+        plugin_id: str,
+        *,
+        user_id: str | None = None,
+    ) -> Dict[str, Any]: ...
+
+    def rollback_plugin(
+        self,
+        plugin_id: str,
+        version: str | None = None,
+        *,
+        user_id: str | None = None,
+    ) -> Dict[str, Any]: ...
+
+    def marketplace(
+        self,
+        page: int = 1,
+        per_page: int = 20,
+        *,
+        user_id: str | None = None,
+    ) -> Dict[str, Any]: ...
 
     def upload_plugin(
         self, user_id: str, payload: Dict[str, Any]
     ) -> Dict[str, Any]: ...
 
-    def apply_preset(self, preset_id: str) -> Dict[str, Any]: ...
+    def apply_preset(
+        self,
+        preset_id: str,
+        *,
+        user_id: str | None = None,
+    ) -> Dict[str, Any]: ...
 
 
 class PackageServicePort(PluginServicePort, Protocol):
@@ -295,14 +353,25 @@ class SettingsServicePort(Protocol):
 
 
 class ToolsServicePort(Protocol):
-    def list_tools(self, *, project_id: str | None = None) -> Dict[str, Any]: ...
+    def list_tools(
+        self,
+        *,
+        user_id: str | None = None,
+        project_id: str | None = None,
+    ) -> Dict[str, Any]: ...
 
-    def list_tool_schemas(self, *, project_id: str | None = None) -> Dict[str, Any]: ...
+    def list_tool_schemas(
+        self,
+        *,
+        user_id: str | None = None,
+        project_id: str | None = None,
+    ) -> Dict[str, Any]: ...
 
     def create_tool(
         self,
         payload: Dict[str, Any] | None = None,
         *,
+        user_id: str | None = None,
         project_id: str | None = None,
         audit_actor: str = "user",
     ) -> Dict[str, Any]: ...
@@ -313,6 +382,7 @@ class ToolsServicePort(Protocol):
         *,
         enabled: bool | None = None,
         parameters: Dict[str, Any] | None = None,
+        user_id: str | None = None,
         project_id: str | None = None,
         audit_actor: str = "user",
     ) -> Dict[str, Any]: ...
@@ -321,6 +391,7 @@ class ToolsServicePort(Protocol):
         self,
         tool_id: str,
         *,
+        user_id: str | None = None,
         project_id: str | None = None,
         audit_actor: str = "user",
     ) -> Dict[str, Any]: ...
@@ -333,6 +404,7 @@ class VisionsServicePort(Protocol):
         limit: int = 50,
         kind: str | None = None,
         favorite: bool | None = None,
+        user_id: str | None = None,
         project_id: str | None = None,
     ) -> Dict[str, Any]: ...
 
@@ -340,6 +412,7 @@ class VisionsServicePort(Protocol):
         self,
         vision_id: str,
         *,
+        user_id: str | None = None,
         project_id: str | None = None,
     ) -> Dict[str, Any]: ...
 
@@ -347,6 +420,7 @@ class VisionsServicePort(Protocol):
         self,
         payload: Dict[str, Any] | None = None,
         *,
+        user_id: str | None = None,
         project_id: str | None = None,
         audit_actor: str = "user",
     ) -> Dict[str, Any]: ...
@@ -356,6 +430,7 @@ class VisionsServicePort(Protocol):
         vision_id: str,
         updates: Dict[str, Any],
         *,
+        user_id: str | None = None,
         project_id: str | None = None,
         audit_actor: str = "user",
     ) -> Dict[str, Any]: ...
@@ -365,11 +440,17 @@ class VisionsServicePort(Protocol):
         vision_id: str,
         *,
         delete_file: bool = True,
+        user_id: str | None = None,
         project_id: str | None = None,
         audit_actor: str = "user",
     ) -> Dict[str, Any]: ...
 
-    def promote_item(self, payload: Dict[str, Any] | None = None) -> Dict[str, Any]: ...
+    def promote_item(
+        self,
+        payload: Dict[str, Any] | None = None,
+        *,
+        user_id: str | None = None,
+    ) -> Dict[str, Any]: ...
 
 
 class ItemsServicePort(Protocol):
@@ -379,36 +460,86 @@ class ItemsServicePort(Protocol):
         limit: int = 50,
         kind: str | None = None,
         session_id: str | None = None,
+        user_id: str | None = None,
         project_id: str | None = None,
     ) -> Dict[str, Any]: ...
 
-    def create_item(self, payload: Dict[str, Any] | None = None) -> Dict[str, Any]: ...
+    def get_item(
+        self,
+        item_id: str,
+        *,
+        user_id: str | None = None,
+        project_id: str | None = None,
+    ) -> Dict[str, Any]: ...
+
+    def create_item(
+        self,
+        payload: Dict[str, Any] | None = None,
+        *,
+        user_id: str | None = None,
+    ) -> Dict[str, Any]: ...
 
     def delete_item(
         self,
         item_id: str,
         *,
+        user_id: str | None = None,
         project_id: str | None = None,
     ) -> Dict[str, Any]: ...
 
 
 class RuntimeBackboneServicePort(Protocol):
-    def get_capability_matrix(self) -> Dict[str, Any]: ...
+    def get_capability_matrix(
+        self,
+        *,
+        user_id: str | None = None,
+        project_id: str | None = None,
+    ) -> Dict[str, Any]: ...
 
-    def get_confirmation_policy(self) -> Dict[str, Any]: ...
+    def get_confirmation_policy(
+        self,
+        *,
+        user_id: str | None = None,
+        project_id: str | None = None,
+    ) -> Dict[str, Any]: ...
 
-    def get_view_state(self) -> Dict[str, Any]: ...
+    def get_view_state(
+        self,
+        *,
+        user_id: str | None = None,
+        project_id: str | None = None,
+    ) -> Dict[str, Any]: ...
 
-    def update_view_state(self, payload: Dict[str, Any]) -> Dict[str, Any]: ...
+    def update_view_state(
+        self,
+        payload: Dict[str, Any],
+        *,
+        user_id: str | None = None,
+        project_id: str | None = None,
+    ) -> Dict[str, Any]: ...
 
-    def list_saved_views(self, *, limit: int = 50) -> Dict[str, Any]: ...
+    def list_saved_views(
+        self,
+        *,
+        limit: int = 50,
+        user_id: str | None = None,
+        project_id: str | None = None,
+    ) -> Dict[str, Any]: ...
 
-    def get_saved_view(self, view_id: str) -> Dict[str, Any]: ...
+    def get_saved_view(
+        self,
+        view_id: str,
+        *,
+        user_id: str | None = None,
+        project_id: str | None = None,
+    ) -> Dict[str, Any]: ...
 
     def save_view(
         self,
         payload: Dict[str, Any] | None = None,
         *,
+        user_id: str | None = None,
+        project_id: str | None = None,
         audit_actor: str = "user",
     ) -> Dict[str, Any]: ...
 
@@ -417,6 +548,8 @@ class RuntimeBackboneServicePort(Protocol):
         view_id: str,
         payload: Dict[str, Any] | None = None,
         *,
+        user_id: str | None = None,
+        project_id: str | None = None,
         audit_actor: str = "user",
     ) -> Dict[str, Any]: ...
 
@@ -424,10 +557,18 @@ class RuntimeBackboneServicePort(Protocol):
         self,
         view_id: str,
         *,
+        user_id: str | None = None,
+        project_id: str | None = None,
         audit_actor: str = "user",
     ) -> Dict[str, Any]: ...
 
-    def apply_saved_view(self, view_id: str) -> Dict[str, Any]: ...
+    def apply_saved_view(
+        self,
+        view_id: str,
+        *,
+        user_id: str | None = None,
+        project_id: str | None = None,
+    ) -> Dict[str, Any]: ...
 
     def list_files(
         self,
@@ -435,20 +576,59 @@ class RuntimeBackboneServicePort(Protocol):
         limit: int = 50,
         role: str | None = None,
         favorite: bool | None = None,
+        user_id: str | None = None,
+        project_id: str | None = None,
     ) -> Dict[str, Any]: ...
 
-    def get_file(self, file_id: str) -> Dict[str, Any]: ...
+    def create_file(
+        self,
+        payload: Dict[str, Any] | None = None,
+        *,
+        user_id: str | None = None,
+        project_id: str | None = None,
+    ) -> Dict[str, Any]: ...
 
-    def update_file(self, file_id: str, updates: Dict[str, Any]) -> Dict[str, Any]: ...
+    def get_file(
+        self,
+        file_id: str,
+        *,
+        user_id: str | None = None,
+        project_id: str | None = None,
+    ) -> Dict[str, Any]: ...
+
+    def update_file(
+        self,
+        file_id: str,
+        updates: Dict[str, Any],
+        *,
+        user_id: str | None = None,
+        project_id: str | None = None,
+    ) -> Dict[str, Any]: ...
 
     def delete_file(
-        self, file_id: str, *, delete_file: bool = True
+        self,
+        file_id: str,
+        *,
+        delete_file: bool = True,
+        user_id: str | None = None,
+        project_id: str | None = None,
+    ) -> Dict[str, Any]: ...
+
+    def transfer_file(
+        self,
+        file_id: str,
+        payload: Dict[str, Any] | None = None,
+        *,
+        user_id: str | None = None,
     ) -> Dict[str, Any]: ...
 
     def promote_file_to_vision(
         self,
         file_id: str,
         payload: Dict[str, Any] | None = None,
+        *,
+        user_id: str | None = None,
+        project_id: str | None = None,
     ) -> Dict[str, Any]: ...
 
     def list_action_logs(
@@ -458,20 +638,42 @@ class RuntimeBackboneServicePort(Protocol):
         tool_name: str | None = None,
         status: str | None = None,
         job_id: str | None = None,
+        user_id: str | None = None,
+        project_id: str | None = None,
     ) -> Dict[str, Any]: ...
 
-    def get_action_log(self, action_id: str) -> Dict[str, Any]: ...
+    def get_action_log(
+        self,
+        action_id: str,
+        *,
+        user_id: str | None = None,
+        project_id: str | None = None,
+    ) -> Dict[str, Any]: ...
 
     def approve_action_log(
         self,
         action_id: str,
         *,
         approved: bool = True,
+        user_id: str | None = None,
+        project_id: str | None = None,
     ) -> Dict[str, Any]: ...
 
-    def list_job_checkpoints(self, job_id: str) -> Dict[str, Any]: ...
+    def list_job_checkpoints(
+        self,
+        job_id: str,
+        *,
+        user_id: str | None = None,
+        project_id: str | None = None,
+    ) -> Dict[str, Any]: ...
 
-    def get_job_checkpoint(self, checkpoint_id: str) -> Dict[str, Any]: ...
+    def get_job_checkpoint(
+        self,
+        checkpoint_id: str,
+        *,
+        user_id: str | None = None,
+        project_id: str | None = None,
+    ) -> Dict[str, Any]: ...
 
     def list_work_items(
         self,
@@ -479,9 +681,34 @@ class RuntimeBackboneServicePort(Protocol):
         limit: int = 50,
         status: str | None = None,
         kind: str | None = None,
+        user_id: str | None = None,
+        project_id: str | None = None,
     ) -> Dict[str, Any]: ...
 
-    def get_work_item(self, work_item_id: str) -> Dict[str, Any]: ...
+    def get_work_item(
+        self,
+        work_item_id: str,
+        *,
+        user_id: str | None = None,
+        project_id: str | None = None,
+    ) -> Dict[str, Any]: ...
+
+    def update_work_item(
+        self,
+        work_item_id: str,
+        updates: Dict[str, Any],
+        *,
+        user_id: str | None = None,
+        project_id: str | None = None,
+    ) -> Dict[str, Any]: ...
+
+    def delete_work_item(
+        self,
+        work_item_id: str,
+        *,
+        user_id: str | None = None,
+        project_id: str | None = None,
+    ) -> Dict[str, Any]: ...
 
     def list_visions(
         self,
@@ -489,16 +716,33 @@ class RuntimeBackboneServicePort(Protocol):
         limit: int = 50,
         kind: str | None = None,
         favorite: bool | None = None,
+        user_id: str | None = None,
+        project_id: str | None = None,
     ) -> Dict[str, Any]: ...
 
-    def get_vision(self, vision_id: str) -> Dict[str, Any]: ...
+    def get_vision(
+        self,
+        vision_id: str,
+        *,
+        user_id: str | None = None,
+        project_id: str | None = None,
+    ) -> Dict[str, Any]: ...
 
     def create_vision(
-        self, payload: Dict[str, Any] | None = None
+        self,
+        payload: Dict[str, Any] | None = None,
+        *,
+        user_id: str | None = None,
+        project_id: str | None = None,
     ) -> Dict[str, Any]: ...
 
     def update_vision(
-        self, vision_id: str, updates: Dict[str, Any]
+        self,
+        vision_id: str,
+        updates: Dict[str, Any],
+        *,
+        user_id: str | None = None,
+        project_id: str | None = None,
     ) -> Dict[str, Any]: ...
 
     def delete_vision(
@@ -506,6 +750,8 @@ class RuntimeBackboneServicePort(Protocol):
         vision_id: str,
         *,
         delete_file: bool = True,
+        user_id: str | None = None,
+        project_id: str | None = None,
     ) -> Dict[str, Any]: ...
 
 
@@ -518,6 +764,7 @@ class TestServicePort(Protocol):
         parameters: Dict[str, Any] | None = None,
         compute: str | None = None,
         model_id: str | None = None,
+        user_id: str | None = None,
     ) -> Dict[str, Any]: ...
 
     def run_custom_test(
@@ -528,9 +775,17 @@ class TestServicePort(Protocol):
         model_data: str = "bbox",
         compute: str | None = None,
         model_id: str | None = None,
+        user_id: str | None = None,
+        trusted_execution: bool = False,
     ) -> Dict[str, Any]: ...
 
-    def list_results(self, limit: int = 50) -> Dict[str, Any]: ...
+    def list_results(
+        self,
+        limit: int = 50,
+        *,
+        user_id: str,
+        is_admin: bool = False,
+    ) -> Dict[str, Any]: ...
 
 
 class ComputeServicePort(Protocol):
@@ -543,6 +798,7 @@ class ComputeServicePort(Protocol):
         parameters: Dict[str, Any] | None = None,
         compute: str | None = None,
         model_id: str | None = None,
+        user_id: str | None = None,
     ) -> Dict[str, Any]: ...
 
     def run_custom_test(
@@ -554,11 +810,14 @@ class ComputeServicePort(Protocol):
         model_data: str = "bbox",
         compute: str | None = None,
         model_id: str | None = None,
+        user_id: str | None = None,
+        trusted_execution: bool = False,
     ) -> Dict[str, Any]: ...
 
     def submit_test_job(
         self,
         *,
+        user_id: str,
         test_id: str,
         parameters: Dict[str, Any] | None = None,
         compute: str | None = None,
@@ -568,17 +827,20 @@ class ComputeServicePort(Protocol):
     def submit_custom_test_job(
         self,
         *,
+        user_id: str,
         code: str,
         name: str = "Custom Test",
         parameters: Dict[str, Any] | None = None,
         model_data: str = "bbox",
         compute: str | None = None,
         model_id: str | None = None,
+        trusted_execution: bool = False,
     ) -> Dict[str, Any]: ...
 
     def submit_simulation_job(
         self,
         *,
+        user_id: str,
         name: str,
         content: str,
         view_state: Dict[str, Any] | None = None,
@@ -587,27 +849,79 @@ class ComputeServicePort(Protocol):
         model_id: str | None = None,
     ) -> Dict[str, Any]: ...
 
-    def get_job(self, job_id: str) -> Dict[str, Any]: ...
+    def get_job(
+        self,
+        job_id: str,
+        *,
+        user_id: str,
+        is_admin: bool = False,
+    ) -> Dict[str, Any]: ...
 
-    def list_jobs(self, limit: int = 50) -> Dict[str, Any]: ...
+    def list_jobs(
+        self,
+        limit: int = 50,
+        *,
+        user_id: str,
+        is_admin: bool = False,
+    ) -> Dict[str, Any]: ...
 
-    def list_history(self, limit: int = 100) -> Dict[str, Any]: ...
+    def list_history(
+        self,
+        limit: int = 100,
+        *,
+        user_id: str,
+        is_admin: bool = False,
+    ) -> Dict[str, Any]: ...
 
-    def list_checkpoints(self, job_id: str) -> Dict[str, Any]: ...
+    def list_checkpoints(
+        self,
+        job_id: str,
+        *,
+        user_id: str,
+        is_admin: bool = False,
+    ) -> Dict[str, Any]: ...
 
-    def cancel_job(self, job_id: str) -> Dict[str, Any]: ...
+    def cancel_job(
+        self,
+        job_id: str,
+        *,
+        user_id: str,
+        is_admin: bool = False,
+    ) -> Dict[str, Any]: ...
 
-    def pause_job(self, job_id: str) -> Dict[str, Any]: ...
+    def pause_job(
+        self,
+        job_id: str,
+        *,
+        user_id: str,
+        is_admin: bool = False,
+    ) -> Dict[str, Any]: ...
 
     def resume_job(
         self,
         job_id: str,
         checkpoint_id: str | None = None,
+        *,
+        user_id: str,
+        is_admin: bool = False,
     ) -> Dict[str, Any]: ...
 
-    def restore_checkpoint(self, job_id: str, checkpoint_id: str) -> Dict[str, Any]: ...
+    def restore_checkpoint(
+        self,
+        job_id: str,
+        checkpoint_id: str,
+        *,
+        user_id: str,
+        is_admin: bool = False,
+    ) -> Dict[str, Any]: ...
 
-    def retry_job(self, job_id: str) -> Dict[str, Any]: ...
+    def retry_job(
+        self,
+        job_id: str,
+        *,
+        user_id: str,
+        is_admin: bool = False,
+    ) -> Dict[str, Any]: ...
 
 
 class BillingServicePort(Protocol):
@@ -616,6 +930,14 @@ class BillingServicePort(Protocol):
     def start_subscription(self, user_id: str, plan_id: str) -> Dict[str, Any]: ...
 
     def cancel_subscription(self, user_id: str) -> Dict[str, Any]: ...
+
+    def get_seller_onboarding(self, user_id: str) -> Dict[str, Any]: ...
+
+    def create_seller_onboarding(self, user_id: str) -> Dict[str, Any]: ...
+
+    def process_webhook(
+        self, *, payload: bytes, signature: str | None
+    ) -> Dict[str, Any]: ...
 
     def create_plugin_checkout(
         self,
@@ -1094,6 +1416,31 @@ class PersonalizationServicePort(Protocol):
         session_overrides and returns the serialised TurnInjectionPayload.
         The return value is ephemeral and must not be stored.
         """
+        ...
+
+    def list_scoped_memory(
+        self,
+        user_id: str,
+        *,
+        scope: str = "conversation",
+        project_id: str = "",
+        session_id: str = "",
+        include_inherited: bool = False,
+        limit: int = 50,
+    ) -> Dict[str, Any]:
+        """List durable scoped memory records."""
+        ...
+
+    def create_scoped_memory(
+        self,
+        user_id: str,
+        payload: Dict[str, Any],
+    ) -> Dict[str, Any]:
+        """Create one durable scoped memory record."""
+        ...
+
+    def delete_scoped_memory(self, user_id: str, memory_id: str) -> Dict[str, Any]:
+        """Delete one durable scoped memory record."""
         ...
 
     # ------------------------------------------------------------------

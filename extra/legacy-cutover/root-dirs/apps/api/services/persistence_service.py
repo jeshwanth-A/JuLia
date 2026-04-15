@@ -47,8 +47,22 @@ _LOCAL_USAGE_METERING_EVENTS: Dict[str, Dict[str, Dict[str, Any]]] = {}
 _LOCAL_ABUSE_ENFORCEMENT_STATES: Dict[str, Dict[str, Any]] = {}
 _LOCAL_PROJECT_SETTINGS: Dict[str, Dict[str, Any]] = {}
 _LOCAL_PROJECT_BUDGET_POLICIES: Dict[str, Dict[str, Any]] = {}
+_LOCAL_SCOPED_MEMORY_RECORDS: Dict[str, Dict[str, Dict[str, Any]]] = {}
 _LOCAL_PROVIDER_USAGE_ESTIMATES: Dict[str, Dict[str, Dict[str, Any]]] = {}
 _LOCAL_ENTITLEMENTS: Dict[str, Dict[str, Dict[str, Any]]] = {}
+_LOCAL_SELLER_PROFILES: Dict[str, Dict[str, Any]] = {}
+_LOCAL_SELLER_STRIPE_ACCOUNTS: Dict[str, Dict[str, Any]] = {}
+_LOCAL_PACKAGE_SUBMISSIONS: Dict[str, Dict[str, Any]] = {}
+_LOCAL_MARKETPLACE_ORDERS: Dict[str, Dict[str, Any]] = {}
+_LOCAL_MARKETPLACE_REVIEWS: Dict[str, Dict[str, Any]] = {}
+_LOCAL_PAYOUT_LEDGER_ENTRIES: Dict[str, Dict[str, Any]] = {}
+_LOCAL_PAYMENT_EVENTS: Dict[str, Dict[str, Dict[str, Any]]] = {}
+_LOCAL_REFUND_CASES: Dict[str, Dict[str, Any]] = {}
+_LOCAL_DISPUTE_CASES: Dict[str, Dict[str, Any]] = {}
+_LOCAL_REVIEW_REPORTS: Dict[str, Dict[str, Any]] = {}
+_LOCAL_FINANCE_RECONCILIATION_RUNS: Dict[str, Dict[str, Any]] = {}
+_LOCAL_MARKETPLACE_AUDIT_EVENTS: Dict[str, Dict[str, Any]] = {}
+_LOCAL_MARKETPLACE_NOTIFICATION_EVENTS: Dict[str, Dict[str, Any]] = {}
 _LOCAL_STATE_PATH: Path | None = None
 _LOCAL_STATE_LOADED = False
 
@@ -102,6 +116,39 @@ def _string_list(value: Any) -> List[str]:
     if not isinstance(value, list):
         return []
     return [str(item).strip() for item in value if str(item).strip()]
+
+
+def _normalize_memory_scope(value: Any) -> str:
+    token = str(value or "").strip().lower()
+    if token in {"workspace", "project", "conversation"}:
+        return token
+    return "conversation"
+
+
+def _scope_rank(value: Any) -> int:
+    token = _normalize_memory_scope(value)
+    if token == "conversation":
+        return 0
+    if token == "project":
+        return 1
+    return 2
+
+
+def _normalize_scoped_memory_record(value: Any) -> Dict[str, Any]:
+    payload = _json_object(value)
+    return {
+        "id": str(payload.get("id") or uuid.uuid4().hex).strip() or uuid.uuid4().hex,
+        "user_id": str(payload.get("user_id") or "").strip(),
+        "scope": _normalize_memory_scope(payload.get("scope")),
+        "project_id": str(payload.get("project_id") or "").strip() or None,
+        "session_id": str(payload.get("session_id") or "").strip() or None,
+        "text": str(payload.get("text") or "").strip(),
+        "source": str(payload.get("source") or "pinned").strip() or "pinned",
+        "anchor_message_id": str(payload.get("anchor_message_id") or "").strip() or None,
+        "metadata": _json_object(payload.get("metadata")),
+        "created_at": str(payload.get("created_at") or _utc_now()).strip() or _utc_now(),
+        "updated_at": str(payload.get("updated_at") or _utc_now()).strip() or _utc_now(),
+    }
 
 
 def _is_missing_supabase_table_error(exc: Exception, table_name: str) -> bool:
@@ -376,8 +423,24 @@ def _local_state_payload() -> Dict[str, Any]:
         "abuse_enforcement_states": deepcopy(_LOCAL_ABUSE_ENFORCEMENT_STATES),
         "project_settings": deepcopy(_LOCAL_PROJECT_SETTINGS),
         "project_budget_policies": deepcopy(_LOCAL_PROJECT_BUDGET_POLICIES),
+        "scoped_memory_records": deepcopy(_LOCAL_SCOPED_MEMORY_RECORDS),
         "provider_usage_estimates": deepcopy(_LOCAL_PROVIDER_USAGE_ESTIMATES),
         "entitlements": deepcopy(_LOCAL_ENTITLEMENTS),
+        "seller_profiles": deepcopy(_LOCAL_SELLER_PROFILES),
+        "seller_stripe_accounts": deepcopy(_LOCAL_SELLER_STRIPE_ACCOUNTS),
+        "package_submissions": deepcopy(_LOCAL_PACKAGE_SUBMISSIONS),
+        "marketplace_orders": deepcopy(_LOCAL_MARKETPLACE_ORDERS),
+        "marketplace_reviews": deepcopy(_LOCAL_MARKETPLACE_REVIEWS),
+        "payout_ledger_entries": deepcopy(_LOCAL_PAYOUT_LEDGER_ENTRIES),
+        "payment_events": deepcopy(_LOCAL_PAYMENT_EVENTS),
+        "refund_cases": deepcopy(_LOCAL_REFUND_CASES),
+        "dispute_cases": deepcopy(_LOCAL_DISPUTE_CASES),
+        "review_reports": deepcopy(_LOCAL_REVIEW_REPORTS),
+        "finance_reconciliation_runs": deepcopy(_LOCAL_FINANCE_RECONCILIATION_RUNS),
+        "marketplace_audit_events": deepcopy(_LOCAL_MARKETPLACE_AUDIT_EVENTS),
+        "marketplace_notification_events": deepcopy(
+            _LOCAL_MARKETPLACE_NOTIFICATION_EVENTS
+        ),
     }
 
 
@@ -448,12 +511,58 @@ def _apply_local_state_payload(payload: Dict[str, Any]) -> None:
     _LOCAL_PROJECT_BUDGET_POLICIES.update(
         _flat_object_map(payload.get("project_budget_policies"))
     )
+    _LOCAL_SCOPED_MEMORY_RECORDS.clear()
+    _LOCAL_SCOPED_MEMORY_RECORDS.update(
+        _nested_object_map(payload.get("scoped_memory_records"))
+    )
     _LOCAL_PROVIDER_USAGE_ESTIMATES.clear()
     _LOCAL_PROVIDER_USAGE_ESTIMATES.update(
         _nested_object_map(payload.get("provider_usage_estimates"))
     )
     _LOCAL_ENTITLEMENTS.clear()
     _LOCAL_ENTITLEMENTS.update(_nested_object_map(payload.get("entitlements")))
+    _LOCAL_SELLER_PROFILES.clear()
+    _LOCAL_SELLER_PROFILES.update(_flat_object_map(payload.get("seller_profiles")))
+    _LOCAL_SELLER_STRIPE_ACCOUNTS.clear()
+    _LOCAL_SELLER_STRIPE_ACCOUNTS.update(
+        _flat_object_map(payload.get("seller_stripe_accounts"))
+    )
+    _LOCAL_PACKAGE_SUBMISSIONS.clear()
+    _LOCAL_PACKAGE_SUBMISSIONS.update(
+        _flat_object_map(payload.get("package_submissions"))
+    )
+    _LOCAL_MARKETPLACE_ORDERS.clear()
+    _LOCAL_MARKETPLACE_ORDERS.update(
+        _flat_object_map(payload.get("marketplace_orders"))
+    )
+    _LOCAL_MARKETPLACE_REVIEWS.clear()
+    _LOCAL_MARKETPLACE_REVIEWS.update(
+        _flat_object_map(payload.get("marketplace_reviews"))
+    )
+    _LOCAL_PAYOUT_LEDGER_ENTRIES.clear()
+    _LOCAL_PAYOUT_LEDGER_ENTRIES.update(
+        _flat_object_map(payload.get("payout_ledger_entries"))
+    )
+    _LOCAL_PAYMENT_EVENTS.clear()
+    _LOCAL_PAYMENT_EVENTS.update(_nested_object_map(payload.get("payment_events")))
+    _LOCAL_REFUND_CASES.clear()
+    _LOCAL_REFUND_CASES.update(_flat_object_map(payload.get("refund_cases")))
+    _LOCAL_DISPUTE_CASES.clear()
+    _LOCAL_DISPUTE_CASES.update(_flat_object_map(payload.get("dispute_cases")))
+    _LOCAL_REVIEW_REPORTS.clear()
+    _LOCAL_REVIEW_REPORTS.update(_flat_object_map(payload.get("review_reports")))
+    _LOCAL_FINANCE_RECONCILIATION_RUNS.clear()
+    _LOCAL_FINANCE_RECONCILIATION_RUNS.update(
+        _flat_object_map(payload.get("finance_reconciliation_runs"))
+    )
+    _LOCAL_MARKETPLACE_AUDIT_EVENTS.clear()
+    _LOCAL_MARKETPLACE_AUDIT_EVENTS.update(
+        _flat_object_map(payload.get("marketplace_audit_events"))
+    )
+    _LOCAL_MARKETPLACE_NOTIFICATION_EVENTS.clear()
+    _LOCAL_MARKETPLACE_NOTIFICATION_EVENTS.update(
+        _flat_object_map(payload.get("marketplace_notification_events"))
+    )
     _ensure_local_account_defaults()
 
 
@@ -507,8 +616,22 @@ def clear_local_persistence_state() -> None:
         _LOCAL_ABUSE_ENFORCEMENT_STATES.clear()
         _LOCAL_PROJECT_SETTINGS.clear()
         _LOCAL_PROJECT_BUDGET_POLICIES.clear()
+        _LOCAL_SCOPED_MEMORY_RECORDS.clear()
         _LOCAL_PROVIDER_USAGE_ESTIMATES.clear()
         _LOCAL_ENTITLEMENTS.clear()
+        _LOCAL_SELLER_PROFILES.clear()
+        _LOCAL_SELLER_STRIPE_ACCOUNTS.clear()
+        _LOCAL_PACKAGE_SUBMISSIONS.clear()
+        _LOCAL_MARKETPLACE_ORDERS.clear()
+        _LOCAL_MARKETPLACE_REVIEWS.clear()
+        _LOCAL_PAYOUT_LEDGER_ENTRIES.clear()
+        _LOCAL_PAYMENT_EVENTS.clear()
+        _LOCAL_REFUND_CASES.clear()
+        _LOCAL_DISPUTE_CASES.clear()
+        _LOCAL_REVIEW_REPORTS.clear()
+        _LOCAL_FINANCE_RECONCILIATION_RUNS.clear()
+        _LOCAL_MARKETPLACE_AUDIT_EVENTS.clear()
+        _LOCAL_MARKETPLACE_NOTIFICATION_EVENTS.clear()
         _LOCAL_STATE_LOADED = False
         _LOCAL_STATE_PATH = None
 
@@ -601,6 +724,11 @@ def _normalize_project(row: Dict[str, Any]) -> Dict[str, Any]:
     }
 
 
+def _shadow_listing_id(listing_id: str) -> str:
+    token = str(listing_id or "").strip()
+    return f"shadow-{token}" if token else "shadow-unknown"
+
+
 def _normalize_conversation(row: Dict[str, Any]) -> Dict[str, Any]:
     return {
         "id": str(row.get("id", "")),
@@ -618,8 +746,17 @@ def _normalize_marketplace_item(row: Dict[str, Any]) -> Dict[str, Any]:
         price = max(0, int(price_raw or 0))
     except (TypeError, ValueError):
         price = 0
+    version_history = row.get("version_history")
+    submission = _json_object(row.get("submission"))
+    review_summary = _json_object(row.get("review_summary"))
     return {
         "plugin_id": str(row.get("plugin_id", "")).strip(),
+        "name": str(row.get("name", "")).strip(),
+        "description": str(row.get("description", "")).strip(),
+        "version": str(row.get("version", "")).strip(),
+        "type": str(row.get("type", "")).strip(),
+        "entry": str(row.get("entry", "")).strip(),
+        "author": str(row.get("author", "")).strip(),
         "price_cents": price,
         "currency": str(row.get("currency", "usd")).strip().lower() or "usd",
         "download_url": str(row.get("download_url", "")).strip(),
@@ -627,6 +764,41 @@ def _normalize_marketplace_item(row: Dict[str, Any]) -> Dict[str, Any]:
         "uploaded_at": str(row.get("uploaded_at", "")).strip(),
         "signature_sha256": str(row.get("signature_sha256", "")).strip().lower(),
         "compatibility": _json_object(row.get("compatibility")),
+        "visibility": str(row.get("visibility", "private")).strip().lower()
+        or "private",
+        "approval_state": str(row.get("approval_state", "draft")).strip().lower()
+        or "draft",
+        "seller_user_id": str(row.get("seller_user_id", "")).strip(),
+        "seller_display_name": str(row.get("seller_display_name", "")).strip(),
+        "finance_state": _json_object(row.get("finance_state"))
+        or {"platform_fee_bps": 500},
+        "moderation_state": _json_object(row.get("moderation_state"))
+        or {"state": "draft"},
+        "submission": {
+            "id": str(submission.get("id", "")).strip(),
+            "status": str(submission.get("status", "draft")).strip().lower()
+            or "draft",
+            "appeal_state": str(submission.get("appeal_state", "")).strip().lower(),
+            "submitted_at": str(submission.get("submitted_at", "")).strip(),
+            "reviewed_at": str(submission.get("reviewed_at", "")).strip(),
+            "reason": str(submission.get("reason", "")).strip(),
+            "decisions": [
+                _json_object(item)
+                for item in (
+                    submission.get("decisions")
+                    if isinstance(submission.get("decisions"), list)
+                    else []
+                )
+            ],
+        },
+        "version_history": [
+            _json_object(item)
+            for item in (version_history if isinstance(version_history, list) else [])
+        ],
+        "review_summary": {
+            "count": int(review_summary.get("count", 0) or 0),
+            "average_rating": review_summary.get("average_rating"),
+        },
     }
 
 
@@ -822,6 +994,36 @@ class PersistenceService:
         if not rows:
             raise KeyError(f"Unknown project '{token}'")
         return _normalize_project(rows[0])
+
+    def find_project_owner(self, project_id: str) -> str | None:
+        token = str(project_id).strip()
+        if not token:
+            raise ValueError("project_id is required.")
+
+        if self._client is None:
+            with _LOCAL_LOCK:
+                for user_id, projects in _LOCAL_PROJECTS.items():
+                    if token in projects:
+                        owner_id = str(user_id).strip()
+                        return owner_id or None
+                return None
+
+        try:
+            response = (
+                self._client.table("projects")
+                .select("user_id")
+                .eq("id", token)
+                .limit(1)
+                .execute()
+            )
+        except Exception as exc:
+            raise RuntimeError(f"Failed to resolve project owner: {exc}") from exc
+
+        rows = response.data or []
+        if not rows:
+            return None
+        owner_id = str(rows[0].get("user_id", "")).strip()
+        return owner_id or None
 
     def update_project(
         self,
@@ -1624,6 +1826,35 @@ class PersistenceService:
 
         rows = response.data or []
         return [_normalize_marketplace_item(row) for row in rows]
+
+    def get_plugin_marketplace_item(self, plugin_id: str) -> Dict[str, Any]:
+        token = str(plugin_id).strip()
+        if not token:
+            raise ValueError("plugin_id is required.")
+        if self._client is None:
+            with _LOCAL_LOCK:
+                row = _LOCAL_PLUGIN_MARKETPLACE.get(token)
+                if isinstance(row, dict):
+                    return deepcopy(_normalize_marketplace_item(row))
+                return _normalize_marketplace_item({"plugin_id": token})
+
+        try:
+            response = (
+                self._client.table("plugin_marketplace")
+                .select("*")
+                .eq("plugin_id", token)
+                .limit(1)
+                .execute()
+            )
+        except Exception as exc:
+            raise RuntimeError(
+                f"Failed to fetch plugin marketplace metadata: {exc}"
+            ) from exc
+
+        rows = response.data or []
+        if rows:
+            return _normalize_marketplace_item(rows[0])
+        return _normalize_marketplace_item({"plugin_id": token})
 
     def upsert_plugin_marketplace_item(
         self, plugin_id: str, metadata: Dict[str, Any]
@@ -2607,6 +2838,219 @@ class PersistenceService:
 
         return self.get_marketplace_user_profile(token)
 
+    def get_seller_profile(self, user_id: str) -> Dict[str, Any]:
+        token = str(user_id).strip()
+        default_payload = {
+            "id": f"seller-{token}",
+            "user_id": token,
+            "display_name": token,
+            "bio": "",
+            "website": "",
+            "approval_state": "pending",
+            "created_at": _utc_now(),
+            "updated_at": _utc_now(),
+        }
+        if self._client is None:
+            with _LOCAL_LOCK:
+                row = _LOCAL_SELLER_PROFILES.get(token)
+                if not isinstance(row, dict):
+                    _LOCAL_SELLER_PROFILES[token] = deepcopy(default_payload)
+                    _persist_local_state()
+                    row = _LOCAL_SELLER_PROFILES[token]
+                return deepcopy(row)
+        return deepcopy(default_payload)
+
+    def upsert_seller_profile(
+        self,
+        user_id: str,
+        changes: Dict[str, Any],
+    ) -> Dict[str, Any]:
+        token = str(user_id).strip()
+        payload = {**self.get_seller_profile(token), **_json_object(changes)}
+        payload["id"] = (
+            str(payload.get("id") or f"seller-{token}").strip() or f"seller-{token}"
+        )
+        payload["user_id"] = token
+        payload["display_name"] = (
+            str(payload.get("display_name", token)).strip() or token
+        )
+        payload["bio"] = str(payload.get("bio", "")).strip()
+        payload["website"] = str(payload.get("website", "")).strip()
+        payload["approval_state"] = (
+            str(payload.get("approval_state", "pending")).strip().lower() or "pending"
+        )
+        payload["created_at"] = str(payload.get("created_at") or _utc_now())
+        payload["updated_at"] = _utc_now()
+        if self._client is None:
+            with _LOCAL_LOCK:
+                _LOCAL_SELLER_PROFILES[token] = deepcopy(payload)
+                _persist_local_state()
+                return deepcopy(payload)
+        return deepcopy(payload)
+
+    def get_seller_stripe_account(self, seller_id: str) -> Dict[str, Any]:
+        token = str(seller_id).strip()
+        default_payload = {
+            "seller_id": token,
+            "stripe_account_id": "",
+            "provider": "mock",
+            "onboarding_status": "pending",
+            "charges_enabled": False,
+            "payouts_enabled": False,
+            "details_submitted": False,
+            "capabilities": {},
+            "onboarding_url": "",
+            "created_at": _utc_now(),
+            "updated_at": _utc_now(),
+        }
+        if self._client is None:
+            with _LOCAL_LOCK:
+                row = _LOCAL_SELLER_STRIPE_ACCOUNTS.get(token)
+                if not isinstance(row, dict):
+                    return deepcopy(default_payload)
+                return deepcopy({**default_payload, **row})
+        return deepcopy(default_payload)
+
+    def find_seller_stripe_account_by_provider_account(
+        self,
+        stripe_account_id: str,
+    ) -> Dict[str, Any] | None:
+        token = str(stripe_account_id).strip()
+        if not token:
+            return None
+        rows = []
+        if self._client is None:
+            with _LOCAL_LOCK:
+                rows = list(_LOCAL_SELLER_STRIPE_ACCOUNTS.values())
+        for row in rows:
+            payload = dict(row)
+            if str(payload.get("stripe_account_id", "")).strip() == token:
+                return payload
+        return None
+
+    def upsert_seller_stripe_account(
+        self,
+        seller_id: str,
+        changes: Dict[str, Any],
+    ) -> Dict[str, Any]:
+        token = str(seller_id).strip()
+        payload = {**self.get_seller_stripe_account(token), **_json_object(changes)}
+        payload["seller_id"] = token
+        payload["stripe_account_id"] = str(payload.get("stripe_account_id", "")).strip()
+        payload["provider"] = (
+            str(payload.get("provider", "mock")).strip().lower() or "mock"
+        )
+        payload["onboarding_status"] = (
+            str(payload.get("onboarding_status", "pending")).strip().lower()
+            or "pending"
+        )
+        payload["charges_enabled"] = bool(payload.get("charges_enabled", False))
+        payload["payouts_enabled"] = bool(payload.get("payouts_enabled", False))
+        payload["details_submitted"] = bool(payload.get("details_submitted", False))
+        payload["capabilities"] = _json_object(payload.get("capabilities"))
+        payload["onboarding_url"] = str(payload.get("onboarding_url", "")).strip()
+        payload["created_at"] = str(payload.get("created_at") or _utc_now())
+        payload["updated_at"] = _utc_now()
+        if self._client is None:
+            with _LOCAL_LOCK:
+                _LOCAL_SELLER_STRIPE_ACCOUNTS[token] = deepcopy(payload)
+                _persist_local_state()
+                return deepcopy(payload)
+        return deepcopy(payload)
+
+    def append_marketplace_audit_event(self, payload: Dict[str, Any]) -> Dict[str, Any]:
+        row = {
+            "id": f"audit-{uuid.uuid4().hex[:12]}",
+            **_json_object(payload),
+            "created_at": _utc_now(),
+        }
+        if self._client is None:
+            with _LOCAL_LOCK:
+                _LOCAL_MARKETPLACE_AUDIT_EVENTS[row["id"]] = deepcopy(row)
+                _persist_local_state()
+                return deepcopy(row)
+        return deepcopy(row)
+
+    def list_marketplace_audit_events(
+        self,
+        *,
+        limit: int = 50,
+        actor_user_id: str | None = None,
+        action_type: str | None = None,
+    ) -> List[Dict[str, Any]]:
+        count = max(1, int(limit or 50))
+        rows: List[Dict[str, Any]] = []
+        expected_actor = str(actor_user_id or "").strip()
+        expected_action = str(action_type or "").strip().lower()
+        if self._client is None:
+            with _LOCAL_LOCK:
+                rows = [
+                    deepcopy(item) for item in _LOCAL_MARKETPLACE_AUDIT_EVENTS.values()
+                ]
+        if expected_actor:
+            rows = [
+                row
+                for row in rows
+                if str(row.get("actor_user_id", "")).strip() == expected_actor
+            ]
+        if expected_action:
+            rows = [
+                row
+                for row in rows
+                if str(row.get("action_type", "")).strip().lower() == expected_action
+            ]
+        rows.sort(key=lambda row: str(row.get("created_at", "")), reverse=True)
+        return rows[:count]
+
+    def append_marketplace_notification_event(
+        self,
+        payload: Dict[str, Any],
+    ) -> Dict[str, Any]:
+        row = {
+            "id": f"notif-{uuid.uuid4().hex[:12]}",
+            **_json_object(payload),
+            "created_at": _utc_now(),
+        }
+        if self._client is None:
+            with _LOCAL_LOCK:
+                _LOCAL_MARKETPLACE_NOTIFICATION_EVENTS[row["id"]] = deepcopy(row)
+                _persist_local_state()
+                return deepcopy(row)
+        return deepcopy(row)
+
+    def list_marketplace_notification_events(
+        self,
+        *,
+        audience_type: str = "",
+        audience_id: str = "",
+        limit: int = 50,
+    ) -> List[Dict[str, Any]]:
+        count = max(1, int(limit or 50))
+        rows: List[Dict[str, Any]] = []
+        expected_audience_type = str(audience_type).strip().lower()
+        expected_audience_id = str(audience_id).strip()
+        if self._client is None:
+            with _LOCAL_LOCK:
+                rows = [
+                    deepcopy(item)
+                    for item in _LOCAL_MARKETPLACE_NOTIFICATION_EVENTS.values()
+                ]
+        if expected_audience_type:
+            rows = [
+                row
+                for row in rows
+                if str(row.get("audience_type", "")).strip().lower()
+                == expected_audience_type
+            ]
+        if expected_audience_id:
+            rows = [
+                row
+                for row in rows
+                if str(row.get("audience_id", "")).strip() == expected_audience_id
+            ]
+        rows.sort(key=lambda row: str(row.get("created_at", "")), reverse=True)
+        return rows[:count]
+
     def get_marketplace_project_settings(
         self,
         user_id: str,
@@ -2759,6 +3203,195 @@ class PersistenceService:
         rows = response.data or []
         return _json_object(rows[0]) if rows else payload
 
+    def list_scoped_memory_records(
+        self,
+        user_id: str,
+        *,
+        scope: str = "conversation",
+        project_id: str | None = None,
+        session_id: str | None = None,
+        include_inherited: bool = False,
+        limit: int = 50,
+    ) -> List[Dict[str, Any]]:
+        user_token = str(user_id or "").strip()
+        if not user_token:
+            raise ValueError("user_id is required.")
+        scope_token = _normalize_memory_scope(scope)
+        project_token = str(project_id or "").strip() or None
+        session_token = str(session_id or "").strip() or None
+        row_limit = max(1, min(int(limit or 50), 200))
+
+        def _matches(row: Dict[str, Any]) -> bool:
+            row_scope = _normalize_memory_scope(row.get("scope"))
+            row_project_id = str(row.get("project_id") or "").strip() or None
+            row_session_id = str(row.get("session_id") or "").strip() or None
+            if include_inherited:
+                if scope_token == "conversation":
+                    if row_scope == "conversation":
+                        return session_token is not None and row_session_id == session_token
+                    if row_scope == "project":
+                        return project_token is not None and row_project_id == project_token
+                    return row_scope == "workspace"
+                if scope_token == "project":
+                    if row_scope == "project":
+                        return project_token is not None and row_project_id == project_token
+                    return row_scope == "workspace"
+                return row_scope == "workspace"
+            if row_scope != scope_token:
+                return False
+            if row_scope == "conversation":
+                return session_token is not None and row_session_id == session_token
+            if row_scope == "project":
+                return project_token is not None and row_project_id == project_token
+            return True
+
+        rows: List[Dict[str, Any]]
+        if self._client is None:
+            with _LOCAL_LOCK:
+                rows = [
+                    _normalize_scoped_memory_record(row)
+                    for row in _LOCAL_SCOPED_MEMORY_RECORDS.get(user_token, {}).values()
+                ]
+        else:
+            try:
+                response = (
+                    self._client.table("scoped_memory_records")
+                    .select("*")
+                    .eq("user_id", user_token)
+                    .execute()
+                )
+                rows = [
+                    _normalize_scoped_memory_record(row)
+                    for row in list(response.data or [])
+                ]
+            except Exception as exc:
+                if _is_missing_supabase_table_error(exc, "scoped_memory_records"):
+                    _ensure_local_state_loaded()
+                    with _LOCAL_LOCK:
+                        rows = [
+                            _normalize_scoped_memory_record(row)
+                            for row in _LOCAL_SCOPED_MEMORY_RECORDS.get(
+                                user_token, {}
+                            ).values()
+                        ]
+                else:
+                    raise RuntimeError(
+                        f"Failed to list scoped memory records: {exc}"
+                    ) from exc
+
+        filtered = [row for row in rows if _matches(row)]
+        filtered.sort(key=lambda row: str(row.get("created_at", "")), reverse=True)
+        filtered.sort(key=lambda row: _scope_rank(row.get("scope")))
+        return filtered[:row_limit]
+
+    def create_scoped_memory_record(
+        self,
+        user_id: str,
+        payload: Dict[str, Any],
+    ) -> Dict[str, Any]:
+        user_token = str(user_id or "").strip()
+        if not user_token:
+            raise ValueError("user_id is required.")
+        raw_payload = _json_object(payload)
+        scope_token = _normalize_memory_scope(raw_payload.get("scope"))
+        project_token = str(raw_payload.get("project_id") or "").strip() or None
+        session_token = str(raw_payload.get("session_id") or "").strip() or None
+        text = str(raw_payload.get("text") or "").strip()
+        if not text:
+            raise ValueError("text is required.")
+        if scope_token == "conversation" and session_token is None:
+            raise ValueError("session_id is required for conversation memory.")
+        if scope_token == "project" and project_token is None:
+            raise ValueError("project_id is required for project memory.")
+
+        record = _normalize_scoped_memory_record(
+            {
+                **raw_payload,
+                "id": str(raw_payload.get("id") or uuid.uuid4().hex).strip(),
+                "user_id": user_token,
+                "scope": scope_token,
+                "project_id": project_token,
+                "session_id": session_token,
+                "text": text,
+                "created_at": _utc_now(),
+                "updated_at": _utc_now(),
+            }
+        )
+
+        if self._client is None:
+            with _LOCAL_LOCK:
+                bucket = _LOCAL_SCOPED_MEMORY_RECORDS.setdefault(user_token, {})
+                bucket[record["id"]] = deepcopy(record)
+                _persist_local_state()
+                return deepcopy(record)
+
+        try:
+            response = (
+                self._client.table("scoped_memory_records")
+                .upsert(record, on_conflict="id")
+                .execute()
+            )
+            rows = response.data or []
+            return (
+                _normalize_scoped_memory_record(rows[0]) if rows else deepcopy(record)
+            )
+        except Exception as exc:
+            if _is_missing_supabase_table_error(exc, "scoped_memory_records"):
+                _ensure_local_state_loaded()
+                with _LOCAL_LOCK:
+                    bucket = _LOCAL_SCOPED_MEMORY_RECORDS.setdefault(user_token, {})
+                    bucket[record["id"]] = deepcopy(record)
+                    _persist_local_state()
+                    return deepcopy(record)
+            raise RuntimeError(f"Failed to save scoped memory record: {exc}") from exc
+
+    def delete_scoped_memory_record(self, user_id: str, memory_id: str) -> Dict[str, Any]:
+        user_token = str(user_id or "").strip()
+        memory_token = str(memory_id or "").strip()
+        if not user_token:
+            raise ValueError("user_id is required.")
+        if not memory_token:
+            raise ValueError("memory_id is required.")
+
+        if self._client is None:
+            with _LOCAL_LOCK:
+                bucket = _LOCAL_SCOPED_MEMORY_RECORDS.setdefault(user_token, {})
+                if memory_token not in bucket:
+                    raise KeyError(f"Unknown scoped memory record '{memory_token}'")
+                bucket.pop(memory_token, None)
+                _persist_local_state()
+                return {"memory_id": memory_token, "deleted": True}
+
+        try:
+            response = (
+                self._client.table("scoped_memory_records")
+                .delete()
+                .eq("id", memory_token)
+                .eq("user_id", user_token)
+                .execute()
+            )
+            rows = response.data or []
+            if not rows:
+                raise KeyError(f"Unknown scoped memory record '{memory_token}'")
+            return {"memory_id": memory_token, "deleted": True}
+        except KeyError:
+            raise
+        except Exception as exc:
+            if _is_missing_supabase_table_error(exc, "scoped_memory_records"):
+                _ensure_local_state_loaded()
+                with _LOCAL_LOCK:
+                    bucket = _LOCAL_SCOPED_MEMORY_RECORDS.setdefault(user_token, {})
+                    if memory_token not in bucket:
+                        raise KeyError(
+                            f"Unknown scoped memory record '{memory_token}'"
+                        )
+                    bucket.pop(memory_token, None)
+                    _persist_local_state()
+                    return {"memory_id": memory_token, "deleted": True}
+            raise RuntimeError(
+                f"Failed to delete scoped memory record: {exc}"
+            ) from exc
+
     def list_provider_usage_estimates(
         self,
         user_id: str,
@@ -2797,7 +3430,14 @@ class PersistenceService:
     ) -> List[Dict[str, Any]]:
         token = str(user_id).strip()
         if self._client is None:
-            return []
+            with _LOCAL_LOCK:
+                rows = [
+                    deepcopy(row)
+                    for row in _LOCAL_MARKETPLACE_ORDERS.values()
+                    if str(row.get("buyer_user_id", "")).strip() == token
+                ]
+            rows.sort(key=lambda row: str(row.get("created_at", "")), reverse=True)
+            return rows[: max(1, int(limit or 50))]
         try:
             response = (
                 self._client.table("marketplace_order")
@@ -2886,3 +3526,662 @@ class PersistenceService:
             raise RuntimeError(f"Failed to save entitlement: {exc}") from exc
         rows = response.data or []
         return _json_object(rows[0]) if rows else payload
+
+    def list_entitlements_for_listing(
+        self,
+        listing_id: str,
+        *,
+        status: str | None = None,
+        limit: int = 50,
+    ) -> List[Dict[str, Any]]:
+        token = str(listing_id).strip()
+        expected_status = str(status or "").strip().lower()
+        rows = [
+            row
+            for bucket in (
+                _LOCAL_ENTITLEMENTS.values() if self._client is None else []
+            )
+            for row in bucket.values()
+            if str(row.get("listing_id", "")).strip() == token
+        ]
+        if expected_status:
+            rows = [
+                row
+                for row in rows
+                if str(row.get("status", "")).strip().lower() == expected_status
+            ]
+        rows.sort(key=lambda row: str(row.get("granted_at", "")), reverse=True)
+        return [deepcopy(_json_object(row)) for row in rows[: max(1, int(limit or 50))]]
+
+    def list_seller_profiles(self, *, limit: int = 50) -> List[Dict[str, Any]]:
+        if self._client is None:
+            with _LOCAL_LOCK:
+                rows = [deepcopy(row) for row in _LOCAL_SELLER_PROFILES.values()]
+            rows.sort(key=lambda row: str(row.get("updated_at", "")), reverse=True)
+            return rows[: max(1, int(limit or 50))]
+        return []
+
+    def upsert_package_submission(
+        self,
+        plugin_id: str,
+        payload: Dict[str, Any],
+    ) -> Dict[str, Any]:
+        plugin_token = str(plugin_id).strip()
+        if not plugin_token:
+            raise ValueError("plugin_id is required.")
+        existing = None
+        requested_id = str(payload.get("id", "")).strip()
+        if self._client is None:
+            with _LOCAL_LOCK:
+                if requested_id:
+                    existing = _LOCAL_PACKAGE_SUBMISSIONS.get(requested_id)
+                if existing is None:
+                    existing = next(
+                        (
+                            row
+                            for row in _LOCAL_PACKAGE_SUBMISSIONS.values()
+                            if str(row.get("plugin_id", "")).strip() == plugin_token
+                            and str(row.get("status", "")).strip().lower()
+                            in {"draft", "submitted", "under_review", "needs_changes", "rejected", "published"}
+                        ),
+                        None,
+                    )
+        record = {
+            "id": requested_id or str((existing or {}).get("id", "")).strip() or f"submission-{uuid.uuid4().hex[:12]}",
+            "plugin_id": plugin_token,
+            "seller_user_id": str(payload.get("seller_user_id", (existing or {}).get("seller_user_id", ""))).strip(),
+            "status": str(payload.get("status", (existing or {}).get("status", "draft"))).strip().lower() or "draft",
+            "appeal_state": str(payload.get("appeal_state", (existing or {}).get("appeal_state", ""))).strip().lower(),
+            "submitted_at": str(payload.get("submitted_at", (existing or {}).get("submitted_at", ""))).strip(),
+            "reviewed_at": str(payload.get("reviewed_at", (existing or {}).get("reviewed_at", ""))).strip(),
+            "reason": str(payload.get("reason", (existing or {}).get("reason", ""))).strip(),
+            "decisions": [
+                _json_object(item)
+                for item in (
+                    payload.get("decisions")
+                    if isinstance(payload.get("decisions"), list)
+                    else (existing or {}).get("decisions", [])
+                )
+            ],
+            "created_at": str(payload.get("created_at", (existing or {}).get("created_at", ""))).strip() or _utc_now(),
+            "updated_at": _utc_now(),
+        }
+        if self._client is None:
+            with _LOCAL_LOCK:
+                _LOCAL_PACKAGE_SUBMISSIONS[record["id"]] = deepcopy(record)
+                _persist_local_state()
+                return deepcopy(record)
+        return record
+
+    def get_package_submission(self, submission_id: str) -> Dict[str, Any]:
+        token = str(submission_id).strip()
+        if not token:
+            raise ValueError("submission_id is required.")
+        if self._client is None:
+            with _LOCAL_LOCK:
+                row = _LOCAL_PACKAGE_SUBMISSIONS.get(token)
+                if row is None:
+                    raise KeyError(f"Unknown submission '{token}'")
+                return deepcopy(row)
+        raise KeyError(f"Unknown submission '{token}'")
+
+    def list_package_submissions(
+        self,
+        *,
+        limit: int = 50,
+        plugin_id: str | None = None,
+        seller_user_id: str | None = None,
+        status: str | None = None,
+    ) -> List[Dict[str, Any]]:
+        expected_plugin = str(plugin_id or "").strip()
+        expected_seller = str(seller_user_id or "").strip()
+        expected_status = str(status or "").strip().lower()
+        if self._client is None:
+            with _LOCAL_LOCK:
+                rows = [deepcopy(row) for row in _LOCAL_PACKAGE_SUBMISSIONS.values()]
+        else:
+            rows = []
+        if expected_plugin:
+            rows = [
+                row
+                for row in rows
+                if str(row.get("plugin_id", "")).strip() == expected_plugin
+            ]
+        if expected_seller:
+            rows = [
+                row
+                for row in rows
+                if str(row.get("seller_user_id", "")).strip() == expected_seller
+            ]
+        if expected_status:
+            rows = [
+                row
+                for row in rows
+                if str(row.get("status", "")).strip().lower() == expected_status
+            ]
+        rows.sort(key=lambda row: str(row.get("updated_at", "")), reverse=True)
+        return rows[: max(1, int(limit or 50))]
+
+    def list_marketplace_orders(
+        self,
+        *,
+        limit: int = 50,
+        buyer_user_id: str | None = None,
+        seller_user_id: str | None = None,
+        status: str | None = None,
+    ) -> List[Dict[str, Any]]:
+        expected_buyer = str(buyer_user_id or "").strip()
+        expected_seller = str(seller_user_id or "").strip()
+        expected_status = str(status or "").strip().lower()
+        if self._client is None:
+            with _LOCAL_LOCK:
+                rows = [deepcopy(row) for row in _LOCAL_MARKETPLACE_ORDERS.values()]
+        else:
+            rows = []
+        if expected_buyer:
+            rows = [
+                row
+                for row in rows
+                if str(row.get("buyer_user_id", "")).strip() == expected_buyer
+            ]
+        if expected_seller:
+            rows = [
+                row
+                for row in rows
+                if str(row.get("seller_user_id", "")).strip() == expected_seller
+            ]
+        if expected_status:
+            rows = [
+                row
+                for row in rows
+                if str(row.get("status", "")).strip().lower() == expected_status
+            ]
+        rows.sort(key=lambda row: str(row.get("created_at", "")), reverse=True)
+        return rows[: max(1, int(limit or 50))]
+
+    def get_marketplace_order(self, order_id: str) -> Dict[str, Any]:
+        token = str(order_id).strip()
+        if not token:
+            raise ValueError("order_id is required.")
+        if self._client is None:
+            with _LOCAL_LOCK:
+                row = _LOCAL_MARKETPLACE_ORDERS.get(token)
+                if row is None:
+                    raise KeyError(f"Unknown order '{token}'")
+                return deepcopy(row)
+        raise KeyError(f"Unknown order '{token}'")
+
+    def get_marketplace_receipt(self, order_id: str) -> Dict[str, Any]:
+        return self.get_marketplace_order(order_id)
+
+    def get_tax_snapshot(self, order_id: str) -> Dict[str, Any]:
+        token = str(order_id).strip()
+        if not token:
+            raise ValueError("order_id is required.")
+        try:
+            order = self.get_marketplace_order(token)
+        except KeyError:
+            return {
+                "order_id": token,
+                "tax_coverage": "",
+                "tax_country": "",
+                "tax_region": "",
+            }
+        return {
+            "order_id": token,
+            "tax_coverage": str(order.get("tax_coverage", "supported")).strip().lower()
+            or "supported",
+            "tax_country": str(order.get("tax_country", "")).strip().upper(),
+            "tax_region": str(order.get("tax_region", "")).strip(),
+        }
+
+    def upsert_marketplace_order(
+        self,
+        order_id: str,
+        changes: Dict[str, Any],
+    ) -> Dict[str, Any]:
+        token = str(order_id).strip()
+        if not token:
+            raise ValueError("order_id is required.")
+        existing = {}
+        if self._client is None:
+            with _LOCAL_LOCK:
+                existing = deepcopy(_LOCAL_MARKETPLACE_ORDERS.get(token, {}))
+        payload = {
+            "id": token,
+            "buyer_user_id": str(changes.get("buyer_user_id", existing.get("buyer_user_id", ""))).strip(),
+            "seller_user_id": str(changes.get("seller_user_id", existing.get("seller_user_id", ""))).strip(),
+            "primary_listing_plugin_id": str(changes.get("primary_listing_plugin_id", existing.get("primary_listing_plugin_id", ""))).strip(),
+            "plugin_id": str(changes.get("plugin_id", existing.get("plugin_id", ""))).strip(),
+            "seller_display_name": str(changes.get("seller_display_name", existing.get("seller_display_name", ""))).strip(),
+            "status": str(changes.get("status", existing.get("status", "completed"))).strip().lower() or "completed",
+            "currency": str(changes.get("currency", existing.get("currency", "usd"))).strip().lower() or "usd",
+            "total_cents": int(changes.get("total_cents", existing.get("total_cents", 0)) or 0),
+            "refunded_cents": int(changes.get("refunded_cents", existing.get("refunded_cents", 0)) or 0),
+            "receipt_grade": bool(changes.get("receipt_grade", existing.get("receipt_grade", True))),
+            "stripe_checkout_session_id": str(changes.get("stripe_checkout_session_id", existing.get("stripe_checkout_session_id", ""))).strip(),
+            "pending_checkout_session_id": str(changes.get("pending_checkout_session_id", existing.get("pending_checkout_session_id", ""))).strip(),
+            "stripe_payment_intent_id": str(changes.get("stripe_payment_intent_id", existing.get("stripe_payment_intent_id", ""))).strip(),
+            "order_lines": [
+                _json_object(item)
+                for item in (
+                    changes.get("order_lines")
+                    if isinstance(changes.get("order_lines"), list)
+                    else existing.get("order_lines", [])
+                )
+            ],
+            "refund_case": _json_object(changes.get("refund_case", existing.get("refund_case", {}))),
+            "created_at": str(changes.get("created_at", existing.get("created_at", ""))).strip() or _utc_now(),
+            "updated_at": _utc_now(),
+        }
+        if self._client is None:
+            with _LOCAL_LOCK:
+                _LOCAL_MARKETPLACE_ORDERS[token] = deepcopy(payload)
+                _persist_local_state()
+                return deepcopy(payload)
+        return payload
+
+    def update_marketplace_order(
+        self,
+        order_id: str,
+        changes: Dict[str, Any],
+    ) -> Dict[str, Any]:
+        existing = self.get_marketplace_order(order_id)
+        return self.upsert_marketplace_order(order_id, {**existing, **_json_object(changes)})
+
+    def append_payment_event(
+        self,
+        order_id: str,
+        payload: Dict[str, Any],
+    ) -> Dict[str, Any]:
+        order_token = str(order_id).strip()
+        row = {
+            "id": str(payload.get("id", "")).strip() or f"payment-{uuid.uuid4().hex[:12]}",
+            "order_id": order_token,
+            "type": str(payload.get("type", "")).strip().lower(),
+            "metadata": _json_object(payload.get("metadata")),
+            "created_at": str(payload.get("created_at", "")).strip() or _utc_now(),
+        }
+        if self._client is None:
+            with _LOCAL_LOCK:
+                _LOCAL_PAYMENT_EVENTS.setdefault(order_token, {})[row["id"]] = deepcopy(row)
+                _persist_local_state()
+                return deepcopy(row)
+        return row
+
+    def list_payment_events(self, order_id: str) -> List[Dict[str, Any]]:
+        order_token = str(order_id).strip()
+        if self._client is None:
+            with _LOCAL_LOCK:
+                rows = [
+                    deepcopy(row)
+                    for row in _LOCAL_PAYMENT_EVENTS.get(order_token, {}).values()
+                ]
+            rows.sort(key=lambda row: str(row.get("created_at", "")), reverse=True)
+            return rows
+        return []
+
+    def upsert_payout_ledger_entry(
+        self,
+        order_id: str,
+        seller_id: str,
+        changes: Dict[str, Any],
+    ) -> Dict[str, Any]:
+        order_token = str(order_id).strip()
+        seller_token = str(seller_id).strip()
+        if not order_token:
+            raise ValueError("order_id is required.")
+        existing = {}
+        if self._client is None:
+            with _LOCAL_LOCK:
+                existing = deepcopy(_LOCAL_PAYOUT_LEDGER_ENTRIES.get(order_token, {}))
+        payload = {
+            "id": str(existing.get("id", "")).strip() or f"payout-{uuid.uuid4().hex[:12]}",
+            "order_id": order_token,
+            "seller_id": seller_token or str(changes.get("seller_id", existing.get("seller_id", ""))).strip(),
+            "seller_user_id": str(changes.get("seller_user_id", existing.get("seller_user_id", ""))).strip(),
+            "gross_cents": int(changes.get("gross_cents", existing.get("gross_cents", 0)) or 0),
+            "platform_fee_cents": int(changes.get("platform_fee_cents", existing.get("platform_fee_cents", 0)) or 0),
+            "refund_amount_cents": int(changes.get("refund_amount_cents", existing.get("refund_amount_cents", 0)) or 0),
+            "net_cents": int(changes.get("net_cents", existing.get("net_cents", 0)) or 0),
+            "payout_status": str(changes.get("payout_status", existing.get("payout_status", "pending"))).strip().lower() or "pending",
+            "stripe_transfer_id": str(changes.get("stripe_transfer_id", existing.get("stripe_transfer_id", ""))).strip(),
+            "created_at": str(changes.get("created_at", existing.get("created_at", ""))).strip() or _utc_now(),
+            "updated_at": _utc_now(),
+        }
+        if self._client is None:
+            with _LOCAL_LOCK:
+                _LOCAL_PAYOUT_LEDGER_ENTRIES[order_token] = deepcopy(payload)
+                _persist_local_state()
+                return deepcopy(payload)
+        return payload
+
+    def get_payout_ledger_entry_by_order(self, order_id: str) -> Dict[str, Any]:
+        token = str(order_id).strip()
+        if not token:
+            raise ValueError("order_id is required.")
+        if self._client is None:
+            with _LOCAL_LOCK:
+                row = _LOCAL_PAYOUT_LEDGER_ENTRIES.get(token)
+                if row is None:
+                    raise KeyError(f"Unknown payout ledger entry for order '{token}'")
+                return deepcopy(row)
+        raise KeyError(f"Unknown payout ledger entry for order '{token}'")
+
+    def list_payout_ledger_entries(
+        self,
+        *,
+        seller_id: str | None = None,
+        limit: int = 50,
+    ) -> List[Dict[str, Any]]:
+        expected_seller = str(seller_id or "").strip()
+        if self._client is None:
+            with _LOCAL_LOCK:
+                rows = [deepcopy(row) for row in _LOCAL_PAYOUT_LEDGER_ENTRIES.values()]
+        else:
+            rows = []
+        if expected_seller:
+            rows = [
+                row
+                for row in rows
+                if str(row.get("seller_id", "")).strip() == expected_seller
+            ]
+        rows.sort(key=lambda row: str(row.get("created_at", "")), reverse=True)
+        return rows[: max(1, int(limit or 50))]
+
+    def upsert_refund_case(
+        self,
+        order_id: str,
+        changes: Dict[str, Any],
+    ) -> Dict[str, Any]:
+        order_token = str(order_id).strip()
+        existing = next(
+            (
+                row
+                for row in _LOCAL_REFUND_CASES.values()
+                if str(row.get("order_id", "")).strip() == order_token
+            ),
+            {},
+        )
+        payload = {
+            "id": str(changes.get("id", existing.get("id", ""))).strip() or f"refund-{uuid.uuid4().hex[:12]}",
+            "order_id": order_token,
+            "status": str(changes.get("status", existing.get("status", "requested"))).strip().lower() or "requested",
+            "reason": str(changes.get("reason", existing.get("reason", ""))).strip(),
+            "refund_amount_cents": int(changes.get("refund_amount_cents", existing.get("refund_amount_cents", 0)) or 0),
+            "resolved_at": str(changes.get("resolved_at", existing.get("resolved_at", ""))).strip(),
+            "created_at": str(changes.get("created_at", existing.get("created_at", ""))).strip() or _utc_now(),
+            "updated_at": _utc_now(),
+        }
+        if self._client is None:
+            with _LOCAL_LOCK:
+                _LOCAL_REFUND_CASES[payload["id"]] = deepcopy(payload)
+                _persist_local_state()
+                return deepcopy(payload)
+        return payload
+
+    def list_refund_cases(
+        self,
+        *,
+        status: str | None = None,
+        limit: int = 50,
+    ) -> List[Dict[str, Any]]:
+        expected_status = str(status or "").strip().lower()
+        if self._client is None:
+            with _LOCAL_LOCK:
+                rows = [deepcopy(row) for row in _LOCAL_REFUND_CASES.values()]
+        else:
+            rows = []
+        if expected_status:
+            rows = [
+                row
+                for row in rows
+                if str(row.get("status", "")).strip().lower() == expected_status
+            ]
+        rows.sort(key=lambda row: str(row.get("created_at", "")), reverse=True)
+        return rows[: max(1, int(limit or 50))]
+
+    def upsert_dispute_case(
+        self,
+        order_id: str,
+        changes: Dict[str, Any],
+    ) -> Dict[str, Any]:
+        order_token = str(order_id).strip()
+        existing = next(
+            (
+                row
+                for row in _LOCAL_DISPUTE_CASES.values()
+                if str(row.get("order_id", "")).strip() == order_token
+            ),
+            {},
+        )
+        payload = {
+            "id": str(changes.get("id", existing.get("id", ""))).strip() or f"dispute-{uuid.uuid4().hex[:12]}",
+            "order_id": order_token,
+            "stripe_dispute_id": str(changes.get("stripe_dispute_id", existing.get("stripe_dispute_id", ""))).strip(),
+            "status": str(changes.get("status", existing.get("status", "open"))).strip().lower() or "open",
+            "reason": str(changes.get("reason", existing.get("reason", ""))).strip(),
+            "evidence": _json_object(changes.get("evidence", existing.get("evidence", {}))),
+            "resolved_at": str(changes.get("resolved_at", existing.get("resolved_at", ""))).strip(),
+            "created_at": str(changes.get("created_at", existing.get("created_at", ""))).strip() or _utc_now(),
+            "updated_at": _utc_now(),
+        }
+        if self._client is None:
+            with _LOCAL_LOCK:
+                _LOCAL_DISPUTE_CASES[payload["id"]] = deepcopy(payload)
+                _persist_local_state()
+                return deepcopy(payload)
+        return payload
+
+    def list_dispute_cases(
+        self,
+        *,
+        status: str | None = None,
+        limit: int = 50,
+    ) -> List[Dict[str, Any]]:
+        expected_status = str(status or "").strip().lower()
+        if self._client is None:
+            with _LOCAL_LOCK:
+                rows = [deepcopy(row) for row in _LOCAL_DISPUTE_CASES.values()]
+        else:
+            rows = []
+        if expected_status:
+            rows = [
+                row
+                for row in rows
+                if str(row.get("status", "")).strip().lower() == expected_status
+            ]
+        rows.sort(key=lambda row: str(row.get("created_at", "")), reverse=True)
+        return rows[: max(1, int(limit or 50))]
+
+    def list_review_reports(
+        self,
+        *,
+        status: str | None = None,
+        limit: int = 50,
+    ) -> List[Dict[str, Any]]:
+        expected_status = str(status or "").strip().lower()
+        if self._client is None:
+            with _LOCAL_LOCK:
+                rows = [deepcopy(row) for row in _LOCAL_REVIEW_REPORTS.values()]
+        else:
+            rows = []
+        if expected_status:
+            rows = [
+                row
+                for row in rows
+                if str(row.get("status", "")).strip().lower() == expected_status
+            ]
+        rows.sort(key=lambda row: str(row.get("created_at", "")), reverse=True)
+        return rows[: max(1, int(limit or 50))]
+
+    def list_marketplace_reviews(
+        self,
+        plugin_id: str,
+        *,
+        include_hidden: bool = False,
+        limit: int = 50,
+    ) -> List[Dict[str, Any]]:
+        plugin_token = str(plugin_id).strip()
+        if not plugin_token:
+            raise ValueError("plugin_id is required.")
+        if self._client is None:
+            with _LOCAL_LOCK:
+                rows = [
+                    deepcopy(row)
+                    for row in _LOCAL_MARKETPLACE_REVIEWS.values()
+                    if str(row.get("plugin_id", "")).strip() == plugin_token
+                ]
+        else:
+            rows = []
+        if not include_hidden:
+            rows = [
+                row
+                for row in rows
+                if str(row.get("moderation_state", "")).strip().lower() != "hidden"
+            ]
+        rows.sort(key=lambda row: str(row.get("created_at", "")), reverse=True)
+        return rows[: max(1, int(limit or 50))]
+
+    def get_marketplace_review(self, review_id: str) -> Dict[str, Any]:
+        token = str(review_id).strip()
+        if not token:
+            raise ValueError("review_id is required.")
+        if self._client is None:
+            with _LOCAL_LOCK:
+                row = _LOCAL_MARKETPLACE_REVIEWS.get(token)
+                if row is None:
+                    raise KeyError(f"Unknown review '{token}'")
+                return deepcopy(row)
+        raise KeyError(f"Unknown review '{token}'")
+
+    def upsert_marketplace_review(
+        self,
+        review_id: str,
+        changes: Dict[str, Any],
+    ) -> Dict[str, Any]:
+        token = str(review_id).strip()
+        if not token:
+            raise ValueError("review_id is required.")
+        existing = {}
+        if self._client is None:
+            with _LOCAL_LOCK:
+                existing = deepcopy(_LOCAL_MARKETPLACE_REVIEWS.get(token, {}))
+        payload = {
+            "id": token,
+            "plugin_id": str(
+                changes.get("plugin_id", existing.get("plugin_id", ""))
+            ).strip(),
+            "order_id": str(changes.get("order_id", existing.get("order_id", ""))).strip(),
+            "buyer_user_id": str(
+                changes.get("buyer_user_id", existing.get("buyer_user_id", ""))
+            ).strip(),
+            "rating": max(1, min(5, int(changes.get("rating", existing.get("rating", 5)) or 5))),
+            "title": str(changes.get("title", existing.get("title", ""))).strip(),
+            "body": str(changes.get("body", existing.get("body", ""))).strip(),
+            "moderation_state": str(
+                changes.get("moderation_state", existing.get("moderation_state", "visible"))
+            ).strip().lower()
+            or "visible",
+            "created_at": str(changes.get("created_at", existing.get("created_at", ""))).strip()
+            or _utc_now(),
+            "updated_at": _utc_now(),
+        }
+        if self._client is None:
+            with _LOCAL_LOCK:
+                _LOCAL_MARKETPLACE_REVIEWS[token] = deepcopy(payload)
+                _persist_local_state()
+                return deepcopy(payload)
+        return payload
+
+    def upsert_review_report(
+        self,
+        report_id: str,
+        changes: Dict[str, Any],
+    ) -> Dict[str, Any]:
+        token = str(report_id).strip()
+        if not token:
+            raise ValueError("report_id is required.")
+        existing = {}
+        if self._client is None:
+            with _LOCAL_LOCK:
+                existing = deepcopy(_LOCAL_REVIEW_REPORTS.get(token, {}))
+        payload = {
+            "id": token,
+            "review_id": str(changes.get("review_id", existing.get("review_id", ""))).strip(),
+            "reporter_user_id": str(
+                changes.get("reporter_user_id", existing.get("reporter_user_id", ""))
+            ).strip(),
+            "reason": str(changes.get("reason", existing.get("reason", ""))).strip(),
+            "status": str(changes.get("status", existing.get("status", "open"))).strip().lower()
+            or "open",
+            "resolution_reason": str(
+                changes.get("resolution_reason", existing.get("resolution_reason", ""))
+            ).strip(),
+            "created_at": str(changes.get("created_at", existing.get("created_at", ""))).strip()
+            or _utc_now(),
+            "updated_at": _utc_now(),
+        }
+        if self._client is None:
+            with _LOCAL_LOCK:
+                _LOCAL_REVIEW_REPORTS[token] = deepcopy(payload)
+                _persist_local_state()
+                return deepcopy(payload)
+        return payload
+
+    def list_abuse_enforcement_states(
+        self,
+        *,
+        state: str | None = None,
+        limit: int = 50,
+    ) -> List[Dict[str, Any]]:
+        expected_state = str(state or "").strip().lower()
+        if self._client is None:
+            with _LOCAL_LOCK:
+                rows = [
+                    deepcopy(row)
+                    for row in _LOCAL_ABUSE_ENFORCEMENT_STATES.values()
+                ]
+        else:
+            rows = []
+        if expected_state:
+            rows = [
+                row
+                for row in rows
+                if str(row.get("state", "")).strip().lower() == expected_state
+            ]
+        rows.sort(key=lambda row: str(row.get("updated_at", "")), reverse=True)
+        return rows[: max(1, int(limit or 50))]
+
+    def upsert_finance_reconciliation_run(
+        self,
+        payload: Dict[str, Any],
+    ) -> Dict[str, Any]:
+        record = {
+            "id": str(payload.get("id", "")).strip() or f"recon-{uuid.uuid4().hex[:12]}",
+            "status": str(payload.get("status", "passed")).strip().lower() or "passed",
+            "summary": _json_object(payload.get("summary")),
+            "created_at": str(payload.get("created_at", "")).strip() or _utc_now(),
+        }
+        if self._client is None:
+            with _LOCAL_LOCK:
+                _LOCAL_FINANCE_RECONCILIATION_RUNS[record["id"]] = deepcopy(record)
+                _persist_local_state()
+                return deepcopy(record)
+        return record
+
+    def list_finance_reconciliation_runs(
+        self,
+        *,
+        limit: int = 50,
+    ) -> List[Dict[str, Any]]:
+        if self._client is None:
+            with _LOCAL_LOCK:
+                rows = [
+                    deepcopy(row)
+                    for row in _LOCAL_FINANCE_RECONCILIATION_RUNS.values()
+                ]
+        else:
+            rows = []
+        rows.sort(key=lambda row: str(row.get("created_at", "")), reverse=True)
+        return rows[: max(1, int(limit or 50))]

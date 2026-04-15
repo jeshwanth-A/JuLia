@@ -4,16 +4,14 @@ from __future__ import annotations
 
 import hashlib
 import os
-from threading import RLock
-import time
 from typing import Any, Dict
 
 from fastapi import APIRouter, Cookie, Depends, Header, HTTPException, Request, Response
 from pydantic import BaseModel, Field, field_validator
 
-from dev.backend.routers.deps import ErrorHandlingRoute
+from dev.backend.routers.deps import ErrorHandlingRoute, resolve_request_dev_bypass_user
 from dev.backend.services.container import get_auth_service
-from dev.backend.services.auth_service import resolve_dev_bypass_user
+from dev.backend.services.auth_service import consume_auth_rate_limit
 from dev.backend.services.contracts import AuthServicePort
 from system.kernel.logging import get_logger, log_event
 
@@ -27,8 +25,6 @@ AUTH_RATE_WINDOW_SECONDS = max(
 AUTH_RATE_MAX_ATTEMPTS = max(
     1, int(str(os.getenv("JULIA_AUTH_RATE_LIMIT_MAX_ATTEMPTS", "20")).strip() or 20)
 )
-_AUTH_RATE_LOCK = RLock()
-_AUTH_RATE_BUCKETS: Dict[str, list[float]] = {}
 logger = get_logger(__name__)
 
 
@@ -240,19 +236,34 @@ def _enforce_rate_limit(
     identifier: str | None = None,
 ) -> None:
     key = _client_rate_key(request, action, identifier=identifier)
-    now = time.time()
-    window_start = now - AUTH_RATE_WINDOW_SECONDS
-    with _AUTH_RATE_LOCK:
-        attempts = [
-            stamp for stamp in _AUTH_RATE_BUCKETS.get(key, []) if stamp >= window_start
-        ]
-        if len(attempts) >= AUTH_RATE_MAX_ATTEMPTS:
-            raise HTTPException(
-                status_code=429,
-                detail="Too many authentication attempts. Please retry later.",
-            )
-        attempts.append(now)
-        _AUTH_RATE_BUCKETS[key] = attempts
+    try:
+        result = consume_auth_rate_limit(
+            key,
+            window_seconds=AUTH_RATE_WINDOW_SECONDS,
+            max_attempts=AUTH_RATE_MAX_ATTEMPTS,
+        )
+    except RuntimeError as exc:
+        log_event(
+            logger,
+            "auth_rate_limit_infra_error",
+            action=action,
+            error=str(exc),
+        )
+        raise HTTPException(
+            status_code=503,
+            detail="Authentication service is temporarily unavailable. Please try again.",
+        ) from exc
+    if bool(result.get("allowed")):
+        return
+    retry_after_seconds = max(0, int(result.get("retry_after_seconds", 0) or 0))
+    headers = (
+        {"Retry-After": str(retry_after_seconds)} if retry_after_seconds > 0 else None
+    )
+    raise HTTPException(
+        status_code=429,
+        detail="Too many authentication attempts. Please retry later.",
+        headers=headers,
+    )
 
 
 @router.post("/login")
@@ -473,18 +484,18 @@ def resend_email_code(
 
 @router.get("/me")
 def me(
+    request: Request,
     authorization: str | None = Header(default=None, alias="Authorization"),
     access_cookie: str | None = Cookie(
         default=None,
         alias=AUTH_COOKIE_NAME,
         title="Forge Access Token",
     ),
-    dev_bypass: str | None = Header(default=None, alias="X-Julia-Dev-Bypass"),
     service: AuthServicePort = Depends(get_auth_service),
 ) -> Dict[str, Any]:
     try:
         log_event(logger, "auth_me_attempt")
-        dev_user = resolve_dev_bypass_user(dev_bypass)
+        dev_user = resolve_request_dev_bypass_user(request)
         if dev_user is not None:
             return {"user": dev_user}
         return service.me(_resolve_authorization(authorization, access_cookie))

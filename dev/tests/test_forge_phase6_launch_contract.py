@@ -54,8 +54,8 @@ def test_phase6_artifacts_exist_with_required_sections() -> None:
     assert "500 MB" in smoke
 
     assert "## Rollback procedure" in rollback
-    assert "docker compose -f docker-compose.prod.yml" in rollback
-    assert "last known good commit" in rollback.lower()
+    assert "/srv/forge/bin/rollback-release.sh" in rollback
+    assert "last known good release tag" in rollback.lower()
 
 
 def test_phase6_verify_entrypoints_reference_launch_gate_runner() -> None:

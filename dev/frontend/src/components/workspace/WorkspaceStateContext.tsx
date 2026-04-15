@@ -70,11 +70,15 @@ function normalizeLegacyResourceSubTab(value: unknown): ResourceSubTab {
   return isResourceSubTab(value) ? value : "files";
 }
 
+function resourceSubTabToContextTab(value: ResourceSubTab): ContextPanelTab {
+  if (value === "tools") return "tools";
+  if (value === "agent") return "settings";
+  if (value === "views") return "views";
+  return "files";
+}
+
 function normalizeSidebarTab(value: unknown): SidebarTab {
-  if (value === "projects") {
-    return "projects";
-  }
-  return value === "work-items" ? "work-items" : "sessions";
+  return isSidebarTab(value) ? value : "sessions";
 }
 
 function resolveInitialResourceSubTab(currentProjectId: string | null, preferred: unknown): ResourceSubTab {
@@ -122,6 +126,7 @@ export interface InteractionProgramRequest {
 export interface WorkspaceState extends DurableWorkspaceState {
   isLoading: boolean;
   error: string | null;
+  aboutOverlayOpen: boolean;
   settingsOverlayOpen: boolean;
   storeOverlayOpen: boolean;
   actionLogsOverlayOpen: boolean;
@@ -143,6 +148,7 @@ interface WorkspaceStateContextValue {
   setResourceSubTab: Dispatch<SetStateAction<ResourceSubTab>>;
   setSidebarWidth: Dispatch<SetStateAction<number>>;
   setAutoScrollEnabled: Dispatch<SetStateAction<boolean>>;
+  setAboutOverlayOpen: Dispatch<SetStateAction<boolean>>;
   setSettingsOverlayOpen: Dispatch<SetStateAction<boolean>>;
   setStoreOverlayOpen: Dispatch<SetStateAction<boolean>>;
   setActionLogsOverlayOpen: Dispatch<SetStateAction<boolean>>;
@@ -166,6 +172,7 @@ export function WorkspaceStateProvider({ children }: { children: React.ReactNode
   const [contextTab, setContextTab] = useState<ContextPanelTab>("files");
   const [resourceSubTab, setResourceSubTab] = useState<ResourceSubTab>("files");
   const [autoScrollEnabled, setAutoScrollEnabled] = useState(true);
+  const [aboutOverlayOpen, setAboutOverlayOpen] = useState(false);
   const [settingsOverlayOpen, setSettingsOverlayOpen] = useState(false);
   const [storeOverlayOpen, setStoreOverlayOpen] = useState(false);
   const [actionLogsOverlayOpen, setActionLogsOverlayOpen] = useState(false);
@@ -252,6 +259,18 @@ export function WorkspaceStateProvider({ children }: { children: React.ReactNode
     window.localStorage.setItem(LEGACY_CONTEXT_TAB_STORAGE_KEY, contextTab);
   }, [chatOpen, contextOpen, contextTab, currentProjectId, resourceSubTab, sidebarOpen, sidebarTab, sidebarWidth, splitRatio, autoScrollEnabled]);
 
+  useEffect(() => {
+    const nextContextTab = resourceSubTabToContextTab(resourceSubTab);
+    setContextTab((current) => (current === nextContextTab ? current : nextContextTab));
+  }, [resourceSubTab]);
+
+  useEffect(() => {
+    if (!currentProjectId) {
+      return;
+    }
+    setResourceSubTab((current) => (current === "project-hub" ? "files" : current));
+  }, [currentProjectId]);
+
   const applyOptimistic = useCallback(
     async <T,>(apply: () => Promise<T>, rollback: () => void) => {
       try {
@@ -278,13 +297,14 @@ export function WorkspaceStateProvider({ children }: { children: React.ReactNode
       contextTab,
       resourceSubTab,
       autoScrollEnabled,
+      aboutOverlayOpen,
       settingsOverlayOpen,
       storeOverlayOpen,
       actionLogsOverlayOpen,
       interactionFileRequest,
       interactionProgramRequest,
     }),
-    [actionLogsOverlayOpen, autoScrollEnabled, chatOpen, contextOpen, contextTab, currentProjectId, error, interactionFileRequest, interactionProgramRequest, isLoading, resourceSubTab, settingsOverlayOpen, sidebarOpen, sidebarTab, sidebarWidth, splitRatio, storeOverlayOpen],
+    [aboutOverlayOpen, actionLogsOverlayOpen, autoScrollEnabled, chatOpen, contextOpen, contextTab, currentProjectId, error, interactionFileRequest, interactionProgramRequest, isLoading, resourceSubTab, settingsOverlayOpen, sidebarOpen, sidebarTab, sidebarWidth, splitRatio, storeOverlayOpen],
   );
 
   const value = useMemo<WorkspaceStateContextValue>(
@@ -302,6 +322,7 @@ export function WorkspaceStateProvider({ children }: { children: React.ReactNode
       setResourceSubTab,
       setSidebarWidth,
       setAutoScrollEnabled,
+      setAboutOverlayOpen,
       setSettingsOverlayOpen,
       setStoreOverlayOpen,
       setActionLogsOverlayOpen,

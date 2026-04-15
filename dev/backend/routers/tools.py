@@ -43,22 +43,26 @@ class ToolCreateRequest(BaseModel):
 @router.get("")
 def list_tools(
     project_id: str | None = Query(default=None),
-    _: Dict[str, Any] = Depends(get_current_user_or_dev),
+    current_user: Dict[str, Any] = Depends(get_current_user_or_dev),
     service: ToolsServicePort = Depends(get_tools_service),
 ) -> Dict[str, Any]:
-    return service.list_tools(project_id=project_id)
+    return service.list_tools(
+        user_id=str(current_user.get("id", "")).strip() or None,
+        project_id=project_id,
+    )
 
 
 @router.post("")
 def create_tool(
     payload: ToolCreateRequest,
     project_id: str | None = Query(default=None),
-    _: Dict[str, Any] = Depends(get_current_user_or_dev),
+    current_user: Dict[str, Any] = Depends(get_current_user_or_dev),
     service: ToolsServicePort = Depends(get_tools_service),
 ) -> Dict[str, Any]:
     try:
         return service.create_tool(
             payload.model_dump(exclude_none=True),
+            user_id=str(current_user.get("id", "")).strip() or None,
             project_id=project_id,
         )
     except KeyError as exc:
@@ -72,7 +76,7 @@ def update_tool(
     tool_id: str,
     payload: ToolPatchRequest,
     project_id: str | None = Query(default=None),
-    _: Dict[str, Any] = Depends(get_current_user_or_dev),
+    current_user: Dict[str, Any] = Depends(get_current_user_or_dev),
     service: ToolsServicePort = Depends(get_tools_service),
 ) -> Dict[str, Any]:
     try:
@@ -80,6 +84,7 @@ def update_tool(
             tool_id,
             enabled=payload.enabled,
             parameters=payload.parameters,
+            user_id=str(current_user.get("id", "")).strip() or None,
             project_id=project_id,
         )
         return {"tool": updated}
@@ -93,11 +98,15 @@ def update_tool(
 def delete_tool(
     tool_id: str,
     project_id: str | None = Query(default=None),
-    _: Dict[str, Any] = Depends(get_current_user_or_dev),
+    current_user: Dict[str, Any] = Depends(get_current_user_or_dev),
     service: ToolsServicePort = Depends(get_tools_service),
 ) -> Dict[str, Any]:
     try:
-        return service.delete_tool(tool_id, project_id=project_id)
+        return service.delete_tool(
+            tool_id,
+            user_id=str(current_user.get("id", "")).strip() or None,
+            project_id=project_id,
+        )
     except KeyError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except ValueError as exc:

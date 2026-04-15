@@ -16,17 +16,21 @@ from typing import Any, Callable, Dict, List, Optional
 import uuid
 from urllib import parse
 
+from dev.backend.services.persistence_service import PersistenceService
 from system.kernel.builder import UniversalCodeBuilder
 from system.kernel.compute_bridge import ComputeBridge
 from system.kernel.format_adapter import FormatAdapter
 from system.kernel.http_client import fetch_url_bytes, validate_http_url
 from system.kernel.audit import summarize_for_audit
+from system.kernel.query_scope import normalize_access_scope
 from system.kernel.script_forge import ScriptForge
 from system.kernel.verification import ResultVerifier
 from system.kernel.cost_controller import CostConfig, CostController
 from system.kernel.paths import USER_STATE_ROOT, ensure_canonical_roots
 from system.kernel.sandbox import SandboxManager
 from system.settings.settings_registry import SettingsRegistry
+from system.contracts.inventory_page_v1 import InventoryPage
+from system.contracts.observation_record_v1 import Completeness
 from system.storage.context_store import ContextStore
 from system.storage.test_store import TestStore
 from system.store.store_client import StoreClient
@@ -48,6 +52,13 @@ from tools.contracts import (
     ParamSchema,
     ToolDefinition,
     ToolHandler,
+)
+from .inventory_tools_v2 import (
+    RESOURCE_SPECS,
+    aggregate_from_items,
+    get_inventory_spec,
+    legacy_payload_from_page,
+    page_to_v2_payload,
 )
 from .tool_persistence import ToolPersistence
 
@@ -113,6 +124,28 @@ _LOCAL_ROUTE_CLASS_HINTS = {
 }
 _READ_ONLY_TOOL_PREFIXES = ("get_", "list_", "read_", "search_", "summarize_")
 _ADMINISTRATIVE_TOOL_NAMES = {"spawn_agent"}
+_PERMISSION_CONFIRMATION_TOOL_NAMES = {
+    "delete_agent",
+    "delete_file",
+    "delete_item",
+    "delete_saved_view",
+    "delete_tool",
+    "delete_vision",
+    "disable_agent",
+    "disable_plugin",
+    "enable_plugin",
+    "install_package",
+    "install_store_package",
+    "read_url",
+    "register_tool",
+    "register_vision_tool",
+    "run_script",
+    "spawn_agent",
+    "uninstall_plugin",
+    "update_setting",
+    "update_tool",
+    "web_search",
+}
 
 
 def _slugify(value: str) -> str:
@@ -136,6 +169,14 @@ def _csv_env(name: str) -> set[str]:
 def _normalize_project_id(project_id: Any) -> Optional[str]:
     token = str(project_id or "").strip()
     return token or None
+
+
+def _is_relative_to(path: Path, root: Path) -> bool:
+    try:
+        path.relative_to(root)
+        return True
+    except ValueError:
+        return False
 
 
 def _is_safe_package_name(token: str) -> bool:
@@ -277,7 +318,9 @@ class ToolManager:
             self.working_dir,
             project_id=self.project_id,
         )
+        self.persistence = PersistenceService()
         self._dynamic_handler_sources: Dict[str, str] = {}
+        self._tool_schema_metadata: Dict[str, Dict[str, Any]] = {}
         if hasattr(self.cost_controller, "set_tool_manager"):
             self.cost_controller.set_tool_manager(self)
 
@@ -288,6 +331,10 @@ class ToolManager:
 
         self._registry: Dict[str, ToolDefinition] = {}
         self._execution_scope = None
+        self._bound_access_scope: Optional[str] = None
+        self._bound_project_id: Optional[str] = None
+        self._bound_project_settings: Dict[str, Any] = {}
+        self._bound_budget_policy: Dict[str, Any] = {}
         if register_builtin:
             self.register_builtin_tools()
         self._load_persisted_dynamic_tools()
@@ -438,7 +485,18 @@ class ToolManager:
             self.store_client = StoreClient(new_root)
 
     def get_budget_snapshot(self) -> Dict[str, Any]:
-        return self.cost_controller.snapshot()
+        snapshot = self.cost_controller.snapshot()
+        policy = dict(self._bound_budget_policy or {})
+        warning_usd = max(
+            0.0, float(policy.get("spend_warning_cents", 0) or 0) / 100.0
+        )
+        hard_cap_usd = max(0.0, float(policy.get("hard_cap_cents", 0) or 0) / 100.0)
+        spent_usd = float(snapshot.get("budget_spent_usd", 0.0) or 0.0)
+        snapshot["project_id"] = self._active_scope_project_id()
+        snapshot["policy"] = policy
+        snapshot["warning_reached"] = warning_usd > 0.0 and spent_usd >= warning_usd
+        snapshot["hard_cap_reached"] = hard_cap_usd > 0.0 and spent_usd >= hard_cap_usd
+        return snapshot
 
     def get_agent_capabilities(self) -> Dict[str, bool]:
         self.agent_capabilities = self._effective_agent_capabilities()
@@ -531,35 +589,137 @@ class ToolManager:
         )
 
     def get_tool_permission_defaults(self) -> Dict[str, str]:
-        if self.plugin_manager is None or not hasattr(
+        raw_permissions: Any = {}
+        if self.plugin_manager is not None and hasattr(
             self.plugin_manager, "get_setting"
         ):
-            raw_permissions = {"*": "ask"}
-        else:
             raw_permissions = self.plugin_manager.get_setting(
                 "plugin.tools.permissions",
-                {"*": "ask"},
+                {},
+            )
+        elif isinstance(self.settings_registry, SettingsRegistry):
+            raw_permissions = self.settings_registry.get(
+                "plugin.tools.permissions",
+                {},
             )
         if not isinstance(raw_permissions, dict):
-            return {"*": "ask"}
+            return {}
         return {
-            str(key): str(value)
+            str(key).strip(): str(value).strip().lower()
             for key, value in raw_permissions.items()
             if str(key).strip()
-        } or {"*": "ask"}
+        }
 
     def get_tool_confirmation_mode(self) -> str:
-        if self.plugin_manager is None or not hasattr(
+        token = ""
+        if self.plugin_manager is not None and hasattr(
             self.plugin_manager, "get_setting"
         ):
-            return "tiered"
-        token = str(
-            self.plugin_manager.get_setting(
-                "plugin.tools.tool_confirmation",
-                "tiered",
-            )
-        ).strip()
+            token = str(
+                self.plugin_manager.get_setting(
+                    "plugin.tools.tool_confirmation",
+                    "tiered",
+                )
+            ).strip()
+        elif isinstance(self.settings_registry, SettingsRegistry):
+            token = str(
+                self.settings_registry.get(
+                    "plugin.tools.tool_confirmation",
+                    "tiered",
+                )
+            ).strip()
         return token or "tiered"
+
+    def _resolve_tool_permission_mode(
+        self,
+        tool_name: str,
+        *,
+        tool: ToolDefinition | None = None,
+    ) -> str:
+        permissions = self.get_tool_permission_defaults()
+        token = str(tool_name or "").strip()
+        if not token:
+            return "ask"
+        exact = str(permissions.get(token, "")).strip().lower()
+        if exact in {"allow", "ask", "deny"}:
+            return exact
+
+        resolved_tool = tool or self.get_tool_definition(token)
+        package_id = (
+            self._tool_package_id(resolved_tool) if resolved_tool is not None else None
+        )
+        if package_id:
+            for package_key in (
+                f"package:{package_id}",
+                f"package/{package_id}",
+                f"package.{package_id}",
+            ):
+                package_mode = str(permissions.get(package_key, "")).strip().lower()
+                if package_mode in {"allow", "ask", "deny"}:
+                    return package_mode
+
+        fallback = str(permissions.get("*", "")).strip().lower()
+        return fallback if fallback in {"allow", "ask", "deny"} else "allow"
+
+    def _tool_permission_requires_confirmation(
+        self,
+        tool: ToolDefinition,
+        payload: Dict[str, Any],
+    ) -> bool:
+        del payload
+        token = str(tool.name or "").strip().lower()
+        if not token:
+            return False
+        if self._tool_scope_class(tool) == "package":
+            return True
+        if bool(getattr(tool, "is_dynamic", False)):
+            return True
+        if self.is_administrative_tool(token):
+            return True
+        if token.startswith("delete_"):
+            return True
+        return token in _PERMISSION_CONFIRMATION_TOOL_NAMES
+
+    def _enforce_tool_permission(
+        self,
+        *,
+        tool: ToolDefinition,
+        payload: Dict[str, Any],
+        estimate: Any,
+        approved_override: bool,
+    ) -> None:
+        permission_mode = self._resolve_tool_permission_mode(tool.name, tool=tool)
+        if permission_mode == "allow":
+            return
+        if permission_mode == "deny":
+            reason = f"Tool '{tool.name}' is denied by runtime permissions."
+            self._record_tool_execution(
+                tool=tool,
+                payload=payload,
+                estimate=estimate,
+                approval_reason=reason,
+                status="unauthorized",
+                result=None,
+                error=reason,
+                approval_required=False,
+            )
+            raise PermissionError(reason)
+        if approved_override:
+            return
+        if not self._tool_permission_requires_confirmation(tool, payload):
+            return
+        reason = f"Permission confirmation required for tool '{tool.name}'."
+        self._record_tool_execution(
+            tool=tool,
+            payload=payload,
+            estimate=estimate,
+            approval_reason=reason,
+            status="blocked",
+            result=None,
+            error=reason,
+            approval_required=True,
+        )
+        raise RuntimeError(reason)
 
     def get_confirmation_policy(self) -> Dict[str, Any]:
         config = self.cost_controller.config
@@ -730,6 +890,52 @@ class ToolManager:
             return self.project_id == project_id
         return actual == project_id
 
+    def _tool_package_id(self, tool: ToolDefinition) -> Optional[str]:
+        metadata = dict(self._tool_schema_metadata.get(tool.name, {}))
+        explicit = str(metadata.get("package_id") or "").strip()
+        if explicit:
+            return explicit
+        provenance = getattr(tool, "provenance", None)
+        if provenance is not None and str(
+            getattr(provenance, "source", "") or ""
+        ).strip().lower() == "store_package":
+            token = str(getattr(provenance, "parent_id", "") or "").strip()
+            return token or None
+        return None
+
+    def _tool_scope_class(self, tool: ToolDefinition) -> str:
+        if self._tool_package_id(tool):
+            return "package"
+        if bool(getattr(tool, "is_dynamic", False)):
+            return "project"
+        return "system"
+
+    def _package_activation_for_project(self, project_id: Optional[str]) -> set[str]:
+        token = _normalize_project_id(project_id)
+        if token is None:
+            return set()
+        active_project_id = self._active_scope_project_id()
+        if token == active_project_id and self._bound_project_settings:
+            return {
+                str(item).strip()
+                for item in list(
+                    self._bound_project_settings.get("package_activation") or []
+                )
+                if str(item).strip()
+            }
+        owner = self.persistence.find_project_owner(token)
+        if not owner:
+            return set()
+        try:
+            settings = self.persistence.get_marketplace_project_settings(owner, token)
+        except Exception:
+            return set()
+        return {
+            str(item).strip()
+            for item in list(settings.get("package_activation") or [])
+            if str(item).strip()
+        }
+
     def _filter_tools_for_scope(
         self,
         tools: List[ToolDefinition],
@@ -738,13 +944,23 @@ class ToolManager:
         effective_project_id = (
             self.project_id if project_id is None else _normalize_project_id(project_id)
         )
-        if effective_project_id is None:
-            return list(tools)
-        return [
-            tool
-            for tool in tools
-            if self._tool_matches_scope(tool, effective_project_id)
-        ]
+        filtered = list(tools)
+        if effective_project_id is not None:
+            filtered = [
+                tool
+                for tool in filtered
+                if self._tool_matches_scope(tool, effective_project_id)
+            ]
+            active_packages = self._package_activation_for_project(
+                effective_project_id
+            )
+            filtered = [
+                tool
+                for tool in filtered
+                if self._tool_scope_class(tool) != "package"
+                or self._tool_package_id(tool) in active_packages
+            ]
+        return filtered
 
     def _normalize_tool_type(self, tool: ToolDefinition) -> str:
         token = str(getattr(tool, "tool_type", "") or "").strip().lower()
@@ -1011,6 +1227,7 @@ class ToolManager:
         }
 
     def _tool_to_payload(self, tool: ToolDefinition) -> Dict[str, Any]:
+        package_id = self._tool_package_id(tool)
         payload: Dict[str, Any] = {
             "id": tool.name,
             "name": tool.name,
@@ -1029,8 +1246,11 @@ class ToolManager:
             "is_dynamic": bool(getattr(tool, "is_dynamic", False)),
             "source": str(getattr(tool, "source", "builtin") or "builtin"),
             "project_id": _normalize_project_id(getattr(tool, "project_id", None)),
+            "package_id": package_id,
+            "scope_class": self._tool_scope_class(tool),
             "provenance": tool.provenance.to_dict(),
         }
+        payload.update(self._tool_schema_metadata.get(tool.name, {}))
         if tool.interaction_type == "choose":
             for param_name, schema in tool.parameters.items():
                 if schema.enum:
@@ -1063,6 +1283,228 @@ class ToolManager:
             self._tool_to_payload(tool)
             for tool in sorted(tools, key=lambda item: item.name.lower())
         ]
+
+    def get_inventory_records(
+        self,
+        resource_type: str,
+        **filters: Any,
+    ) -> tuple[List[Dict[str, Any]], Dict[str, Any]]:
+        token = str(resource_type or "").strip().lower()
+        if token == "tools":
+            return (
+                self.list_tools(
+                    include_disabled=bool(filters.get("include_disabled", True)),
+                    project_id=_normalize_project_id(filters.get("project_id")),
+                ),
+                {},
+            )
+
+        if token == "agents":
+            controller = self.agent_controller
+            lister = getattr(controller, "list_agents", None)
+            if not callable(lister):
+                return [], {}
+            payload = lister()
+            records = [
+                dict(item)
+                for item in list(payload.get("agents") or [])
+                if isinstance(item, dict)
+            ]
+            extras: Dict[str, Any] = {}
+            active_agent_id = str(payload.get("active_agent_id", "") or "").strip()
+            if active_agent_id:
+                extras["active_agent_id"] = active_agent_id
+            return records, extras
+
+        if token == "projects":
+            user_id = str(filters.get("user_id", "") or "").strip()
+            if not user_id:
+                return [], {}
+            try:
+                from dev.backend.services.persistence_service import PersistenceService
+            except Exception:
+                return [], {"user_id": user_id}
+            rows = PersistenceService().list_projects(
+                user_id,
+                include_archived=bool(filters.get("include_archived", False)),
+            )
+            requested_project_id = _normalize_project_id(filters.get("project_id"))
+            records: List[Dict[str, Any]] = []
+            for row in rows:
+                payload = dict(row)
+                payload.setdefault("workspace_type", "workspace")
+                if (
+                    requested_project_id
+                    and str(payload.get("id", "")).strip() != requested_project_id
+                ):
+                    continue
+                records.append(payload)
+            extras = {"user_id": user_id}
+            if requested_project_id:
+                extras["project_id"] = requested_project_id
+            return records, extras
+
+        if token == "files":
+            role = str(filters.get("role", "all") or "all").strip().lower() or "all"
+            rows = self.context_store.list_file_records(
+                limit=None,
+                role=None if role == "all" else role,
+            )
+            return [row.to_dict() for row in rows], {}
+
+        if token == "items":
+            kind = str(filters.get("kind", "") or "").strip() or None
+            session_id = str(filters.get("session_id", "") or "").strip() or None
+            rows = self.context_store.list_items(
+                limit=None,
+                kind=kind,
+                session_id=session_id,
+            )
+            return [row.to_dict() for row in rows], {}
+
+        if token == "visions":
+            kind = str(filters.get("kind", "all") or "all").strip().lower() or "all"
+            rows = self.context_store.list_vision_records(
+                limit=None,
+                kind=None if kind == "all" else kind,
+            )
+            return [row.to_dict() for row in rows], {}
+
+        raise KeyError(f"Unknown inventory resource type: {resource_type}")
+
+    def _set_tool_schema_metadata(self, name: str, **metadata: Any) -> None:
+        token = str(name or "").strip()
+        if not token:
+            return
+        payload = dict(self._tool_schema_metadata.get(token, {}))
+        payload.update(metadata)
+        self._tool_schema_metadata[token] = payload
+
+    def _inventory_filters_for_resource(
+        self,
+        resource_type: str,
+        args: Dict[str, Any],
+    ) -> Dict[str, Any]:
+        token = str(resource_type or "").strip().lower()
+        if token == "tools":
+            return {"include_disabled": bool(args.get("include_disabled", True))}
+        if token == "projects":
+            return {
+                "user_id": str(args.get("user_id", "") or "").strip(),
+                "include_archived": bool(args.get("include_archived", False)),
+                "project_id": _normalize_project_id(args.get("project_id")),
+            }
+        if token == "files":
+            return {
+                "role": str(args.get("role", "all") or "all").strip().lower() or "all"
+            }
+        if token == "items":
+            return {
+                "kind": str(args.get("kind", "") or "").strip(),
+                "session_id": str(args.get("session_id", "") or "").strip(),
+            }
+        if token == "visions":
+            return {
+                "kind": str(args.get("kind", "all") or "all").strip().lower() or "all"
+            }
+        return {}
+
+    def _inventory_page_from_records(
+        self,
+        resource_type: str,
+        records: List[Dict[str, Any]],
+        *,
+        page_size: int,
+        cursor: Optional[str] = None,
+    ) -> InventoryPage:
+        normalized_page_size = max(1, int(page_size or 50))
+        start_index = 0
+        cursor_token = str(cursor or "").strip()
+        if cursor_token:
+            try:
+                start_index = max(0, int(cursor_token))
+            except ValueError:
+                start_index = 0
+        total_count = len(records)
+        end_index = min(total_count, start_index + normalized_page_size)
+        page_items = list(records[start_index:end_index])
+        has_more = end_index < total_count
+        is_paginated = start_index > 0 or has_more
+        return InventoryPage(
+            resource_type=resource_type,
+            page_items=page_items,
+            total_count=total_count,
+            page_number=(start_index // normalized_page_size) + 1,
+            page_size=normalized_page_size,
+            has_more=has_more,
+            completeness=(
+                Completeness.PAGINATED if is_paginated else Completeness.COMPLETE
+            ),
+        )
+
+    def _legacy_inventory_result(
+        self,
+        resource_type: str,
+        args: Dict[str, Any],
+    ) -> Dict[str, Any]:
+        spec = get_inventory_spec(resource_type)
+        records, extras = self.get_inventory_records(
+            resource_type,
+            **self._inventory_filters_for_resource(resource_type, args),
+        )
+        raw_limit = args.get("limit")
+        page_size = (
+            len(records) or 50 if raw_limit in (None, "") else int(raw_limit or 20)
+        )
+        page_size = max(1, min(100, page_size))
+        cursor = str(args.get("cursor", "") or "").strip() or None
+        page = self._inventory_page_from_records(
+            resource_type,
+            records,
+            page_size=page_size,
+            cursor=cursor,
+        )
+        return legacy_payload_from_page(spec, page, cursor=cursor, extras=extras)
+
+    def _v2_inventory_result(
+        self,
+        resource_type: str,
+        args: Dict[str, Any],
+    ) -> Dict[str, Any]:
+        records, extras = self.get_inventory_records(
+            resource_type,
+            **self._inventory_filters_for_resource(resource_type, args),
+        )
+        page_size = max(1, min(100, int(args.get("page_size", 50) or 50)))
+        cursor = str(args.get("cursor", "") or "").strip() or None
+        page = self._inventory_page_from_records(
+            resource_type,
+            records,
+            page_size=page_size,
+            cursor=cursor,
+        )
+        return page_to_v2_payload(page, cursor=cursor, extras=extras)
+
+    def _summary_inventory_result(
+        self,
+        resource_type: str,
+        args: Dict[str, Any],
+    ) -> Dict[str, Any]:
+        spec = get_inventory_spec(resource_type)
+        records, extras = self.get_inventory_records(
+            resource_type,
+            **self._inventory_filters_for_resource(resource_type, args),
+        )
+        group_field = str(
+            args.get("group_by", spec.default_group_field) or spec.default_group_field
+        ).strip() or str(spec.default_group_field)
+        payload = aggregate_from_items(
+            resource_type,
+            records,
+            group_field=group_field,
+        ).to_dict()
+        payload.update(extras)
+        return payload
 
     def update_tool(
         self,
@@ -1205,29 +1647,36 @@ class ToolManager:
             tool.enabled = name in names
 
     def get_enabled_tools(self) -> List[ToolDefinition]:
-        return [tool for tool in self._registry.values() if tool.enabled]
+        effective_project_id = self._active_scope_project_id()
+        return [
+            tool
+            for tool in self._filter_tools_for_scope(
+                list(self._registry.values()), effective_project_id
+            )
+            if tool.enabled
+        ]
 
     def get_tool_schemas(self) -> List[Dict[str, Any]]:
         schemas: List[Dict[str, Any]] = []
         for tool in self._filter_tools_for_scope(self.get_enabled_tools()):
             input_schema = self._build_input_schema(tool)
-            schemas.append(
-                {
-                    "name": tool.name,
-                    "description": tool.description,
-                    "tool_type": tool.tool_type,
-                    "interaction_type": tool.interaction_type,
-                    "enabled": bool(tool.enabled),
-                    "parameters": dict(tool.parameter_values),
-                    "input_schema": input_schema,
-                    "output_schema": tool.output_schema.to_json_schema()
-                    if tool.output_schema
-                    else None,
-                    "compute": tool.compute.to_dict() if tool.compute else None,
-                    "source": str(getattr(tool, "source", "builtin") or "builtin"),
-                    "provenance": tool.provenance.to_dict(),
-                }
-            )
+            payload = {
+                "name": tool.name,
+                "description": tool.description,
+                "tool_type": tool.tool_type,
+                "interaction_type": tool.interaction_type,
+                "enabled": bool(tool.enabled),
+                "parameters": dict(tool.parameter_values),
+                "input_schema": input_schema,
+                "output_schema": tool.output_schema.to_json_schema()
+                if tool.output_schema
+                else None,
+                "compute": tool.compute.to_dict() if tool.compute else None,
+                "source": str(getattr(tool, "source", "builtin") or "builtin"),
+                "provenance": tool.provenance.to_dict(),
+            }
+            payload.update(self._tool_schema_metadata.get(tool.name, {}))
+            schemas.append(payload)
         return schemas
 
     def get_route_candidates(
@@ -1360,17 +1809,33 @@ class ToolManager:
                 )
             )
         if mode == "local_files":
-            return [
+            candidates = [
                 candidate
                 for candidate in candidates
                 if candidate.get("route_id") in {"local_inspect", "local_artifact"}
             ]
-        if mode == "ai_tool_live_creation":
-            return [
+        elif mode == "ai_tool_live_creation":
+            candidates = [
                 candidate
                 for candidate in candidates
                 if candidate.get("route_id") == "live_creation"
             ]
+        budget_snapshot = self.get_budget_snapshot()
+        warning_reached = bool(budget_snapshot.get("warning_reached"))
+        hard_cap_reached = bool(budget_snapshot.get("hard_cap_reached"))
+        for candidate in candidates:
+            metadata = dict(candidate.get("metadata") or {})
+            metadata["budget"] = {
+                "project_id": budget_snapshot.get("project_id"),
+                "warning_reached": warning_reached,
+                "hard_cap_reached": hard_cap_reached,
+            }
+            if warning_reached:
+                metadata["budget_warning"] = "Project warning threshold reached."
+            if hard_cap_reached:
+                candidate["allowed"] = False
+                candidate["blocked_reason"] = "Project hard cap reached."
+            candidate["metadata"] = metadata
         return candidates
 
     def get_execution_scope(self):
@@ -1427,6 +1892,13 @@ class ToolManager:
             ),
             "resource_locks": [],
         }
+        metadata.update(self._tool_schema_metadata.get(token, {}))
+        if tool is not None:
+            metadata["project_id"] = _normalize_project_id(
+                getattr(tool, "project_id", None)
+            )
+            metadata["package_id"] = self._tool_package_id(tool)
+            metadata["scope_class"] = self._tool_scope_class(tool)
         if read_only:
             return metadata
         payload = dict(arguments or {})
@@ -1456,6 +1928,92 @@ class ToolManager:
         finally:
             self._execution_scope = previous
 
+    def _active_scope_project_id(self) -> Optional[str]:
+        return _normalize_project_id(self._bound_project_id) or self.project_id
+
+    def _effective_access_scope(self) -> str:
+        scope = normalize_access_scope(self._bound_access_scope)
+        if scope == "project" and self._active_scope_project_id() is None:
+            return "workspace"
+        return scope
+
+    def _access_scope_root(self) -> Path:
+        if self._effective_access_scope() == "project":
+            project_id = self._active_scope_project_id()
+            if project_id:
+                base_root = Path(getattr(self.context_store, "root", self.working_dir))
+                return (base_root / "projects" / project_id).resolve()
+        return self.working_dir.resolve()
+
+    @contextmanager
+    def access_scope_binding(
+        self,
+        *,
+        access_scope: Optional[str] = None,
+        project_id: Optional[str] = None,
+    ):
+        previous_scope = self._bound_access_scope
+        previous_project_id = self._bound_project_id
+        previous_project_settings = dict(self._bound_project_settings or {})
+        previous_budget_policy = dict(self._bound_budget_policy or {})
+        previous_runtime_settings = {
+            "budget_limit": float(self.cost_controller.config.session_budget_usd),
+            "auto_approve_under": float(
+                self.cost_controller.config.auto_approve_under_usd
+            ),
+            "ask_user_over": float(self.cost_controller.config.ask_user_over_usd),
+        }
+        self._bound_access_scope = normalize_access_scope(access_scope)
+        self._bound_project_id = _normalize_project_id(project_id)
+        self._bound_project_settings = {}
+        self._bound_budget_policy = {}
+        if self._bound_project_id:
+            owner_id = self.persistence.find_project_owner(self._bound_project_id)
+            if owner_id:
+                try:
+                    self._bound_project_settings = (
+                        self.persistence.get_marketplace_project_settings(
+                            owner_id,
+                            self._bound_project_id,
+                        )
+                    )
+                except Exception:
+                    self._bound_project_settings = {}
+                try:
+                    self._bound_budget_policy = self.persistence.get_project_budget_policy(
+                        owner_id,
+                        self._bound_project_id,
+                    )
+                except Exception:
+                    self._bound_budget_policy = {}
+        hard_cap_usd = max(
+            0.0,
+            float(self._bound_budget_policy.get("hard_cap_cents", 0) or 0) / 100.0,
+        )
+        warning_usd = max(
+            0.0,
+            float(self._bound_budget_policy.get("spend_warning_cents", 0) or 0)
+            / 100.0,
+        )
+        runtime_updates: Dict[str, float] = {}
+        if hard_cap_usd > 0.0:
+            runtime_updates["budget_limit"] = hard_cap_usd
+        if warning_usd > 0.0:
+            runtime_updates["ask_user_over"] = min(
+                previous_runtime_settings["ask_user_over"],
+                warning_usd,
+            )
+        if runtime_updates:
+            self.apply_runtime_settings(**runtime_updates)
+        try:
+            yield self
+        finally:
+            self.apply_runtime_settings(**previous_runtime_settings)
+            self._bound_access_scope = previous_scope
+            self._bound_project_id = previous_project_id
+            self._bound_project_settings = previous_project_settings
+            self._bound_budget_policy = previous_budget_policy
+
     def _execute_unguarded(self, name: str, args: Dict[str, Any]) -> Any:
         tool = self._registry.get(name)
         if tool is None:
@@ -1470,12 +2028,20 @@ class ToolManager:
         payload.update(normalized_args)
         payload = self._validate_execute_args(tool, payload)
         estimate = self.cost_controller.estimate(name, payload)
-        user_approved = bool(
-            payload.pop("_cost_approved", payload.pop("__approved__", False))
+        approved_override = bool(
+            payload.pop("_permission_approved", False)
+            or payload.pop("_cost_approved", False)
+            or payload.pop("__approved__", False)
+        )
+        self._enforce_tool_permission(
+            tool=tool,
+            payload=payload,
+            estimate=estimate,
+            approved_override=approved_override,
         )
         decision = self.cost_controller.approve(
             estimate,
-            user_approved=user_approved,
+            user_approved=approved_override,
         )
         if not decision.approved:
             self._record_tool_execution(
@@ -1486,6 +2052,7 @@ class ToolManager:
                 status="blocked",
                 result=None,
                 error=decision.reason,
+                approval_required=True,
             )
             raise RuntimeError(f"{decision.reason}. estimate={estimate.to_dict()}")
 
@@ -1528,6 +2095,13 @@ class ToolManager:
         ):
             raise RuntimeError(
                 f"Tool '{tool_name}' is outside the approved execution scope."
+            )
+        tool = self.get_tool_definition(tool_name)
+        if tool is not None and not self._filter_tools_for_scope(
+            [tool], self._active_scope_project_id()
+        ):
+            raise RuntimeError(
+                f"Tool '{tool_name}' is not active for the current project."
             )
         return self._execute_unguarded(tool_name, args)
 
@@ -2716,6 +3290,138 @@ class ToolManager:
             )
         )
 
+        self._register_inventory_tools_v2()
+
+    def _inventory_v2_parameters(self, resource_type: str) -> Dict[str, ParamSchema]:
+        params: Dict[str, ParamSchema] = {
+            "page_size": ParamSchema(type="integer", default=50, maximum=100),
+            "cursor": ParamSchema(type="string"),
+        }
+        if resource_type == "tools":
+            params["include_disabled"] = ParamSchema(type="boolean", default=True)
+        elif resource_type == "projects":
+            params["user_id"] = ParamSchema(type="string")
+            params["include_archived"] = ParamSchema(type="boolean", default=False)
+            params["project_id"] = ParamSchema(type="string")
+        elif resource_type == "files":
+            params["role"] = ParamSchema(type="string", default="all")
+        elif resource_type == "items":
+            params["kind"] = ParamSchema(type="string")
+            params["session_id"] = ParamSchema(type="string")
+        elif resource_type == "visions":
+            params["kind"] = ParamSchema(type="string", default="all")
+        return params
+
+    def _inventory_summary_parameters(
+        self,
+        resource_type: str,
+        default_group_field: str,
+    ) -> Dict[str, ParamSchema]:
+        params: Dict[str, ParamSchema] = {
+            "group_by": ParamSchema(type="string", default=default_group_field),
+        }
+        if resource_type == "tools":
+            params["include_disabled"] = ParamSchema(type="boolean", default=True)
+        elif resource_type == "projects":
+            params["user_id"] = ParamSchema(type="string")
+            params["include_archived"] = ParamSchema(type="boolean", default=False)
+            params["project_id"] = ParamSchema(type="string")
+        elif resource_type == "files":
+            params["role"] = ParamSchema(type="string", default="all")
+        elif resource_type == "items":
+            params["kind"] = ParamSchema(type="string")
+            params["session_id"] = ParamSchema(type="string")
+        elif resource_type == "visions":
+            params["kind"] = ParamSchema(type="string", default="all")
+        return params
+
+    def _register_inventory_tools_v2(self) -> None:
+        for spec in RESOURCE_SPECS.values():
+            if spec.legacy_tool_name in self._registry:
+                self._set_tool_schema_metadata(
+                    spec.legacy_tool_name,
+                    deprecated=True,
+                    compatibility_only=True,
+                    replacement_tools=[spec.v2_tool_name, spec.summary_tool_name],
+                )
+            elif spec.resource_type == "projects":
+                self.register(
+                    ToolDefinition(
+                        name=spec.legacy_tool_name,
+                        description="List workspace projects (compatibility inventory view)",
+                        parameters={
+                            "user_id": ParamSchema(type="string"),
+                            "include_archived": ParamSchema(
+                                type="boolean", default=False
+                            ),
+                            "project_id": ParamSchema(type="string"),
+                            "limit": ParamSchema(
+                                type="integer", default=20, maximum=100
+                            ),
+                        },
+                        handler=lambda args,
+                        rt=spec.resource_type: self._handle_inventory_legacy(rt, args),
+                        category="agent",
+                        tool_type="system",
+                    )
+                )
+                self._set_tool_schema_metadata(
+                    spec.legacy_tool_name,
+                    deprecated=True,
+                    compatibility_only=True,
+                    replacement_tools=[spec.v2_tool_name, spec.summary_tool_name],
+                )
+
+            if spec.v2_tool_name not in self._registry:
+                self.register(
+                    ToolDefinition(
+                        name=spec.v2_tool_name,
+                        description=f"List {spec.label} using explicit inventory_page_v1 semantics",
+                        parameters=self._inventory_v2_parameters(spec.resource_type),
+                        handler=lambda args,
+                        rt=spec.resource_type: self._handle_inventory_v2(rt, args),
+                        category="agent",
+                        tool_type="system",
+                    )
+                )
+
+            if spec.summary_tool_name not in self._registry:
+                self.register(
+                    ToolDefinition(
+                        name=spec.summary_tool_name,
+                        description=f"Summarize {spec.label} using inventory_aggregate_v1 semantics",
+                        parameters=self._inventory_summary_parameters(
+                            spec.resource_type,
+                            spec.default_group_field,
+                        ),
+                        handler=lambda args,
+                        rt=spec.resource_type: self._handle_inventory_summary(rt, args),
+                        category="agent",
+                        tool_type="system",
+                    )
+                )
+
+    def _handle_inventory_legacy(
+        self,
+        resource_type: str,
+        args: Dict[str, Any],
+    ) -> Dict[str, Any]:
+        return self._legacy_inventory_result(resource_type, args)
+
+    def _handle_inventory_v2(
+        self,
+        resource_type: str,
+        args: Dict[str, Any],
+    ) -> Dict[str, Any]:
+        return self._v2_inventory_result(resource_type, args)
+
+    def _handle_inventory_summary(
+        self,
+        resource_type: str,
+        args: Dict[str, Any],
+    ) -> Dict[str, Any]:
+        return self._summary_inventory_result(resource_type, args)
+
     # ------------------------------------------------------------------
     # Built-in handlers
     # ------------------------------------------------------------------
@@ -2866,13 +3572,15 @@ class ToolManager:
         )
 
         raw_allowed = args.get("allowed_paths")
-        allowed_paths: List[Path] = [self.working_dir]
+        allowed_paths: List[Path] = [self._access_scope_root()]
         if isinstance(raw_allowed, list):
             for item in raw_allowed:
                 token = str(item).strip()
                 if not token:
                     continue
-                allowed_paths.append(self._resolve_workspace_path(token))
+                resolved = self._resolve_workspace_path(token)
+                if resolved not in allowed_paths:
+                    allowed_paths.append(resolved)
 
         result = self.sandbox.execute(
             code=code,
@@ -3294,6 +4002,11 @@ class ToolManager:
             persist=False,
             legacy_vision_defaults=False,
         )
+        self._set_tool_schema_metadata(
+            name,
+            package_id=package_id,
+            scope_class="package",
+        )
         if persist:
             capability_payload = dict(capability)
             capability_payload.setdefault("package_id", package_id)
@@ -3574,9 +4287,9 @@ class ToolManager:
 
         raw_path = str(args.get("path", "")).strip()
         if raw_path:
-            output_path = Path(raw_path).expanduser()
+            output_path = self._resolve_workspace_path(raw_path)
         else:
-            export_dir = self.working_dir / "exports"
+            export_dir = self._access_scope_root() / "exports"
             export_dir.mkdir(parents=True, exist_ok=True)
             output_path = export_dir / f"model_{uuid.uuid4().hex[:10]}.{fmt}"
 
@@ -3703,6 +4416,7 @@ class ToolManager:
         check_capability: bool = True,
         persist: bool = True,
         legacy_vision_defaults: bool = False,
+        audit: bool = True,
         audit_actor: str = "user",
         audit_actor_id: Optional[str] = None,
     ) -> Dict[str, Any]:
@@ -3831,7 +4545,7 @@ class ToolManager:
                     max_memory_mb=compute.memory_mb
                     if compute
                     else self.default_sandbox_memory_mb,
-                    allowed_paths=[self.working_dir],
+                    allowed_paths=[self._access_scope_root()],
                     network_enabled=False,
                 )
                 if result.exit_code != 0:
@@ -3885,13 +4599,14 @@ class ToolManager:
                 project_id=effective_project_id,
             )
         tool_payload = self._tool_to_payload(self._registry[name])
-        self._audit_tool_crud(
-            operation="update" if existing_payload is not None else "create",
-            before=existing_payload,
-            after=tool_payload,
-            actor=audit_actor,
-            actor_id=audit_actor_id,
-        )
+        if audit:
+            self._audit_tool_crud(
+                operation="update" if existing_payload is not None else "create",
+                before=existing_payload,
+                after=tool_payload,
+                actor=audit_actor,
+                actor_id=audit_actor_id,
+            )
         return {"registered": True, "tool": tool_payload}
 
     def _handle_register_tool(self, args: Dict[str, Any]) -> Dict[str, Any]:
@@ -3958,14 +4673,10 @@ class ToolManager:
         }
 
     def _handle_list_agents(self, _args: Dict[str, Any]) -> Dict[str, Any]:
-        controller = self._require_agent_manager("list_agents")
-        return controller.list_agents()
+        return self._handle_inventory_legacy("agents", _args)
 
     def _handle_list_tools(self, args: Dict[str, Any]) -> Dict[str, Any]:
-        include_disabled = bool(args.get("include_disabled", True))
-        limit = max(1, min(100, int(args.get("limit", 20) or 20)))
-        items = self.list_tools(include_disabled=include_disabled)
-        return {"count": len(items), "tools": items[:limit]}
+        return self._handle_inventory_legacy("tools", args)
 
     def _handle_disable_agent(self, args: Dict[str, Any]) -> Dict[str, Any]:
         self._check_capability("can_manage_agents")
@@ -4411,8 +5122,11 @@ class ToolManager:
             raise ValueError("Missing required parameter: path")
         actor_id = self._resolve_audit_actor_id("agent")
         metadata = self._coerce_file_management_payload(args)
+        source_path, copy_into_files_root = self._resolve_register_file_source(
+            path_token
+        )
         record = self.context_store.register_file(
-            self._resolve_workspace_path(path_token),
+            source_path,
             title=str(metadata.get("title", "") or "").strip(),
             source=str(metadata.get("source", "local") or "local"),
             description=(
@@ -4452,6 +5166,7 @@ class ToolManager:
                 else None
             ),
             source_tool_name="register_file",
+            copy_into_files_root=copy_into_files_root,
             audit_actor="agent",
             audit_actor_id=actor_id,
         )
@@ -4528,26 +5243,10 @@ class ToolManager:
         return {"file_id": file_id, "deleted": True, "delete_file": delete_file}
 
     def _handle_list_files(self, args: Dict[str, Any]) -> Dict[str, Any]:
-        role = str(args.get("role", "all")).strip().lower() or "all"
-        limit = max(1, min(100, int(args.get("limit", 20) or 20)))
-        rows = self.context_store.list_file_records(
-            limit=None,
-            role=None if role == "all" else role,
-        )
-        items = [row.to_dict() for row in rows]
-        return {"count": len(items), "files": items[:limit]}
+        return self._handle_inventory_legacy("files", args)
 
     def _handle_list_items(self, args: Dict[str, Any]) -> Dict[str, Any]:
-        limit = max(1, min(100, int(args.get("limit", 20) or 20)))
-        kind = str(args.get("kind", "") or "").strip() or None
-        session_id = str(args.get("session_id", "") or "").strip() or None
-        rows = self.context_store.list_items(
-            limit=None,
-            kind=kind,
-            session_id=session_id,
-        )
-        items = [row.to_dict() for row in rows]
-        return {"count": len(items), "items": items[:limit]}
+        return self._handle_inventory_legacy("items", args)
 
     def _handle_create_item(self, args: Dict[str, Any]) -> Dict[str, Any]:
         self._check_capability("can_manage_items")
@@ -4625,14 +5324,7 @@ class ToolManager:
         return {"item_id": item_id, "deleted": True}
 
     def _handle_list_visions(self, args: Dict[str, Any]) -> Dict[str, Any]:
-        kind = str(args.get("kind", "all")).strip().lower() or "all"
-        limit = max(1, min(100, int(args.get("limit", 20) or 20)))
-        rows = self.context_store.list_vision_records(
-            limit=None,
-            kind=None if kind == "all" else kind,
-        )
-        items: List[Dict[str, Any]] = [row.to_dict() for row in rows]
-        return {"count": len(items), "visions": items[:limit]}
+        return self._handle_inventory_legacy("visions", args)
 
     def _handle_get_vision(self, args: Dict[str, Any]) -> Dict[str, Any]:
         vision_id = str(args.get("vision_id", "")).strip()
@@ -4704,51 +5396,67 @@ class ToolManager:
                     "Missing required parameter: location or source_file_id"
                 )
             record = None
-            try:
-                record = self.context_store.register_file(
-                    Path(location),
-                    title=title,
-                    source=source,
-                    description=(
-                        str(metadata.get("description"))
-                        if metadata.get("description") is not None
-                        else None
-                    ),
-                    notes=(
-                        str(metadata.get("notes"))
-                        if metadata.get("notes") is not None
-                        else None
-                    ),
-                    tags=tags,
-                    role=(
-                        str(metadata.get("role", "")).strip() or None
-                        if metadata.get("role") is not None
-                        else None
-                    ),
-                    favorite=(
-                        bool(metadata.get("favorite"))
-                        if metadata.get("favorite") is not None
-                        else None
-                    ),
-                    archived=(
-                        bool(metadata.get("archived"))
-                        if metadata.get("archived") is not None
-                        else None
-                    ),
-                    query_id=query_id,
-                    source_tool_name="create_vision",
-                    audit_actor="agent",
-                    audit_actor_id=actor_id,
+            stored_location = location
+            if not location.startswith(("http://", "https://")):
+                resolved_location, copy_into_files_root = (
+                    self._resolve_register_file_source(location)
                 )
-            except FileNotFoundError:
-                record = None
+                stored_location = self.context_store._to_stored_location(
+                    resolved_location
+                )
+                if resolved_location.exists():
+                    if not resolved_location.is_file():
+                        raise FileNotFoundError(f"File not found: {resolved_location}")
+                    record = self.context_store.register_file(
+                        resolved_location,
+                        title=title,
+                        source=source,
+                        description=(
+                            str(metadata.get("description"))
+                            if metadata.get("description") is not None
+                            else None
+                        ),
+                        notes=(
+                            str(metadata.get("notes"))
+                            if metadata.get("notes") is not None
+                            else None
+                        ),
+                        tags=tags,
+                        role=(
+                            str(metadata.get("role", "")).strip() or None
+                            if metadata.get("role") is not None
+                            else None
+                        ),
+                        favorite=(
+                            bool(metadata.get("favorite"))
+                            if metadata.get("favorite") is not None
+                            else None
+                        ),
+                        archived=(
+                            bool(metadata.get("archived"))
+                            if metadata.get("archived") is not None
+                            else None
+                        ),
+                        query_id=query_id,
+                        source_tool_name="create_vision",
+                        copy_into_files_root=copy_into_files_root,
+                        audit_actor="agent",
+                        audit_actor_id=actor_id,
+                    )
+                    stored_location = record.location
+                elif copy_into_files_root:
+                    raise FileNotFoundError(f"File not found: {resolved_location}")
 
             asset = self.context_store.create_vision(
                 kind=kind or "",
                 title=title
-                or (record.title if record is not None else Path(location).name),
+                or (
+                    record.title
+                    if record is not None
+                    else Path(stored_location).name
+                ),
                 source=source,
-                location=record.location if record is not None else location,
+                location=stored_location,
                 preview=(
                     str(metadata.get("preview"))
                     if metadata.get("preview") is not None
@@ -5019,6 +5727,7 @@ class ToolManager:
                     check_capability=False,
                     persist=False,
                     legacy_vision_defaults=False,
+                    audit=False,
                 )
                 loaded += 1
             except Exception:
@@ -5192,6 +5901,7 @@ class ToolManager:
         status: str,
         result: Any,
         error: str,
+        approval_required: bool | None = None,
     ) -> Any:
         truth = self._build_output_truth(tool, result)
         truth["machine_recorded"] = True
@@ -5199,8 +5909,13 @@ class ToolManager:
         budget_snapshot = self.cost_controller.snapshot()
         cost_payload["approval_reason"] = approval_reason
         cost_payload["budget_snapshot"] = budget_snapshot
-        approval_required = (
-            status == "blocked" and "confirmation" in approval_reason.lower()
+        needs_approval = (
+            approval_required
+            if approval_required is not None
+            else status == "blocked" and "confirmation" in approval_reason.lower()
+        )
+        status_token = (
+            "pending_confirmation" if status == "blocked" and needs_approval else status
         )
         confirmation_policy = self.get_confirmation_policy()
         actor_token, actor_id = self._audit_identity("agent")
@@ -5210,7 +5925,7 @@ class ToolManager:
             input_summary.setdefault("actor_id", actor_id)
         action_log = self.context_store.create_action_log(
             action_type="tool_execution",
-            status=status,
+            status=status_token,
             tool_name=tool.name,
             input_summary=input_summary,
             input_payload=deepcopy(payload),
@@ -5231,11 +5946,11 @@ class ToolManager:
             budget_snapshot=budget_snapshot,
             risk={
                 "estimated_usd": cost_payload.get("estimated_usd"),
-                "needs_user_confirmation": approval_required,
+                "needs_user_confirmation": needs_approval,
             },
             approval_request={
-                "required": approval_required,
-                "approval_state": "pending" if approval_required else "not_required",
+                "required": needs_approval,
+                "approval_state": "pending" if needs_approval else "not_required",
                 "reason": approval_reason,
                 "tool_name": tool.name,
             },
@@ -5275,10 +5990,37 @@ class ToolManager:
 
     def _resolve_workspace_path(self, raw_path: str) -> Path:
         token = str(raw_path or "").strip()
+        if not token:
+            raise ValueError("path must not be blank")
+        scope_root = self._access_scope_root()
+        scope_label = self._effective_access_scope()
         path = Path(token).expanduser()
-        if path.is_absolute():
-            return path.resolve()
-        return (self.working_dir / path).resolve()
+        resolved = (
+            path.resolve() if path.is_absolute() else (scope_root / path).resolve()
+        )
+        if not _is_relative_to(resolved, scope_root):
+            raise PermissionError(
+                f"Path '{resolved}' is outside the active {scope_label} scope boundary '{scope_root}'."
+            )
+        return resolved
+
+    def _resolve_register_file_source(self, raw_path: str) -> tuple[Path, bool]:
+        token = str(raw_path or "").strip()
+        if not token:
+            raise ValueError("path must not be blank")
+
+        candidate = Path(token).expanduser()
+        try:
+            return self._resolve_workspace_path(token), False
+        except PermissionError as exc:
+            if not candidate.is_absolute() or self._effective_access_scope() != "project":
+                raise
+
+            resolved = candidate.resolve()
+            workspace_root = self.working_dir.resolve()
+            if not _is_relative_to(resolved, workspace_root):
+                raise exc
+            return resolved, True
 
     def _strip_html(self, text: str) -> str:
         value = str(text or "")

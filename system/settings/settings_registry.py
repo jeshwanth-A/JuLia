@@ -16,13 +16,32 @@ from system.kernel.paths import USER_SETTINGS_ROOT, ensure_canonical_roots
 class SettingsRegistry:
     """Loads, migrates, and stores JuLia settings."""
 
-    DEFAULT_MODEL_PRESETS: Dict[str, str] = {
-        "quick": "gpt-5.4",
-        "design": "gpt-5.4",
-        "tools": "gpt-5.4",
-        "reasoning": "gpt-5.4",
-        "codegen": "gpt-5.4",
+    DEFAULT_ACTIVE_MODEL = "gpt-5"
+    DEFAULT_ROUTING_MODEL_TOKEN = "openai/gpt-5"
+    DEFAULT_ACTIVE_PROVIDERS = ["openai", "nvidia_nim"]
+    LEGACY_MODEL_ALIASES: Dict[str, str] = {
+        "gpt-5.4": "gpt-5",
+        "gpt-5.3-codex": "gpt-5",
+        "gpt-5.3-codex-spark": "gpt-5-mini",
     }
+    SUPPORTED_PROVIDER_SETTINGS = (
+        "nvidia_nim",
+        "netmind_nim",
+        "openai",
+        "anthropic",
+    )
+    DEFAULT_MODEL_PRESETS: Dict[str, str] = {
+        "quick": "gpt-5-mini",
+        "design": "gpt-5",
+        "tools": "gpt-5",
+        "reasoning": "gpt-5",
+        "codegen": "gpt-5",
+    }
+    DEFAULT_TASK_ROUTING_HEADINGS: List[Dict[str, str]] = [
+        {"name": "Frontend", "default_model": DEFAULT_ROUTING_MODEL_TOKEN},
+        {"name": "Backend", "default_model": DEFAULT_ROUTING_MODEL_TOKEN},
+        {"name": "Architecture", "default_model": DEFAULT_ROUTING_MODEL_TOKEN},
+    ]
     CORE_DEFAULTS: Dict[str, Any] = {
         "font_family": "Cascadia Mono",
         "font_size": 15,
@@ -116,7 +135,7 @@ class SettingsRegistry:
                     "sandbox_timeout_seconds": 30,
                     "sandbox_memory_mb": 512,
                     "sandbox_allow_network": False,
-                    "permissions": {"*": "ask"},
+                    "permissions": {},
                     "compaction": {
                         "auto": True,
                         "reserved": 2048,
@@ -131,7 +150,7 @@ class SettingsRegistry:
                 },
                 "router": {
                     "mode": "manual",
-                    "active_model": "gpt-5.4",
+                    "active_model": cls.DEFAULT_ACTIVE_MODEL,
                     "presets": cls.model_preset_defaults(),
                 },
                 "loop": {
@@ -140,14 +159,12 @@ class SettingsRegistry:
                     "show_thinking": True,
                     "thinking_display": "collapsible",
                     "planning_for_complex": True,
+                    "routing_headings": copy.deepcopy(
+                        cls.DEFAULT_TASK_ROUTING_HEADINGS
+                    ),
                 },
                 "providers": {
-                    "active": ["codex_lb"],
-                    "codex_lb": {
-                        "api_key": "",
-                        "base_url": "http://127.0.0.1:2455/v1",
-                        "reasoning_effort": "medium",
-                    },
+                    "active": list(cls.DEFAULT_ACTIVE_PROVIDERS),
                     "nvidia_nim": {
                         "api_key": "",
                         "base_url": "",
@@ -307,24 +324,6 @@ class SettingsRegistry:
                 target,
                 "plugin.providers.nvidia_nim.api_key",
                 str(legacy.get("nvidia_api_key", "")).strip(),
-            )
-        if "codex_lb_api_key" in legacy:
-            self.set_payload_value(
-                target,
-                "plugin.providers.codex_lb.api_key",
-                str(legacy.get("codex_lb_api_key", "")).strip(),
-            )
-        if "codex_lb_base_url" in legacy:
-            self.set_payload_value(
-                target,
-                "plugin.providers.codex_lb.base_url",
-                str(legacy.get("codex_lb_base_url", "")).strip(),
-            )
-        if "codex_lb_reasoning_effort" in legacy:
-            self.set_payload_value(
-                target,
-                "plugin.providers.codex_lb.reasoning_effort",
-                str(legacy.get("codex_lb_reasoning_effort", "")).strip().lower(),
             )
         if "nvidia_base_url" in legacy:
             self.set_payload_value(
@@ -821,7 +820,7 @@ class SettingsRegistry:
             target, "plugin.tools.enabled_tools", enabled_tools or ["all"]
         )
         permissions_payload = self.get_payload_value(
-            target, "plugin.tools.permissions", {"*": "ask"}
+            target, "plugin.tools.permissions", {}
         )
         normalized_permissions: Dict[str, str] = {}
         if isinstance(permissions_payload, dict):
@@ -833,8 +832,6 @@ class SettingsRegistry:
                 normalized_permissions[tool_id] = (
                     mode if mode in {"allow", "ask", "deny"} else "ask"
                 )
-        if "*" not in normalized_permissions:
-            normalized_permissions["*"] = "ask"
         self.set_payload_value(
             target, "plugin.tools.permissions", normalized_permissions
         )
@@ -880,6 +877,42 @@ class SettingsRegistry:
             normalized_overrides,
         )
 
+        routing_headings_payload = self.get_payload_value(
+            target,
+            "plugin.loop.routing_headings",
+            copy.deepcopy(self.DEFAULT_TASK_ROUTING_HEADINGS),
+        )
+        normalized_routing_headings: List[Dict[str, str]] = []
+        seen_heading_names: set[str] = set()
+        if isinstance(routing_headings_payload, list):
+            for item in routing_headings_payload:
+                if not isinstance(item, dict):
+                    continue
+                name = str(item.get("name", "") or "").strip()
+                if not name:
+                    continue
+                key = name.lower()
+                if key in seen_heading_names:
+                    continue
+                seen_heading_names.add(key)
+                normalized_routing_headings.append(
+                    {
+                        "name": name,
+                        "default_model": str(
+                            item.get("default_model", "") or ""
+                        ).strip(),
+                    }
+                )
+        if not normalized_routing_headings:
+            normalized_routing_headings = copy.deepcopy(
+                self.DEFAULT_TASK_ROUTING_HEADINGS
+            )
+        self.set_payload_value(
+            target,
+            "plugin.loop.routing_headings",
+            normalized_routing_headings,
+        )
+
         # Router defaults
         mode = str(
             self.get_payload_value(target, "plugin.router.mode", "manual")
@@ -888,10 +921,12 @@ class SettingsRegistry:
         self.set_payload_value(target, "plugin.router.mode", mode)
 
         active_model = str(
-            self.get_payload_value(target, "plugin.router.active_model", "gpt-5.4")
+            self.get_payload_value(
+                target, "plugin.router.active_model", self.DEFAULT_ACTIVE_MODEL
+            )
         ).strip()
         if not active_model:
-            active_model = "gpt-5.4"
+            active_model = self.DEFAULT_ACTIVE_MODEL
         self.set_payload_value(target, "plugin.router.active_model", active_model)
 
         presets = self.get_payload_value(target, "plugin.router.presets", {})
@@ -903,44 +938,6 @@ class SettingsRegistry:
                 if token in merged_presets and model_id:
                     merged_presets[token] = model_id
         self.set_payload_value(target, "plugin.router.presets", merged_presets)
-
-        # Provider defaults
-        codex_lb_key = str(
-            self.get_payload_value(target, "plugin.providers.codex_lb.api_key", "")
-        ).strip()
-        self.set_payload_value(
-            target, "plugin.providers.codex_lb.api_key", codex_lb_key
-        )
-        codex_lb_base_url = str(
-            self.get_payload_value(
-                target,
-                "plugin.providers.codex_lb.base_url",
-                "http://127.0.0.1:2455/v1",
-            )
-        ).strip()
-        if not codex_lb_base_url:
-            codex_lb_base_url = "http://127.0.0.1:2455/v1"
-        self.set_payload_value(
-            target, "plugin.providers.codex_lb.base_url", codex_lb_base_url
-        )
-        codex_lb_reasoning_effort = (
-            str(
-                self.get_payload_value(
-                    target,
-                    "plugin.providers.codex_lb.reasoning_effort",
-                    "medium",
-                )
-            )
-            .strip()
-            .lower()
-        )
-        if codex_lb_reasoning_effort not in {"low", "medium", "high", "xhigh"}:
-            codex_lb_reasoning_effort = "medium"
-        self.set_payload_value(
-            target,
-            "plugin.providers.codex_lb.reasoning_effort",
-            codex_lb_reasoning_effort,
-        )
 
         nvidia_key = str(
             self.get_payload_value(target, "plugin.providers.nvidia_nim.api_key", "")
@@ -992,11 +989,18 @@ class SettingsRegistry:
         providers_payload = self.get_payload_value(target, "plugin.providers", {})
         if isinstance(providers_payload, dict):
             providers_payload.pop("antigravity", None)
+            for key in list(providers_payload):
+                if key == "active":
+                    continue
+                if key not in self.SUPPORTED_PROVIDER_SETTINGS:
+                    providers_payload.pop(key, None)
         else:
             providers_payload = {}
 
         active_providers = self._string_list(
-            self.get_payload_value(target, "plugin.providers.active", ["codex_lb"])
+            self.get_payload_value(
+                target, "plugin.providers.active", self.DEFAULT_ACTIVE_PROVIDERS
+            )
         )
         provider_ids = [
             str(key).strip()
@@ -1005,7 +1009,7 @@ class SettingsRegistry:
         ]
         active_providers = [item for item in active_providers if item in provider_ids]
         if not active_providers:
-            active_providers = ["codex_lb"]
+            active_providers = list(self.DEFAULT_ACTIVE_PROVIDERS)
         self.set_payload_value(target, "plugin.providers.active", active_providers)
 
         return target
@@ -1014,35 +1018,6 @@ class SettingsRegistry:
     def _payload_to_legacy(cls, payload: Dict[str, Any]) -> Dict[str, Any]:
         get = cls.get_payload_value
         proxy_api_key = cls._first_env_value("JULIA_PROXY_API_KEY", "PROXY_API_KEY")
-        codex_lb_api_key = cls._first_env_value(
-            "CODEX_LB_API_KEY",
-            "JULIA_CODEX_LB_API_KEY",
-        ) or str(get(payload, "plugin.providers.codex_lb.api_key", ""))
-        codex_lb_reasoning_effort = (
-            (
-                cls._first_env_value(
-                    "CODEX_LB_REASONING_EFFORT",
-                    "JULIA_CODEX_LB_REASONING_EFFORT",
-                )
-                or str(
-                    get(payload, "plugin.providers.codex_lb.reasoning_effort", "medium")
-                )
-            )
-            .strip()
-            .lower()
-        )
-        if codex_lb_reasoning_effort not in {"low", "medium", "high", "xhigh"}:
-            codex_lb_reasoning_effort = "medium"
-        codex_lb_base_url = (
-            str(
-                get(
-                    payload,
-                    "plugin.providers.codex_lb.base_url",
-                    "http://127.0.0.1:2455/v1",
-                )
-            ).strip()
-            or "http://127.0.0.1:2455/v1"
-        )
         nvidia_api_key = cls._first_env_value(
             "NVIDIA_NIM_API_KEY",
             "NVIDIA_API_KEY",
@@ -1070,12 +1045,11 @@ class SettingsRegistry:
                 get(payload, "core.accent_color", cls.CORE_DEFAULTS["accent_color"])
             ),
             "theme": str(get(payload, "core.theme", cls.CORE_DEFAULTS["theme"])),
-            "model": str(get(payload, "plugin.router.active_model", "gpt-5.4")),
+            "model": str(
+                get(payload, "plugin.router.active_model", cls.DEFAULT_ACTIVE_MODEL)
+            ),
             "proxy_url": "",
             "proxy_api_key": proxy_api_key,
-            "codex_lb_api_key": codex_lb_api_key,
-            "codex_lb_base_url": codex_lb_base_url,
-            "codex_lb_reasoning_effort": codex_lb_reasoning_effort,
             "nvidia_api_key": nvidia_api_key,
             "netmind_api_key": netmind_api_key,
             "nvidia_base_url": str(
@@ -1143,10 +1117,10 @@ class SettingsRegistry:
             ),
             "agent_routing_mode": str(get(payload, "plugin.router.mode", "manual")),
             "agent_active_model": str(
-                get(payload, "plugin.router.active_model", "gpt-5.4")
+                get(payload, "plugin.router.active_model", cls.DEFAULT_ACTIVE_MODEL)
             ),
             "permission": copy.deepcopy(
-                get(payload, "plugin.tools.permissions", {"*": "ask"})
+                get(payload, "plugin.tools.permissions", {})
             ),
             "compaction": copy.deepcopy(
                 get(
@@ -1213,3 +1187,16 @@ class SettingsRegistry:
             return float(value)
         except Exception:
             return float(fallback)
+
+
+from .settings_registry_defaults import SettingsRegistryDefaultsMixin as _SettingsRegistryDefaultsMixin
+from .settings_registry_storage import SettingsRegistryStorageMixin as _SettingsRegistryStorageMixin
+from .settings_registry_transform import SettingsRegistryTransformMixin as _SettingsRegistryTransformMixin
+
+# Preserve the public facade in this module while keeping the extracted
+# implementation as the canonical source for source inspection.
+SettingsRegistry.model_preset_defaults = _SettingsRegistryDefaultsMixin.__dict__[
+    "model_preset_defaults"
+]
+SettingsRegistry.load = _SettingsRegistryStorageMixin.__dict__["load"]
+SettingsRegistry._normalize = _SettingsRegistryTransformMixin.__dict__["_normalize"]

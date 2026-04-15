@@ -1,29 +1,54 @@
 import React from "react";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { JULIA_RUNTIME_COPY } from "@/lib/juliaRuntime";
+
+type MockAuthMethods = Record<string, Array<{ type: "api" | "oauth"; label: string }>>;
+type MockProviderDirectory = {
+  all: Array<{
+    id: string;
+    name: string;
+    source?: "env" | "config" | "custom" | "api";
+    disconnected?: boolean;
+    env?: string[];
+    key?: string;
+    models: Record<string, unknown>;
+  }>;
+  default: Record<string, string>;
+  connected: string[];
+};
 
 const openCodeContextMock = vi.hoisted(() => ({
   state: {
     connected: true,
   },
-  listAvailableProviders: vi.fn(async () => ({
+  refreshRuntimeConnection: vi.fn(async () => true),
+  listAvailableProviders: vi.fn(async (): Promise<MockProviderDirectory> => ({
     all: [
-      { id: "anthropic", name: "Anthropic", env: [], models: { "claude-4": {} } },
-      { id: "openai", name: "OpenAI", env: [], models: { "gpt-5": {} } },
+      { id: "nvidia", name: "NVIDIA", source: "config" as const, disconnected: false, env: [], models: { "z-ai/glm5": {} } },
+      { id: "openai", name: "OpenAI", source: "custom" as const, disconnected: false, env: [], models: { "gpt-5": {} } },
     ],
     default: {},
-    connected: ["anthropic"],
+    connected: ["nvidia"],
   })),
   listProviderAuthMethods: vi.fn(async () => ({
-    anthropic: [{ type: "api" as const, label: "API key" }],
-    openai: [{ type: "api" as const, label: "API key" }],
-  })),
+    nvidia: [{ type: "api" as "api" | "oauth", label: "API key" }],
+    openai: [{ type: "api" as "api" | "oauth", label: "API key" }],
+  } satisfies MockAuthMethods)),
   connectProviderApiKey: vi.fn(async () => {}),
+  reconnectProvider: vi.fn(async () => {}),
+  authorizeProviderOAuth: vi.fn(async () => ({
+    url: "https://auth.example/openai",
+    method: "auto" as const,
+    instructions: "Enter code: ABCD-EFGH",
+  })),
+  completeProviderOAuth: vi.fn(async () => {}),
   disconnectProvider: vi.fn(async () => {}),
   deleteProviderCredentials: vi.fn(async () => {}),
 }));
+
+const updateUserProfileMock = vi.hoisted(() => vi.fn(async () => {}));
 
 vi.mock("next/link", () => ({
   default: ({
@@ -64,10 +89,11 @@ vi.mock("@/hooks/useUserProfile", () => ({
       communication: { response_length: "balanced" },
       validation: { mode: "propose" },
       explanation: { show_tool_usage: false },
+      coding_style: { extra_notes: "" },
     },
     loading: false,
     error: null,
-    updateProfile: vi.fn(async () => {}),
+    updateProfile: updateUserProfileMock,
   }),
 }));
 
@@ -89,22 +115,35 @@ import { SettingsTab } from "./SettingsTab";
 
 describe("SettingsTab — Forge-first contract", () => {
   beforeEach(() => {
+    updateUserProfileMock.mockReset();
     openCodeContextMock.state.connected = true;
+    openCodeContextMock.refreshRuntimeConnection.mockReset();
+    openCodeContextMock.refreshRuntimeConnection.mockResolvedValue(true);
     openCodeContextMock.listAvailableProviders.mockResolvedValue({
       all: [
-        { id: "anthropic", name: "Anthropic", env: [], models: { "claude-4": {} } },
-        { id: "openai", name: "OpenAI", env: [], models: { "gpt-5": {} } },
+        { id: "nvidia", name: "NVIDIA", source: "config", disconnected: false, env: [], models: { "z-ai/glm5": {} } },
+        { id: "openai", name: "OpenAI", source: "custom", disconnected: false, env: [], models: { "gpt-5": {} } },
       ],
       default: {},
-      connected: ["anthropic"],
+      connected: ["nvidia"],
     });
     openCodeContextMock.listProviderAuthMethods.mockResolvedValue({
-      anthropic: [{ type: "api", label: "API key" }],
+      nvidia: [{ type: "api", label: "API key" }],
       openai: [{ type: "api", label: "API key" }],
+    } satisfies MockAuthMethods);
+    openCodeContextMock.reconnectProvider.mockReset();
+    openCodeContextMock.reconnectProvider.mockResolvedValue(undefined);
+    openCodeContextMock.authorizeProviderOAuth.mockReset();
+    openCodeContextMock.authorizeProviderOAuth.mockResolvedValue({
+      url: "https://auth.example/openai",
+      method: "auto",
+      instructions: "Enter code: ABCD-EFGH",
     });
+    openCodeContextMock.completeProviderOAuth.mockReset();
+    openCodeContextMock.completeProviderOAuth.mockResolvedValue(undefined);
   });
 
-  it("renders Forge-first model connection copy and factual About content", async () => {
+  it("renders Forge-first model connection copy without the old inline About card", async () => {
     render(<SettingsTab />);
 
     await waitFor(() => {
@@ -112,20 +151,48 @@ describe("SettingsTab — Forge-first contract", () => {
     });
 
     expect(screen.getByText(JULIA_RUNTIME_COPY.providerSettingsDescription)).toBeInTheDocument();
-    expect(screen.getByText(JULIA_RUNTIME_COPY.aboutSummary)).toBeInTheDocument();
-    expect(screen.getByText(JULIA_RUNTIME_COPY.aboutLicense)).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "About Forge" })).not.toBeInTheDocument();
     expect(screen.queryByText("OpenCode Providers")).not.toBeInTheDocument();
     expect(screen.queryByText("Failed to load OpenCode provider settings.")).not.toBeInTheDocument();
   });
 
   it("shows Forge-first offline runtime copy when the embedded runtime is unavailable", async () => {
     openCodeContextMock.state.connected = false;
+    openCodeContextMock.refreshRuntimeConnection.mockResolvedValue(false);
 
     render(<SettingsTab />);
 
     await waitFor(() => {
       expect(screen.getByText(JULIA_RUNTIME_COPY.providerSettingsOffline)).toBeInTheDocument();
     });
+  });
+
+  it("retries the runtime connection before loading provider settings when startup is still in flight", async () => {
+    openCodeContextMock.state.connected = false;
+    openCodeContextMock.refreshRuntimeConnection.mockImplementation(async () => {
+      openCodeContextMock.state.connected = true;
+      return true;
+    });
+
+    render(<SettingsTab />);
+
+    await waitFor(() => {
+      expect(openCodeContextMock.refreshRuntimeConnection).toHaveBeenCalled();
+    });
+
+    await waitFor(() => {
+      expect(screen.getByText("Connected: 1 / 1")).toBeInTheDocument();
+    });
+  });
+
+  it("does not render default providers in the status list before they are connected", async () => {
+    render(<SettingsTab />);
+
+    await waitFor(() => {
+      expect(screen.getByText("Connected: 1 / 1")).toBeInTheDocument();
+    });
+
+    expect(screen.queryByText("Not connected.")).not.toBeInTheDocument();
   });
 
   it("shows Forge-first load failure copy when provider settings cannot be fetched", async () => {
@@ -151,11 +218,58 @@ describe("SettingsTab — Forge-first contract", () => {
     fireEvent.change(await screen.findByPlaceholderText("sk-..."), {
       target: { value: "nvidia-test-key" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Connect" }));
+    fireEvent.click(screen.getAllByRole("button", { name: "Connect" })[0]);
 
     await waitFor(() => {
-      expect(openCodeContextMock.connectProviderApiKey).toHaveBeenCalledWith("anthropic", "nvidia-test-key");
+      expect(openCodeContextMock.connectProviderApiKey).toHaveBeenCalledWith("nvidia", "nvidia-test-key");
     });
+  });
+
+  it("reconnects saved disconnected connections without asking for the key again", async () => {
+    openCodeContextMock.listAvailableProviders.mockResolvedValue({
+      all: [
+        { id: "nvidia", name: "NVIDIA", source: "custom", disconnected: true, env: [], models: { "z-ai/glm5": {} } },
+        { id: "openai", name: "OpenAI", source: "custom", disconnected: false, env: [], models: { "gpt-5": {} } },
+      ],
+      default: {},
+      connected: [],
+    });
+
+    render(<SettingsTab />);
+
+    const row = (await screen.findByText("Saved connection available.")).closest(".route-inline");
+    expect(row).not.toBeNull();
+    fireEvent.click(within(row as HTMLElement).getByRole("button", { name: "Connect" }));
+
+    await waitFor(() => {
+      expect(openCodeContextMock.reconnectProvider).toHaveBeenCalledWith("nvidia");
+    });
+    expect(screen.getByRole("button", { name: "Delete" })).toBeInTheDocument();
+  });
+
+  it("supports browser-based OAuth connections from settings", async () => {
+    const openSpy = vi.spyOn(window, "open").mockImplementation(() => null);
+    openCodeContextMock.listProviderAuthMethods.mockResolvedValue({
+      nvidia: [{ type: "api", label: "API key" }],
+      openai: [{ type: "oauth", label: "ChatGPT Pro/Plus (browser)" }],
+    } satisfies MockAuthMethods);
+
+    render(<SettingsTab />);
+
+    fireEvent.change(await screen.findByLabelText("Provider"), {
+      target: { value: "openai" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Continue in browser" }));
+
+    await waitFor(() => {
+      expect(openCodeContextMock.authorizeProviderOAuth).toHaveBeenCalledWith("openai", 0);
+    });
+    expect(openSpy).toHaveBeenCalledWith("https://auth.example/openai", "_blank", "noopener,noreferrer");
+    await waitFor(() => {
+      expect(openCodeContextMock.completeProviderOAuth).toHaveBeenCalledWith("openai", 0, undefined);
+    });
+
+    openSpy.mockRestore();
   });
 
   it("routes disconnect and delete actions through the provider handlers", async () => {
@@ -163,14 +277,29 @@ describe("SettingsTab — Forge-first contract", () => {
 
     fireEvent.click(await screen.findByRole("button", { name: "Disconnect" }));
     await waitFor(() => {
-      expect(openCodeContextMock.disconnectProvider).toHaveBeenCalledWith("anthropic");
+      expect(openCodeContextMock.disconnectProvider).toHaveBeenCalledWith("nvidia");
     });
 
     fireEvent.click(screen.getByRole("button", { name: "Delete" }));
     fireEvent.click(await screen.findByRole("button", { name: "Delete connection" }));
 
     await waitFor(() => {
-      expect(openCodeContextMock.deleteProviderCredentials).toHaveBeenCalledWith("anthropic");
+      expect(openCodeContextMock.deleteProviderCredentials).toHaveBeenCalledWith("nvidia");
+    });
+  });
+
+  it("saves workspace instructions through the personalization profile", async () => {
+    render(<SettingsTab />);
+
+    fireEvent.change(await screen.findByLabelText("Workspace instructions"), {
+      target: { value: "Prefer small, well-explained edits." },
+    });
+    fireEvent.click(await screen.findByRole("button", { name: "Save workspace instructions" }));
+
+    await waitFor(() => {
+      expect(updateUserProfileMock).toHaveBeenCalledWith({
+        coding_style: { extra_notes: "Prefer small, well-explained edits." },
+      });
     });
   });
 });
