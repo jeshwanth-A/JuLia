@@ -37,6 +37,7 @@ WORKDIR /app
 
 COPY dev/frontend/package.json dev/frontend/package-lock.json ./
 RUN npm ci --omit=dev \
+    && npm install --no-save typescript \
     && npm cache clean --force
 
 
