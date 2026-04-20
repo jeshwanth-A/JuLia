@@ -7,9 +7,9 @@ export function RequireForgeName({
 }: {
   children: React.ReactNode;
 }) {
-  const { loading } = useForgeAccountProfile({ redirectIfMissing: true });
+  const { loading, redirecting } = useForgeAccountProfile({ redirectIfMissing: true });
 
-  if (loading) {
+  if (loading || redirecting) {
     return <div className="app-shell" suppressHydrationWarning aria-busy="true" />;
   }
 

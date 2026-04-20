@@ -23,6 +23,7 @@ export function AgentPersonalizationPanel() {
   const [saveError, setSaveError] = useState<string | null>(null);
   const [workspaceInstructions, setWorkspaceInstructions] = useState("");
   const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const workspaceInstructionsRef = useRef<HTMLTextAreaElement | null>(null);
 
   useEffect(
     () => () => {
@@ -64,6 +65,17 @@ export function AgentPersonalizationPanel() {
   useEffect(() => {
     setWorkspaceInstructions(profile?.coding_style?.extra_notes || "");
   }, [profile?.coding_style?.extra_notes]);
+
+  const saveWorkspaceInstructions = useCallback(() => {
+    if (!profile) {
+      return;
+    }
+    const nextValue = workspaceInstructionsRef.current?.value ?? workspaceInstructions;
+    if (nextValue === (profile.coding_style?.extra_notes || "")) {
+      return;
+    }
+    void handleProfileUpdate("coding_style", "extra_notes", nextValue);
+  }, [handleProfileUpdate, profile, workspaceInstructions]);
 
   if (authLoading) {
     return (
@@ -223,6 +235,7 @@ export function AgentPersonalizationPanel() {
                   className="route-input"
                   onChange={(event) => setWorkspaceInstructions(event.target.value)}
                   placeholder="Tell Forge how to work across this workspace: preferred patterns, constraints, and recurring expectations."
+                  ref={workspaceInstructionsRef}
                   rows={6}
                   style={{ width: "100%", resize: "vertical", minHeight: 136 }}
                   value={workspaceInstructions}
@@ -237,8 +250,8 @@ export function AgentPersonalizationPanel() {
                 </p>
                 <button
                   className="route-btn route-btn--secondary route-btn--small"
-                  disabled={saveState === "saving" || workspaceInstructions === (profile.coding_style?.extra_notes || "")}
-                  onClick={() => void handleProfileUpdate("coding_style", "extra_notes", workspaceInstructions)}
+                  disabled={saveState === "saving"}
+                  onClick={saveWorkspaceInstructions}
                   type="button"
                 >
                   Save workspace instructions

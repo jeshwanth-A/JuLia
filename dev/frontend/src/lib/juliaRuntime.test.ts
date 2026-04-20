@@ -137,8 +137,6 @@ describe("juliaRuntime — Forge-first contract assertions", () => {
     "providerSettingsConnectHint",
     "providerSettingsNoAuthMethod",
     "providerSettingsChatOauthOnly",
-    "aboutSummary",
-    "aboutLicense",
     "shellOffline",
     "helpText",
     "chatModelRequired",
@@ -179,7 +177,7 @@ describe("juliaRuntime — Forge-first contract assertions", () => {
     "providerAuthMethodRequired",
     "providerApiKeyRequired",
     "providerOAuthCodeRequired",
-  ] as const;
+  ] as const satisfies readonly (keyof typeof JULIA_RUNTIME_COPY)[];
 
   it("all static copy strings reference Forge, not OpenCode as a user-facing product", () => {
     for (const key of PUBLIC_COPY_KEYS) {

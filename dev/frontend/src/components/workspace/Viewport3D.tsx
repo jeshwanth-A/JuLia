@@ -20,7 +20,7 @@ const CAMERA_POSITIONS: Record<CameraPreset, [number, number, number]> = {
   top: [0.01, 280, 0.01],
 };
 
-function CadModel({ meshData }: { meshData: MeshData }) {
+function MeshModel({ meshData }: { meshData: MeshData }) {
   const geometry = useMemo(() => {
     const geo = new THREE.BufferGeometry();
     const normals = meshData.normals ?? [];
@@ -114,7 +114,7 @@ export function Viewport3D({ meshData, isLoading, error, cameraPreset = "iso" }:
         </mesh>
         <gridHelper args={[1000, 60, "#52525b", "#27272a"]} />
         <axesHelper args={[90]} />
-        {meshData ? <CadModel meshData={meshData} /> : null}
+        {meshData ? <MeshModel meshData={meshData} /> : null}
         <GizmoHelper alignment="bottom-right" margin={[74, 74]}>
           <GizmoViewport axisColors={["#f87171", "#4ade80", "#60a5fa"]} labelColor="#f9fafb" />
         </GizmoHelper>

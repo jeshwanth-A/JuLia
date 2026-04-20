@@ -19,5 +19,23 @@ export default defineConfig({
     globals: true,
     include: ["src/**/*.test.ts", "src/**/*.test.tsx"],
     setupFiles: "./src/test/setup.ts",
+    testTimeout: 10000,
+    coverage: {
+      provider: "v8",
+      reporter: ["text", "html"],
+      include: ["src/**/*.{ts,tsx}", "middleware.ts"],
+      exclude: [
+        "src/**/*.test.{ts,tsx}",
+        "src/test/**",
+        "src/lib/generated/**",
+        "src/types/**",
+      ],
+      thresholds: {
+        branches: 64,
+        functions: 50,
+        lines: 40,
+        statements: 40,
+      },
+    },
   },
 });

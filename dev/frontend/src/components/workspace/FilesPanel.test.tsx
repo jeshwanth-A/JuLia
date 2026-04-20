@@ -325,6 +325,6 @@ describe("FilesPanel", () => {
     });
 
     await waitFor(() => expect(mockedListProjects).toHaveBeenCalledTimes(2));
-    expect(screen.getByRole("button", { name: "Gamma" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Gamma" })).toBeInTheDocument();
   });
 });
