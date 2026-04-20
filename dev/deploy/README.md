@@ -4,7 +4,7 @@ This directory freezes the production deployment shape for Forge beta `0.1`.
 
 Operational source of truth for daily development, redeploys, restarts, and live-debug commands:
 
-- `extra/docs/forge-production-runbook.md`
+- `extra/deploy/forge-production-runbook.md`
 
 ## Repository Bootstrap
 
@@ -143,12 +143,10 @@ Phase `6` verification is the production launch gate. Run it after host provisio
 python dev/scripts/forge_phase6_launch_runner.py
 ```
 
-The launch gate writes its latest report to `extra/reports/forge-phase6-launch-gate-latest.md` and references:
-
-- `extra/reports/forge-phase6-launch-smoke-checklist.md`
-- `extra/reports/forge-phase6-rollback-steps.md`
-
-Use those artifacts to record the real `forgefora.com` smoke pass, the founder/admin bootstrap check, and the rollback target for the currently deployed commit.
+The launch gate is designed to write report artifacts under `extra/reports/`.
+In the current workspace, treat generated launch-gate reports as ephemeral
+outputs and rely on `GLANCE.md`, `extra/deploy/forge-production-runbook.md`,
+and the current contents of `extra/reports/` for the latest checked-in truth.
 
 ## Phase 7 Cutover And Early Operations
 
@@ -160,12 +158,11 @@ Run the cutover capture after the launch tag, backup choice, and uptime target a
 python dev/scripts/forge_phase7_cutover_runner.py --launch-tag forge-beta-0.1-launch --server-host <droplet-ip-or-name>
 ```
 
-The Phase `7` operator kit is:
+The Phase `7` operator kit currently centers on:
 
 - `dev/deploy/phase7/README.md`
-- `extra/reports/forge-phase7-cutover-checklist.md`
-- `extra/reports/forge-phase7-first-24h-rollback-note.md`
-- `extra/reports/forge-phase7-live-ops-latest.md`
+- `extra/deploy/forge-production-runbook.md`
+- `GLANCE.md`
 
 Use it to freeze:
 
@@ -188,9 +185,9 @@ Capture the latest repo-level monetization freeze snapshot with:
 python dev/scripts/forge_phase8_monetization_runner.py
 ```
 
-The Phase `8` contract set is:
+The Phase `8` contract set is currently tracked through:
 
-- `extra/jplan/forge-beta-0.2-monetization-plan.md`
-- `extra/docs/adr/forge-beta-0.2-monetization-doctrine-v1.md`
-- `extra/docs/forge-beta-0.2-pricing-and-billing.md`
-- `extra/reports/forge-phase8-monetization-freeze-latest.md`
+- this file
+- `GLANCE.md`
+- repo-level runner outputs under `extra/reports/` when those files are
+  generated in the local workspace

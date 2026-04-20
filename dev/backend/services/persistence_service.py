@@ -4,12 +4,11 @@ from __future__ import annotations
 
 from copy import deepcopy
 from datetime import datetime, timedelta, timezone
+import httpx
 import json
 import os
 from pathlib import Path
 import re
-import urllib.error
-import urllib.request
 from threading import RLock
 from typing import Any, Dict, List
 import uuid
@@ -144,10 +143,13 @@ def _normalize_scoped_memory_record(value: Any) -> Dict[str, Any]:
         "session_id": str(payload.get("session_id") or "").strip() or None,
         "text": str(payload.get("text") or "").strip(),
         "source": str(payload.get("source") or "pinned").strip() or "pinned",
-        "anchor_message_id": str(payload.get("anchor_message_id") or "").strip() or None,
+        "anchor_message_id": str(payload.get("anchor_message_id") or "").strip()
+        or None,
         "metadata": _json_object(payload.get("metadata")),
-        "created_at": str(payload.get("created_at") or _utc_now()).strip() or _utc_now(),
-        "updated_at": str(payload.get("updated_at") or _utc_now()).strip() or _utc_now(),
+        "created_at": str(payload.get("created_at") or _utc_now()).strip()
+        or _utc_now(),
+        "updated_at": str(payload.get("updated_at") or _utc_now()).strip()
+        or _utc_now(),
     }
 
 
@@ -776,8 +778,7 @@ def _normalize_marketplace_item(row: Dict[str, Any]) -> Dict[str, Any]:
         or {"state": "draft"},
         "submission": {
             "id": str(submission.get("id", "")).strip(),
-            "status": str(submission.get("status", "draft")).strip().lower()
-            or "draft",
+            "status": str(submission.get("status", "draft")).strip().lower() or "draft",
             "appeal_state": str(submission.get("appeal_state", "")).strip().lower(),
             "submitted_at": str(submission.get("submitted_at", "")).strip(),
             "reviewed_at": str(submission.get("reviewed_at", "")).strip(),
@@ -834,21 +835,21 @@ def _service_role_upsert_identity_record(
     headers = _service_role_rest_headers()
     if headers is None:
         return None
-    request = urllib.request.Request(
-        f"{_supabase_url().rstrip('/')}/rest/v1/forge_account_identity?on_conflict=user_id",
-        data=json.dumps(payload).encode("utf-8"),
-        headers=headers,
-        method="POST",
-    )
     try:
-        with urllib.request.urlopen(request, timeout=15) as response:
-            raw = response.read().decode("utf-8") if response is not None else ""
-    except urllib.error.HTTPError as exc:
-        raw = exc.read().decode("utf-8") if exc.fp is not None else ""
+        response = httpx.post(
+            f"{_supabase_url().rstrip('/')}/rest/v1/forge_account_identity?on_conflict=user_id",
+            json=payload,
+            headers=headers,
+            timeout=15.0,
+        )
+        response.raise_for_status()
+        raw = response.text
+    except httpx.HTTPStatusError as exc:
+        raw = exc.response.text if exc.response is not None else ""
         raise RuntimeError(
             f"Failed to persist account identity via service-role REST: {raw or exc}"
         ) from exc
-    except Exception as exc:
+    except httpx.RequestError as exc:
         raise RuntimeError(
             f"Failed to persist account identity via service-role REST: {exc}"
         ) from exc
@@ -3228,13 +3229,22 @@ class PersistenceService:
             if include_inherited:
                 if scope_token == "conversation":
                     if row_scope == "conversation":
-                        return session_token is not None and row_session_id == session_token
+                        return (
+                            session_token is not None
+                            and row_session_id == session_token
+                        )
                     if row_scope == "project":
-                        return project_token is not None and row_project_id == project_token
+                        return (
+                            project_token is not None
+                            and row_project_id == project_token
+                        )
                     return row_scope == "workspace"
                 if scope_token == "project":
                     if row_scope == "project":
-                        return project_token is not None and row_project_id == project_token
+                        return (
+                            project_token is not None
+                            and row_project_id == project_token
+                        )
                     return row_scope == "workspace"
                 return row_scope == "workspace"
             if row_scope != scope_token:
@@ -3345,7 +3355,9 @@ class PersistenceService:
                     return deepcopy(record)
             raise RuntimeError(f"Failed to save scoped memory record: {exc}") from exc
 
-    def delete_scoped_memory_record(self, user_id: str, memory_id: str) -> Dict[str, Any]:
+    def delete_scoped_memory_record(
+        self, user_id: str, memory_id: str
+    ) -> Dict[str, Any]:
         user_token = str(user_id or "").strip()
         memory_token = str(memory_id or "").strip()
         if not user_token:
@@ -3382,15 +3394,11 @@ class PersistenceService:
                 with _LOCAL_LOCK:
                     bucket = _LOCAL_SCOPED_MEMORY_RECORDS.setdefault(user_token, {})
                     if memory_token not in bucket:
-                        raise KeyError(
-                            f"Unknown scoped memory record '{memory_token}'"
-                        )
+                        raise KeyError(f"Unknown scoped memory record '{memory_token}'")
                     bucket.pop(memory_token, None)
                     _persist_local_state()
                     return {"memory_id": memory_token, "deleted": True}
-            raise RuntimeError(
-                f"Failed to delete scoped memory record: {exc}"
-            ) from exc
+            raise RuntimeError(f"Failed to delete scoped memory record: {exc}") from exc
 
     def list_provider_usage_estimates(
         self,
@@ -3538,9 +3546,7 @@ class PersistenceService:
         expected_status = str(status or "").strip().lower()
         rows = [
             row
-            for bucket in (
-                _LOCAL_ENTITLEMENTS.values() if self._client is None else []
-            )
+            for bucket in (_LOCAL_ENTITLEMENTS.values() if self._client is None else [])
             for row in bucket.values()
             if str(row.get("listing_id", "")).strip() == token
         ]
@@ -3582,19 +3588,47 @@ class PersistenceService:
                             for row in _LOCAL_PACKAGE_SUBMISSIONS.values()
                             if str(row.get("plugin_id", "")).strip() == plugin_token
                             and str(row.get("status", "")).strip().lower()
-                            in {"draft", "submitted", "under_review", "needs_changes", "rejected", "published"}
+                            in {
+                                "draft",
+                                "submitted",
+                                "under_review",
+                                "needs_changes",
+                                "rejected",
+                                "published",
+                            }
                         ),
                         None,
                     )
         record = {
-            "id": requested_id or str((existing or {}).get("id", "")).strip() or f"submission-{uuid.uuid4().hex[:12]}",
+            "id": requested_id
+            or str((existing or {}).get("id", "")).strip()
+            or f"submission-{uuid.uuid4().hex[:12]}",
             "plugin_id": plugin_token,
-            "seller_user_id": str(payload.get("seller_user_id", (existing or {}).get("seller_user_id", ""))).strip(),
-            "status": str(payload.get("status", (existing or {}).get("status", "draft"))).strip().lower() or "draft",
-            "appeal_state": str(payload.get("appeal_state", (existing or {}).get("appeal_state", ""))).strip().lower(),
-            "submitted_at": str(payload.get("submitted_at", (existing or {}).get("submitted_at", ""))).strip(),
-            "reviewed_at": str(payload.get("reviewed_at", (existing or {}).get("reviewed_at", ""))).strip(),
-            "reason": str(payload.get("reason", (existing or {}).get("reason", ""))).strip(),
+            "seller_user_id": str(
+                payload.get(
+                    "seller_user_id", (existing or {}).get("seller_user_id", "")
+                )
+            ).strip(),
+            "status": str(
+                payload.get("status", (existing or {}).get("status", "draft"))
+            )
+            .strip()
+            .lower()
+            or "draft",
+            "appeal_state": str(
+                payload.get("appeal_state", (existing or {}).get("appeal_state", ""))
+            )
+            .strip()
+            .lower(),
+            "submitted_at": str(
+                payload.get("submitted_at", (existing or {}).get("submitted_at", ""))
+            ).strip(),
+            "reviewed_at": str(
+                payload.get("reviewed_at", (existing or {}).get("reviewed_at", ""))
+            ).strip(),
+            "reason": str(
+                payload.get("reason", (existing or {}).get("reason", ""))
+            ).strip(),
             "decisions": [
                 _json_object(item)
                 for item in (
@@ -3603,7 +3637,10 @@ class PersistenceService:
                     else (existing or {}).get("decisions", [])
                 )
             ],
-            "created_at": str(payload.get("created_at", (existing or {}).get("created_at", ""))).strip() or _utc_now(),
+            "created_at": str(
+                payload.get("created_at", (existing or {}).get("created_at", ""))
+            ).strip()
+            or _utc_now(),
             "updated_at": _utc_now(),
         }
         if self._client is None:
@@ -3749,19 +3786,61 @@ class PersistenceService:
                 existing = deepcopy(_LOCAL_MARKETPLACE_ORDERS.get(token, {}))
         payload = {
             "id": token,
-            "buyer_user_id": str(changes.get("buyer_user_id", existing.get("buyer_user_id", ""))).strip(),
-            "seller_user_id": str(changes.get("seller_user_id", existing.get("seller_user_id", ""))).strip(),
-            "primary_listing_plugin_id": str(changes.get("primary_listing_plugin_id", existing.get("primary_listing_plugin_id", ""))).strip(),
-            "plugin_id": str(changes.get("plugin_id", existing.get("plugin_id", ""))).strip(),
-            "seller_display_name": str(changes.get("seller_display_name", existing.get("seller_display_name", ""))).strip(),
-            "status": str(changes.get("status", existing.get("status", "completed"))).strip().lower() or "completed",
-            "currency": str(changes.get("currency", existing.get("currency", "usd"))).strip().lower() or "usd",
-            "total_cents": int(changes.get("total_cents", existing.get("total_cents", 0)) or 0),
-            "refunded_cents": int(changes.get("refunded_cents", existing.get("refunded_cents", 0)) or 0),
-            "receipt_grade": bool(changes.get("receipt_grade", existing.get("receipt_grade", True))),
-            "stripe_checkout_session_id": str(changes.get("stripe_checkout_session_id", existing.get("stripe_checkout_session_id", ""))).strip(),
-            "pending_checkout_session_id": str(changes.get("pending_checkout_session_id", existing.get("pending_checkout_session_id", ""))).strip(),
-            "stripe_payment_intent_id": str(changes.get("stripe_payment_intent_id", existing.get("stripe_payment_intent_id", ""))).strip(),
+            "buyer_user_id": str(
+                changes.get("buyer_user_id", existing.get("buyer_user_id", ""))
+            ).strip(),
+            "seller_user_id": str(
+                changes.get("seller_user_id", existing.get("seller_user_id", ""))
+            ).strip(),
+            "primary_listing_plugin_id": str(
+                changes.get(
+                    "primary_listing_plugin_id",
+                    existing.get("primary_listing_plugin_id", ""),
+                )
+            ).strip(),
+            "plugin_id": str(
+                changes.get("plugin_id", existing.get("plugin_id", ""))
+            ).strip(),
+            "seller_display_name": str(
+                changes.get(
+                    "seller_display_name", existing.get("seller_display_name", "")
+                )
+            ).strip(),
+            "status": str(changes.get("status", existing.get("status", "completed")))
+            .strip()
+            .lower()
+            or "completed",
+            "currency": str(changes.get("currency", existing.get("currency", "usd")))
+            .strip()
+            .lower()
+            or "usd",
+            "total_cents": int(
+                changes.get("total_cents", existing.get("total_cents", 0)) or 0
+            ),
+            "refunded_cents": int(
+                changes.get("refunded_cents", existing.get("refunded_cents", 0)) or 0
+            ),
+            "receipt_grade": bool(
+                changes.get("receipt_grade", existing.get("receipt_grade", True))
+            ),
+            "stripe_checkout_session_id": str(
+                changes.get(
+                    "stripe_checkout_session_id",
+                    existing.get("stripe_checkout_session_id", ""),
+                )
+            ).strip(),
+            "pending_checkout_session_id": str(
+                changes.get(
+                    "pending_checkout_session_id",
+                    existing.get("pending_checkout_session_id", ""),
+                )
+            ).strip(),
+            "stripe_payment_intent_id": str(
+                changes.get(
+                    "stripe_payment_intent_id",
+                    existing.get("stripe_payment_intent_id", ""),
+                )
+            ).strip(),
             "order_lines": [
                 _json_object(item)
                 for item in (
@@ -3770,8 +3849,13 @@ class PersistenceService:
                     else existing.get("order_lines", [])
                 )
             ],
-            "refund_case": _json_object(changes.get("refund_case", existing.get("refund_case", {}))),
-            "created_at": str(changes.get("created_at", existing.get("created_at", ""))).strip() or _utc_now(),
+            "refund_case": _json_object(
+                changes.get("refund_case", existing.get("refund_case", {}))
+            ),
+            "created_at": str(
+                changes.get("created_at", existing.get("created_at", ""))
+            ).strip()
+            or _utc_now(),
             "updated_at": _utc_now(),
         }
         if self._client is None:
@@ -3787,7 +3871,9 @@ class PersistenceService:
         changes: Dict[str, Any],
     ) -> Dict[str, Any]:
         existing = self.get_marketplace_order(order_id)
-        return self.upsert_marketplace_order(order_id, {**existing, **_json_object(changes)})
+        return self.upsert_marketplace_order(
+            order_id, {**existing, **_json_object(changes)}
+        )
 
     def append_payment_event(
         self,
@@ -3796,7 +3882,8 @@ class PersistenceService:
     ) -> Dict[str, Any]:
         order_token = str(order_id).strip()
         row = {
-            "id": str(payload.get("id", "")).strip() or f"payment-{uuid.uuid4().hex[:12]}",
+            "id": str(payload.get("id", "")).strip()
+            or f"payment-{uuid.uuid4().hex[:12]}",
             "order_id": order_token,
             "type": str(payload.get("type", "")).strip().lower(),
             "metadata": _json_object(payload.get("metadata")),
@@ -3804,7 +3891,9 @@ class PersistenceService:
         }
         if self._client is None:
             with _LOCAL_LOCK:
-                _LOCAL_PAYMENT_EVENTS.setdefault(order_token, {})[row["id"]] = deepcopy(row)
+                _LOCAL_PAYMENT_EVENTS.setdefault(order_token, {})[row["id"]] = deepcopy(
+                    row
+                )
                 _persist_local_state()
                 return deepcopy(row)
         return row
@@ -3836,17 +3925,45 @@ class PersistenceService:
             with _LOCAL_LOCK:
                 existing = deepcopy(_LOCAL_PAYOUT_LEDGER_ENTRIES.get(order_token, {}))
         payload = {
-            "id": str(existing.get("id", "")).strip() or f"payout-{uuid.uuid4().hex[:12]}",
+            "id": str(existing.get("id", "")).strip()
+            or f"payout-{uuid.uuid4().hex[:12]}",
             "order_id": order_token,
-            "seller_id": seller_token or str(changes.get("seller_id", existing.get("seller_id", ""))).strip(),
-            "seller_user_id": str(changes.get("seller_user_id", existing.get("seller_user_id", ""))).strip(),
-            "gross_cents": int(changes.get("gross_cents", existing.get("gross_cents", 0)) or 0),
-            "platform_fee_cents": int(changes.get("platform_fee_cents", existing.get("platform_fee_cents", 0)) or 0),
-            "refund_amount_cents": int(changes.get("refund_amount_cents", existing.get("refund_amount_cents", 0)) or 0),
-            "net_cents": int(changes.get("net_cents", existing.get("net_cents", 0)) or 0),
-            "payout_status": str(changes.get("payout_status", existing.get("payout_status", "pending"))).strip().lower() or "pending",
-            "stripe_transfer_id": str(changes.get("stripe_transfer_id", existing.get("stripe_transfer_id", ""))).strip(),
-            "created_at": str(changes.get("created_at", existing.get("created_at", ""))).strip() or _utc_now(),
+            "seller_id": seller_token
+            or str(changes.get("seller_id", existing.get("seller_id", ""))).strip(),
+            "seller_user_id": str(
+                changes.get("seller_user_id", existing.get("seller_user_id", ""))
+            ).strip(),
+            "gross_cents": int(
+                changes.get("gross_cents", existing.get("gross_cents", 0)) or 0
+            ),
+            "platform_fee_cents": int(
+                changes.get("platform_fee_cents", existing.get("platform_fee_cents", 0))
+                or 0
+            ),
+            "refund_amount_cents": int(
+                changes.get(
+                    "refund_amount_cents", existing.get("refund_amount_cents", 0)
+                )
+                or 0
+            ),
+            "net_cents": int(
+                changes.get("net_cents", existing.get("net_cents", 0)) or 0
+            ),
+            "payout_status": str(
+                changes.get("payout_status", existing.get("payout_status", "pending"))
+            )
+            .strip()
+            .lower()
+            or "pending",
+            "stripe_transfer_id": str(
+                changes.get(
+                    "stripe_transfer_id", existing.get("stripe_transfer_id", "")
+                )
+            ).strip(),
+            "created_at": str(
+                changes.get("created_at", existing.get("created_at", ""))
+            ).strip()
+            or _utc_now(),
             "updated_at": _utc_now(),
         }
         if self._client is None:
@@ -3904,13 +4021,27 @@ class PersistenceService:
             {},
         )
         payload = {
-            "id": str(changes.get("id", existing.get("id", ""))).strip() or f"refund-{uuid.uuid4().hex[:12]}",
+            "id": str(changes.get("id", existing.get("id", ""))).strip()
+            or f"refund-{uuid.uuid4().hex[:12]}",
             "order_id": order_token,
-            "status": str(changes.get("status", existing.get("status", "requested"))).strip().lower() or "requested",
+            "status": str(changes.get("status", existing.get("status", "requested")))
+            .strip()
+            .lower()
+            or "requested",
             "reason": str(changes.get("reason", existing.get("reason", ""))).strip(),
-            "refund_amount_cents": int(changes.get("refund_amount_cents", existing.get("refund_amount_cents", 0)) or 0),
-            "resolved_at": str(changes.get("resolved_at", existing.get("resolved_at", ""))).strip(),
-            "created_at": str(changes.get("created_at", existing.get("created_at", ""))).strip() or _utc_now(),
+            "refund_amount_cents": int(
+                changes.get(
+                    "refund_amount_cents", existing.get("refund_amount_cents", 0)
+                )
+                or 0
+            ),
+            "resolved_at": str(
+                changes.get("resolved_at", existing.get("resolved_at", ""))
+            ).strip(),
+            "created_at": str(
+                changes.get("created_at", existing.get("created_at", ""))
+            ).strip()
+            or _utc_now(),
             "updated_at": _utc_now(),
         }
         if self._client is None:
@@ -3956,14 +4087,27 @@ class PersistenceService:
             {},
         )
         payload = {
-            "id": str(changes.get("id", existing.get("id", ""))).strip() or f"dispute-{uuid.uuid4().hex[:12]}",
+            "id": str(changes.get("id", existing.get("id", ""))).strip()
+            or f"dispute-{uuid.uuid4().hex[:12]}",
             "order_id": order_token,
-            "stripe_dispute_id": str(changes.get("stripe_dispute_id", existing.get("stripe_dispute_id", ""))).strip(),
-            "status": str(changes.get("status", existing.get("status", "open"))).strip().lower() or "open",
+            "stripe_dispute_id": str(
+                changes.get("stripe_dispute_id", existing.get("stripe_dispute_id", ""))
+            ).strip(),
+            "status": str(changes.get("status", existing.get("status", "open")))
+            .strip()
+            .lower()
+            or "open",
             "reason": str(changes.get("reason", existing.get("reason", ""))).strip(),
-            "evidence": _json_object(changes.get("evidence", existing.get("evidence", {}))),
-            "resolved_at": str(changes.get("resolved_at", existing.get("resolved_at", ""))).strip(),
-            "created_at": str(changes.get("created_at", existing.get("created_at", ""))).strip() or _utc_now(),
+            "evidence": _json_object(
+                changes.get("evidence", existing.get("evidence", {}))
+            ),
+            "resolved_at": str(
+                changes.get("resolved_at", existing.get("resolved_at", ""))
+            ).strip(),
+            "created_at": str(
+                changes.get("created_at", existing.get("created_at", ""))
+            ).strip()
+            or _utc_now(),
             "updated_at": _utc_now(),
         }
         if self._client is None:
@@ -4072,18 +4216,28 @@ class PersistenceService:
             "plugin_id": str(
                 changes.get("plugin_id", existing.get("plugin_id", ""))
             ).strip(),
-            "order_id": str(changes.get("order_id", existing.get("order_id", ""))).strip(),
+            "order_id": str(
+                changes.get("order_id", existing.get("order_id", ""))
+            ).strip(),
             "buyer_user_id": str(
                 changes.get("buyer_user_id", existing.get("buyer_user_id", ""))
             ).strip(),
-            "rating": max(1, min(5, int(changes.get("rating", existing.get("rating", 5)) or 5))),
+            "rating": max(
+                1, min(5, int(changes.get("rating", existing.get("rating", 5)) or 5))
+            ),
             "title": str(changes.get("title", existing.get("title", ""))).strip(),
             "body": str(changes.get("body", existing.get("body", ""))).strip(),
             "moderation_state": str(
-                changes.get("moderation_state", existing.get("moderation_state", "visible"))
-            ).strip().lower()
+                changes.get(
+                    "moderation_state", existing.get("moderation_state", "visible")
+                )
+            )
+            .strip()
+            .lower()
             or "visible",
-            "created_at": str(changes.get("created_at", existing.get("created_at", ""))).strip()
+            "created_at": str(
+                changes.get("created_at", existing.get("created_at", ""))
+            ).strip()
             or _utc_now(),
             "updated_at": _utc_now(),
         }
@@ -4108,17 +4262,23 @@ class PersistenceService:
                 existing = deepcopy(_LOCAL_REVIEW_REPORTS.get(token, {}))
         payload = {
             "id": token,
-            "review_id": str(changes.get("review_id", existing.get("review_id", ""))).strip(),
+            "review_id": str(
+                changes.get("review_id", existing.get("review_id", ""))
+            ).strip(),
             "reporter_user_id": str(
                 changes.get("reporter_user_id", existing.get("reporter_user_id", ""))
             ).strip(),
             "reason": str(changes.get("reason", existing.get("reason", ""))).strip(),
-            "status": str(changes.get("status", existing.get("status", "open"))).strip().lower()
+            "status": str(changes.get("status", existing.get("status", "open")))
+            .strip()
+            .lower()
             or "open",
             "resolution_reason": str(
                 changes.get("resolution_reason", existing.get("resolution_reason", ""))
             ).strip(),
-            "created_at": str(changes.get("created_at", existing.get("created_at", ""))).strip()
+            "created_at": str(
+                changes.get("created_at", existing.get("created_at", ""))
+            ).strip()
             or _utc_now(),
             "updated_at": _utc_now(),
         }
@@ -4139,8 +4299,7 @@ class PersistenceService:
         if self._client is None:
             with _LOCAL_LOCK:
                 rows = [
-                    deepcopy(row)
-                    for row in _LOCAL_ABUSE_ENFORCEMENT_STATES.values()
+                    deepcopy(row) for row in _LOCAL_ABUSE_ENFORCEMENT_STATES.values()
                 ]
         else:
             rows = []
@@ -4158,7 +4317,8 @@ class PersistenceService:
         payload: Dict[str, Any],
     ) -> Dict[str, Any]:
         record = {
-            "id": str(payload.get("id", "")).strip() or f"recon-{uuid.uuid4().hex[:12]}",
+            "id": str(payload.get("id", "")).strip()
+            or f"recon-{uuid.uuid4().hex[:12]}",
             "status": str(payload.get("status", "passed")).strip().lower() or "passed",
             "summary": _json_object(payload.get("summary")),
             "created_at": str(payload.get("created_at", "")).strip() or _utc_now(),
@@ -4178,8 +4338,7 @@ class PersistenceService:
         if self._client is None:
             with _LOCAL_LOCK:
                 rows = [
-                    deepcopy(row)
-                    for row in _LOCAL_FINANCE_RECONCILIATION_RUNS.values()
+                    deepcopy(row) for row in _LOCAL_FINANCE_RECONCILIATION_RUNS.values()
                 ]
         else:
             rows = []

@@ -43,7 +43,10 @@ class ProjectService:
             return get_runtime(user_id=token or None)
         except TypeError as exc:
             detail = str(exc)
-            if "unexpected keyword" not in detail and "positional argument" not in detail:
+            if (
+                "unexpected keyword" not in detail
+                and "positional argument" not in detail
+            ):
                 raise
             return get_runtime()
 
@@ -256,7 +259,9 @@ class ProjectService:
                 user_id, include_archived=include_archived
             )
         ]
-        projects.sort(key=lambda project: str(project.get("updated_at", "")), reverse=True)
+        projects.sort(
+            key=lambda project: str(project.get("updated_at", "")), reverse=True
+        )
         projects.sort(
             key=lambda project: bool(str(project.get("archived_at") or "").strip())
         )
@@ -608,9 +613,7 @@ class ProjectService:
                     ("project.json", "id"),
                 ):
                     try:
-                        payload = json.loads(
-                            archive.read(member_name).decode("utf-8")
-                        )
+                        payload = json.loads(archive.read(member_name).decode("utf-8"))
                     except KeyError:
                         continue
                     if not isinstance(payload, dict):
@@ -637,6 +640,6 @@ class ProjectService:
             project_id = self._resolve_export_project_id(candidate)
             try:
                 self.persistence.get_project(user_id, project_id)
-            except KeyError as exc:
+            except KeyError:
                 raise PermissionError("Project export is not available for this user.")
             return candidate

@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from contextlib import nullcontext
 from dataclasses import asdict, is_dataclass
 from typing import Any, Callable, Dict
 
@@ -19,7 +18,6 @@ except ModuleNotFoundError:  # pragma: no cover - package import fallback
     from agents import AgentContext, AgentDefinition
     from system import CapabilityEnvelope
 
-from system.contracts.execution_scope_v1 import ExecutionScope
 from system.contracts.response_interaction_v1 import (
     InteractionAction,
     InteractionBlock,
@@ -394,7 +392,9 @@ class AgentService:
         project_id: Any = None,
         work_item_ref: Any = None,
     ) -> Any:
-        base_store = getattr(getattr(runtime, "tool_manager", None), "context_store", None)
+        base_store = getattr(
+            getattr(runtime, "tool_manager", None), "context_store", None
+        )
         if base_store is None:
             return None
         effective_project_id = (
@@ -402,7 +402,9 @@ class AgentService:
             or _optional_text(project_id)
             or None
         )
-        base_project_id = _optional_text(getattr(base_store, "project_id", None)) or None
+        base_project_id = (
+            _optional_text(getattr(base_store, "project_id", None)) or None
+        )
         if base_project_id == effective_project_id:
             return base_store
         root = getattr(base_store, "root", None)

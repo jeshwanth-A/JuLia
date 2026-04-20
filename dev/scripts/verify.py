@@ -14,13 +14,25 @@ RUNTIME_SPINE_RUNNER_PATH = ROOT / "dev" / "scripts" / "phase6_verification_runn
 PHASE7_RUNNER_PATH = ROOT / "dev" / "scripts" / "phase7_integration_runner.py"
 FORGE_PHASE6_RUNNER_PATH = ROOT / "dev" / "scripts" / "forge_phase6_launch_runner.py"
 FORGE_PHASE7_RUNNER_PATH = ROOT / "dev" / "scripts" / "forge_phase7_cutover_runner.py"
-FORGE_PHASE8_RUNNER_PATH = ROOT / "dev" / "scripts" / "forge_phase8_monetization_runner.py"
+FORGE_PHASE8_RUNNER_PATH = (
+    ROOT / "dev" / "scripts" / "forge_phase8_monetization_runner.py"
+)
 
 
 def _is_frontend_spawn_restricted(command: list[str], cwd: Path, output: str) -> bool:
     if cwd != WEB_ROOT:
         return False
-    if len(command) < 3 or command[1] != "run" or command[2] not in {"test", "build"}:
+    if (
+        len(command) < 3
+        or command[1] != "run"
+        or command[2]
+        not in {
+            "test:coverage",
+            "build",
+            "lint",
+            "typecheck",
+        }
+    ):
         return False
     combined = str(output or "")
     return "spawn EPERM" in combined and "syscall: 'spawn'" in combined
@@ -80,29 +92,65 @@ def _build_steps(
     if only_phase7_integration:
         return [([sys.executable, str(PHASE7_RUNNER_PATH.relative_to(ROOT))], ROOT)]
     if only_forge_launch_gate:
-        return [([sys.executable, str(FORGE_PHASE6_RUNNER_PATH.relative_to(ROOT))], ROOT)]
+        return [
+            ([sys.executable, str(FORGE_PHASE6_RUNNER_PATH.relative_to(ROOT))], ROOT)
+        ]
     if only_forge_cutover:
-        return [([sys.executable, str(FORGE_PHASE7_RUNNER_PATH.relative_to(ROOT))], ROOT)]
+        return [
+            ([sys.executable, str(FORGE_PHASE7_RUNNER_PATH.relative_to(ROOT))], ROOT)
+        ]
     if only_forge_monetization_freeze:
-        return [([sys.executable, str(FORGE_PHASE8_RUNNER_PATH.relative_to(ROOT))], ROOT)]
+        return [
+            ([sys.executable, str(FORGE_PHASE8_RUNNER_PATH.relative_to(ROOT))], ROOT)
+        ]
     if focused_runtime_spine:
-        return [([sys.executable, str(RUNTIME_SPINE_RUNNER_PATH.relative_to(ROOT))], ROOT)]
+        return [
+            ([sys.executable, str(RUNTIME_SPINE_RUNNER_PATH.relative_to(ROOT))], ROOT)
+        ]
 
     npm_bin = _resolve_npm_executable()
     return [
         ([sys.executable, str(RUNTIME_SPINE_RUNNER_PATH.relative_to(ROOT))], ROOT),
         ([sys.executable, "dev/scripts/export_openapi.py"], ROOT),
+        (
+            [
+                sys.executable,
+                "-m",
+                "ruff",
+                "check",
+                "dev/backend",
+                "dev/scripts/verify.py",
+            ],
+            ROOT,
+        ),
+        (
+            [
+                sys.executable,
+                "-m",
+                "mypy",
+                "dev/backend/forge_config.py",
+                "dev/backend/observability.py",
+                "dev/backend/routers",
+                "dev/backend/ws",
+                "dev/backend/services/contracts.py",
+                "dev/scripts/verify.py",
+            ],
+            ROOT,
+        ),
+        (
+            [sys.executable, "-m", "bandit", "-q", "-r", "dev/backend", "-ll", "-ii"],
+            ROOT,
+        ),
         ([sys.executable, "-m", "pytest", "-q"], ROOT),
-        ([npm_bin, "run", "test"], WEB_ROOT),
+        ([npm_bin, "run", "typecheck"], WEB_ROOT),
+        ([npm_bin, "run", "test:coverage"], WEB_ROOT),
         ([npm_bin, "run", "lint", "--", "--no-cache"], WEB_ROOT),
         ([npm_bin, "run", "build"], WEB_ROOT),
     ]
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(
-        description="Run JuLia verification gates."
-    )
+    parser = argparse.ArgumentParser(description="Run JuLia verification gates.")
     parser.add_argument(
         "--focused-hardening",
         "--only-focused-hardening",
@@ -147,9 +195,7 @@ def main(argv: list[str] | None = None) -> int:
         )
     )
     if selected_modes > 1:
-        parser.error(
-            "Only one focused verification mode can be selected at a time."
-        )
+        parser.error("Only one focused verification mode can be selected at a time.")
 
     steps = _build_steps(
         focused_runtime_spine=bool(args.focused_runtime_spine),

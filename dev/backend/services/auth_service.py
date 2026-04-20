@@ -6,6 +6,7 @@ import bcrypt
 import base64
 from datetime import datetime, timezone
 import hashlib
+import httpx
 import hmac
 import json
 import os
@@ -18,8 +19,6 @@ import uuid
 from email.message import EmailMessage
 from threading import RLock
 from typing import Any, Dict
-import urllib.error
-import urllib.request
 
 from dev.backend.adapters.supabase_adapter import get_supabase_client
 from dev.backend.forge_config import FORGE_ADMIN_EMAIL
@@ -999,10 +998,7 @@ def _delete_email_otp_challenge(challenge_id: str) -> bool:
     if client is None:
         return isinstance(_EMAIL_OTP_CHALLENGES.pop(token, None), dict)
     response = (
-        client.table(_AUTH_EMAIL_OTP_CHALLENGE_TABLE)
-        .delete()
-        .eq("id", token)
-        .execute()
+        client.table(_AUTH_EMAIL_OTP_CHALLENGE_TABLE).delete().eq("id", token).execute()
     )
     return bool(response.data)
 
@@ -1708,24 +1704,27 @@ def _supabase_rest_request(
     payload: Dict[str, Any] | None = None,
     headers: Dict[str, str] | None = None,
 ) -> Any:
-    request = urllib.request.Request(
-        f"{_supabase_url().rstrip('/')}{path}",
-        data=json.dumps(payload).encode("utf-8") if payload is not None else None,
-        headers=dict(headers or {}),
-        method=method.upper(),
-    )
     try:
-        with urllib.request.urlopen(request, timeout=15) as response:
-            raw = response.read().decode("utf-8") if response is not None else ""
-            if not raw:
-                return {}
-            return json.loads(raw)
-    except urllib.error.HTTPError as exc:
-        raw = exc.read().decode("utf-8") if exc.fp is not None else ""
+        response = httpx.request(
+            method.upper(),
+            f"{_supabase_url().rstrip('/')}{path}",
+            json=payload,
+            headers=dict(headers or {}),
+            timeout=15.0,
+        )
+        response.raise_for_status()
+        raw = response.text
+        if not raw:
+            return {}
+        return response.json()
+    except httpx.HTTPStatusError as exc:
+        raw = exc.response.text if exc.response is not None else ""
         detail = raw
         if raw:
             try:
-                parsed = json.loads(raw)
+                parsed = (
+                    exc.response.json() if exc.response is not None else json.loads(raw)
+                )
                 detail = str(
                     parsed.get("msg")
                     or parsed.get("message")
@@ -1736,7 +1735,7 @@ def _supabase_rest_request(
             except Exception:
                 detail = raw
         raise ValueError(detail or str(exc)) from exc
-    except (urllib.error.URLError, socket.gaierror) as exc:
+    except (httpx.RequestError, socket.gaierror) as exc:
         raise RuntimeError(str(exc)) from exc
 
 
@@ -1781,9 +1780,7 @@ def consume_auth_rate_limit(
         return {
             "allowed": bool(row.get("allowed", False)),
             "attempt_count": max(0, int(row.get("attempt_count", 0) or 0)),
-            "retry_after_seconds": max(
-                0, int(row.get("retry_after_seconds", 0) or 0)
-            ),
+            "retry_after_seconds": max(0, int(row.get("retry_after_seconds", 0) or 0)),
         }
 
     now = time.time()
@@ -2665,9 +2662,10 @@ class AuthService:
             if user is not None:
                 user_payload = _supabase_user_payload(user)
                 session_user_id = str(access_session.get("user_id", "")).strip()
-                if session_user_id and session_user_id != str(
-                    user_payload.get("id", "")
-                ).strip():
+                if (
+                    session_user_id
+                    and session_user_id != str(user_payload.get("id", "")).strip()
+                ):
                     _delete_session_record_by_hash(
                         str(access_session.get("token_hash", "")).strip().lower(),
                         _SESSIONS,
@@ -2772,9 +2770,7 @@ class AuthService:
                 self.current_user(authorization)
                 access_record = _get_session_record(access_token, _SESSIONS)
                 if isinstance(access_record, dict):
-                    access_session_id = str(
-                        access_record.get("session_id", "")
-                    ).strip()
+                    access_session_id = str(access_record.get("session_id", "")).strip()
             refresh_token_value = str(refresh_token or "").strip()
             refresh_session_id = ""
             if refresh_token_value:
@@ -2811,9 +2807,11 @@ class AuthService:
                             _REFRESH_SESSIONS,
                         )
                         if refresh_records:
-                            cleared_refresh_token_hash = str(
-                                refresh_records[0].get("token_hash", "")
-                            ).strip().lower()
+                            cleared_refresh_token_hash = (
+                                str(refresh_records[0].get("token_hash", ""))
+                                .strip()
+                                .lower()
+                            )
                         _clear_security_session(session_id)
                     else:
                         _delete_session_record_by_hash(

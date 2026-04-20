@@ -159,7 +159,9 @@ class ConnectorServicePort(Protocol):
 class ModelServicePort(Protocol):
     def list_models(self, *, user_id: str | None = None) -> Dict[str, Any]: ...
 
-    def get_model(self, model_id: str, *, user_id: str | None = None) -> Dict[str, Any]: ...
+    def get_model(
+        self, model_id: str, *, user_id: str | None = None
+    ) -> Dict[str, Any]: ...
 
     def get_mesh(
         self,
@@ -194,7 +196,9 @@ class ModelServicePort(Protocol):
         user_id: str | None = None,
     ) -> Path: ...
 
-    def snapshot(self, model_id: str, *, user_id: str | None = None) -> Dict[str, Any]: ...
+    def snapshot(
+        self, model_id: str, *, user_id: str | None = None
+    ) -> Dict[str, Any]: ...
 
 
 class PluginServicePort(Protocol):
@@ -834,6 +838,7 @@ class ComputeServicePort(Protocol):
         model_data: str = "bbox",
         compute: str | None = None,
         model_id: str | None = None,
+        current_user: Dict[str, Any] | None = None,
         trusted_execution: bool = False,
     ) -> Dict[str, Any]: ...
 
@@ -1245,10 +1250,7 @@ class AdminBackofficeServicePort(Protocol):
         *,
         user_id: str,
         is_admin: bool,
-        storage_used_bytes: int | None = None,
-        active_project_count: int | None = None,
-        daily_upload_bytes: int | None = None,
-        recompute: bool = False,
+        changes: Dict[str, Any],
     ) -> Dict[str, Any]: ...
 
 

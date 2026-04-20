@@ -305,12 +305,15 @@ After the Phase `6` launch gate is green, capture the public cutover record with
 python dev/scripts/forge_phase7_cutover_runner.py --launch-tag forge-beta-0.1-launch --server-host <droplet-ip-or-name>
 ```
 
-Phase `7` operational artifacts live in:
+Phase `7` operational context currently lives in:
 
 - `dev/deploy/phase7/README.md`
-- `extra/reports/forge-phase7-cutover-checklist.md`
-- `extra/reports/forge-phase7-first-24h-rollback-note.md`
-- `extra/reports/forge-phase7-live-ops-latest.md`
+- `dev/deploy/README.md`
+- `extra/deploy/forge-production-runbook.md`
+- `GLANCE.md`
+
+Historical Phase `7` report files may be absent in the current workspace during
+the ongoing documentation consolidation.
 
 The beta `0.2` monetization contract freeze is captured with:
 
@@ -318,12 +321,12 @@ The beta `0.2` monetization contract freeze is captured with:
 python dev/scripts/forge_phase8_monetization_runner.py
 ```
 
-Phase `8` artifacts live in:
+Phase `8` contract context is currently tracked through:
 
-- `extra/jplan/forge-beta-0.2-monetization-plan.md`
-- `extra/docs/adr/forge-beta-0.2-monetization-doctrine-v1.md`
-- `extra/docs/forge-beta-0.2-pricing-and-billing.md`
-- `extra/reports/forge-phase8-monetization-freeze-latest.md`
+- `dev/deploy/README.md`
+- `GLANCE.md`
+- runner outputs under `extra/reports/` when they are generated in the local
+  workspace
 
 ## Observability
 
@@ -334,20 +337,23 @@ The backend now exposes a production observability surface:
 - `/metrics` exports Prometheus metrics for request rate, latency, error ratio, inflight load, and dependency health.
 - `dev/deploy/observability/` provisions Prometheus, Loki, Promtail, Grafana, and alert rules for the production stack.
 
-Operator details and alerting conventions live in [extra/docs/observability-runbook.md](/C:/Users/jeshw/Downloads/dev/JuLia/extra/docs/observability-runbook.md).
+Operator details now live primarily in `extra/deploy/forge-production-runbook.md`.
+Observability configuration lives under `dev/deploy/observability/`.
 
 ## Documentation
 
-- Runtime architecture contract: `extra/docs/julia.md`
-- API reference: `extra/docs/api-reference.md`
-- External connector guide: `extra/docs/external-connector.md`
-- Package development guide: `extra/docs/plugin-development.md`
-- Design system docs: `extra/docs/design-system.md`
-- Observability runbook: `extra/docs/observability-runbook.md`
-- Architecture decision records: `extra/docs/adr/`
-- Security checklist: `extra/reports/prod1-security.md`
-- Verification report: `extra/reports/prod1-verification.md`
-- Codex for OSS application notes: `extra/docs/codex-for-oss-application.md`
+- Canonical project snapshot and agent handoff: `GLANCE.md`
+- Agent operating contract: `AGENTS.md`
+- Deployment contract: `dev/deploy/README.md`
+- Operator runbook: `extra/deploy/forge-production-runbook.md`
+- Test-suite overview: `dev/tests/README.md`
+- Views/runtime view notes: `views/README.md`
+- Reports package overview: `dev/reports/README.md`
+- Current checked-in focused runtime verification evidence:
+  `extra/reports/phase6-runtime-spine-verification-latest.md`
+
+Historical `extra/docs/*`, `extra/jplan/*`, and other legacy documentation may
+be absent in the current workspace while documentation is being consolidated.
 
 ## Naming consistency
 

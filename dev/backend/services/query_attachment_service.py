@@ -6,9 +6,9 @@ import base64
 import io
 import re
 import zipfile
+from defusedxml import ElementTree as ET
 from typing import Any, Dict, Tuple
 from urllib.parse import unquote_to_bytes
-from xml.etree import ElementTree as ET
 
 
 _DATA_URL_RE = re.compile(

@@ -14,7 +14,6 @@ from system import ProjectProfile, UserProfile, merge_personalization_context
 from system.collaboration import (
     ActionContext,
     CollaborationPolicyEngine,
-    CorrectionRecord,
     POLICY_PRESETS,
     PolicyDecision,
 )
@@ -1501,14 +1500,10 @@ class PersonalizationService:
         scoped_memory_notes = tip.ephemeral_session_hints.get("scoped_memory_notes")
         if isinstance(scoped_memory_notes, list):
             notes = [
-                str(note).strip()
-                for note in scoped_memory_notes
-                if str(note).strip()
+                str(note).strip() for note in scoped_memory_notes if str(note).strip()
             ]
             if notes:
-                extras.append(
-                    "- Durable scoped memory in effect: " + "; ".join(notes)
-                )
+                extras.append("- Durable scoped memory in effect: " + "; ".join(notes))
 
         if not extras:
             return block

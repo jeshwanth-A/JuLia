@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import os
+from typing import Any, Dict
 from fastapi import WebSocket, WebSocketDisconnect
 from fastapi.concurrency import run_in_threadpool
 from urllib.parse import unquote
@@ -123,7 +124,9 @@ async def agent_ws_endpoint(websocket: WebSocket) -> None:
         or DEFAULT_PROTOCOL_VERSION
     ).strip()
     if protocol not in SUPPORTED_PROTOCOL_VERSIONS:
-        log_event(logger, "ws_protocol_rejected", protocol=protocol, request_id=request_id)
+        log_event(
+            logger, "ws_protocol_rejected", protocol=protocol, request_id=request_id
+        )
         await websocket.close(code=4400)
         return
 
@@ -288,7 +291,7 @@ async def agent_ws_endpoint(websocket: WebSocket) -> None:
 
         runtime = get_runtime()
         if runtime.model_revision != last_mesh_revision:
-            mesh_payload = {"vertices": [], "normals": [], "faces": []}
+            mesh_payload: Dict[str, Any] = {"vertices": [], "normals": [], "faces": []}
             try:
                 mesh_payload = await run_in_threadpool(
                     model_service.get_mesh, runtime.active_model_id

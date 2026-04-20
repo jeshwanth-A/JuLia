@@ -692,7 +692,7 @@ class ReactAgent:
         "3d": "3d",
         "model": "3d",
         "mesh": "3d",
-        "cad": "3d",
+        "geometry": "3d",
         "draw": "sketch",
         "sketch": "sketch",
         "style": "style",
@@ -4047,7 +4047,7 @@ class ReactAgent:
             "Which constraints matter most right now: style, dimensions, or speed?",
         ]
 
-        if any(token in lower for token in ("3d", "model", "mesh", "cad")):
+        if any(token in lower for token in ("3d", "model", "mesh", "geometry")):
             questions.append(
                 "Do you want a quick concept model or a more detailed geometry draft?"
             )
