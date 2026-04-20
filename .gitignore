@@ -31,8 +31,8 @@ dev/frontend/blob-report/
 !.env.*.example
 !dev/deploy/.env.production.example
 !dev/deploy/.env.server.example
-extra/client_secret_*.json
-extra/*_key.pem
+extra/deploy/client_secret_*.json
+**/*_key.pem
 
 # Editor and OS noise
 .idea/
@@ -49,6 +49,10 @@ extra/reference/**/.git/
 extra/reports/*-baseline/
 extra/tmp_*.py
 .tmp_runtime_agent_test/
+
+# Runtime-generated marketplace packages
+system/packages/available/
+system/packages/installed/
 
 # Local JuLia runtime state
 user/active_profile.json
