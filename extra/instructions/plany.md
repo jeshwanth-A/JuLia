@@ -1,325 +1,160 @@
-# JuLia Generic Agent Connection Plan
+# Phase-First Planning Rules
+
+Use this whenever you write a project plan.
+
+The plan must be built for execution by clean phases. It must not read like scattered tasks, partial carry-over work, or sub-phase churn. The goal is simple: finish one clear phase, freeze it, then move forward with confidence.
+
+## Core intent
+
+- The plan must be phase-first.
+- The plan must make execution order obvious.
+- The plan must show exactly what is serial and what is parallel.
+- The plan must avoid partialness.
+- The plan must be designed to use expensive models efficiently.
+
+## Definitions
+
+- `Phase`: a complete execution checkpoint with a clear boundary, clear outputs, and a clear finish condition.
+- `Lane`: a parallel track that is allowed only after the required dependency gate is stable.
+- `Gate`: the checkpoint that must be stable before later work begins.
+
+## Non-negotiable rules
+
+- Write the plan in exact numbered phases: `Phase 0`, `Phase 1`, `Phase 2`, and so on.
+- Every phase must be a real checkpoint, not a vague topic area.
+- Every phase must have a concrete start and finish.
+- Do not write plans as mixed task piles.
+- Do not spread one logical unit of work across many phases unless there is a real dependency reason.
+- Do not create hidden dependency chains inside supposed parallel work.
+- Do not say "start some of Phase X during Phase Y" unless that work is a named lane with its own gate.
+- Do not use sub-phases like `Phase 2A`, `Phase 2B`, `mini-phase`, or similar unless the user explicitly asks for that style.
+- Do not let architecture work, implementation work, and polish work blur together.
+- If something changes system shape, contracts, data flow, runtime behavior, ownership, or public API, it belongs before broad parallelization.
+- If two tracks will keep touching the same interface, they are not truly parallel-safe.
+- A phase is not complete until its exit criteria are met.
+
+## What a good phased plan must achieve
+
+1. Break the project into exact phases based on real dependency boundaries.
+2. Keep early system-shaping work clear and controlled.
+3. Delay parallelization until shared contracts are stable enough.
+4. Make each phase complete enough that another agent can execute it without guessing.
+5. Separate architecture thinking from implementation throughput.
+6. Make model assignment explicit so expensive reasoning is used only where it matters.
+
+## Important instruction about phase design
+
+Do not force a canned sequence of phases.
+
+The agent should think and write the right phases for the actual project. The phases must be derived from the work itself, not copied from a generic template. Different projects may need different phase names, different gates, and different parallel lanes.
+
+What matters is not matching a default phase list. What matters is that the final plan is clean, executable, dependency-aware, and phase-correct.
+
+## Required format for every phase
+
+For every phase, include all of the following:
+
+- `Goal:` what this phase is for.
+- `Includes:` what belongs inside this phase.
+- `Excludes:` what must not be pulled into this phase.
+- `Depends on:` which earlier phases or gates must be complete first.
+- `Produces:` the stable outputs created by this phase.
+- `Done when:` objective exit criteria.
+- `Execution:` `Serial` or `Parallel lane <name>`.
+- `Model:` the model that should do this phase.
+
+## Rules for serial vs parallel execution
+
+- Anything that defines system shape should usually be serial.
+- Anything that defines contracts, APIs, schemas, ownership boundaries, or runtime assumptions should usually be serial.
+- Parallel lanes are allowed only after the required gate is stable.
+- Parallel lanes must be independent enough that one lane does not constantly invalidate another.
+- If frontend work depends on unstable APIs, keep it blocked.
+- If tests depend on unstable behavior, scope them carefully or delay them to the proper gate.
+- If one lane produces inputs that another lane needs, either keep them serial or make the stagger explicit.
+- Do not parallelize just because the model is slow. Parallelize only where the work is actually independent.
+
+## Model assignment rules
+
+Use models by role, not randomly.
+
+**One model per phase. No exceptions.** If a phase needs architecture thinking (Opus) and then implementation (gpt-5.4), those are two separate phases — an architecture phase that produces a design doc, followed by an implementation phase that executes it. Do not write "Opus for design, then gpt-5.4 for impl" inside a single phase. That is two phases pretending to be one.
+
+- Use `Opus 4.6` for:
+  - architecture
+  - system design
+  - phase design
+  - decomposition of large work
+  - hard tradeoff decisions
+  - dependency analysis
+  - "brain" work
+  - choosing what should be serial vs parallel
+  - designing interfaces, protocols, and abstractions
+  - produces: design docs, interface definitions, boundary decisions
+- Use `gpt-5.4 xhigh` for:
+  - implementation
+  - backend work
+  - runtime work
+  - adapters and integrations
+  - API work
+  - tests
+  - migrations
+  - bug fixing
+  - documentation tied to implementation
+  - most code execution phases
+  - mechanical extraction and refactoring
+- Use `Gemini 3.1 Pro` for:
+  - frontend UI design
+  - visual direction
+  - layout and interaction ideas
+  - design polish
+  - interface presentation decisions
 
-## Goal
+## Frontend rule
 
-Make JuLia the platform that owns project state, tools, views, visions, and permissions, while allowing different agents to plug in through a clean adapter contract.
+- Use `Gemini 3.1 Pro` for frontend UI design thinking and visual design direction.
+- Use `gpt-5.4 xhigh` for actual implementation unless the task is purely design exploration.
+- Do not let frontend implementation start broadly until the relevant backend/API contracts are stable enough.
+- If the project has a dedicated frontend folder such as `dev/frontend/`, design can begin earlier only if that work does not depend on unstable contracts.
 
-After this plan is complete:
+## Efficiency rule
 
-- a user can manage agents, tools, views, and visions from JuLia
-- an attached agent can request the same CRUD actions through JuLia-owned APIs and tools
-- JuLia stays the only owner of execution, storage, and permission checks
+`gpt-5.4 xhigh` is expensive and slow, so the plan must use it deliberately.
 
-## Plain-language model
+- Spend `Opus 4.6` on thinking, structure, architecture, and sequencing.
+- Spend `gpt-5.4 xhigh` on doing the implementation once the path is clear.
+- Spend `Gemini 3.1 Pro` on UI design and visual decisions rather than backend reasoning.
+- Do not burn `gpt-5.4 xhigh` on avoidable planning churn that should have been settled earlier.
+- The better the gate design, the less rework later.
 
-JuLia is the machine.
+## What to avoid
 
-The attached agent is the driver.
+- No fuzzy plans.
+- No giant undifferentiated task lists pretending to be phases.
+- No partial implementation in one phase and cleanup of the same thing in three later phases without a real reason.
+- No sub-phase sprawl.
+- No fake parallelism.
+- No architecture drift after implementation lanes have already started.
+- No frontend churn caused by unstable backend decisions.
 
-JuLia should decide:
+## Output rule for every future plan
 
-- what exists
-- what is allowed
-- what gets executed
-- what gets stored
+After writing the phased plan, always add a short section outside the plan called `How to execute it`.
 
-The agent should decide:
+That section must state plainly:
 
-- what to do next
-- which JuLia action to request
-- how to respond to the user
+- which phases run strictly in order
+- where parallel lanes begin
+- which lanes can run together
+- what gate must be stable before each parallel block starts
+- which model is assigned to each phase or lane
 
-This means JuLia should be the platform, and agent adapters should be connectors.
+## Quality bar
 
-## Current truth
+If the plan still feels like tasks were dumped into buckets, it is not ready.
 
-What already exists:
+If the execution order is still debatable after reading it once, it is not ready.
 
-- agent lifecycle CRUD exists
-- tool list, update, and delete exist
-- vision CRUD exists
-- saved view CRUD exists
-- JuLia already owns runtime state, storage, and tool execution
+If agents could accidentally work on overlapping moving targets, it is not ready.
 
-What is still missing:
-
-- adapter creation is still hardcoded
-- the current `opencode` path is still a fallback shape, not a real first-class external adapter
-- the frontend still hardcodes adapter choices
-- there is no backend-discovered adapter manifest and settings schema flow
-- human CRUD and agent CRUD are not yet clearly unified behind one control plane
-
-## Success condition
-
-JuLia can add a new adapter type without backend branching edits, the UI discovers adapter types from backend metadata, one real external adapter works end to end, and both users and agents can perform allowed CRUD on agents, tools, views, and visions through JuLia-owned paths.
-
-## Execution order
-
-- `Phase 0` through `Phase 5` are strictly serial.
-- `Phase 6` and `Phase 7` may run in parallel, but only after `Phase 5` exit criteria are met.
-- `Phase 8` is strictly serial and starts only after both `Phase 6` and `Phase 7` are complete.
-
-## Phase 0 - Truthful baseline cleanup
-
-### Outcome
-
-Remove misleading claims so the repo reflects what JuLia actually supports today.
-
-### Work
-
-- mark the current `opencode` adapter clearly as a stub or fallback until a real adapter exists
-- remove or hide unsupported adapter choices from the UI
-- return explicit backend errors for unknown adapter types
-- document the current ownership rule: JuLia executes tools, adapters request actions
-
-### Main files
-
-- `agents/implementations/opencode/adapter.py`
-- `dev/backend/services/agent_service.py`
-- `dev/frontend/src/components/workspace/sidebar/AgentsPanel.tsx`
-- `extra/docs/julia.md`
-
-### Exit criteria
-
-- the UI no longer implies unsupported plug-and-play support
-- unknown adapter types fail clearly
-- the docs describe the current state truthfully
-
-## Phase 1 - Freeze the adapter contract
-
-### Outcome
-
-Define one stable contract that every adapter must follow.
-
-### Work
-
-- create one adapter protocol or interface for `bind_runtime`, `respond`, `update_config`, and status or budget access
-- separate agent identity and lifecycle metadata from adapter implementation details
-- make `AgentManager` depend on the contract instead of concrete adapter assumptions
-- define what adapters may request from JuLia and what they may never bypass
-
-### Main files
-
-- `agents/contracts.py`
-- `agents/runtime/agent_manager.py`
-- new contract types under `agents/`
-
-### Exit criteria
-
-- one adapter contract exists and runtime code depends on it
-- adapter-specific assumptions are isolated inside adapter implementations
-- the contract is stable enough for the next phase to build against
-
-## Phase 2 - Replace hardcoded adapter creation with a registry
-
-### Outcome
-
-JuLia creates adapters through a registry or factory instead of backend branching.
-
-### Work
-
-- add an adapter registry that can register, create, and describe adapter types
-- register built-in adapters during runtime startup
-- refactor agent service to create adapters through the registry
-- return clean errors for unsupported, unavailable, or misconfigured adapters
-
-### Main files
-
-- new `agents/runtime/adapter_registry.py`
-- `dev/backend/runtime.py`
-- `dev/backend/services/agent_service.py`
-
-### Exit criteria
-
-- backend no longer relies on hardcoded adapter creation branches
-- built-in adapters are registered through the registry
-- adding a new adapter type no longer requires editing agent creation branches
-
-## Phase 3 - Unify the control plane for human and agent CRUD
-
-### Outcome
-
-Users and agents use the same JuLia-owned control plane for managing agents, tools, views, and visions.
-
-### Work
-
-- define one service-layer ownership model for agent, tool, view, and vision CRUD
-- make agent-initiated CRUD go through the same service layer and permission checks as user-initiated CRUD
-- normalize which CRUD actions are allowed directly by users, allowed to agents, or require confirmation
-- remove any adapter-specific shortcuts around resource creation, updates, or deletion
-- document the rule that adapters may request CRUD, but JuLia performs CRUD
-
-### Main files
-
-- `dev/backend/services/agent_service.py`
-- `dev/backend/services/tools_service.py`
-- `dev/backend/services/visions_service.py`
-- `dev/backend/services/runtime_backbone_service.py`
-- `tools/runtime/tool_manager.py`
-
-### Exit criteria
-
-- user CRUD and agent CRUD pass through the same service-layer authority
-- permissions and confirmation rules are enforced in one place
-- CRUD ownership is documented and stable before adapter settings work begins
-
-## Phase 4 - Add adapter manifests and settings schemas
-
-### Outcome
-
-The backend can describe supported adapters and their settings to the UI in a uniform way.
-
-### Work
-
-- define adapter manifest objects with id, label, description, transport, capability hints, and health support
-- define adapter settings schemas and validation flow
-- add backend routes to list adapter types and fetch adapter details
-- store adapter settings separately from plain agent lifecycle metadata
-- keep secrets out of plain agent metadata wherever possible
-
-### Main files
-
-- new `agents/runtime/adapter_manifest.py`
-- `dev/backend/routers/agent.py`
-- new backend metadata or validation service
-- settings storage under `user/`
-
-### Exit criteria
-
-- backend can list supported adapters and their manifests
-- backend can validate adapter settings payloads
-- adapter settings storage is separate from normal agent lifecycle data
-
-## Phase 5 - Normalize turn input, output, and execution boundaries
-
-### Outcome
-
-Every adapter receives the same JuLia-shaped request and returns the same JuLia-shaped result, while JuLia remains the only executor.
-
-### Work
-
-- define one normalized adapter input payload with query, project id, conversation id, attachments, capability envelope, and runtime summary
-- define one normalized adapter output payload with response, tool requests, usage metadata, and structured errors
-- normalize how files, visions, agents, and views are attached into a turn
-- ensure adapters can request actions but cannot bypass JuLia permissions, persistence, or execution rules
-- ensure all tool execution stays inside JuLia runtime only
-
-### Main files
-
-- `agents/runtime/agent_manager.py`
-- `agents/implementations/react/runtime_agent.py`
-- `tools/runtime/tool_manager.py`
-- adapter contract and manifest files
-
-### Exit criteria
-
-- all built-in adapters use the same request and response shape
-- tool execution remains JuLia-owned only
-- attachment handling follows one shared flow
-- the system shape is stable enough for safe parallelization
-
-## Phase 6 - Make the UI adapter-driven
-
-### Outcome
-
-The frontend renders agent choices and settings from backend metadata instead of hardcoded values.
-
-### Work
-
-- replace hardcoded adapter dropdown values with backend-loaded adapter manifests
-- add per-adapter settings forms driven by backend schema
-- show adapter health, enabled state, capability hints, and validation errors
-- let users create and edit agents using only supported adapter types
-- expose allowed CRUD actions clearly for agents, tools, views, and visions where relevant
-
-### Main files
-
-- `dev/frontend/src/components/workspace/sidebar/AgentsPanel.tsx`
-- `dev/frontend/src/hooks/useAgents.ts`
-- new frontend settings form components under `dev/frontend/src/components/`
-
-### Exit criteria
-
-- the frontend no longer hardcodes adapter types
-- users can create and configure agents from backend-discovered metadata
-- validation and health feedback are visible in the UI
-
-## Phase 7 - Implement one real external adapter end to end
-
-### Outcome
-
-Prove the architecture with one real non-fallback external adapter.
-
-### Work
-
-- choose one target first such as OpenCode, Codex, Claude-style HTTP, or an MCP-backed adapter
-- implement transport, settings validation, auth handling, healthcheck, and response mapping
-- make the adapter consume normalized JuLia input and request JuLia-managed tool calls
-- remove fake support claims for that adapter until the real path works end to end
-
-### Main files
-
-- new adapter package under `agents/implementations/`
-- adapter registry and manifest files
-- backend validation or health service as needed
-
-### Exit criteria
-
-- one external adapter works without routing through a fallback agent
-- the adapter can receive context, request JuLia tool usage, and return a valid JuLia-shaped result
-- runtime and UI both treat this adapter as first-class
-
-## Phase 8 - Hardening, regression coverage, and rollout docs
-
-### Outcome
-
-Lock the architecture so future adapters can be added safely and predictably.
-
-### Work
-
-- add adapter contract tests
-- add registry and manifest API tests
-- add regression tests for agent lifecycle CRUD
-- add regression tests for tool, view, and vision CRUD through the unified control plane
-- add one end-to-end test for the first real external adapter
-- document the adapter authoring path for future integrations
-
-### Main files
-
-- `dev/tests/`
-- `extra/docs/plugin-development.md`
-- `extra/docs/julia.md`
-- new adapter authoring doc under `extra/docs/implementation-plans/` if needed
-
-### Exit criteria
-
-- contract, registry, lifecycle, and CRUD regression coverage all pass
-- one real external adapter has end-to-end coverage
-- adapter authoring documentation is good enough for a second adapter implementation
-
-## Parallelization rules for this plan
-
-- `Phase 0` through `Phase 5` stay serial because they define ownership, contracts, runtime behavior, settings shape, and execution boundaries.
-- `Phase 6` and `Phase 7` are the first safe parallel lanes because the backend contracts are frozen by then.
-- `Phase 8` waits for both parallel lanes because it hardens the final integrated system.
-
-## Definition of done
-
-- a new adapter type can be added without backend branching edits
-- frontend adapter choices come from backend metadata
-- frontend settings forms come from backend schema
-- agent CRUD still works
-- tool CRUD still works
-- view CRUD still works
-- vision CRUD still works
-- agent-requested CRUD flows through JuLia-owned services and permissions
-- one real external adapter works end to end
-- unsupported adapters fail clearly instead of pretending to work
-
-## Important rule
-
-JuLia should own execution truth.
-
-Agents may decide what to do next.
-
-JuLia should decide what is allowed, what runs, what is stored, and what the user sees as final state.
+If the plan makes it obvious what to do first, what must be frozen, what can run together, and which model should handle each part, then it is ready.
