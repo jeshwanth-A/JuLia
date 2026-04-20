@@ -50,7 +50,7 @@ Important rule:
 ### Local paths
 
 - Repo root: `C:\Users\jeshw\Downloads\dev\JuLia`
-- Operator SSH key: `C:\Users\jeshw\Downloads\dev\JuLia\extra\forgefora-prod-01_key.pem`
+- Operator SSH key: `C:\Users\jeshw\Downloads\dev\JuLia\extra\deploy\forgefora-prod-01_key.pem`
 
 ### Server paths
 
@@ -77,7 +77,7 @@ Bootstrap does this:
 Example bootstrap flow from the operator workstation:
 
 ```powershell
-$KEY="C:\Users\jeshw\Downloads\dev\JuLia\extra\forgefora-prod-01_key.pem"
+$KEY="C:\Users\jeshw\Downloads\dev\JuLia\extra\deploy\forgefora-prod-01_key.pem"
 $HOST="<ssh-user>@<droplet-ip>"
 scp -i $KEY -r C:\Users\jeshw\Downloads\dev\JuLia\dev\deploy $HOST:/tmp/forge-deploy
 ssh -i $KEY $HOST "cd /tmp/forge-deploy && bash bootstrap-server.sh"
@@ -130,7 +130,7 @@ git push origin forge-beta-0.1-launch
 Set these once in the PowerShell session:
 
 ```powershell
-$KEY="C:\Users\jeshw\Downloads\dev\JuLia\extra\forgefora-prod-01_key.pem"
+$KEY="C:\Users\jeshw\Downloads\dev\JuLia\extra\deploy\forgefora-prod-01_key.pem"
 $HOST="<ssh-user>@<droplet-ip>"
 $RELEASE_TAG="forge-beta-0.1-launch"
 ```
@@ -193,7 +193,9 @@ ssh -i $KEY $HOST "-L 3001:127.0.0.1:3001"
 
 Then open `http://127.0.0.1:3001` locally.
 
-See `extra/docs/observability-runbook.md` for the full dashboard, alert, and SLO contract.
+See `dev/deploy/observability/` for the checked-in dashboard and alerting
+config, and `GLANCE.md` for the current high-level observability and deployment
+context.
 
 ### Roll back
 
