@@ -1,7 +1,7 @@
 """
-Universal Code Builder - Generates CadQuery geometry from Universal Code.
+Universal Code Builder — Generates 3D geometry from Universal Code.
 
-This module bridges the Universal Code DSL and the CadQuery B-Rep engine.
+This module bridges the Universal Code DSL and the cadquery B-Rep engine.
 It handles:
 - Building complete models from Universal Code definitions
 - Parameter management and updates
@@ -19,7 +19,7 @@ if TYPE_CHECKING:
 
 class UniversalCodeBuilder:
     """
-    Builds CadQuery geometry from Universal Code definitions.
+    Builds 3D geometry from Universal Code definitions using cadquery.
 
     This is the main interface between the Universal Code DSL and
     the 3D geometry engine.
@@ -55,7 +55,7 @@ class UniversalCodeBuilder:
         Build the complete model.
 
         Returns:
-            CadQuery Workplane containing the solid
+            Workplane containing the solid
         """
         return self.model.get_solid()
 
@@ -179,7 +179,7 @@ class UniversalCodeBuilder:
         Export to STEP format.
 
         STEP preserves the exact B-Rep geometry and is suitable for:
-        - CAD/CAM software
+        - Engineering and manufacturing software
         - CNC machining
         - Engineering analysis
 

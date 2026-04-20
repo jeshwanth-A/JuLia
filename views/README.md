@@ -46,4 +46,4 @@ active = manager.get_active_view()
 names = manager.get_view_names()
 ```
 
-For the canonical runtime contract, see `extra/docs/julia.md`.
+For the canonical runtime summary, see `GLANCE.md`.

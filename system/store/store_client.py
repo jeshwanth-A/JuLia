@@ -207,8 +207,8 @@ class StoreClient:
                 fallback_query = "structural"
             elif any(token in goal_lower for token in ("render", "image", "photo")):
                 fallback_query = "render"
-            elif any(token in goal_lower for token in ("optimize", "mesh", "cad")):
-                fallback_query = "cad"
+            elif any(token in goal_lower for token in ("optimize", "mesh", "geometry")):
+                fallback_query = "3d"
             if fallback_query:
                 hits = self.search(fallback_query)
 

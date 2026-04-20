@@ -335,7 +335,7 @@ class FormatAdapter:
             import cadquery as cq
         except Exception as exc:
             raise RuntimeError(
-                "cadquery is required for step -> mesh conversion"
+                "The cadquery library is required for STEP → mesh conversion"
             ) from exc
 
         imported = cq.importers.importStep(str(source_path))

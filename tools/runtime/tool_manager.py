@@ -200,7 +200,7 @@ class _FallbackModel:
 
 
 class _FallbackBuilder:
-    """Lightweight builder used when CAD dependencies are unavailable."""
+    """Lightweight builder used when 3D geometry dependencies are unavailable."""
 
     def __init__(self):
         self.model = _FallbackModel()
