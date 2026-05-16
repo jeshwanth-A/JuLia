@@ -34,7 +34,7 @@ Replace `<owner>/<repo>` with the real private GitHub repository location. The U
 - Web app: `/`
 - Backend API: `/api`
 - Backend websocket paths: `/ws`
-- Embedded engine proxy: `/opencode`
+- Embedded engine proxy: `/api/runtime/opencode`
 - Public ingress: `Caddy`
 - Internal services: `web`, `api`, `engine`
 - Optional operator profile: `observability` (`prometheus`, `loki`, `promtail`, `grafana`, `alertmanager`)
@@ -163,6 +163,7 @@ The Phase `7` operator kit currently centers on:
 - `dev/deploy/phase7/README.md`
 - `extra/deploy/forge-production-runbook.md`
 - `GLANCE.md`
+- generated live-ops output at `extra/reports/forge-phase7-live-ops-latest.md` when the local runner is executed
 
 Use it to freeze:
 
@@ -188,6 +189,6 @@ python dev/scripts/forge_phase8_monetization_runner.py
 The Phase `8` contract set is currently tracked through:
 
 - this file
+- `dev/backend/forge_config.py`
 - `GLANCE.md`
-- repo-level runner outputs under `extra/reports/` when those files are
-  generated in the local workspace
+- generated runner output at `extra/reports/forge-phase8-monetization-freeze-latest.md` when it is generated in the local workspace

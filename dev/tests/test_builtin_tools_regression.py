@@ -305,6 +305,7 @@ def test_web_search_accepts_provider_style_search_action(
     monkeypatch: pytest.MonkeyPatch, tmp_path
 ) -> None:
     manager = ToolManager(working_dir=tmp_path)
+    manager.settings_registry.set("plugin.tools.permissions", {"*": "allow"})
 
     def _fetch_url(url: str, **_kwargs):
         assert "duckduckgo.com" in url

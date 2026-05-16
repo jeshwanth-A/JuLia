@@ -5,6 +5,7 @@ import uuid
 import pytest
 from fastapi.testclient import TestClient
 
+from agents import AgentDefinition
 from agents.implementations.external.codex_adapter import CodexExternalAdapter
 from agents.implementations.external.reference_adapter import ReferenceExternalAdapter
 from dev.backend.main import app
@@ -66,6 +67,7 @@ class _SavedViewWorkflowService:
         assert isinstance(observations, list)
         latest = observations[0]
         if latest["tool_name"] == "save_view":
+            assert latest["success"] is True, latest
             self.latest_view_id = str(latest["result"]["view_id"])
             return {
                 "thought": "The saved view exists, so I'll delete it now.",
@@ -109,8 +111,9 @@ def _register_provider(
     adapter_id: str,
     template,
     factory,
+    target_runtime=None,
 ) -> None:
-    runtime = get_runtime()
+    runtime = target_runtime or get_runtime()
     manifest = template.get_manifest().to_dict()
     runtime.adapter_registry.register(
         adapter_id,
@@ -260,14 +263,19 @@ def test_phase10_tool_discovery_is_brain_agnostic_across_registry_brains() -> No
 def test_phase10_reference_and_codex_share_the_same_saved_view_workflow_contract() -> None:
     headers = _auth_headers("phase10-workflow")
     runtime = get_runtime()
+    me = client.get("/api/auth/me", headers=headers)
+    assert me.status_code == 200, me.text
+    user_id = str(me.json()["user"]["id"])
+    user_runtime = get_runtime(user_id=user_id, project_id=None)
+    user_runtime.tool_manager.settings_registry.set("plugin.tools.permissions", {"*": "allow"})
     token = uuid.uuid4().hex[:8]
     previous_active = runtime.agent_manager.get_active_agent_id()
-    project_id = f"phase10-cross-brain-{token}"
 
     ref_adapter_id = f"phase10.reference.workflow.{token}"
     codex_adapter_id = f"phase10.codex.workflow.{token}"
     ref_agent_id = f"agent.phase10.reference.workflow.{token}"
     codex_agent_id = f"agent.phase10.codex.workflow.{token}"
+    session_id = f"session.phase10.workflow.{token}"
 
     ref_service = _SavedViewWorkflowService(
         adapter_name="reference_external",
@@ -277,23 +285,29 @@ def test_phase10_reference_and_codex_share_the_same_saved_view_workflow_contract
         adapter_name="codex",
         model_used="gpt-5.3-codex",
     )
-    _register_provider(
-        adapter_id=ref_adapter_id,
-        template=ReferenceExternalAdapter(
-            settings={
-                "engine_url": "http://reference.example.test",
-                "settings_ref": f"settings://agents/{ref_adapter_id}/default",
-                "api_key": "phase10-reference-key",
-            },
-            transport=lambda method, url, payload, request_headers, timeout: ref_service.handle_request(
-                method,
-                url,
-                payload,
-                request_headers,
-                timeout,
-            ),
+    ref_template = ReferenceExternalAdapter(
+        settings={
+            "engine_url": "http://reference.example.test",
+            "settings_ref": f"settings://agents/{ref_adapter_id}/default",
+            "api_key": "phase10-reference-key",
+        },
+        transport=lambda method, url, payload, request_headers, timeout: ref_service.handle_request(
+            method,
+            url,
+            payload,
+            request_headers,
+            timeout,
         ),
-        factory=lambda **kwargs: ReferenceExternalAdapter(
+    )
+    codex_template = CodexExternalAdapter(
+        protocol_service=codex_service,
+        settings={
+            "settings_ref": f"settings://agents/{codex_adapter_id}/default",
+            "api_key": "phase10-codex-key",
+        },
+    )
+    def ref_factory(**kwargs):
+        return ReferenceExternalAdapter(
             transport=lambda method, url, payload, request_headers, timeout: ref_service.handle_request(
                 method,
                 url,
@@ -302,22 +316,26 @@ def test_phase10_reference_and_codex_share_the_same_saved_view_workflow_contract
                 timeout,
             ),
             **kwargs,
-        ),
-    )
-    _register_provider(
-        adapter_id=codex_adapter_id,
-        template=CodexExternalAdapter(
-            protocol_service=codex_service,
-            settings={
-                "settings_ref": f"settings://agents/{codex_adapter_id}/default",
-                "api_key": "phase10-codex-key",
-            },
-        ),
-        factory=lambda **kwargs: CodexExternalAdapter(
+        )
+
+    def codex_factory(**kwargs):
+        return CodexExternalAdapter(
             protocol_service=codex_service,
             **kwargs,
-        ),
-    )
+        )
+    for target_runtime in (runtime, user_runtime):
+        _register_provider(
+            adapter_id=ref_adapter_id,
+            template=ref_template,
+            factory=ref_factory,
+            target_runtime=target_runtime,
+        )
+        _register_provider(
+            adapter_id=codex_adapter_id,
+            template=codex_template,
+            factory=codex_factory,
+            target_runtime=target_runtime,
+        )
 
     try:
         for agent_id, adapter_id, api_key in (
@@ -340,6 +358,22 @@ def test_phase10_reference_and_codex_share_the_same_saved_view_workflow_contract
                 },
             )
             assert created.status_code == 200, created.text
+            adapter_settings = {
+                "settings_ref": f"settings://agents/{adapter_id}/{agent_id}",
+                "api_key": api_key,
+                "engine_url": "http://reference.example.test",
+            }
+            with user_runtime.agent_lock:
+                user_runtime.agent_manager.register_agent(
+                    AgentDefinition(
+                        agent_id=agent_id,
+                        name=agent_id,
+                        adapter=adapter_id,
+                        settings_ref=str(adapter_settings["settings_ref"]),
+                        adapter_reference={"metadata": {"settings": adapter_settings}},
+                    ),
+                    persist=False,
+                )
 
         payloads: dict[str, dict[str, object]] = {}
         for agent_id in (ref_agent_id, codex_agent_id):
@@ -349,14 +383,19 @@ def test_phase10_reference_and_codex_share_the_same_saved_view_workflow_contract
                 json={"agent_id": agent_id},
             )
             assert switched.status_code == 200, switched.text
+            with user_runtime.agent_lock:
+                user_runtime.agent_manager.switch_agent(agent_id, audit_actor="test")
 
             query = client.post(
                 "/api/agent/query",
                 headers=headers,
                 json={
                     "text": "Create and delete a scratch saved view.",
-                    "context": {"source": "phase10-cross-brain"},
-                    "project_id": project_id,
+                    "context": {
+                        "source": "phase10-cross-brain",
+                        "selected_tool_ids": ["save_view", "delete_saved_view"],
+                    },
+                    "session_id": session_id,
                     "persist": False,
                 },
             )
@@ -395,5 +434,12 @@ def test_phase10_reference_and_codex_share_the_same_saved_view_workflow_contract
                 client.delete(f"/api/agent/{agent_id}", headers=headers)
             except Exception:
                 pass
+            try:
+                with user_runtime.agent_lock:
+                    user_runtime.agent_manager.delete_agent(agent_id, audit_actor="test")
+            except Exception:
+                pass
         runtime.adapter_registry.unregister(ref_adapter_id)
         runtime.adapter_registry.unregister(codex_adapter_id)
+        user_runtime.adapter_registry.unregister(ref_adapter_id)
+        user_runtime.adapter_registry.unregister(codex_adapter_id)

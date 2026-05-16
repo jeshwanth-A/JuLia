@@ -29,16 +29,23 @@ def test_middleware_clears_invalid_auth_cookie() -> None:
     )
 
 
-def test_middleware_does_not_force_logout_on_auth_service_unavailable() -> None:
+def test_middleware_fails_closed_without_force_logout_on_auth_service_unavailable() -> None:
     text = MIDDLEWARE_PATH.read_text(encoding="utf-8")
     assert 'status: "unavailable"' in text
     assert 'if (tokenValidation.status === "unavailable")' in text
+    assert "function buildUnavailableValidationResponse" in text
     unavailable_branch = text.split(
         'if (tokenValidation.status === "unavailable")', 1
     )[1].split('if (tokenValidation.status === "invalid")', 1)[0]
-    assert "NextResponse.next()" in unavailable_branch
+    unavailable_helper = text.split(
+        "function buildUnavailableValidationResponse", 1
+    )[1].split("function buildValidationCookieValue", 1)[0]
+    assert "buildUnavailableValidationResponse" in unavailable_branch
+    assert "NextResponse.next()" in unavailable_helper
+    assert "buildLoginRedirect" in unavailable_helper
+    assert "clearValidationCache(response)" in unavailable_helper
     assert "clearAuthCookies" not in unavailable_branch
-    assert "buildLoginRedirect" not in unavailable_branch
+    assert "clearAuthCookies" not in unavailable_helper
 
 
 def test_middleware_gates_dev_bypass_with_frontend_flag() -> None:

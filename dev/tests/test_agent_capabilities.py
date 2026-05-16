@@ -38,6 +38,7 @@ def test_all_capabilities_on_management_tools_work(tmp_path) -> None:
         working_dir=tmp_path,
         context_store=ContextStore(root=tmp_path),
     )
+    manager.settings_registry.set("plugin.tools.permissions", {"*": "allow"})
     plugin_stub = _PluginManagerStub()
     manager.bind_management_context(plugin_manager=plugin_stub)
 
@@ -110,6 +111,7 @@ def test_all_capabilities_on_management_tools_work(tmp_path) -> None:
 
 def test_toggle_tool_blocked_when_capability_disabled(tmp_path) -> None:
     manager = ToolManager(working_dir=tmp_path)
+    manager.settings_registry.set("plugin.tools.permissions", {"*": "allow"})
     manager.settings_registry.set("agent_capabilities.can_toggle_tools", False)
     with pytest.raises(RuntimeError, match="can_toggle_tools"):
         manager.execute("toggle_tool", {"tool_name": "read_file", "enabled": False})
@@ -117,6 +119,7 @@ def test_toggle_tool_blocked_when_capability_disabled(tmp_path) -> None:
 
 def test_manage_visions_blocked_when_capability_disabled(tmp_path) -> None:
     manager = ToolManager(working_dir=tmp_path)
+    manager.settings_registry.set("plugin.tools.permissions", {"*": "allow"})
     manager.settings_registry.set("agent_capabilities.can_manage_visions", False)
     with pytest.raises(RuntimeError, match="can_manage_visions"):
         manager.execute("delete_vision", {"vision_id": "vision_missing"})
@@ -124,6 +127,7 @@ def test_manage_visions_blocked_when_capability_disabled(tmp_path) -> None:
 
 def test_update_setting_write_blocked_but_read_allowed(tmp_path) -> None:
     manager = ToolManager(working_dir=tmp_path)
+    manager.settings_registry.set("plugin.tools.permissions", {"*": "allow"})
     manager.settings_registry.set("agent_capabilities.can_change_settings", False)
 
     read_result = manager.execute(

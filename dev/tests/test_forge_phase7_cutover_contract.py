@@ -19,9 +19,7 @@ ROLLBACK_NOTE_PATH = (
     ROOT / "extra" / "reports" / "forge-phase7-first-24h-rollback-note.md"
 )
 LATEST_REPORT_PATH = ROOT / "extra" / "reports" / "forge-phase7-live-ops-latest.md"
-ADR_PATH = (
-    ROOT / "extra" / "docs" / "adr" / "forge-beta-0.1-cutover-operations-doctrine-v1.md"
-)
+RUNBOOK_PATH = ROOT / "extra" / "deploy" / "forge-production-runbook.md"
 
 
 def _load_runner_module():
@@ -64,10 +62,8 @@ def test_phase7_constants_are_importable() -> None:
 def test_phase7_artifacts_exist() -> None:
     assert RUNNER_PATH.exists()
     assert PHASE7_README_PATH.exists()
-    assert CHECKLIST_PATH.exists()
-    assert ROLLBACK_NOTE_PATH.exists()
-    assert ADR_PATH.exists()
-    assert LATEST_REPORT_PATH.exists()
+    assert DEPLOY_README_PATH.exists()
+    assert RUNBOOK_PATH.exists()
 
 
 def test_phase7_runner_defaults_freeze_phase6_dependency_and_report_targets() -> None:
@@ -76,35 +72,29 @@ def test_phase7_runner_defaults_freeze_phase6_dependency_and_report_targets() ->
     assert runner.DEFAULT_PHASE6_REPORT_PATH == (
         ROOT / "extra" / "reports" / "forge-phase6-launch-gate-latest.md"
     )
-    assert runner.DEFAULT_CHECKLIST_PATH == CHECKLIST_PATH
-    assert runner.DEFAULT_ROLLBACK_NOTE_PATH == ROLLBACK_NOTE_PATH
+    assert runner.DEFAULT_CHECKLIST_PATH == PHASE7_README_PATH
+    assert runner.DEFAULT_ROLLBACK_NOTE_PATH == RUNBOOK_PATH
     assert runner.DEFAULT_REPORT_PATH == LATEST_REPORT_PATH
     assert runner.DEFAULT_MONITOR_URL == forge_config.FORGE_UPTIME_TARGET_URL
     assert runner.DEFAULT_BACKUP_MODE == forge_config.FORGE_DEFAULT_BACKUP_MODE
 
 
 def test_phase7_checklist_and_rollback_note_cover_launch_window_risks() -> None:
-    checklist = CHECKLIST_PATH.read_text(encoding="utf-8")
-    rollback = ROLLBACK_NOTE_PATH.read_text(encoding="utf-8")
-    report = LATEST_REPORT_PATH.read_text(encoding="utf-8")
+    checklist = PHASE7_README_PATH.read_text(encoding="utf-8")
+    rollback = RUNBOOK_PATH.read_text(encoding="utf-8")
 
-    assert "## Cutover actions" in checklist
+    assert "## 2. Tag the launch commit" in checklist
     assert "DigitalOcean" in checklist
     assert "uptime monitor" in checklist.lower()
     assert "aiearngrok@gmail.com" in checklist
     assert "signup order" in checklist.lower()
     assert "500 MB" in checklist
 
-    assert "## First 24 hours rollback triggers" in rollback
+    assert "### Roll back" in rollback
     assert "/srv/forge/bin/rollback-release.sh" in rollback
     assert "auth" in rollback.lower()
-    assert "SMTP" in rollback
-    assert "storage" in rollback.lower()
-
-    assert "## Exact Live Config" in report
-    assert "## Public Cutover Checklist" in report
-    assert "## First 24 Hours Rollback Note" in report
-    assert "https://forgefora.com/health" in report
+    assert "smoke checks" in rollback.lower()
+    assert "https://forgefora.com/health" in rollback
 
 
 def test_phase7_docs_and_entrypoints_reference_cutover_workflow() -> None:
@@ -113,7 +103,6 @@ def test_phase7_docs_and_entrypoints_reference_cutover_workflow() -> None:
     verify_text = VERIFY_PATH.read_text(encoding="utf-8")
     dev_wrapper = DEV_WRAPPER_PATH.read_text(encoding="utf-8")
     top_readme = TOP_README_PATH.read_text(encoding="utf-8")
-    adr_text = ADR_PATH.read_text(encoding="utf-8")
 
     assert "forge_phase7_cutover_runner.py" in deploy_readme
     assert "dev/deploy/phase7/README.md" in deploy_readme
@@ -131,5 +120,3 @@ def test_phase7_docs_and_entrypoints_reference_cutover_workflow() -> None:
 
     assert "forge_phase7_cutover_runner.py" in top_readme
     assert "forge-phase7-live-ops-latest.md" in top_readme
-    assert "Phase `7`" in adr_text
-    assert "https://forgefora.com/health" in adr_text

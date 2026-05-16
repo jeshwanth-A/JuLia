@@ -9,6 +9,7 @@ interface MockState {
   opencode_sessions: Array<{ id: string; title: string; project_id: string | null }>;
   agent_queries: Array<{
     text: string;
+    request_id: string;
     project_id: string | null;
     session_id: string | null;
     memory_scope: string | null;

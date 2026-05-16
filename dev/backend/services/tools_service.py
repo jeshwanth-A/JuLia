@@ -7,6 +7,7 @@ from typing import Any, Dict
 from dev.backend.runtime import get_runtime
 from dev.backend.services.marketplace_account_service import get_scoped_tool_manager
 from dev.backend.services.persistence_service import PersistenceService
+from system.kernel.sandbox import local_execution_profile_status
 from system.kernel.scope_tokens import normalize_project_scope_token
 from tools.runtime.tool_manager import ToolManager
 
@@ -236,6 +237,7 @@ class ToolsService:
             tested = manager.test_tool(
                 token,
                 dict(arguments or {}),
+                approved_for_execution=local_execution_profile_status()["enabled"],
                 audit_actor=audit_actor,
             )
             if manager is runtime.tool_manager:

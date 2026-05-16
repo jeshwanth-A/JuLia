@@ -96,6 +96,7 @@ jobs:
       NEXT_PUBLIC_SUPABASE_ANON_KEY: ci-anon-key
       SUPABASE_URL: https://example.supabase.co
       SUPABASE_SERVICE_ROLE_KEY: ci-service-role-key
+      OBSERVABILITY_GRAFANA_ADMIN_PASSWORD: ci-grafana-password
       FORGE_WEB_IMAGE: ghcr.io/example/forge/web:test
       FORGE_API_IMAGE: ghcr.io/example/forge/api:test
       FORGE_ENGINE_IMAGE: ghcr.io/example/forge/engine:test

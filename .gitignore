@@ -17,6 +17,7 @@ env/
 node_modules/
 .next/
 out/
+output/
 coverage/
 *.tsbuildinfo
 dev/frontend/lint_results.txt
@@ -49,6 +50,10 @@ extra/reference/**/.git/
 extra/reports/*-baseline/
 extra/tmp_*.py
 .tmp_runtime_agent_test/
+
+# Local agent/browser run artifacts
+.codex-runlogs/
+.opencode/
 
 # Runtime-generated marketplace packages
 system/packages/available/

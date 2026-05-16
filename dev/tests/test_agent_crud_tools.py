@@ -106,6 +106,7 @@ def test_spawn_agent_respects_capability_inheritance(tmp_path) -> None:
 
 def test_list_agents_is_ungated_and_disable_agent_updates_active_agent(tmp_path) -> None:
     manager = ToolManager(working_dir=tmp_path)
+    manager.settings_registry.set("plugin.tools.permissions", {"*": "allow"})
     controller = AgentManager(default_agent_id="agent.alpha", fallback_agent_id="agent.beta")
     controller.register_agent(_definition("agent.alpha", "react"), adapter=_AdapterStub("react"))
     controller.register_agent(_definition("agent.beta", "fallback"), adapter=_AdapterStub("fallback"))
@@ -235,6 +236,7 @@ def test_promote_item_and_vision_read_tools_cover_phase3_surface(tmp_path) -> No
 def test_file_crud_tools_roundtrip_and_readonly_lists_are_ungated(tmp_path) -> None:
     store = ContextStore(root=tmp_path)
     manager = ToolManager(working_dir=tmp_path, context_store=store)
+    manager.settings_registry.set("plugin.tools.permissions", {"*": "allow"})
 
     saved_view = store.save_view(name="Ops", state={"name": "Ops"})
     manager.settings_registry.set("agent_capabilities.can_manage_files", False)
@@ -297,6 +299,7 @@ def test_file_crud_tools_roundtrip_and_readonly_lists_are_ungated(tmp_path) -> N
 def test_item_crud_tools_roundtrip_and_permissions(tmp_path) -> None:
     store = ContextStore(root=tmp_path)
     manager = ToolManager(working_dir=tmp_path, context_store=store)
+    manager.settings_registry.set("plugin.tools.permissions", {"*": "allow"})
 
     manager.settings_registry.set("agent_capabilities.can_manage_items", False)
     with pytest.raises(RuntimeError, match="can_manage_items"):

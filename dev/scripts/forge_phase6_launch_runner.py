@@ -13,10 +13,10 @@ import sys
 ROOT = Path(__file__).resolve().parents[2]
 WEB_ROOT = ROOT / "dev" / "frontend"
 DEFAULT_SMOKE_CHECKLIST_PATH = (
-    ROOT / "extra" / "reports" / "forge-phase6-launch-smoke-checklist.md"
+    ROOT / "dev" / "deploy" / "README.md"
 )
 DEFAULT_ROLLBACK_STEPS_PATH = (
-    ROOT / "extra" / "reports" / "forge-phase6-rollback-steps.md"
+    ROOT / "extra" / "deploy" / "forge-production-runbook.md"
 )
 DEFAULT_REPORT_PATH = ROOT / "extra" / "reports" / "forge-phase6-launch-gate-latest.md"
 DEFAULT_FRONTEND_ENV = {
@@ -180,12 +180,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--smoke-checklist",
         default=str(DEFAULT_SMOKE_CHECKLIST_PATH),
-        help="Path to the Forge launch smoke checklist markdown file.",
+        help="Path to the Forge launch/deploy contract markdown file.",
     )
     parser.add_argument(
         "--rollback-steps",
         default=str(DEFAULT_ROLLBACK_STEPS_PATH),
-        help="Path to the Forge rollback steps markdown file.",
+        help="Path to the Forge rollback/runbook markdown file.",
     )
     parser.add_argument(
         "--report-path",

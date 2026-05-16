@@ -8,11 +8,12 @@ import sys
 ROOT = Path(__file__).resolve().parents[2]
 RUNNER_PATH = ROOT / "dev" / "scripts" / "forge_phase6_launch_runner.py"
 SMOKE_CHECKLIST_PATH = (
-    ROOT / "extra" / "reports" / "forge-phase6-launch-smoke-checklist.md"
+    ROOT / "dev" / "deploy" / "smoke-check.sh"
 )
-ROLLBACK_STEPS_PATH = ROOT / "extra" / "reports" / "forge-phase6-rollback-steps.md"
+ROLLBACK_STEPS_PATH = ROOT / "extra" / "deploy" / "forge-production-runbook.md"
 VERIFY_PATH = ROOT / "dev" / "scripts" / "verify.py"
 DEPLOY_README_PATH = ROOT / "dev" / "deploy" / "README.md"
+PHASE7_README_PATH = ROOT / "dev" / "deploy" / "phase7" / "README.md"
 
 
 def _load_runner_module():
@@ -46,16 +47,21 @@ def test_phase6_runner_targets_cover_backend_and_frontend_beta_contracts() -> No
 def test_phase6_artifacts_exist_with_required_sections() -> None:
     smoke = SMOKE_CHECKLIST_PATH.read_text(encoding="utf-8")
     rollback = ROLLBACK_STEPS_PATH.read_text(encoding="utf-8")
+    deploy_readme = DEPLOY_README_PATH.read_text(encoding="utf-8")
+    phase7 = PHASE7_README_PATH.read_text(encoding="utf-8")
 
-    assert "## Automated gate" in smoke
-    assert "## Production checks" in smoke
-    assert "aiearngrok@gmail.com" in smoke
-    assert "signup order" in smoke.lower()
-    assert "500 MB" in smoke
+    assert "## Phase 6 Launch Gate" in deploy_readme
+    assert "python dev/scripts/forge_phase6_launch_runner.py" in deploy_readme
+    assert "assert_service_health engine" in smoke
+    assert 'assert_json_status "${origin}/ready" status ok' in smoke
+    assert "/opencode/global/health" not in smoke
 
-    assert "## Rollback procedure" in rollback
+    assert "## Health Checks" in rollback
     assert "/srv/forge/bin/rollback-release.sh" in rollback
-    assert "last known good release tag" in rollback.lower()
+    assert "last known good release" in rollback.lower()
+    assert "aiearngrok@gmail.com" in rollback
+    assert "signup" in rollback.lower()
+    assert "500 MB" in phase7
 
 
 def test_phase6_verify_entrypoints_reference_launch_gate_runner() -> None:

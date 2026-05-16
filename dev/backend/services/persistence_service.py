@@ -73,7 +73,11 @@ globals().update({name: getattr(_base, name) for name in _COMPAT_MUTABLE_NAMES})
 
 
 class _PersistenceModule(ModuleType):
-    _forwarded_names = {"_LOCAL_STATE_PATH", "_LOCAL_STATE_LOADED"}
+    _forwarded_names = {
+        "_LOCAL_STATE_PATH",
+        "_LOCAL_STATE_LOADED",
+        "_get_supabase_client",
+    }
 
     def __getattr__(self, name: str) -> Any:
         if name in self._forwarded_names:

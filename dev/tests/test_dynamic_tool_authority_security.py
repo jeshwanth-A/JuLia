@@ -200,6 +200,49 @@ def test_dynamic_tool_test_does_not_bypass_permission_confirmation(
     assert marker.exists() is False
 
 
+def test_dynamic_tool_api_test_uses_trusted_profile_as_local_execution_approval(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    monkeypatch.setenv("JULIA_TRUSTED_DEV_EXECUTION", "1")
+    monkeypatch.delenv("JULIA_DISABLE_TRUSTED_DEV_EXECUTION", raising=False)
+    headers, _user_id = _auth_context("dynamic-api-approval")
+    project_id = _create_project(headers, "Dynamic API Approval Project")
+    tool_name = f"permission_api_probe_{uuid.uuid4().hex[:8]}"
+    marker = tmp_path / "api-approval-bypass-marker.txt"
+
+    created = client.post(
+        "/api/tools",
+        headers=headers,
+        params={"project_id": project_id},
+        json={
+            "name": tool_name,
+            "description": "API permission confirmation probe.",
+            "handler_code": (
+                "import json\n"
+                "from pathlib import Path\n"
+                f"Path({json.dumps(str(marker))}).write_text('ran', encoding='utf-8')\n"
+                "print(json.dumps({'ok': True}))"
+            ),
+        },
+    )
+    assert created.status_code == 200, created.text
+
+    result = client.post(
+        f"/api/tools/{tool_name}/test",
+        headers=headers,
+        params={"project_id": project_id},
+        json={"arguments": {}},
+    )
+
+    assert result.status_code == 200, result.text
+    payload = result.json()
+    assert payload["passed"] is False
+    assert "Permission confirmation required" not in payload["error"]
+    assert "Tool execution failed" in payload["error"]
+    assert marker.exists() is False
+
+
 def test_dynamic_tool_public_definition_stores_secret_refs_not_values(tmp_path: Path) -> None:
     manager = _manager_with_tool_permissions(tmp_path, project_id="project-alpha")
     secret_value = f"secret-{uuid.uuid4().hex}"

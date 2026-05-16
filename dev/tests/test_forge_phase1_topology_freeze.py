@@ -39,12 +39,10 @@ def test_phase1_artifacts_exist() -> None:
     assert (ROOT / "Caddyfile").exists()
     assert (ROOT / "dev" / "deploy" / "README.md").exists()
     assert (ROOT / "dev" / "deploy" / ".env.production.example").exists()
+    assert (ROOT / "extra" / "deploy" / "forge-production-runbook.md").exists()
+    assert (ROOT / "extra" / "docs" / "forge-final-dev-doctrine.md").exists()
     assert (
-        ROOT
-        / "extra"
-        / "docs"
-        / "adr"
-        / "forge-beta-0.1-production-topology-doctrine-v1.md"
+        ROOT / "extra" / "reports" / "forge-final-phase-01-doctrine-latest.md"
     ).exists()
 
 
@@ -56,9 +54,12 @@ def test_prod_compose_freezes_single_origin_contract() -> None:
     assert "engine:" in text
     assert "JULIA_INTERNAL_API_BASE_URL: http://api:8000" in text
     assert (
-        "NEXT_PUBLIC_OPENCODE_URL: https://${FORGE_DOMAIN:-forgefora.com}/opencode"
+        "NEXT_PUBLIC_OPENCODE_URL: https://${FORGE_DOMAIN:-forgefora.com}/api/runtime/opencode"
         in text
     )
+    assert 'JULIA_AUTOSTART_OPENCODE: "false"' in text
+    assert "JULIA_OPENCODE_HOST: engine" in text
+    assert 'JULIA_OPENCODE_PORT: "4096"' in text
     assert "CORS_ALLOW_ORIGINS: https://${FORGE_DOMAIN:-forgefora.com}" in text
     assert "forge_user_data:/app/user" in text
     assert "forge_engine_home:/home/julia/.local/share/opencode" in text
@@ -69,9 +70,9 @@ def test_prod_compose_freezes_single_origin_contract() -> None:
 def test_caddyfile_routes_backend_and_engine_under_one_origin() -> None:
     text = _read("Caddyfile")
     assert "{$FORGE_DOMAIN:forgefora.com}" in text
-    assert "handle_path /opencode/*" in text
-    assert "reverse_proxy engine:4096" in text
-    assert "@backend path /api* /ws* /health" in text
+    assert "handle_path /opencode/*" not in text
+    assert "reverse_proxy engine:4096" not in text
+    assert "@backend path /api* /ws* /health /ready" in text
     assert "reverse_proxy api:8000" in text
     assert "reverse_proxy web:3000" in text
 
@@ -87,9 +88,10 @@ def test_deploy_runbook_freezes_manual_main_release_and_secrets_matrix() -> None
     assert "Google OAuth" in text
 
 
-def test_launch_plan_marks_phase1_complete() -> None:
-    text = _read("extra/jplan/forge-beta-0.1-launch-plan.md")
-    assert "- `2/9 phases complete`" in text
-    assert "- Current score: `40/100`" in text
-    assert "Completion checkbox: `[x]`" in text
-    assert "`aiearngrok@gmail.com`" in text
+def test_final_dev_plan_marks_phase1_complete() -> None:
+    plan = _read("extra/docs/theplan.md")
+    report = _read("extra/reports/forge-final-phase-01-doctrine-latest.md")
+    assert "### Phase 1 — Final doctrine and naming contract" in plan
+    assert "`extra/docs/forge-final-dev-doctrine.md`" in plan
+    assert "Status: **Complete**" in report
+    assert "*Phase 1 complete. Doctrine frozen.*" in report

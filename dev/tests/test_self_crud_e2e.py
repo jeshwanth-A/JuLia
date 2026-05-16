@@ -135,12 +135,12 @@ class _Phase10CrudProtocolService:
             self.round_trip = 1
             tool_names = {item["name"] for item in payload.get("tools", [])}
             assert {
-                "list_agents",
-                "list_tools",
+                "list_agents_v2",
+                "list_tools_v2",
                 "list_saved_views",
-                "list_files",
-                "list_items",
-                "list_visions",
+                "list_files_v2",
+                "list_items_v2",
+                "list_visions_v2",
                 "spawn_agent",
                 "register_tool",
                 "save_view",
@@ -153,23 +153,22 @@ class _Phase10CrudProtocolService:
             return {
                 "thought": "I'll inspect each CRUD surface before I start mutating state.",
                 "tool_calls": [
-                    {"name": "list_agents", "arguments": {}},
+                    {"name": "list_agents_v2", "arguments": {}},
                     {
-                        "name": "list_tools",
-                        "arguments": {"include_disabled": True, "limit": 100},
+                        "name": "list_tools_v2",
+                        "arguments": {"include_disabled": True},
                     },
                     {"name": "list_saved_views", "arguments": {"limit": 100}},
-                    {"name": "list_files", "arguments": {"role": "all", "limit": 100}},
+                    {"name": "list_files_v2", "arguments": {"role": "all"}},
                     {
-                        "name": "list_items",
+                        "name": "list_items_v2",
                         "arguments": {
-                            "limit": 100,
                             "session_id": self.session_id,
                         },
                     },
                     {
-                        "name": "list_visions",
-                        "arguments": {"kind": "all", "limit": 100},
+                        "name": "list_visions_v2",
+                        "arguments": {"kind": "all"},
                     },
                 ],
                 "model_used": "gpt-5.3-codex",
@@ -316,17 +315,16 @@ class _Phase10CrudProtocolService:
             return {
                 "thought": "Everything should now exist in its updated form, so I'll verify the reads.",
                 "tool_calls": [
-                    {"name": "list_agents", "arguments": {}},
+                    {"name": "list_agents_v2", "arguments": {}},
                     {
-                        "name": "list_tools",
-                        "arguments": {"include_disabled": True, "limit": 100},
+                        "name": "list_tools_v2",
+                        "arguments": {"include_disabled": True},
                     },
                     {"name": "list_saved_views", "arguments": {"limit": 100}},
-                    {"name": "list_files", "arguments": {"role": "all", "limit": 100}},
+                    {"name": "list_files_v2", "arguments": {"role": "all"}},
                     {
-                        "name": "list_items",
+                        "name": "list_items_v2",
                         "arguments": {
-                            "limit": 100,
                             "session_id": self.session_id,
                         },
                     },
@@ -343,13 +341,13 @@ class _Phase10CrudProtocolService:
             rows = {row["tool_name"]: row["result"] for row in observations}
             assert any(
                 agent["agent_id"] == self.child_agent_id and agent["enabled"] is False
-                for agent in rows["list_agents"]["agents"]
+                for agent in rows["list_agents_v2"]["page_items"]
             )
             assert any(
                 tool["id"] == self.tool_name
                 and tool["enabled"] is False
                 and tool["parameters"]["value"] == 11
-                for tool in rows["list_tools"]["tools"]
+                for tool in rows["list_tools_v2"]["page_items"]
             )
             assert any(
                 view["view_id"] == self.view_id
@@ -360,13 +358,13 @@ class _Phase10CrudProtocolService:
                 file["file_id"] == self.file_id
                 and file["favorite"] is True
                 and file["notes"] == "updated through phase 10"
-                for file in rows["list_files"]["files"]
+                for file in rows["list_files_v2"]["page_items"]
             )
             assert any(
                 item["item_id"] == self.item_id
                 and item["content"] == "phase 10 updated item content"
                 and "updated" in item["tags"]
-                for item in rows["list_items"]["items"]
+                for item in rows["list_items_v2"]["page_items"]
             )
             assert rows["get_vision"]["vision_id"] == self.vision_id
             return {
@@ -458,6 +456,21 @@ def _auth_headers(prefix: str) -> dict[str, str]:
     return {"Authorization": f"Bearer {token}"}
 
 
+def _auth_context(prefix: str) -> tuple[dict[str, str], str]:
+    email = f"{prefix}-{uuid.uuid4().hex[:10]}@example.com"
+    signup = client.post(
+        "/api/auth/signup",
+        json={"email": email, "password": "password123", "name": "Phase 10 User"},
+    )
+    assert signup.status_code == 200
+    payload = signup.json()
+    token = str(payload.get("access_token", "")).strip()
+    user_id = str((payload.get("user") or {}).get("id", "")).strip()
+    assert token
+    assert user_id
+    return {"Authorization": f"Bearer {token}"}, user_id
+
+
 def test_phase10_agent_tools_route_matches_runtime_contracts() -> None:
     headers = _auth_headers("phase10-tools")
     response = client.get("/api/agent/tools", headers=headers)
@@ -486,12 +499,12 @@ def test_phase10_agent_tools_route_matches_runtime_contracts() -> None:
 
 
 def test_phase10_single_external_codex_brain_completes_full_self_crud_cycle() -> None:
-    headers = _auth_headers("phase10-codex")
+    headers, user_id = _auth_context("phase10-codex")
     runtime = get_runtime()
     token = uuid.uuid4().hex[:8]
     adapter_id = f"phase10_codex_{token}"
     agent_id = f"agent.phase10.codex.{token}"
-    project_id = f"phase10-project-{token}"
+    project_id = ""
     session_id = f"phase10-session-{token}"
     file_path = runtime.workspace_root / f"phase10-source-{token}.txt"
     file_path.write_text("phase 10 source file", encoding="utf-8")
@@ -507,24 +520,45 @@ def test_phase10_single_external_codex_brain_completes_full_self_crud_cycle() ->
     )
     manifest = template.get_manifest().to_dict()
     previous_active = runtime.agent_manager.get_active_agent_id()
+    project_runtime = None
+    previous_project_active = None
 
-    runtime.adapter_registry.register(
-        adapter_id,
-        factory=lambda **kwargs: CodexExternalAdapter(
-            protocol_service=protocol_service,
-            **kwargs,
-        ),
-        label=str(manifest["label"]),
-        mode=str(manifest["mode"]),
-        description=str(manifest["description"]),
-        settings_schema=dict(manifest["settings_schema"]),
-        health_schema=dict(manifest["health_schema"]),
-        capability_discovery=dict(manifest["capability_discovery"]),
-        feature_flags=dict(manifest["feature_flags"]),
-        metadata=dict(manifest["metadata"]),
-    )
+    def register_test_provider(target_runtime) -> None:
+        target_runtime.adapter_registry.register(
+            adapter_id,
+            factory=lambda **kwargs: CodexExternalAdapter(
+                protocol_service=protocol_service,
+                **kwargs,
+            ),
+            label=str(manifest["label"]),
+            mode=str(manifest["mode"]),
+            description=str(manifest["description"]),
+            settings_schema=dict(manifest["settings_schema"]),
+            health_schema=dict(manifest["health_schema"]),
+            capability_discovery=dict(manifest["capability_discovery"]),
+            feature_flags=dict(manifest["feature_flags"]),
+            metadata=dict(manifest["metadata"]),
+        )
+
+    register_test_provider(runtime)
 
     try:
+        created_project = client.post(
+            "/api/projects",
+            headers=headers,
+            json={"name": f"Phase 10 Codex Project {token}"},
+        )
+        assert created_project.status_code == 200, created_project.text
+        project_id = str(created_project.json()["project"]["id"])
+        assert project_id
+        project_runtime = get_runtime(user_id=user_id, project_id=project_id)
+        previous_project_active = project_runtime.agent_manager.get_active_agent_id()
+        register_test_provider(project_runtime)
+        file_path.unlink(missing_ok=True)
+        file_path = project_runtime.workspace_root / f"phase10-source-{token}.txt"
+        file_path.write_text("phase 10 source file", encoding="utf-8")
+        protocol_service.file_path = file_path
+
         created = client.post(
             "/api/agent/register",
             headers=headers,
@@ -540,6 +574,26 @@ def test_phase10_single_external_codex_brain_completes_full_self_crud_cycle() ->
             },
         )
         assert created.status_code == 200, created.text
+        adapter_settings = {
+            "settings_ref": f"settings://agents/{adapter_id}/{agent_id}",
+            "api_key": "phase10-test-key",
+            "max_round_trips": 8,
+        }
+        with project_runtime.agent_lock:
+            project_runtime.agent_manager.register_agent(
+                AgentDefinition(
+                    agent_id=agent_id,
+                    name="Phase 10 Codex",
+                    adapter=adapter_id,
+                    settings_ref=str(adapter_settings["settings_ref"]),
+                    adapter_reference={"metadata": {"settings": adapter_settings}},
+                ),
+                adapter=CodexExternalAdapter(
+                    protocol_service=protocol_service,
+                    settings=adapter_settings,
+                ),
+                persist=False,
+            )
 
         switched = client.post(
             "/api/agent/switch",
@@ -547,18 +601,47 @@ def test_phase10_single_external_codex_brain_completes_full_self_crud_cycle() ->
             json={"agent_id": agent_id},
         )
         assert switched.status_code == 200, switched.text
+        with project_runtime.agent_lock:
+            project_runtime.agent_manager.switch_agent(agent_id, audit_actor="test")
 
         query = client.post(
             "/api/agent/query",
             headers=headers,
-                json={
-                    "text": "Do a full self-crud verification pass, then clean up the scratch records.",
-                    "context": {"source": "phase10-test"},
-                    "project_id": project_id,
-                    "session_id": session_id,
-                    "persist": False,
+            json={
+                "text": "Do a full self-crud verification pass, then clean up the scratch records.",
+                "context": {
+                    "source": "phase10-test",
+                    "continuation": {
+                        "source": "forge_irb",
+                        "action_id": "action.approve_tools",
+                        "state_patch": {
+                            "selected_tool_ids": [
+                                "spawn_agent",
+                                "register_tool",
+                                "save_view",
+                                "register_file",
+                                "create_item",
+                                "create_vision",
+                                "disable_agent",
+                                "update_tool",
+                                "update_file",
+                                "update_item",
+                                "update_vision",
+                                "delete_agent",
+                                "delete_tool",
+                                "delete_saved_view",
+                                "delete_file",
+                                "delete_item",
+                                "delete_vision",
+                            ],
+                        },
+                    },
                 },
-            )
+                "project_id": project_id,
+                "session_id": session_id,
+                "persist": False,
+            },
+        )
         assert query.status_code == 200, query.text
         payload = query.json()
         assert (
@@ -568,17 +651,20 @@ def test_phase10_single_external_codex_brain_completes_full_self_crud_cycle() ->
         assert payload["tags"] == ["codex", "external", "phase10"]
         assert payload["model_used"] == "gpt-5.3-codex"
         assert [step["tool_calls"][0]["name"] for step in payload["steps"]] == [
-            "list_agents",
+            "list_agents_v2",
             "spawn_agent",
             "create_vision",
-            "list_agents",
+            "list_agents_v2",
             "update_vision",
             "delete_agent",
         ]
 
-        store = runtime.tool_manager.context_store
-        assert runtime.agent_manager.get_definition(protocol_service.child_agent_id) is None
-        assert protocol_service.tool_name not in runtime.tool_manager.registry
+        store = project_runtime.tool_manager.context_store
+        assert (
+            project_runtime.agent_manager.get_definition(protocol_service.child_agent_id)
+            is None
+        )
+        assert protocol_service.tool_name not in project_runtime.tool_manager.registry
         assert store.get_saved_view(protocol_service.view_id) is None
         assert store.get_file_record(protocol_service.file_id) is None
         assert store.get_item(protocol_service.item_id) is None
@@ -594,15 +680,41 @@ def test_phase10_single_external_codex_brain_completes_full_self_crud_cycle() ->
                 )
             except Exception:
                 pass
+        if project_runtime is not None and previous_project_active:
+            try:
+                with project_runtime.agent_lock:
+                    project_runtime.agent_manager.switch_agent(
+                        previous_project_active,
+                        audit_actor="test",
+                    )
+            except Exception:
+                pass
         try:
             AgentService().delete_agent(protocol_service.child_agent_id)
         except Exception:
             pass
+        if project_runtime is not None:
+            try:
+                with project_runtime.agent_lock:
+                    project_runtime.agent_manager.delete_agent(
+                        protocol_service.child_agent_id,
+                        audit_actor="test",
+                    )
+            except Exception:
+                pass
+            try:
+                project_runtime.tool_manager.unregister(protocol_service.tool_name)
+            except Exception:
+                pass
         try:
             ToolsService().delete_tool(protocol_service.tool_name)
         except Exception:
             pass
-        store = runtime.tool_manager.context_store
+        store = (
+            project_runtime.tool_manager.context_store
+            if project_runtime is not None
+            else runtime.tool_manager.context_store
+        )
         try:
             if protocol_service.view_id:
                 store.delete_saved_view(protocol_service.view_id)
@@ -628,6 +740,21 @@ def test_phase10_single_external_codex_brain_completes_full_self_crud_cycle() ->
         except Exception:
             pass
         runtime.adapter_registry.unregister(adapter_id)
+        if project_runtime is not None:
+            try:
+                with project_runtime.agent_lock:
+                    project_runtime.agent_manager.delete_agent(
+                        agent_id,
+                        audit_actor="test",
+                    )
+            except Exception:
+                pass
+            project_runtime.adapter_registry.unregister(adapter_id)
+        if project_id:
+            try:
+                client.delete(f"/api/projects/{project_id}", headers=headers)
+            except Exception:
+                pass
         file_path.unlink(missing_ok=True)
 
 
@@ -645,7 +772,10 @@ def test_phase10_delete_self_is_rejected_gracefully(tmp_path) -> None:
     manager.bind_management_context(agent_controller=controller)
 
     with pytest.raises(RuntimeError, match="last enabled agent"):
-        manager.execute("delete_agent", {"agent_id": "agent.parent"})
+        manager.execute(
+            "delete_agent",
+            {"agent_id": "agent.parent", "_permission_approved": True},
+        )
 
 
 def test_phase10_spawn_escalation_is_rejected(tmp_path) -> None:
@@ -672,6 +802,7 @@ def test_phase10_spawn_escalation_is_rejected(tmp_path) -> None:
                 "agent_id": "agent.child",
                 "adapter": "react",
                 "capabilities": {"can_manage_views": True},
+                "_permission_approved": True,
             },
         )
 
@@ -742,15 +873,17 @@ def test_phase10_bulk_item_creation_persists_all_records(tmp_path) -> None:
 
 
 def test_phase10_docs_track_connector_and_capability_contracts() -> None:
-    external_doc = Path("extra/docs/external-connector.md").read_text(encoding="utf-8")
-    julia_doc = Path("extra/docs/julia.md").read_text(encoding="utf-8")
     readme = Path("README.md").read_text(encoding="utf-8")
+    glance = Path("GLANCE.md").read_text(encoding="utf-8")
+    current_docs = f"{readme}\n{glance}"
 
-    assert "GET /api/agent/tools" in external_doc
-    assert "POST /api/agent/tool-call" in external_doc
-    assert "Files and items are currently exposed to external brains" in external_doc
-    assert "built-in `codex` adapter" in external_doc
+    assert "/api/connectors/external/*" in readme
+    assert "/ws/connectors/external" in readme
+    assert "/api/agent/tools" in current_docs
+    assert "/api/agent/tool-call" in current_docs
+    assert "Connector-driven CRUD and tool execution stay capability-gated" in readme
+    assert "native external Codex brain" in readme
     assert "`codex`" in readme
 
     for capability in CapabilityEnvelope._KNOWN_KEYS:
-        assert f"`{capability}`" in julia_doc
+        assert f"`{capability}`" in glance

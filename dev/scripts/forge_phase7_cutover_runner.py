@@ -33,10 +33,10 @@ from dev.backend.forge_config import (
 
 DEFAULT_PHASE6_REPORT_PATH = ROOT / FORGE_PHASE6_REPORT_PATH
 DEFAULT_CHECKLIST_PATH = (
-    ROOT / "extra" / "reports" / "forge-phase7-cutover-checklist.md"
+    ROOT / "dev" / "deploy" / "phase7" / "README.md"
 )
 DEFAULT_ROLLBACK_NOTE_PATH = (
-    ROOT / "extra" / "reports" / "forge-phase7-first-24h-rollback-note.md"
+    ROOT / "extra" / "deploy" / "forge-production-runbook.md"
 )
 DEFAULT_REPORT_PATH = ROOT / FORGE_PHASE7_CUTOVER_REPORT_PATH
 DEFAULT_LIVE_URL = FORGE_PUBLIC_URL

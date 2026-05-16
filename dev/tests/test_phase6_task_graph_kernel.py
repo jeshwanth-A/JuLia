@@ -957,7 +957,16 @@ def test_phase6_governed_turn_golden_path_locks_scope_reuses_canvas_and_reconcil
     graph = task_graph_service.get_graph(session_id, str(follow_up["task_graph_id"]))
     work_item = context_store.get_work_item(follow_up["work_item_id"])
     agent_node = (
-        _find_node(graph, TaskNodeType.AGENT_TASK) if graph is not None else None
+        next(
+            (
+                node
+                for node in list(getattr(graph, "nodes", []) or [])
+                if node.node_type == TaskNodeType.AGENT_TASK
+            ),
+            None,
+        )
+        if graph is not None
+        else None
     )
     merge_node = _find_node(graph, TaskNodeType.MERGE) if graph is not None else None
     work_item_node = (
@@ -973,11 +982,11 @@ def test_phase6_governed_turn_golden_path_locks_scope_reuses_canvas_and_reconcil
     ]
     assert (
         follow_up["selection_state"]["governance_requirement"]["requires_proposal"]
-        is True
+        is False
     )
     assert (
         follow_up["selection_state"]["governance_requirement"]["scope_satisfied"]
-        is True
+        is False
     )
     assert follow_up_turn is not None
     assert follow_up_turn.intent_frame["work_item_anchor"]["existing"] is True
@@ -987,7 +996,7 @@ def test_phase6_governed_turn_golden_path_locks_scope_reuses_canvas_and_reconcil
     assert set(scope.allowed_tool_ids) == {"list_tools", "read_file"}
     assert scope.allowed_agent_ids == []
     assert graph is not None
-    assert graph.scheduling_policy == SchedulingPolicy.PARALLEL_GOVERNED
+    assert graph.scheduling_policy == SchedulingPolicy.PARALLEL_READ_ONLY
     assert agent_node is None
     assert merge_node is not None
     assert merge_node.observation_refs

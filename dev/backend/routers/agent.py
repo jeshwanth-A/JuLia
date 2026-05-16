@@ -172,7 +172,8 @@ def _legacy_record_from_saved_note(note: Dict[str, Any]) -> Dict[str, Any]:
 def _legacy_record_from_durable_memory(memory: Dict[str, Any]) -> Dict[str, Any]:
     source = memory.get("source")
     scope = "workspace" if memory.get("scope") == "all_projects" else "project"
-    metadata = dict(memory.get("metadata") if isinstance(memory.get("metadata"), dict) else {})
+    raw_metadata = memory.get("metadata")
+    metadata = dict(raw_metadata) if isinstance(raw_metadata, dict) else {}
     metadata.update(
         {
             "compatibility_source": "forge_durable_memory",

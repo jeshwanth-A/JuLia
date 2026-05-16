@@ -212,6 +212,7 @@ def test_phase2_agent_crud_audit_logs_include_acting_agent_id(tmp_path: Path) ->
         tool_executor=tool_manager.execute,
     )
     tool_manager.bind_management_context(agent_controller=manager)
+    tool_manager.settings_registry.set("plugin.tools.permissions", {"*": "allow"})
 
     tool_manager.execute(
         "register_tool",

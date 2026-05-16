@@ -34,6 +34,12 @@ DEFAULT_DEV_API_ENV = {
 DEFAULT_ENGINE_ENV = {
     "JULIA_OPENCODE_PORT": str(ENGINE_PORT),
 }
+BACKEND_RELOAD_EXCLUDE_DIRS = (
+    str(ROOT / "user"),
+    str(ROOT / "dynamic_tools"),
+    str(ROOT / "temp_scripts"),
+    str(ROOT / "system" / "packages" / "available"),
+)
 
 BACKEND_RELOAD_ARGS = (
     "--reload",
@@ -45,6 +51,14 @@ BACKEND_RELOAD_ARGS = (
     "system",
     "--reload-dir",
     "tools",
+    "--reload-exclude",
+    BACKEND_RELOAD_EXCLUDE_DIRS[0],
+    "--reload-exclude",
+    BACKEND_RELOAD_EXCLUDE_DIRS[1],
+    "--reload-exclude",
+    BACKEND_RELOAD_EXCLUDE_DIRS[2],
+    "--reload-exclude",
+    BACKEND_RELOAD_EXCLUDE_DIRS[3],
 )
 
 

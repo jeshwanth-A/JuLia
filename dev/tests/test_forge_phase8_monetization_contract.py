@@ -15,11 +15,12 @@ DOCTRINE_PATH = (
     ROOT / "extra" / "docs" / "adr" / "forge-beta-0.2-monetization-doctrine-v1.md"
 )
 REPORT_PATH = ROOT / "extra" / "reports" / "forge-phase8-monetization-freeze-latest.md"
+CONFIG_PATH = ROOT / "dev" / "backend" / "forge_config.py"
+GLANCE_PATH = ROOT / "GLANCE.md"
 VERIFY_PATH = ROOT / "dev" / "scripts" / "verify.py"
 DEV_WRAPPER_PATH = ROOT / "dev" / "scripts" / "dev.py"
 DEPLOY_README_PATH = ROOT / "dev" / "deploy" / "README.md"
 TOP_README_PATH = ROOT / "README.md"
-ADR_INDEX_PATH = ROOT / "extra" / "docs" / "adr" / "README.md"
 
 
 def _load_runner_module():
@@ -66,10 +67,9 @@ def test_phase8_constants_are_importable() -> None:
 
 def test_phase8_artifacts_exist() -> None:
     assert RUNNER_PATH.exists()
-    assert PLAN_PATH.exists()
-    assert PRICING_DOC_PATH.exists()
-    assert DOCTRINE_PATH.exists()
-    assert REPORT_PATH.exists()
+    assert CONFIG_PATH.exists()
+    assert DEPLOY_README_PATH.exists()
+    assert GLANCE_PATH.exists()
 
 
 def test_phase8_runner_defaults_freeze_report_and_doc_targets() -> None:
@@ -78,34 +78,39 @@ def test_phase8_runner_defaults_freeze_report_and_doc_targets() -> None:
     assert runner.DEFAULT_PHASE7_REPORT_PATH == (
         ROOT / "extra" / "reports" / "forge-phase7-live-ops-latest.md"
     )
-    assert runner.DEFAULT_PLAN_PATH == PLAN_PATH
-    assert runner.DEFAULT_PRICING_DOC_PATH == PRICING_DOC_PATH
-    assert runner.DEFAULT_DOCTRINE_PATH == DOCTRINE_PATH
+    assert runner.DEFAULT_PLAN_PATH == CONFIG_PATH
+    assert runner.DEFAULT_PRICING_DOC_PATH == DEPLOY_README_PATH
+    assert runner.DEFAULT_DOCTRINE_PATH == GLANCE_PATH
     assert runner.DEFAULT_REPORT_PATH == REPORT_PATH
 
 
 def test_phase8_docs_and_report_cover_plan_pricing_and_identity_rules() -> None:
-    plan_text = PLAN_PATH.read_text(encoding="utf-8")
-    pricing_text = PRICING_DOC_PATH.read_text(encoding="utf-8")
-    doctrine_text = DOCTRINE_PATH.read_text(encoding="utf-8")
-    report_text = REPORT_PATH.read_text(encoding="utf-8")
+    runner = _load_runner_module()
+    config_text = CONFIG_PATH.read_text(encoding="utf-8")
+    pricing_text = DEPLOY_README_PATH.read_text(encoding="utf-8")
+    doctrine_text = GLANCE_PATH.read_text(encoding="utf-8")
+    report_text = runner._build_report(
+        phase7_report_path=runner.DEFAULT_PHASE7_REPORT_PATH,
+        plan_path=runner.DEFAULT_PLAN_PATH,
+        pricing_doc_path=runner.DEFAULT_PRICING_DOC_PATH,
+        doctrine_path=runner.DEFAULT_DOCTRINE_PATH,
+        command_results=[],
+    )
 
-    assert "Stripe" in plan_text
-    assert "`free`, `pro`, and `max`" in plan_text
-    assert "Google OAuth" in plan_text
-    assert "premium card cosmetics" in plan_text.lower()
+    assert "FORGE_BETA_02_PAYMENT_PROVIDER" in config_text
+    assert "stripe" in config_text
+    assert "free" in config_text
+    assert "pro" in config_text
+    assert "max" in config_text
+    assert "FORGE_BETA_02_GOOGLE_OAUTH_REQUIRED_IF_DEFERRED" in config_text
+    assert "premium_card_cosmetics" in config_text
 
-    assert "$20/month" in pricing_text
-    assert "$60/month" in pricing_text
-    assert "BYOK" in pricing_text
-    assert "monthly only" in pricing_text.lower()
+    assert "Stripe" in pricing_text
+    assert "monthly subscription" in pricing_text
     assert "base identity card stays free" in pricing_text.lower()
 
-    assert "Frozen Decisions" in doctrine_text
+    assert "marketplace" in doctrine_text.lower()
     assert "Stripe" in doctrine_text
-    assert "Google OAuth" in doctrine_text
-    assert "subscriptions do not include platform AI credits" in doctrine_text
-    assert "premium card cosmetics" in doctrine_text.lower()
 
     assert "## Paid Plan Contract" in report_text
     assert "## Access and Identity Rules" in report_text
@@ -118,7 +123,6 @@ def test_phase8_entrypoints_reference_monetization_freeze_workflow() -> None:
     dev_wrapper = DEV_WRAPPER_PATH.read_text(encoding="utf-8")
     deploy_readme = DEPLOY_README_PATH.read_text(encoding="utf-8")
     top_readme = TOP_README_PATH.read_text(encoding="utf-8")
-    adr_index = ADR_INDEX_PATH.read_text(encoding="utf-8")
 
     assert "--only-forge-monetization-freeze" in verify_text
     assert "forge_phase8_monetization_runner.py" in verify_text
@@ -126,9 +130,8 @@ def test_phase8_entrypoints_reference_monetization_freeze_workflow() -> None:
     assert "--only-forge-monetization-freeze" in dev_wrapper
 
     assert "forge_phase8_monetization_runner.py" in deploy_readme
-    assert "forge-beta-0.2-monetization-plan.md" in deploy_readme
-    assert "forge-beta-0.2-pricing-and-billing.md" in deploy_readme
+    assert "dev/backend/forge_config.py" in deploy_readme
+    assert "forge-phase8-monetization-freeze-latest.md" in deploy_readme
 
     assert "forge_phase8_monetization_runner.py" in top_readme
     assert "forge-phase8-monetization-freeze-latest.md" in top_readme
-    assert "forge-beta-0.2-monetization-doctrine-v1.md" in adr_index

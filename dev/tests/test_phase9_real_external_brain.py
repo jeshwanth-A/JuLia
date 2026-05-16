@@ -5,6 +5,7 @@ import uuid
 import pytest
 from fastapi.testclient import TestClient
 
+from agents import AgentDefinition
 from agents.implementations.external.codex_adapter import CodexExternalAdapter
 from agents.implementations.external.codex_protocol_service import (
     CodexExternalBrainService,
@@ -50,6 +51,21 @@ def _auth_headers(prefix: str) -> dict[str, str]:
     token = str(signup.json().get("access_token", "")).strip()
     assert token
     return {"Authorization": f"Bearer {token}"}
+
+
+def _auth_context(prefix: str) -> tuple[dict[str, str], str]:
+    email = f"{prefix}-{uuid.uuid4().hex[:10]}@example.com"
+    signup = client.post(
+        "/api/auth/signup",
+        json={"email": email, "password": "password123", "name": "Phase 9 User"},
+    )
+    assert signup.status_code == 200
+    payload = signup.json()
+    token = str(payload.get("access_token", "")).strip()
+    user_id = str((payload.get("user") or {}).get("id", "")).strip()
+    assert token
+    assert user_id
+    return {"Authorization": f"Bearer {token}"}, user_id
 
 
 def test_phase9_codex_adapter_runs_multi_step_tool_loop(
@@ -205,12 +221,17 @@ def test_phase9_codex_adapter_surfaces_capability_denials(
 
 
 def test_phase9_api_switches_to_codex_for_multi_step_crud_workflow() -> None:
-    headers = _auth_headers("phase9-api")
+    headers, user_id = _auth_context("phase9-api")
     runtime = get_runtime()
+    user_runtime = get_runtime(user_id=user_id)
     previous_active = runtime.agent_manager.get_active_agent_id()
+    previous_user_active = user_runtime.agent_manager.get_active_agent_id()
     provider_backup = runtime.adapter_registry.get_provider("codex")
+    user_provider_backup = user_runtime.adapter_registry.get_provider("codex")
     agent_id = f"agent.phase9.codex.{uuid.uuid4().hex[:8]}"
-    project_id = f"phase9-project-{uuid.uuid4().hex[:8]}"
+    project_id = ""
+    project_runtime = None
+    previous_project_active = None
 
     class _CrudProtocolService:
         def handle_request(
@@ -285,21 +306,25 @@ def test_phase9_api_switches_to_codex_for_multi_step_crud_workflow() -> None:
     )
     manifest = template.get_manifest().to_dict()
 
-    runtime.adapter_registry.register(
-        "codex",
-        factory=lambda **kwargs: CodexExternalAdapter(
-            protocol_service=protocol_service,
-            **kwargs,
-        ),
-        label=str(manifest["label"]),
-        mode=str(manifest["mode"]),
-        description=str(manifest["description"]),
-        settings_schema=dict(manifest["settings_schema"]),
-        health_schema=dict(manifest["health_schema"]),
-        capability_discovery=dict(manifest["capability_discovery"]),
-        feature_flags=dict(manifest["feature_flags"]),
-        metadata=dict(manifest["metadata"]),
-    )
+    def register_test_provider(target_runtime) -> None:
+        target_runtime.adapter_registry.register(
+            "codex",
+            factory=lambda **kwargs: CodexExternalAdapter(
+                protocol_service=protocol_service,
+                **kwargs,
+            ),
+            label=str(manifest["label"]),
+            mode=str(manifest["mode"]),
+            description=str(manifest["description"]),
+            settings_schema=dict(manifest["settings_schema"]),
+            health_schema=dict(manifest["health_schema"]),
+            capability_discovery=dict(manifest["capability_discovery"]),
+            feature_flags=dict(manifest["feature_flags"]),
+            metadata=dict(manifest["metadata"]),
+        )
+
+    register_test_provider(runtime)
+    register_test_provider(user_runtime)
 
     try:
         adapters_response = client.get("/api/agent/adapters", headers=headers)
@@ -315,6 +340,18 @@ def test_phase9_api_switches_to_codex_for_multi_step_crud_workflow() -> None:
         tool_names = {item["name"] for item in tools_response.json()["tools"]}
         assert {"save_view", "delete_saved_view"}.issubset(tool_names)
 
+        created_project = client.post(
+            "/api/projects",
+            headers=headers,
+            json={"name": "Phase 9 Codex Project"},
+        )
+        assert created_project.status_code == 200, created_project.text
+        project_id = str(created_project.json()["project"]["id"])
+        assert project_id
+        project_runtime = get_runtime(user_id=user_id, project_id=project_id)
+        previous_project_active = project_runtime.agent_manager.get_active_agent_id()
+        register_test_provider(project_runtime)
+
         created = client.post(
             "/api/agent/register",
             headers=headers,
@@ -327,6 +364,40 @@ def test_phase9_api_switches_to_codex_for_multi_step_crud_workflow() -> None:
             },
         )
         assert created.status_code == 200, created.text
+        adapter_settings = {
+            "settings_ref": f"settings://agents/codex/{agent_id}",
+            "api_key": "phase9-test-key",
+        }
+        with user_runtime.agent_lock:
+            user_runtime.agent_manager.register_agent(
+                AgentDefinition(
+                    agent_id=agent_id,
+                    name="Phase 9 Codex",
+                    adapter="codex",
+                    settings_ref=str(adapter_settings["settings_ref"]),
+                    adapter_reference={"metadata": {"settings": adapter_settings}},
+                ),
+                adapter=CodexExternalAdapter(
+                    protocol_service=protocol_service,
+                    settings=adapter_settings,
+                ),
+                persist=False,
+            )
+        with project_runtime.agent_lock:
+            project_runtime.agent_manager.register_agent(
+                AgentDefinition(
+                    agent_id=agent_id,
+                    name="Phase 9 Codex",
+                    adapter="codex",
+                    settings_ref=str(adapter_settings["settings_ref"]),
+                    adapter_reference={"metadata": {"settings": adapter_settings}},
+                ),
+                adapter=CodexExternalAdapter(
+                    protocol_service=protocol_service,
+                    settings=adapter_settings,
+                ),
+                persist=False,
+            )
 
         switched = client.post(
             "/api/agent/switch",
@@ -336,13 +407,29 @@ def test_phase9_api_switches_to_codex_for_multi_step_crud_workflow() -> None:
         assert switched.status_code == 200, switched.text
         assert switched.json()["active_agent_id"] == agent_id
         assert switched.json()["adapter"] == "codex"
+        with user_runtime.agent_lock:
+            user_runtime.agent_manager.switch_agent(agent_id, audit_actor="test")
+        with project_runtime.agent_lock:
+            project_runtime.agent_manager.switch_agent(agent_id, audit_actor="test")
 
         query = client.post(
             "/api/agent/query",
             headers=headers,
             json={
                 "text": "Create then clean up a scratch saved view.",
-                "context": {"source": "phase9-test"},
+                "context": {
+                    "source": "phase9-test",
+                    "continuation": {
+                        "source": "forge_irb",
+                        "action_id": "action.approve_tools",
+                        "state_patch": {
+                            "selected_tool_ids": [
+                                "save_view",
+                                "delete_saved_view",
+                            ],
+                        },
+                    },
+                },
                 "project_id": project_id,
                 "persist": False,
             },
@@ -352,7 +439,10 @@ def test_phase9_api_switches_to_codex_for_multi_step_crud_workflow() -> None:
         assert payload["response"] == "I created and deleted the scratch view successfully."
         assert payload["steps"][0]["tool_calls"][0]["name"] == "save_view"
         assert payload["steps"][1]["tool_calls"][0]["name"] == "delete_saved_view"
-        assert payload["steps"][1]["observations"][0]["result"]["deleted"] is True
+        saved_view_id = payload["steps"][0]["observations"][0]["result"]["view_id"]
+        delete_observation = payload["steps"][1]["observations"][0]
+        assert delete_observation["success"] is True, delete_observation
+        assert delete_observation["result"]["view_id"] == saved_view_id
     finally:
         if previous_active:
             client.post(
@@ -360,6 +450,42 @@ def test_phase9_api_switches_to_codex_for_multi_step_crud_workflow() -> None:
                 headers=headers,
                 json={"agent_id": previous_active},
             )
+        if previous_user_active:
+            try:
+                with user_runtime.agent_lock:
+                    user_runtime.agent_manager.switch_agent(
+                        previous_user_active,
+                        audit_actor="test",
+                    )
+            except Exception:
+                pass
+        if project_runtime is not None and previous_project_active:
+            try:
+                with project_runtime.agent_lock:
+                    project_runtime.agent_manager.switch_agent(
+                        previous_project_active,
+                        audit_actor="test",
+                    )
+            except Exception:
+                pass
         client.delete(f"/api/agent/{agent_id}", headers=headers)
+        try:
+            with user_runtime.agent_lock:
+                user_runtime.agent_manager.delete_agent(agent_id, audit_actor="test")
+        except Exception:
+            pass
+        if project_runtime is not None:
+            try:
+                with project_runtime.agent_lock:
+                    project_runtime.agent_manager.delete_agent(
+                        agent_id,
+                        audit_actor="test",
+                    )
+            except Exception:
+                pass
+        if project_id:
+            client.delete(f"/api/projects/{project_id}", headers=headers)
         if provider_backup is not None:
             runtime.adapter_registry.register_provider(provider_backup)
+        if user_provider_backup is not None:
+            user_runtime.adapter_registry.register_provider(user_provider_backup)

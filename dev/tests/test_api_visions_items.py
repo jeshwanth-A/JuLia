@@ -10,8 +10,6 @@ from agents import AgentDefinition
 from agents.adapter_contract import AgentAdapter
 from dev.backend.main import app
 from dev.backend.runtime import get_runtime
-from system.storage.context_store import ContextStore
-from tools.runtime.tool_manager import ToolManager
 
 
 client = TestClient(app)
@@ -168,32 +166,30 @@ def test_tools_and_agent_phase4_routes_work() -> None:
     headers = _auth_headers("phase4-tools-agent")
     me = client.get("/api/auth/me", headers=headers)
     assert me.status_code == 200
-    user_id = me.json()["user"]["id"]
     runtime = get_runtime()
-    scoped_runtime = get_runtime(user_id=user_id, project_id=None)
-    project_id = f"project-{uuid.uuid4().hex[:8]}"
+    project_response = client.post(
+        "/api/projects",
+        headers=headers,
+        json={"name": "Phase 4 tools project"},
+    )
+    assert project_response.status_code == 200
+    project_id = str(project_response.json()["project"]["id"])
     tool_name = f"dynamic_tool_{uuid.uuid4().hex[:8]}"
     agent_id = f"agent.phase4.{uuid.uuid4().hex[:8]}"
 
-    scoped_manager = ToolManager(
-        project_id=project_id,
-        context_store=ContextStore(
-            root=scoped_runtime.tool_manager.context_store.root,
-            project_id=project_id,
-        ),
-        working_dir=scoped_runtime.tool_manager.working_dir,
-        builder=scoped_runtime.current_builder(),
-    )
-    scoped_manager.settings_registry.set("plugin.tools.permissions", {"*": "allow"})
-    scoped_manager.execute(
-        "register_tool",
-        {
+    created_tool = client.post(
+        "/api/tools",
+        headers=headers,
+        params={"project_id": project_id},
+        json={
             "name": tool_name,
             "description": "Phase 4 scoped tool",
             "parameters": {"value": {"type": "integer", "required": True}},
             "defaults": {"value": 1},
         },
     )
+    assert created_tool.status_code == 200
+    assert created_tool.json()["registered"] is True
 
     with runtime.agent_lock:
         runtime.agent_manager.register_agent(
@@ -235,7 +231,13 @@ def test_phase1_tool_create_view_update_and_vision_create_routes_work() -> None:
     me = client.get("/api/auth/me", headers=headers)
     assert me.status_code == 200
     user_id = me.json()["user"]["id"]
-    project_id = f"project-{uuid.uuid4().hex[:8]}"
+    project_response = client.post(
+        "/api/projects",
+        headers=headers,
+        json={"name": "Phase 1 routes project"},
+    )
+    assert project_response.status_code == 200
+    project_id = str(project_response.json()["project"]["id"])
     tool_name = f"phase1_tool_{uuid.uuid4().hex[:8]}"
     token = uuid.uuid4().hex[:8]
 
@@ -339,7 +341,13 @@ def test_runtime_vision_create_rejects_paths_outside_managed_storage(
     tmp_path,
 ) -> None:
     headers = _auth_headers("phase1-runtime-vision-guard")
-    project_id = f"project-{uuid.uuid4().hex[:8]}"
+    project_response = client.post(
+        "/api/projects",
+        headers=headers,
+        json={"name": "Runtime vision guard project"},
+    )
+    assert project_response.status_code == 200
+    project_id = str(project_response.json()["project"]["id"])
     outside_file = tmp_path / "outside-runtime-vision.txt"
     outside_file.write_text("outside managed storage", encoding="utf-8")
 
@@ -361,7 +369,13 @@ def test_runtime_vision_create_rejects_paths_outside_managed_storage(
 def test_project_scoped_storage_surfaces_are_isolated_per_user() -> None:
     owner_headers = _auth_headers("phase4-storage-owner")
     intruder_headers = _auth_headers("phase4-storage-intruder")
-    project_id = f"project-{uuid.uuid4().hex[:8]}"
+    project_response = client.post(
+        "/api/projects",
+        headers=owner_headers,
+        json={"name": "Owner storage project"},
+    )
+    assert project_response.status_code == 200
+    project_id = str(project_response.json()["project"]["id"])
     session_id = f"session-{uuid.uuid4().hex[:8]}"
     tool_name = f"isolated_tool_{uuid.uuid4().hex[:8]}"
 
@@ -410,8 +424,7 @@ def test_project_scoped_storage_surfaces_are_isolated_per_user() -> None:
         headers=intruder_headers,
         params={"project_id": project_id, "session_id": session_id},
     )
-    assert intruder_items.status_code == 200
-    assert intruder_items.json()["count"] == 0
+    assert intruder_items.status_code == 404
 
     intruder_vision = client.get(
         f"/api/visions/{vision_id}",
@@ -425,7 +438,4 @@ def test_project_scoped_storage_surfaces_are_isolated_per_user() -> None:
         headers=intruder_headers,
         params={"project_id": project_id},
     )
-    assert intruder_tools.status_code == 200
-    assert all(
-        tool["id"] != tool_name for tool in intruder_tools.json()["tools"]
-    )
+    assert intruder_tools.status_code == 404

@@ -1,15 +1,12 @@
 from __future__ import annotations
 
 import importlib.util
-import json
 from pathlib import Path
 import sys
 
 
 ROOT = Path(__file__).resolve().parents[2]
 RUNNER_PATH = ROOT / "dev" / "scripts" / "phase7_integration_runner.py"
-MANUAL_TRANSCRIPTS_PATH = ROOT / "extra" / "reports" / "phase7-manual-transcripts.json"
-ROLLOUT_NOTES_PATH = ROOT / "extra" / "reports" / "phase7-rollout-notes.md"
 
 
 def _load_runner_module():
@@ -38,7 +35,8 @@ def test_phase7_runner_targets_cover_behavior_runtime_and_frontend_lanes() -> No
 
 
 def test_phase7_manual_transcripts_cover_success_and_boundary_cases() -> None:
-    payload = json.loads(MANUAL_TRANSCRIPTS_PATH.read_text(encoding="utf-8"))
+    runner = _load_runner_module()
+    payload = runner._load_manual_transcripts(runner.DEFAULT_MANUAL_TRANSCRIPTS_PATH)
     transcripts = [
         item for item in payload.get("transcripts", []) if isinstance(item, dict)
     ]
@@ -58,9 +56,11 @@ def test_phase7_manual_transcripts_cover_success_and_boundary_cases() -> None:
 
 
 def test_phase7_rollout_notes_name_required_sections() -> None:
-    notes = ROLLOUT_NOTES_PATH.read_text(encoding="utf-8")
+    runner = _load_runner_module()
+    notes = runner.DEFAULT_ROLLOUT_NOTES_PATH.read_text(encoding="utf-8")
 
-    assert "## What was deleted" in notes
-    assert "## What replaced it" in notes
-    assert "## What remains platform controlled" in notes
-    assert "## Regressions to watch" in notes
+    assert "## Objective" in notes
+    assert "## Deliverables" in notes
+    assert "## Action Truth States" in notes
+    assert "## Verification" in notes
+    assert "## Protocol Compliance" in notes

@@ -194,12 +194,15 @@ test("Phase 27 memory scope choices reach the agent request", async ({
   for (const item of cases) {
     await page.getByRole("button", { name: "Options" }).click();
     const optionsDialog = page.getByRole("dialog", { name: "Options" });
-    const memoryControl = optionsDialog.getByRole("button", { name: "workspace-query-input-memory-scope" });
+    const memoryControl = optionsDialog.getByRole("button", {
+      name: "workspace-query-input-memory-scope",
+    });
     await memoryControl.click();
     await page.getByRole("option", { name: item.label }).click();
     await expect(memoryControl).toContainText(item.label);
 
-    await page.getByLabel("Agent query input").fill(`Phase 27 ${item.label} memory proof.`);
+    const prompt = `Phase 27 ${item.label} memory proof.`;
+    await page.getByLabel("Agent query input").fill(prompt);
     await page.getByLabel("Send query").click();
 
     await expect
@@ -208,9 +211,21 @@ test("Phase 27 memory scope choices reach the agent request", async ({
         return state.agent_queries.some(
           (entry) =>
             entry.memory_scope === item.value &&
-            String(entry.text ?? "").includes(item.label),
+            entry.text === prompt &&
+            /^agent-request-/.test(entry.request_id),
         );
       })
       .toBeTruthy();
   }
+
+  const state = await readMockState();
+  const requestIds = cases.map((item) => {
+    const prompt = `Phase 27 ${item.label} memory proof.`;
+    const entry = state.agent_queries.find(
+      (candidate) => candidate.text === prompt && candidate.memory_scope === item.value,
+    );
+    expect(entry?.request_id).toMatch(/^agent-request-/);
+    return entry?.request_id;
+  });
+  expect(new Set(requestIds).size).toBe(cases.length);
 });

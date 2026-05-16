@@ -194,13 +194,18 @@ $env:JULIA_AUTH_MODE="mock"
 $env:JULIA_DEV_MODE="true"
 python -m uvicorn dev.backend.main:app --reload `
   --reload-dir dev/backend --reload-dir agents --reload-dir system --reload-dir tools `
+  --reload-exclude "$PWD/user" --reload-exclude "$PWD/dynamic_tools" `
+  --reload-exclude "$PWD/temp_scripts" --reload-exclude "$PWD/system/packages/available" `
   --host 0.0.0.0 --port 8000
 ```
 
 Use `py -3.12 -m uvicorn ...` instead when the Windows Python launcher shows
 3.12 as your installed 3.11+ runtime.
 The reload directories are intentionally scoped so frontend edits and `.next`
-cache churn do not restart the API while the workspace is booting.
+cache churn do not restart the API while the workspace is booting. Generated
+runtime state, dynamic-tool handlers, temp scripts, and installed package
+artifacts are explicitly excluded from the reload watcher so local workspace
+activity does not restart the API.
 
 If you intentionally launch from outside the repo root, add `--app-dir` pointing
 at the clone, for example `--app-dir .\JuLia` from the parent directory.
@@ -351,6 +356,7 @@ Phase `7` operational context currently lives in:
 - `dev/deploy/README.md`
 - `extra/deploy/forge-production-runbook.md`
 - `GLANCE.md`
+- generated live-ops output at `extra/reports/forge-phase7-live-ops-latest.md` when the runner is executed
 
 Historical Phase `7` report files may be absent in the current workspace during
 the ongoing documentation consolidation.
@@ -364,9 +370,9 @@ python dev/scripts/forge_phase8_monetization_runner.py
 Phase `8` contract context is currently tracked through:
 
 - `dev/deploy/README.md`
+- `dev/backend/forge_config.py`
 - `GLANCE.md`
-- runner outputs under `extra/reports/` when they are generated in the local
-  workspace
+- generated runner output at `extra/reports/forge-phase8-monetization-freeze-latest.md` when it is generated in the local workspace
 
 ## Observability
 

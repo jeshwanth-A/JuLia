@@ -392,7 +392,7 @@ def get_file_content(
     project_id: str | None = Query(default=None),
     current_user: Dict[str, Any] = Depends(get_current_user_or_dev),
     service: RuntimeBackboneServicePort = Depends(get_runtime_backbone_service),
-) -> Dict[str, Any]:
+) -> Any:
     try:
         return service.get_file_content(
             file_id,
@@ -409,7 +409,7 @@ def update_file_content(
     payload: FileContentUpdateRequest,
     current_user: Dict[str, Any] = Depends(get_current_user_or_dev),
     service: RuntimeBackboneServicePort = Depends(get_runtime_backbone_service),
-) -> Dict[str, Any]:
+) -> Any:
     request = payload.model_dump(exclude_none=True)
     try:
         return service.update_file_content(
@@ -428,7 +428,7 @@ def get_file_preview(
     project_id: str | None = Query(default=None),
     current_user: Dict[str, Any] = Depends(get_current_user_or_dev),
     service: RuntimeBackboneServicePort = Depends(get_runtime_backbone_service),
-) -> Dict[str, Any]:
+) -> Any:
     try:
         return service.get_file_preview(
             file_id,
@@ -504,7 +504,7 @@ def run_runnable_file(
     payload: RunnableFileRunRequest,
     current_user: Dict[str, Any] = Depends(get_current_user_or_dev),
     service: RuntimeBackboneServicePort = Depends(get_runtime_backbone_service),
-) -> Dict[str, Any]:
+) -> Any:
     request = payload.model_dump(exclude_none=True)
     try:
         return service.run_runnable_file(

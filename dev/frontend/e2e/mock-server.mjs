@@ -2208,6 +2208,7 @@ wss.on("connection", (socket, request) => {
         const context = payload.context && typeof payload.context === "object" ? payload.context : {};
         state.agentQueries.push({
           text: String(payload.text ?? ""),
+          request_id: requestId,
           project_id: payload.project_id ?? null,
           session_id: payload.session_id ?? null,
           memory_scope: context.memory_scope ?? null,

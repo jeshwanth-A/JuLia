@@ -80,7 +80,7 @@ GATE_VERIFIES = (
     "focused workspace frontend regressions, including project/session state hydration, Files/Programs/Tools surfaces, Settings/Task Routing selectors, runtime proxy routing, provider setup recovery, and model/provider labels",
     "focused backend agent/provider/project/runtime regressions, including REST/WebSocket project-scope preflight checks and direct agent tool scoping",
     "scoped ruff over touched Python runtime files",
-    "Playwright /workspace smoke against the local mock backend through the Forge runtime proxy, including project-scoped boot requests for tool and work-item state",
+    "Playwright /workspace smoke against the local mock backend through the Forge runtime proxy, including project-scoped boot requests for tool/work-item state and browser WebSocket request-correlation ids",
     "live provider response only when the engine reports connected credentials",
 )
 

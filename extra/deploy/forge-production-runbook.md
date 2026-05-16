@@ -223,10 +223,10 @@ Expected response:
 curl.exe https://forgefora.com/ready
 ```
 
-### Public engine health
+### Authenticated engine proxy
 
 ```powershell
-curl.exe https://forgefora.com/opencode/global/health
+curl.exe -H "Authorization: Bearer <token>" https://forgefora.com/api/runtime/opencode/global/health
 ```
 
 ### Remote smoke checks

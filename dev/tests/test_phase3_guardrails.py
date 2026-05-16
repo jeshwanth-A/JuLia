@@ -136,6 +136,7 @@ def test_phase3_agent_manager_syncs_active_capabilities_to_runtime_boundaries() 
 
 def test_phase3_tool_manager_enforces_active_capability_envelope(tmp_path: Path) -> None:
     manager = ToolManager(working_dir=tmp_path)
+    manager.settings_registry.set("plugin.tools.permissions", {"*": "allow"})
     manager.set_capability_envelope(CapabilityEnvelope(can_register_tools=False))
 
     with pytest.raises(RuntimeError, match="can_register_tools"):

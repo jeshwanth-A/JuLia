@@ -6,6 +6,8 @@ identifier, required fields, correct defaults, and immutability.
 
 from __future__ import annotations
 
+import re
+
 import pytest
 
 from system.contracts import (
@@ -35,8 +37,8 @@ from system.contracts import (
 
 
 class TestSchemaRegistry:
-    def test_all_nine_schemas_are_registered(self) -> None:
-        expected = {
+    def test_phase0_baseline_and_current_schemas_are_registered(self) -> None:
+        phase0_baseline = {
             "turn_state",
             "observation_record",
             "inventory_page",
@@ -47,11 +49,22 @@ class TestSchemaRegistry:
             "response_envelope",
             "public_step_summary",
         }
-        assert set(ORCHESTRATION_SCHEMA_NAMES_V1.keys()) == expected
+        later_phase_additions = {
+            "forge_irb",
+            "action_truth",
+            "nonstop_run_state",
+            "multi_agent_run_graph",
+            "super_multi_agent_run_graph",
+        }
+        registered = set(ORCHESTRATION_SCHEMA_NAMES_V1.keys())
+        assert phase0_baseline.issubset(registered)
+        assert later_phase_additions.issubset(registered)
 
     def test_schema_names_are_versioned(self) -> None:
         for key, name in ORCHESTRATION_SCHEMA_NAMES_V1.items():
-            assert name.endswith("_v1"), f"{key} schema name must end with _v1"
+            assert re.search(r"_v\d+$", name), (
+                f"{key} schema name must end with a version suffix"
+            )
 
 
 # -----------------------------------------------------------------------

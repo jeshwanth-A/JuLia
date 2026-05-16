@@ -8,6 +8,7 @@ from typing import Any, Callable, Dict, List, Mapping, Optional
 from urllib.parse import urljoin
 
 from system.kernel.http_client import HttpRequestError, fetch_url_bytes, validate_http_url
+from tools.runtime.tool_payload_safety import strip_internal_tool_approval_flags
 
 from ...adapter_contract import AdapterHealth
 from ...contracts import AgentAdapterManifest, AgentAdapterReference
@@ -32,6 +33,12 @@ def _mapping_to_dict(value: Any) -> Dict[str, Any]:
     return {}
 
 
+def _context_value(context: Any, key: str) -> Any:
+    if isinstance(context, Mapping):
+        return context.get(key)
+    return getattr(context, key, None)
+
+
 def _normalize_status(value: Any, *, ok: bool) -> str:
     token = str(value or "").strip().lower()
     if token in {"connected", "ready", "available", "healthy", "ok"}:
@@ -48,7 +55,7 @@ def _normalize_status(value: Any, *, ok: bool) -> str:
 
 
 def _serialize_value(value: Any) -> Any:
-    if is_dataclass(value):
+    if is_dataclass(value) and not isinstance(value, type):
         return asdict(value)
     if isinstance(value, Mapping):
         return {str(key): _serialize_value(raw) for key, raw in value.items()}
@@ -142,6 +149,39 @@ class BaseExternalAdapter:
                 "External adapter is not bound to a JuLia tool executor."
             )
         return executor(name, dict(arguments or {}))
+
+    def _approved_tool_ids_for_context(self, context: Any) -> set[str]:
+        continuation = _mapping_to_dict(_context_value(context, "continuation"))
+        if str(continuation.get("source", "") or "").strip() != "forge_irb":
+            return set()
+        action_id = str(continuation.get("action_id", "") or "").strip().lower()
+        if "approve" not in action_id:
+            return set()
+
+        selected_tool_ids = [
+            str(item).strip()
+            for item in list(_context_value(context, "selected_tool_ids") or [])
+            if str(item).strip()
+        ]
+        state_patch = _mapping_to_dict(continuation.get("state_patch"))
+        if not selected_tool_ids:
+            selected_tool_ids = [
+                str(item).strip()
+                for item in list(state_patch.get("selected_tool_ids") or [])
+                if str(item).strip()
+            ]
+        return set(selected_tool_ids)
+
+    def _tool_call_arguments_for_context(
+        self,
+        call: ExternalToolCall,
+        context: Any,
+    ) -> Dict[str, Any]:
+        payload = strip_internal_tool_approval_flags(call.arguments)
+        approved_tool_ids = self._approved_tool_ids_for_context(context)
+        if approved_tool_ids and str(call.name).strip() in approved_tool_ids:
+            payload["_permission_approved"] = True
+        return payload
 
     def get_budget_snapshot(self) -> Dict[str, Any]:
         tool_manager = self._runtime_bindings.get("tool_manager")
@@ -354,7 +394,10 @@ class BaseExternalAdapter:
             observations: List[Dict[str, Any]] = []
             for call in decision.tool_calls:
                 try:
-                    result = self.run_tool(call.name, call.arguments)
+                    result = self.run_tool(
+                        call.name,
+                        self._tool_call_arguments_for_context(call, context),
+                    )
                     observations.append(
                         {
                             "tool_name": call.name,

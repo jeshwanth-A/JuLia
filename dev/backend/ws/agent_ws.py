@@ -147,9 +147,9 @@ async def agent_ws_endpoint(websocket: WebSocket) -> None:
 
     await websocket.accept()
     log_event(logger, "ws_connected", protocol=protocol, request_id=request_id)
-    agent_service = get_agent_service()
-    model_service = get_model_service()
-    project_service = get_project_service()
+    agent_service: Any | None = None
+    model_service: Any | None = None
+    project_service: Any | None = None
     last_mesh_revision = -1
 
     while True:
@@ -189,6 +189,8 @@ async def agent_ws_endpoint(websocket: WebSocket) -> None:
             continue
 
         if message_type == "reset":
+            if agent_service is None:
+                agent_service = get_agent_service()
             reset = agent_service.reset()
             await _send_event(
                 websocket,
@@ -270,6 +272,8 @@ async def agent_ws_endpoint(websocket: WebSocket) -> None:
         project_id = str(context.get("project_id") or "").strip()
         user_id = str((current_user or {}).get("id", "") or "").strip()
         if project_id:
+            if project_service is None:
+                project_service = get_project_service()
             try:
                 project_service.get_project(user_id, project_id)
             except KeyError as exc:
@@ -309,6 +313,8 @@ async def agent_ws_endpoint(websocket: WebSocket) -> None:
         )
         try:
             log_event(logger, "ws_query_start", text_length=len(text))
+            if agent_service is None:
+                agent_service = get_agent_service()
             output = await run_in_threadpool(agent_service.query, text, context)
         except Exception as exc:
             logger.exception("WebSocket query failed")
@@ -338,6 +344,8 @@ async def agent_ws_endpoint(websocket: WebSocket) -> None:
         if runtime.model_revision != last_mesh_revision:
             mesh_payload: Dict[str, Any] = {"vertices": [], "normals": [], "faces": []}
             try:
+                if model_service is None:
+                    model_service = get_model_service()
                 mesh_payload = await run_in_threadpool(
                     model_service.get_mesh, runtime.active_model_id
                 )

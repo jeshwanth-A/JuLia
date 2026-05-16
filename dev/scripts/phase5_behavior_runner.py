@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import argparse
+from copy import deepcopy
 from datetime import datetime, timezone
 import json
 import os
@@ -13,6 +14,28 @@ from typing import Any
 ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_FIXTURE_PATH = ROOT / "extra" / "reports" / "phase5-sovereign-behavior-fixtures.json"
 DEFAULT_REPORT_PATH = ROOT / "extra" / "reports" / "phase5-behavior-run-latest.md"
+DEFAULT_FIXTURES = {
+    "scenarios": [
+        {
+            "scenario_id": "response_controls_present",
+            "prompt": "Continue a reversible workspace task with response controls.",
+            "after_expected_shape": "The response envelope includes action truth, continuation controls, and renderable response-interaction state.",
+            "coverage": [
+                "dev/tests/test_phase5_behavior_regressions.py",
+                "dev/tests/test_phase4_response_interaction_contract.py",
+            ],
+        },
+        {
+            "scenario_id": "selection_scope_boundaries",
+            "prompt": "Ask Forge to act with constrained workspace/project scope.",
+            "after_expected_shape": "The runtime preserves scope metadata and blocks out-of-boundary actions behind confirmation.",
+            "coverage": [
+                "dev/tests/test_phase4_selection_scope.py",
+                "dev/tests/test_phase3_turn_intent_kernel.py",
+            ],
+        },
+    ]
+}
 DEFAULT_TARGETS = [
     "dev/tests/test_phase5_behavior_regressions.py",
     "dev/tests/test_phase4_response_interaction_contract.py",
@@ -29,6 +52,8 @@ def _utc_now() -> str:
 
 
 def _load_fixtures(path: Path) -> dict[str, Any]:
+    if not path.exists() and path == DEFAULT_FIXTURE_PATH:
+        return deepcopy(DEFAULT_FIXTURES)
     payload = json.loads(path.read_text(encoding="utf-8"))
     if not isinstance(payload, dict):
         raise ValueError(f"Fixture file {path} must contain an object.")

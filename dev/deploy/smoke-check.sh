@@ -145,7 +145,6 @@ assert_service_health caddy
 assert_json_status "${origin}/health" status ok
 assert_json_status "${origin}/api/health" status ok
 assert_json_status "${origin}/ready" status ok
-assert_json_status "${origin}/opencode/global/health" healthy True
 assert_http_ok "${origin}/"
 assert_api_metrics
 

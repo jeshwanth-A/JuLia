@@ -22,6 +22,7 @@ from system.contracts import (
 
 ROOT = Path(__file__).resolve().parents[2]
 ADR_ROOT = ROOT / "extra" / "docs" / "adr"
+GLANCE_PATH = ROOT / "GLANCE.md"
 SQL_PATH = ROOT / "dev" / "backend" / "sql" / "supabase_marketplace_phase2.sql"
 
 
@@ -197,8 +198,8 @@ def test_marketplace_phase2_sql_contains_all_frozen_tables() -> None:
     assert required_tables.issubset(tables)
 
 
-def test_marketplace_phase2_adr_documents_exist() -> None:
-    required_docs = {
+def test_marketplace_phase2_historical_adr_truth_is_consolidated() -> None:
+    historical_docs = {
         "marketplace-domain-contract-freeze.md",
         "marketplace-api-surface-freeze.md",
         "account-plan-quota-model.md",
@@ -208,4 +209,11 @@ def test_marketplace_phase2_adr_documents_exist() -> None:
         "tax-posture-freeze.md",
     }
     existing = {path.name for path in ADR_ROOT.glob("*.md")}
-    assert required_docs.issubset(existing)
+    assert historical_docs.isdisjoint(existing)
+
+    glance = GLANCE_PATH.read_text(encoding="utf-8")
+    assert "## Part 12: Marketplace & Economy" in glance
+    assert "Stripe Connect" in glance
+    assert "Platform fee" in glance
+    assert "Stripe Tax" in glance
+    assert "Full package marketplace" in glance

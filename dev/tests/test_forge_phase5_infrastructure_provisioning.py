@@ -42,13 +42,8 @@ def test_phase5_artifacts_exist() -> None:
     assert (ROOT / "dev" / "deploy" / "phase5" / "README.md").exists()
     assert (ROOT / "dev" / "deploy" / "phase5" / "bootstrap_host.sh").exists()
     assert (ROOT / "dev" / "deploy" / "phase5" / "verify_host.sh").exists()
-    assert (
-        ROOT
-        / "extra"
-        / "docs"
-        / "adr"
-        / "forge-beta-0.1-hosted-infrastructure-doctrine-v1.md"
-    ).exists()
+    assert (ROOT / "dev" / "deploy" / "README.md").exists()
+    assert (ROOT / "extra" / "deploy" / "forge-production-runbook.md").exists()
 
 
 def test_phase5_runbook_freezes_host_provider_dns_and_smtp_path() -> None:

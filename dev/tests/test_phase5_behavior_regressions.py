@@ -673,7 +673,9 @@ def test_phase5_response_interaction_rehydrates_media_and_continues_after_user_s
         "selected_tool_ids": ["alpha"],
         "selected_file_refs": [],
         "selected_program_refs": [],
-        "taskation_mode": "agent",
+        "taskation_mode": "single_agent",
+        "work_mode": "build",
+        "agent_mode": "build",
     }
     assert (
         runtime.agent_manager.calls[-1]["session_overrides"]["selected_route_id"]
@@ -697,7 +699,9 @@ def test_phase5_response_interaction_rehydrates_media_and_continues_after_user_s
             "selected_tool_ids": ["alpha"],
             "selected_file_refs": [],
             "selected_program_refs": [],
-            "taskation_mode": "agent",
+            "taskation_mode": "single_agent",
+            "work_mode": "build",
+            "agent_mode": "build",
         },
         "manual_preflight_applied": True,
         "prompt_supplied": False,

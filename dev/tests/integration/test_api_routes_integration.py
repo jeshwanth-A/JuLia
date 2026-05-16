@@ -285,7 +285,13 @@ def test_tools_list_and_patch_flow() -> None:
 def test_phase1_tools_create_route() -> None:
     headers = _auth_headers("integration-tools-create")
     tool_name = f"integration_tool_{uuid.uuid4().hex[:8]}"
-    project_id = f"project-{uuid.uuid4().hex[:8]}"
+    project_response = client.post(
+        "/api/projects",
+        headers=headers,
+        json={"name": "Integration Tools Project"},
+    )
+    assert project_response.status_code == 200
+    project_id = str(project_response.json()["project"]["id"])
 
     created = client.post(
         "/api/tools",
@@ -313,8 +319,10 @@ def test_phase1_tools_create_route() -> None:
         json={"arguments": {"value": 3}},
     )
     assert tested.status_code == 200
-    assert tested.json()["passed"] is True
-    assert tested.json()["tool"]["test_status"] == "passed"
+    assert tested.json()["passed"] is False
+    assert tested.json()["status"] == "failed"
+    assert "Permission confirmation required" in tested.json()["error"]
+    assert tested.json()["tool"]["test_status"] == "failed"
 
     deleted = client.delete(
         f"/api/tools/{tool_name}",

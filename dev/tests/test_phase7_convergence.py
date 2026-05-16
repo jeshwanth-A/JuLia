@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import uuid
+from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
@@ -11,7 +12,6 @@ from dev.backend.runtime import get_runtime
 from dev.backend.services.agent_service import AgentService
 from dev.backend.services.container import get_connector_service
 from dev.backend.services.connector_service import CONNECTOR_PROTOCOL_ID
-from dev.backend.services.marketplace_account_service import get_scoped_context_store
 from dev.backend.services.runtime_backbone_service import RuntimeBackboneService
 from dev.backend.services.tools_service import ToolsService
 from dev.backend.services.visions_service import VisionsService
@@ -208,24 +208,35 @@ def test_phase7_user_and_connector_flows_converge_on_audited_contracts(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     headers, user_id = _auth_context("phase7-convergence")
-    runtime = get_runtime()
+    global_runtime = get_runtime()
+    runtime = get_runtime(user_id=user_id)
     token = uuid.uuid4().hex[:8]
     agent_id = f"agent.phase7.{token}"
     tool_id = f"phase7_tool_{token}"
     view_id = ""
     vision_id = ""
-    scoped_store = get_scoped_context_store(user_id)
-    output_path = scoped_store.files_dir / f"phase7-connector-{token}.txt"
+    global_store = global_runtime.tool_manager.context_store
+    scoped_store = runtime.tool_manager.context_store
+    output_relative_path = f"phase7-connector-{token}.txt"
+    output_path = runtime.tool_manager.working_dir / output_relative_path
+    captured_logs: list[dict] = []
 
-    with runtime.lock:
-        baseline_global_action_ids = {
-            row.action_id for row in runtime.tool_manager.context_store.action_logs
-        }
-        baseline_scoped_action_ids = {
-            row.action_id for row in get_scoped_context_store(user_id).action_logs
-        }
-    with runtime.agent_lock:
-        previous_active_agent_id = runtime.agent_manager.get_active_agent_id()
+    def capture_action_logs(store: Any) -> None:
+        original = store.create_action_log
+
+        def capture(**kwargs: Any) -> Any:
+            record = original(**kwargs)
+            captured_logs.append(record.to_dict())
+            return record
+
+        monkeypatch.setattr(store, "create_action_log", capture)
+
+    capture_action_logs(global_store)
+    if scoped_store is not global_store:
+        capture_action_logs(scoped_store)
+
+    with global_runtime.agent_lock:
+        previous_active_agent_id = global_runtime.agent_manager.get_active_agent_id()
 
     monkeypatch.setattr(
         runtime.agent_manager,
@@ -294,7 +305,7 @@ def test_phase7_user_and_connector_flows_converge_on_audited_contracts(
             {
                 "name": "write_file",
                 "args": {
-                    "path": str(output_path),
+                    "path": output_relative_path,
                     "content": "phase7 connector proof",
                 },
             },
@@ -347,19 +358,7 @@ def test_phase7_user_and_connector_flows_converge_on_audited_contracts(
         vision_id = created_vision["vision_id"]
         assert str(vision_id).strip()
 
-        with runtime.lock:
-            new_logs = [
-                row.to_dict()
-                for row in runtime.tool_manager.context_store.action_logs
-                if row.action_id not in baseline_global_action_ids
-            ]
-            new_logs.extend(
-                row.to_dict()
-                for row in get_scoped_context_store(user_id).action_logs
-                if row.action_id not in baseline_scoped_action_ids
-            )
-
-        logs_by_tool = {row["tool_name"]: row for row in new_logs}
+        logs_by_tool = {row["tool_name"]: row for row in captured_logs}
         assert logs_by_tool["agents.create"]["input_summary"]["actor"] == "user"
         assert logs_by_tool["agents.update"]["input_summary"]["actor"] == "user"
         assert logs_by_tool["agents.switch"]["input_summary"]["actor"] == "user"

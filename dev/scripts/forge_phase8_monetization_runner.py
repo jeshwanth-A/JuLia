@@ -31,11 +31,9 @@ from dev.backend.forge_config import (
 
 
 DEFAULT_PHASE7_REPORT_PATH = ROOT / FORGE_PHASE7_CUTOVER_REPORT_PATH
-DEFAULT_PLAN_PATH = ROOT / "extra" / "jplan" / "forge-beta-0.2-monetization-plan.md"
-DEFAULT_PRICING_DOC_PATH = ROOT / "extra" / "docs" / "forge-beta-0.2-pricing-and-billing.md"
-DEFAULT_DOCTRINE_PATH = (
-    ROOT / "extra" / "docs" / "adr" / "forge-beta-0.2-monetization-doctrine-v1.md"
-)
+DEFAULT_PLAN_PATH = ROOT / "dev" / "backend" / "forge_config.py"
+DEFAULT_PRICING_DOC_PATH = ROOT / "dev" / "deploy" / "README.md"
+DEFAULT_DOCTRINE_PATH = ROOT / "GLANCE.md"
 DEFAULT_REPORT_PATH = ROOT / FORGE_PHASE8_MONETIZATION_REPORT_PATH
 
 
@@ -271,17 +269,17 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--plan-path",
         default=str(DEFAULT_PLAN_PATH),
-        help="Path to the beta 0.2 monetization implementation plan.",
+        help="Path to the beta 0.2 monetization source contract.",
     )
     parser.add_argument(
         "--pricing-doc",
         default=str(DEFAULT_PRICING_DOC_PATH),
-        help="Path to the beta 0.2 pricing and billing doc.",
+        help="Path to the beta 0.2 pricing/deploy documentation source.",
     )
     parser.add_argument(
         "--doctrine-path",
         default=str(DEFAULT_DOCTRINE_PATH),
-        help="Path to the beta 0.2 monetization doctrine ADR.",
+        help="Path to the canonical project-truth documentation source.",
     )
     parser.add_argument(
         "--report-path",
@@ -301,9 +299,9 @@ def main(argv: list[str] | None = None) -> int:
     doctrine_path = Path(args.doctrine_path).resolve()
 
     for path, label in (
-        (plan_path, "Monetization plan"),
-        (pricing_doc_path, "Pricing doc"),
-        (doctrine_path, "Doctrine ADR"),
+        (plan_path, "Monetization source contract"),
+        (pricing_doc_path, "Pricing/deploy doc"),
+        (doctrine_path, "Project-truth doc"),
     ):
         if not path.exists():
             raise FileNotFoundError(f"{label} not found: {path}")

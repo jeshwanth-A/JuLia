@@ -16,8 +16,8 @@
         "start-mcp-server"
       ],
       "environment": {
-        "SERPER_API_KEY": "e09bb7e2d1e6191111e7ae03dc724d9753154a2e",
-        "GITHUB_TOKEN": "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"
+        "SERPER_API_KEY": "REDACTED_SET_LOCALLY",
+        "GITHUB_TOKEN": "REDACTED_SET_LOCALLY"
       },
       "enabled": true
     },
@@ -48,7 +48,7 @@
         "proxy"
       ],
       "environment": {
-        "STITCH_API_KEY": "AQ.Ab8RN6KciJ3J2xbtPkKrvV0jA2e-CULoim6krwsEivAN4zniBw"
+        "STITCH_API_KEY": "REDACTED_SET_LOCALLY"
       },
       "timeout": 600000,
       "enabled": true
@@ -116,7 +116,7 @@
       "name": "codex-lb",
       "options": {
         "baseURL": "http://127.0.0.1:2455/v1",
-        "apiKey": "sk-clb-ezn6iEjPkDkhhDIBVhSG727Y6Gs4cHYdYdBEhd4nc9w"
+        "apiKey": "REDACTED_SET_LOCALLY"
       },
       "models": {
         "gpt-5.4": {

@@ -1491,7 +1491,7 @@ class AgentService:
                 _optional_text(protocol_failure.get("message"))
                 or "Forge stopped an invalid tool protocol response."
             )
-            blocks = [
+            recovery_blocks = [
                 {
                     "block_id": "protocol.recovery",
                     "block_type": "text",
@@ -1506,7 +1506,7 @@ class AgentService:
                 }
             ]
             if resources:
-                blocks.append(
+                recovery_blocks.append(
                     {
                         "block_id": "resources.protocol_recovery",
                         "block_type": "resource",
@@ -1571,7 +1571,7 @@ class AgentService:
                 "status": "blocked",
                 "title": "Retry Or Recover",
                 "summary": "Forge stopped before exposing invalid tool-control output.",
-                "blocks": blocks,
+                    "blocks": recovery_blocks,
                 "actions": actions,
                 "state": normalize_forge_irb_state(interaction_state),
                 "recommended_state": normalize_forge_irb_state(recommended_state),
@@ -1624,6 +1624,11 @@ class AgentService:
             and not route_candidates
             and not relevant_tool_ids
         )
+        continuation_post_execution = (
+            bool(existing_canvas_payload)
+            and not requires_approval
+            and (has_workspace_preview or bool(relevant_tool_ids) or bool(raw_steps))
+        )
         if auto_submit_recommendations and not requires_approval:
             preview_fallback = bool(has_workspace_preview)
         forge_choose_continuation = (
@@ -1640,6 +1645,7 @@ class AgentService:
             and not manual_preflight
             and not user_choose_interaction
             and not preview_fallback
+            and not continuation_post_execution
             and not forge_choose_continuation
         ):
             return {}
@@ -1720,7 +1726,7 @@ class AgentService:
                     "allowed_kinds": ["file", "tool", "runnable_file"],
                 }
             )
-        if requires_approval and tool_options:
+        if requires_approval:
             blocks.append(
                 self._build_irb_tool_approval_block(
                     tool_options=[item.to_dict() for item in tool_options],
@@ -1799,7 +1805,11 @@ class AgentService:
 
         status_token = "blocked" if requires_approval else "waiting"
         if not requires_approval and not manual_preflight and not user_choose_interaction:
-            status_token = "continued" if query_mode == "forge_choose" else "filled"
+            status_token = (
+                "continued"
+                if query_mode == "forge_choose" or continuation_post_execution
+                else "filled"
+            )
         canvas = {
             "schema": "forge_irb_v2",
             "irb_id": (
