@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+# ruff: noqa: E402 - script inserts repo root before importing app modules.
+
 import argparse
 from dataclasses import dataclass
 from datetime import datetime, timezone

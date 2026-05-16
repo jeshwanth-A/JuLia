@@ -1,0 +1,48 @@
+- generic [active] [ref=e1]:
+  - navigation "Skip links":
+    - link "Skip to main content" [ref=e2] [cursor=pointer]:
+      - /url: "#main-content"
+    - link "Skip to chat" [ref=e3] [cursor=pointer]:
+      - /url: "#workspace-chat"
+  - generic [ref=e9]:
+    - tablist "Workspace panels" [ref=e10]:
+      - tab "Workspace" [selected] [ref=e11] [cursor=pointer]:
+        - img [ref=e12]
+      - tab "Chat" [ref=e14] [cursor=pointer]:
+        - img [ref=e15]
+      - tab "Context" [ref=e17] [cursor=pointer]:
+        - img [ref=e18]
+    - region "sidebar panel" [ref=e72]:
+      - generic [ref=e73]:
+        - generic [ref=e74]:
+          - generic [ref=e75]:
+            - button "Open About" [ref=e76] [cursor=pointer]:
+              - generic [ref=e77]: F
+            - generic [ref=e79]: Forge for 331
+          - button "Collapse workspace sidebar" [ref=e80] [cursor=pointer]:
+            - img [ref=e81]
+        - tablist "Workspace navigation" [ref=e84]:
+          - tab "Projects" [ref=e85] [cursor=pointer]:
+            - img [ref=e86]
+            - generic [ref=e88]: Projects
+          - tab "Sessions" [selected] [ref=e89] [cursor=pointer]:
+            - img [ref=e90]
+            - generic [ref=e92]: Sessions
+        - generic [ref=e134]:
+          - generic [ref=e135]:
+            - heading "Sessions" [level=3] [ref=e136]
+            - generic [ref=e137]:
+              - button "Select sessions" [ref=e138] [cursor=pointer]:
+                - img [ref=e139]
+              - button "New session" [ref=e142] [cursor=pointer]:
+                - img [ref=e143]
+              - button "Refresh sessions" [ref=e144] [cursor=pointer]:
+                - img [ref=e145]
+          - textbox "Search sessions…" [ref=e149]
+          - generic [ref=e151]:
+            - generic [ref=e152]: No sessions for this project yet
+            - paragraph [ref=e153]: Start one when you want a fresh transcript tied to this project.
+            - button "Start project session" [ref=e154] [cursor=pointer]:
+              - img [ref=e155]
+              - text: Start project session
+  - alert [ref=e71]: Workspace | Forge

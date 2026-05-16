@@ -23,11 +23,15 @@ vi.mock("@/hooks/OpenCodeProvider", () => ({
       agents: [],
       models: [],
     },
+    refreshRuntimeConnection: vi.fn(async () => true),
     listAvailableProviders: vi.fn(async () => ({ all: [], connected: [] })),
     listProviderAuthMethods: vi.fn(async () => ({})),
     connectProviderApiKey: vi.fn(async () => {}),
     reconnectProvider: vi.fn(async () => {}),
+    authorizeProviderOAuth: vi.fn(async () => ({ instructions: "", url: "", method: "code" })),
+    completeProviderOAuth: vi.fn(async () => {}),
     disconnectProvider: vi.fn(async () => {}),
+    deleteProviderCredentials: vi.fn(async () => {}),
   }),
 }));
 
@@ -87,7 +91,7 @@ vi.mock("./WorkspaceEventContexts", async () => {
 });
 
 describe("ContextPanel", () => {
-  it("shows the three centered right-rail rows with flat actions", async () => {
+  it("shows the two-row right-rail launcher with store/settings utility actions", async () => {
     getSettingsMock.mockClear();
     window.localStorage.setItem("julia-workspace-state-v1", JSON.stringify({
       splitRatio: 0.5,
@@ -110,13 +114,13 @@ describe("ContextPanel", () => {
 
     expect(screen.getByRole("tab", { name: "Files" })).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: "Programs" })).toBeInTheDocument();
-    expect(screen.getByRole("tab", { name: "Project Hub" })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Models" })).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: "Tools" })).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: "Forge" })).toBeInTheDocument();
-    expect(screen.getByRole("tab", { name: "Views" })).toBeInTheDocument();
+    expect(screen.queryByRole("tab", { name: "Views" })).toBeNull();
     expect(screen.getByRole("button", { name: "Store" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Settings" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "About" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "About" })).toBeNull();
     expect(screen.queryByText("Inspector")).toBeNull();
     expect(screen.queryByRole("heading", { name: "Files" })).toBeNull();
     expect(screen.getByRole("button", { name: "Add File" })).toBeInTheDocument();
@@ -124,7 +128,7 @@ describe("ContextPanel", () => {
     expect(screen.getByRole("button", { name: "Refresh" })).toBeInTheDocument();
   });
 
-  it("renders project hub content when restored from workspace state", async () => {
+  it("maps restored project hub state to the Models tab", async () => {
     getSettingsMock.mockClear();
     window.localStorage.setItem("julia-workspace-state-v1", JSON.stringify({
       splitRatio: 0.5,
@@ -146,7 +150,8 @@ describe("ContextPanel", () => {
       </WorkspaceEventsProvider>,
     );
 
-    expect(await screen.findByText("Projects body")).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Provider & Model Runtime" })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Models" })).toHaveAttribute("aria-selected", "true");
   });
 
   it("switches tabs into the tools surface", async () => {
@@ -160,7 +165,7 @@ describe("ContextPanel", () => {
     );
 
     fireEvent.click(screen.getByRole("tab", { name: "Tools" }));
-    expect(await screen.findByText("No tools found for this project.")).toBeInTheDocument();
+    expect(await screen.findByText("No project tools in All Projects.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Hide" })).not.toBeInTheDocument();
   });
 
@@ -196,18 +201,18 @@ describe("ContextPanel", () => {
       });
     });
 
-    fireEvent.click(screen.getByRole("tab", { name: "Forge" }));
+    fireEvent.click(screen.getByRole("tab", { name: "Models" }));
 
     await waitFor(() => {
       const persisted = JSON.parse(window.localStorage.getItem("julia-workspace-state-v1") ?? "{}");
       expect(persisted).toMatchObject({
         contextTab: "settings",
-        resourceSubTab: "agent",
+        resourceSubTab: "models",
       });
     });
   });
 
-  it("wraps the agent tab in a scroll container", async () => {
+  it("wraps the Models tab in a scroll container and keeps provider runtime out of Forge", async () => {
     getSettingsMock.mockClear();
     render(
       <WorkspaceEventsProvider>
@@ -217,14 +222,30 @@ describe("ContextPanel", () => {
       </WorkspaceEventsProvider>,
     );
 
-    fireEvent.click(screen.getByRole("tab", { name: "Forge" }));
+    fireEvent.click(screen.getByRole("tab", { name: "Models" }));
 
     const runtimeHeading = await screen.findByRole("heading", { name: "Provider & Model Runtime" });
     expect(runtimeHeading.closest(".context-tab-scroll-wrap")).not.toBeNull();
+
+    fireEvent.click(screen.getByRole("tab", { name: "Forge" }));
+    await screen.findByRole("heading", { name: "Action Policy" });
+    expect(screen.queryByRole("heading", { name: "Provider & Model Runtime" })).not.toBeInTheDocument();
   });
 
-  it("keeps the views tab mounted after the first open", async () => {
+  it("falls back to files when legacy workspace state points at the removed views tab", async () => {
     getSettingsMock.mockClear();
+    window.localStorage.setItem("julia-workspace-state-v1", JSON.stringify({
+      splitRatio: 0.5,
+      chatOpen: true,
+      contextOpen: true,
+      sidebarOpen: true,
+      sidebarWidth: 252,
+      sidebarTab: "projects",
+      currentProjectId: "project-1",
+      contextTab: "views",
+      resourceSubTab: "views",
+    }));
+
     render(
       <WorkspaceEventsProvider>
         <WorkspaceStateProvider>
@@ -233,22 +254,11 @@ describe("ContextPanel", () => {
       </WorkspaceEventsProvider>,
     );
 
-    fireEvent.click(screen.getByRole("tab", { name: "Views" }));
-    expect(await screen.findByRole("button", { name: "Save this view" })).toBeInTheDocument();
-
-    await waitFor(() => {
-      expect(getSettingsMock).toHaveBeenCalled();
-    });
-    const initialCallCount = getSettingsMock.mock.calls.length;
-
-    fireEvent.click(screen.getByRole("tab", { name: "Files" }));
     await waitFor(() => {
       expect(screen.getByRole("tab", { name: "Files" })).toHaveAttribute("aria-selected", "true");
     });
-
-    fireEvent.click(screen.getByRole("tab", { name: "Views" }));
-    expect(await screen.findByRole("button", { name: "Save this view" })).toBeInTheDocument();
-    expect(getSettingsMock.mock.calls.length).toBe(initialCallCount);
+    expect(screen.getByRole("button", { name: "Add File" })).toBeInTheDocument();
+    expect(screen.queryByRole("tab", { name: "Views" })).toBeNull();
   });
 
   it("renders a collapse control when the panel can close", async () => {

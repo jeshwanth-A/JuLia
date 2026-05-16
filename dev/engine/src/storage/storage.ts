@@ -3,7 +3,6 @@ import path from "path"
 import fs from "fs/promises"
 import { Global } from "../global"
 import { Filesystem } from "../util/filesystem"
-import { lazy } from "../util/lazy"
 import { Lock } from "../util/lock"
 import { $ } from "bun"
 import { NamedError } from "@opencode-ai/util/error"
@@ -138,8 +137,9 @@ export namespace Storage {
     },
   ]
 
-  const state = lazy(async () => {
-    const dir = path.join(Global.Path.data, "storage")
+  const states = new Map<string, Promise<{ dir: string }>>()
+
+  async function initializeState(dir: string) {
     const migration = await Filesystem.readJson<string>(path.join(dir, "migration"))
       .then((x) => parseInt(x))
       .catch(() => 0)
@@ -152,7 +152,17 @@ export namespace Storage {
     return {
       dir,
     }
-  })
+  }
+
+  function state() {
+    const dir = path.join(Global.Path.data, "storage")
+    let current = states.get(dir)
+    if (!current) {
+      current = initializeState(dir)
+      states.set(dir, current)
+    }
+    return current
+  }
 
   export async function remove(key: string[]) {
     const dir = await state().then((x) => x.dir)

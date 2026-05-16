@@ -120,10 +120,24 @@ remains unchanged in this pass.
 
 ## Local setup
 
+Run the commands below from the repository root, the directory that contains this
+README (`JuLia`). If your shell is in the parent directory that contains the
+clone, enter the repo first:
+
+```powershell
+cd .\JuLia
+```
+
+Using the parent directory will make paths like `dev/backend/requirements.txt`
+fail and will prevent Python from importing the top-level `dev` package.
+The supported backend interpreter is Python 3.11 or newer. On Windows, use
+`py -0p` to list installed runtimes and run commands with an installed 3.11+
+launcher such as `py -3.12` if your default `python` points at 3.10.
+
 1. Install backend dependencies:
 
-   ```bash
-   pip install -r dev/backend/requirements.txt
+   ```powershell
+   py -3.12 -m pip install -r dev/backend/requirements.txt
    ```
 
 2. Install frontend dependencies:
@@ -152,7 +166,7 @@ remains unchanged in this pass.
 | Variable | Required | Purpose |
 | --- | --- | --- |
 | `NEXT_PUBLIC_API_BASE_URL` | Yes (web) | Browser API base URL; local default `http://localhost:8000` |
-| `NEXT_PUBLIC_OPENCODE_URL` | Yes (web) | Embedded engine URL for JuLia workspace chat; local default `http://localhost:4096` |
+| `NEXT_PUBLIC_OPENCODE_URL` | Yes (web) | Authenticated embedded-engine proxy for JuLia workspace chat; local default `http://localhost:8000/api/runtime/opencode` |
 | `JULIA_AUTOSTART_OPENCODE` | Optional | Auto-start the local embedded engine from FastAPI startup |
 | `JULIA_OPENCODE_HOST` / `JULIA_OPENCODE_PORT` | Optional | Host/port used by the API auto-start health check for the embedded engine |
 | `JULIA_AUTH_MODE` | Yes | `mock` for local-only flows, `supabase` for production/staging |
@@ -175,9 +189,21 @@ embedded engine wiring and are intentionally unchanged in this pass.
 
 ### API
 
-```bash
-python -m uvicorn dev.backend.main:app --reload --host 0.0.0.0 --port 8000
+```powershell
+$env:JULIA_AUTH_MODE="mock"
+$env:JULIA_DEV_MODE="true"
+python -m uvicorn dev.backend.main:app --reload `
+  --reload-dir dev/backend --reload-dir agents --reload-dir system --reload-dir tools `
+  --host 0.0.0.0 --port 8000
 ```
+
+Use `py -3.12 -m uvicorn ...` instead when the Windows Python launcher shows
+3.12 as your installed 3.11+ runtime.
+The reload directories are intentionally scoped so frontend edits and `.next`
+cache churn do not restart the API while the workspace is booting.
+
+If you intentionally launch from outside the repo root, add `--app-dir` pointing
+at the clone, for example `--app-dir .\JuLia` from the parent directory.
 
 ### Web app
 
@@ -224,17 +250,31 @@ JuLia workspace chat depends on the embedded engine for:
    python dev/scripts/seed_marketplace.py
    ```
 
-4. Run the verification gate before merge or release:
+4. Run the broad verification gate before merge:
 
    ```bash
    python dev/scripts/verify.py
    ```
 
-`dev/scripts/verify.py` runs:
+For the local Forge beta launch path, use the focused release gate:
 
-- `pytest -q`
-- `npm run lint` in `dev/frontend`
-- `npm run build` in `dev/frontend`
+```bash
+python dev/scripts/verify.py --only-forge-beta-release-gate
+```
+
+That gate gives clear pass/fail output for dirty-state warning, secret diff
+scan, local health probes, frontend typecheck, focused workspace frontend tests,
+provider setup recovery, focused backend agent/provider/project/runtime tests,
+direct agent tool scoping,
+touched-file Ruff, a deterministic `/workspace` Playwright smoke with
+project-scoped tool/work-item boot checks, and provider response smoke when
+local credentials are visible.
+
+Focused memory verification is available with:
+
+```bash
+python dev/scripts/verify.py --only-forge-memory-gate
+```
 
 ## Runtime hardening and verification
 

@@ -11,11 +11,13 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional
 
-from system.contracts.public_step_summary_v1 import PublicStepSummary
-from system.contracts.response_interaction_v1 import (
+from .public_step_summary_v1 import PublicStepSummary
+from .forge_irb_v2 import normalize_forge_irb_payload
+from .action_truth_v1 import normalize_action_truth_record
+from .response_interaction_v1 import (
     normalize_response_interaction_payload,
 )
-from system.contracts.visibility import (
+from .visibility import (
     FORBIDDEN_USER_KEYS,
     FORBIDDEN_USER_PATTERNS,
 )
@@ -39,6 +41,8 @@ class ResponseEnvelope:
     work_item_ref: Optional[str] = None
     observations_summary: List[Dict[str, Any]] = field(default_factory=list)
     response_interaction: Optional[Dict[str, Any]] = None
+    irb: Optional[Dict[str, Any]] = None
+    action_truth: Optional[Dict[str, Any]] = None
 
     def __post_init__(self) -> None:
         # Hard safety invariant: no forbidden patterns in public_text
@@ -50,6 +54,17 @@ class ResponseEnvelope:
                 )
 
     def to_dict(self) -> Dict[str, Any]:
+        normalized_irb = normalize_forge_irb_payload(
+            self.irb or self.response_interaction,
+            turn_id=self.turn_id,
+            work_item_id=self.work_item_id,
+            work_item_ref=self.work_item_ref,
+        )
+        normalized_truth = (
+            normalize_action_truth_record(self.action_truth)
+            if self.action_truth
+            else None
+        )
         payload: Dict[str, Any] = {
             "schema": SCHEMA_NAME,
             "turn_id": self.turn_id,
@@ -59,13 +74,19 @@ class ResponseEnvelope:
             "work_item_id": self.work_item_id,
             "work_item_ref": self.work_item_ref,
             "observations_summary": list(self.observations_summary),
-            "response_interaction": normalize_response_interaction_payload(
-                self.response_interaction,
-                turn_id=self.turn_id,
-                work_item_id=self.work_item_id,
-                work_item_ref=self.work_item_ref,
-            )
-            or None,
+            "irb": normalized_irb or None,
+            "response_interaction": (
+                normalized_irb
+                if normalized_irb
+                else normalize_response_interaction_payload(
+                    self.response_interaction,
+                    turn_id=self.turn_id,
+                    work_item_id=self.work_item_id,
+                    work_item_ref=self.work_item_ref,
+                )
+                or None
+            ),
+            "action_truth": normalized_truth,
         }
         # Final safety check: no forbidden keys
         for key in FORBIDDEN_USER_KEYS:

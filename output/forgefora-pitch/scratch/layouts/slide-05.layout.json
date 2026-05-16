@@ -1,0 +1,1969 @@
+{
+  "schema": "openai.presentation.layout/v4",
+  "unit": "px",
+  "slide": {
+    "aid": "sl/kxxgdh",
+    "id": "kxxgdh",
+    "slide": 5,
+    "layoutId": "3af280ce-2df9-422d-80a8-cc03cf9576f8",
+    "layoutName": "Title Slide",
+    "layoutType": "title",
+    "masterLayoutId": "a7f317b8-d202-4518-bdb9-44066ff49fae",
+    "masterLayoutName": "Master",
+    "frame": {
+      "left": 0,
+      "top": 0,
+      "width": 1920,
+      "height": 1080
+    }
+  },
+  "theme": {
+    "colorSchemeName": "ChatGPT",
+    "colors": {
+      "accent1": "#156082",
+      "accent2": "#E97132",
+      "accent3": "#196B24",
+      "accent4": "#0F9ED5",
+      "accent5": "#A02B93",
+      "accent6": "#4EA72E",
+      "bg1": "#FFFFFF",
+      "bg2": "#000000",
+      "tx1": "#1F1F1F",
+      "tx2": "#FFFFFF",
+      "dk1": "#000000",
+      "lt1": "#FFFFFF",
+      "dk2": "#0E2841",
+      "lt2": "#E8E8E8",
+      "hlink": "#467886",
+      "folHlink": "#96607D"
+    },
+    "typefaces": [
+      "+mn-lt"
+    ]
+  },
+  "inheritedLayers": [
+    {
+      "scope": "layout",
+      "id": "3af280ce-2df9-422d-80a8-cc03cf9576f8",
+      "name": "Title Slide",
+      "type": "title",
+      "parentLayoutId": "a7f317b8-d202-4518-bdb9-44066ff49fae",
+      "elements": []
+    },
+    {
+      "scope": "master",
+      "id": "a7f317b8-d202-4518-bdb9-44066ff49fae",
+      "name": "Master",
+      "type": "master",
+      "elements": []
+    }
+  ],
+  "elements": [
+    {
+      "order": 1,
+      "kind": "shape",
+      "scope": "slide",
+      "aid": "sh/o7qpg3ex",
+      "id": "1",
+      "name": "background",
+      "bbox": [
+        0,
+        0,
+        1920,
+        1080
+      ],
+      "composeSource": {
+        "run": 1,
+        "path": "0.0"
+      },
+      "geometry": "rect",
+      "fillColor": "#F8F4EC"
+    },
+    {
+      "order": 2,
+      "kind": "shape",
+      "scope": "slide",
+      "aid": "sh/vmtwra5g",
+      "id": "2",
+      "name": "slide-title",
+      "bbox": [
+        90,
+        70,
+        832,
+        78
+      ],
+      "composeSource": {
+        "run": 1,
+        "path": "0.1.0.0"
+      },
+      "geometry": "rect",
+      "text": "A workspace, not a prompt box",
+      "textPreview": "A workspace, not a prompt box",
+      "resolvedFontSize": 64,
+      "resolvedTextStyle": {
+        "fontSize": 64,
+        "typeface": "+mn-lt",
+        "bold": true,
+        "alignment": "left"
+      },
+      "textLayout": {
+        "lineCount": 1,
+        "lines": [
+          {
+            "index": 1,
+            "text": "A workspace, not a prompt box"
+          }
+        ]
+      },
+      "paragraphs": [
+        {
+          "index": 1,
+          "text": "A workspace, not a prompt box",
+          "runs": [
+            {
+              "index": 1,
+              "text": "A workspace, not a prompt box",
+              "fontSize": 64,
+              "color": "#141821",
+              "bold": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "order": 3,
+      "kind": "shape",
+      "scope": "slide",
+      "aid": "sh/61032lsz",
+      "id": "3",
+      "name": "slide-subtitle",
+      "bbox": [
+        90,
+        162,
+        1192,
+        36
+      ],
+      "composeSource": {
+        "run": 1,
+        "path": "0.1.0.1"
+      },
+      "geometry": "rect",
+      "text": "The user keeps working from the same project context while Forge exposes the right control surfaces.",
+      "textPreview": "The user keeps working from the same project context while Forge exposes the right control surfaces.",
+      "resolvedFontSize": 29,
+      "resolvedTextStyle": {
+        "fontSize": 29,
+        "typeface": "+mn-lt",
+        "alignment": "left"
+      },
+      "textLayout": {
+        "lineCount": 2,
+        "lines": [
+          {
+            "index": 1,
+            "text": "The user keeps working from the same project context while Forge exposes the right control"
+          },
+          {
+            "index": 2,
+            "text": "surfaces."
+          }
+        ]
+      },
+      "paragraphs": [
+        {
+          "index": 1,
+          "text": "The user keeps working from the same project context while Forge exposes the right control surfaces.",
+          "runs": [
+            {
+              "index": 1,
+              "text": "The user keeps working from the same project context while Forge exposes the right control surfaces.",
+              "fontSize": 29,
+              "color": "#3F4854"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "order": 4,
+      "kind": "shape",
+      "scope": "slide",
+      "aid": "sh/d4vmtwra",
+      "id": "4",
+      "name": "dot",
+      "bbox": [
+        92,
+        504,
+        17,
+        17
+      ],
+      "composeSource": {
+        "run": 1,
+        "path": "0.1.1.0.0"
+      },
+      "geometry": "ellipse",
+      "fillColor": "#2D9CDB"
+    },
+    {
+      "order": 5,
+      "kind": "shape",
+      "scope": "slide",
+      "aid": "sh/oj2t83it",
+      "id": "5",
+      "name": "idea-label",
+      "bbox": [
+        126,
+        486,
+        622,
+        24
+      ],
+      "composeSource": {
+        "run": 1,
+        "path": "0.1.1.0.1.0"
+      },
+      "geometry": "rect",
+      "text": "Bring intent",
+      "textPreview": "Bring intent",
+      "resolvedFontSize": 20,
+      "resolvedTextStyle": {
+        "fontSize": 20,
+        "typeface": "+mn-lt",
+        "bold": true,
+        "alignment": "left"
+      },
+      "textLayout": {
+        "lineCount": 1,
+        "lines": [
+          {
+            "index": 1,
+            "text": "Bring intent"
+          }
+        ]
+      },
+      "paragraphs": [
+        {
+          "index": 1,
+          "text": "Bring intent",
+          "runs": [
+            {
+              "index": 1,
+              "text": "Bring intent",
+              "fontSize": 20,
+              "color": "#141821",
+              "bold": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "order": 6,
+      "kind": "shape",
+      "scope": "slide",
+      "aid": "sh/vy90je9c",
+      "id": "6",
+      "name": "idea-body",
+      "bbox": [
+        126,
+        512,
+        394,
+        26
+      ],
+      "composeSource": {
+        "run": 1,
+        "path": "0.1.1.0.1.1"
+      },
+      "geometry": "rect",
+      "text": "Start from a project, not an empty global chat.",
+      "textPreview": "Start from a project, not an empty global chat.",
+      "resolvedFontSize": 21,
+      "resolvedTextStyle": {
+        "fontSize": 21,
+        "typeface": "+mn-lt",
+        "alignment": "left"
+      },
+      "textLayout": {
+        "lineCount": 2,
+        "lines": [
+          {
+            "index": 1,
+            "text": "Start from a project, not an empty global"
+          },
+          {
+            "index": 2,
+            "text": "chat."
+          }
+        ]
+      },
+      "paragraphs": [
+        {
+          "index": 1,
+          "text": "Start from a project, not an empty global chat.",
+          "runs": [
+            {
+              "index": 1,
+              "text": "Start from a project, not an empty global chat.",
+              "fontSize": 21,
+              "color": "#46515F"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "order": 7,
+      "kind": "shape",
+      "scope": "slide",
+      "aid": "sh/6dcbulwv",
+      "id": "7",
+      "name": "dot",
+      "bbox": [
+        92,
+        588,
+        17,
+        17
+      ],
+      "composeSource": {
+        "run": 1,
+        "path": "0.1.1.1.0"
+      },
+      "geometry": "ellipse",
+      "fillColor": "#F06449"
+    },
+    {
+      "order": 8,
+      "kind": "shape",
+      "scope": "slide",
+      "aid": "sh/d8v6psfi",
+      "id": "8",
+      "name": "idea-label",
+      "bbox": [
+        126,
+        570,
+        622,
+        24
+      ],
+      "composeSource": {
+        "run": 1,
+        "path": "0.1.1.1.1.0"
+      },
+      "geometry": "rect",
+      "text": "Let the runtime work",
+      "textPreview": "Let the runtime work",
+      "resolvedFontSize": 20,
+      "resolvedTextStyle": {
+        "fontSize": 20,
+        "typeface": "+mn-lt",
+        "bold": true,
+        "alignment": "left"
+      },
+      "textLayout": {
+        "lineCount": 1,
+        "lines": [
+          {
+            "index": 1,
+            "text": "Let the runtime work"
+          }
+        ]
+      },
+      "paragraphs": [
+        {
+          "index": 1,
+          "text": "Let the runtime work",
+          "runs": [
+            {
+              "index": 1,
+              "text": "Let the runtime work",
+              "fontSize": 20,
+              "color": "#141821",
+              "bold": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "order": 9,
+      "kind": "shape",
+      "scope": "slide",
+      "aid": "sh/onyd0z61",
+      "id": "9",
+      "name": "idea-body",
+      "bbox": [
+        126,
+        596,
+        478,
+        26
+      ],
+      "composeSource": {
+        "run": 1,
+        "path": "0.1.1.1.1.1"
+      },
+      "geometry": "rect",
+      "text": "Models, providers, tools, files, and memory stay scoped.",
+      "textPreview": "Models, providers, tools, files, and memory stay scoped.",
+      "resolvedFontSize": 21,
+      "resolvedTextStyle": {
+        "fontSize": 21,
+        "typeface": "+mn-lt",
+        "alignment": "left"
+      },
+      "textLayout": {
+        "lineCount": 2,
+        "lines": [
+          {
+            "index": 1,
+            "text": "Models, providers, tools, files, and memory stay"
+          },
+          {
+            "index": 2,
+            "text": "scoped."
+          }
+        ]
+      },
+      "paragraphs": [
+        {
+          "index": 1,
+          "text": "Models, providers, tools, files, and memory stay scoped.",
+          "runs": [
+            {
+              "index": 1,
+              "text": "Models, providers, tools, files, and memory stay scoped.",
+              "fontSize": 21,
+              "color": "#46515F"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "order": 10,
+      "kind": "shape",
+      "scope": "slide",
+      "aid": "sh/epkzupwb",
+      "id": "10",
+      "name": "dot",
+      "bbox": [
+        92,
+        672,
+        17,
+        17
+      ],
+      "composeSource": {
+        "run": 1,
+        "path": "0.1.1.2.0"
+      },
+      "geometry": "ellipse",
+      "fillColor": "#37A987"
+    },
+    {
+      "order": 11,
+      "kind": "shape",
+      "scope": "slide",
+      "aid": "sh/7adsji5s",
+      "id": "11",
+      "name": "idea-label",
+      "bbox": [
+        126,
+        654,
+        622,
+        24
+      ],
+      "composeSource": {
+        "run": 1,
+        "path": "0.1.1.2.1.0"
+      },
+      "geometry": "rect",
+      "text": "Continue with controls",
+      "textPreview": "Continue with controls",
+      "resolvedFontSize": 20,
+      "resolvedTextStyle": {
+        "fontSize": 20,
+        "typeface": "+mn-lt",
+        "bold": true,
+        "alignment": "left"
+      },
+      "textLayout": {
+        "lineCount": 1,
+        "lines": [
+          {
+            "index": 1,
+            "text": "Continue with controls"
+          }
+        ]
+      },
+      "paragraphs": [
+        {
+          "index": 1,
+          "text": "Continue with controls",
+          "runs": [
+            {
+              "index": 1,
+              "text": "Continue with controls",
+              "fontSize": 20,
+              "color": "#141821",
+              "bold": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "order": 12,
+      "kind": "shape",
+      "scope": "slide",
+      "aid": "sh/wval87ed",
+      "id": "12",
+      "name": "idea-body",
+      "bbox": [
+        126,
+        680,
+        436,
+        26
+      ],
+      "composeSource": {
+        "run": 1,
+        "path": "0.1.1.2.1.1"
+      },
+      "geometry": "rect",
+      "text": "IRB actions let the user steer without re-explaining.",
+      "textPreview": "IRB actions let the user steer without re-explaining.",
+      "resolvedFontSize": 21,
+      "resolvedTextStyle": {
+        "fontSize": 21,
+        "typeface": "+mn-lt",
+        "alignment": "left"
+      },
+      "textLayout": {
+        "lineCount": 2,
+        "lines": [
+          {
+            "index": 1,
+            "text": "IRB actions let the user steer without"
+          },
+          {
+            "index": 2,
+            "text": "re-explaining."
+          }
+        ]
+      },
+      "paragraphs": [
+        {
+          "index": 1,
+          "text": "IRB actions let the user steer without re-explaining.",
+          "runs": [
+            {
+              "index": 1,
+              "text": "IRB actions let the user steer without re-explaining.",
+              "fontSize": 21,
+              "color": "#46515F"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "order": 13,
+      "kind": "shape",
+      "scope": "slide",
+      "aid": "sh/pg3ex0nu",
+      "id": "13",
+      "name": "screenshot-frame",
+      "bbox": [
+        801.54,
+        227.6,
+        1028.46,
+        736.8
+      ],
+      "composeSource": {
+        "run": 1,
+        "path": "0.1.2"
+      },
+      "geometry": "rect",
+      "fillColor": "#FFFFFF",
+      "lineColor": "#D4E2E6",
+      "lineWidth": 2
+    },
+    {
+      "order": 14,
+      "kind": "image",
+      "scope": "slide",
+      "aid": "im/x0nuxc3y",
+      "id": "14",
+      "name": "workspace-screenshot",
+      "bbox": [
+        819.54,
+        245.6,
+        992.46,
+        700.8
+      ],
+      "composeSource": {
+        "run": 1,
+        "path": "0.1.2.0"
+      },
+      "alt": "Forge workspace screenshot",
+      "contentType": "image/png",
+      "asset": {
+        "assetId": "bd13c78a-e735-4358-a444-4ac9cef145a1",
+        "contentType": "image/png",
+        "byteLength": 132075
+      }
+    },
+    {
+      "order": 15,
+      "kind": "shape",
+      "scope": "slide",
+      "aid": "sh/7mp0bi9s",
+      "id": "15",
+      "name": "source-rail",
+      "bbox": [
+        90,
+        994,
+        658,
+        16
+      ],
+      "composeSource": {
+        "run": 1,
+        "path": "0.1.3"
+      },
+      "geometry": "rect",
+      "text": "Source: local Forge workspace screenshot and GLANCE.md frontend architecture.",
+      "textPreview": "Source: local Forge workspace screenshot and GLANCE.md frontend architecture.",
+      "resolvedFontSize": 13,
+      "resolvedTextStyle": {
+        "fontSize": 13,
+        "typeface": "+mn-lt",
+        "alignment": "left"
+      },
+      "textLayout": {
+        "lineCount": 1,
+        "lines": [
+          {
+            "index": 1,
+            "text": "Source: local Forge workspace screenshot and GLANCE.md frontend architecture."
+          }
+        ]
+      },
+      "paragraphs": [
+        {
+          "index": 1,
+          "text": "Source: local Forge workspace screenshot and GLANCE.md frontend architecture.",
+          "runs": [
+            {
+              "index": 1,
+              "text": "Source: local Forge workspace screenshot and GLANCE.md frontend architecture.",
+              "fontSize": 13,
+              "color": "#7B8790"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "composeRuns": [
+    {
+      "index": 1,
+      "frame": {
+        "left": 0,
+        "top": 0,
+        "width": 1920,
+        "height": 1080
+      },
+      "baseUnit": 8,
+      "root": {
+        "path": "0",
+        "kind": "layers",
+        "name": "slide-layers",
+        "requestedSize": {
+          "width": {
+            "mode": "fill",
+            "value": 1
+          },
+          "height": {
+            "mode": "fill",
+            "value": 1
+          }
+        },
+        "intrinsicSize": {
+          "width": 0,
+          "height": 0
+        },
+        "frame": {
+          "left": 0,
+          "top": 0,
+          "width": 1920,
+          "height": 1080
+        },
+        "children": [
+          {
+            "path": "0.0",
+            "kind": "shape",
+            "name": "background",
+            "requestedSize": {
+              "width": {
+                "mode": "fill",
+                "value": 1
+              },
+              "height": {
+                "mode": "fill",
+                "value": 1
+              }
+            },
+            "intrinsicSize": {
+              "width": 0,
+              "height": 0
+            },
+            "frame": {
+              "left": 0,
+              "top": 0,
+              "width": 1920,
+              "height": 1080
+            },
+            "snappedFrame": {
+              "left": 0,
+              "top": 0,
+              "width": 1920,
+              "height": 1080
+            },
+            "children": [],
+            "geometry": "rect",
+            "element": {
+              "aid": "sh/o7qpg3ex",
+              "id": "1",
+              "kind": "shape"
+            }
+          },
+          {
+            "path": "0.1",
+            "kind": "grid",
+            "name": "experience-root",
+            "requestedSize": {
+              "width": {
+                "mode": "fill",
+                "value": 1
+              },
+              "height": {
+                "mode": "fill",
+                "value": 1
+              }
+            },
+            "intrinsicSize": {
+              "width": 234,
+              "height": 343.2
+            },
+            "frame": {
+              "left": 0,
+              "top": 0,
+              "width": 1920,
+              "height": 1080
+            },
+            "children": [
+              {
+                "path": "0.1.0",
+                "kind": "column",
+                "name": "experience-copy",
+                "requestedSize": {
+                  "width": {
+                    "mode": "fill",
+                    "value": 1
+                  },
+                  "height": {
+                    "mode": "hug"
+                  }
+                },
+                "intrinsicSize": {
+                  "width": 1192.11,
+                  "height": 127.6
+                },
+                "frame": {
+                  "left": 90,
+                  "top": 70,
+                  "width": 1740,
+                  "height": 127.6
+                },
+                "children": [
+                  {
+                    "path": "0.1.0.0",
+                    "kind": "text",
+                    "name": "slide-title",
+                    "requestedSize": {
+                      "width": {
+                        "mode": "wrap",
+                        "max": 1160
+                      },
+                      "height": {
+                        "mode": "hug"
+                      }
+                    },
+                    "intrinsicSize": {
+                      "width": 831.08,
+                      "height": 76.8
+                    },
+                    "frame": {
+                      "left": 90,
+                      "top": 70,
+                      "width": 831.08,
+                      "height": 76.8
+                    },
+                    "snappedFrame": {
+                      "left": 90,
+                      "top": 70,
+                      "width": 832,
+                      "height": 78
+                    },
+                    "children": [],
+                    "text": "A workspace, not a prompt box",
+                    "transform": "none",
+                    "element": {
+                      "aid": "sh/vmtwra5g",
+                      "id": "2",
+                      "kind": "shape"
+                    }
+                  },
+                  {
+                    "path": "0.1.0.1",
+                    "kind": "text",
+                    "name": "slide-subtitle",
+                    "requestedSize": {
+                      "width": {
+                        "mode": "wrap",
+                        "max": 1250
+                      },
+                      "height": {
+                        "mode": "hug"
+                      }
+                    },
+                    "intrinsicSize": {
+                      "width": 1192.11,
+                      "height": 34.8
+                    },
+                    "frame": {
+                      "left": 90,
+                      "top": 162.8,
+                      "width": 1192.11,
+                      "height": 34.8
+                    },
+                    "snappedFrame": {
+                      "left": 90,
+                      "top": 162,
+                      "width": 1192,
+                      "height": 36
+                    },
+                    "children": [],
+                    "text": "The user keeps working from the same project context while Forge exposes the right control surfaces.",
+                    "transform": "none",
+                    "element": {
+                      "aid": "sh/61032lsz",
+                      "id": "3",
+                      "kind": "shape"
+                    }
+                  }
+                ],
+                "padding": {
+                  "top": 0,
+                  "right": 0,
+                  "bottom": 0,
+                  "left": 0
+                },
+                "gap": 16,
+                "effectiveGap": 16,
+                "justifyOffset": 0,
+                "align": "start",
+                "justify": "start",
+                "contentFrame": {
+                  "left": 90,
+                  "top": 70,
+                  "width": 1740,
+                  "height": 127.6
+                },
+                "items": [
+                  {
+                    "path": "0.1.0.0",
+                    "frame": {
+                      "left": 90,
+                      "top": 70,
+                      "width": 831.08,
+                      "height": 76.8
+                    }
+                  },
+                  {
+                    "path": "0.1.0.1",
+                    "frame": {
+                      "left": 90,
+                      "top": 162.8,
+                      "width": 1192.11,
+                      "height": 34.8
+                    }
+                  }
+                ]
+              },
+              {
+                "path": "0.1.1",
+                "kind": "column",
+                "name": "experience-steps",
+                "requestedSize": {
+                  "width": {
+                    "mode": "fill",
+                    "value": 1
+                  },
+                  "height": {
+                    "mode": "fill",
+                    "value": 1
+                  }
+                },
+                "intrinsicSize": {
+                  "width": 0,
+                  "height": 218.6
+                },
+                "frame": {
+                  "left": 90,
+                  "top": 227.6,
+                  "width": 657.54,
+                  "height": 736.8
+                },
+                "children": [
+                  {
+                    "path": "0.1.1.0",
+                    "kind": "row",
+                    "name": "idea-Bring intent",
+                    "requestedSize": {
+                      "width": {
+                        "mode": "fill",
+                        "value": 1
+                      },
+                      "height": {
+                        "mode": "hug"
+                      }
+                    },
+                    "intrinsicSize": {
+                      "width": 35,
+                      "height": 50.2
+                    },
+                    "frame": {
+                      "left": 90,
+                      "top": 486.7,
+                      "width": 657.54,
+                      "height": 50.2
+                    },
+                    "children": [
+                      {
+                        "path": "0.1.1.0.0",
+                        "kind": "shape",
+                        "name": "dot",
+                        "requestedSize": {
+                          "width": {
+                            "mode": "fixed",
+                            "value": 17
+                          },
+                          "height": {
+                            "mode": "fixed",
+                            "value": 17
+                          }
+                        },
+                        "intrinsicSize": {
+                          "width": 17,
+                          "height": 17
+                        },
+                        "frame": {
+                          "left": 90,
+                          "top": 504,
+                          "width": 17,
+                          "height": 17
+                        },
+                        "snappedFrame": {
+                          "left": 92,
+                          "top": 504,
+                          "width": 17,
+                          "height": 17
+                        },
+                        "children": [],
+                        "geometry": "ellipse",
+                        "element": {
+                          "aid": "sh/d4vmtwra",
+                          "id": "4",
+                          "kind": "shape"
+                        }
+                      },
+                      {
+                        "path": "0.1.1.0.1",
+                        "kind": "column",
+                        "requestedSize": {
+                          "width": {
+                            "mode": "fill",
+                            "value": 1
+                          },
+                          "height": {
+                            "mode": "hug"
+                          }
+                        },
+                        "intrinsicSize": {
+                          "width": 394.62,
+                          "height": 50.2
+                        },
+                        "frame": {
+                          "left": 125,
+                          "top": 486,
+                          "width": 622.54,
+                          "height": 52
+                        },
+                        "children": [
+                          {
+                            "path": "0.1.1.0.1.0",
+                            "kind": "text",
+                            "name": "idea-label",
+                            "requestedSize": {
+                              "width": {
+                                "mode": "fill",
+                                "value": 1
+                              },
+                              "height": {
+                                "mode": "hug"
+                              }
+                            },
+                            "intrinsicSize": {
+                              "width": 0,
+                              "height": 24
+                            },
+                            "frame": {
+                              "left": 125,
+                              "top": 486,
+                              "width": 622.54,
+                              "height": 24
+                            },
+                            "snappedFrame": {
+                              "left": 126,
+                              "top": 486,
+                              "width": 622,
+                              "height": 24
+                            },
+                            "children": [],
+                            "text": "Bring intent",
+                            "transform": "none",
+                            "element": {
+                              "aid": "sh/oj2t83it",
+                              "id": "5",
+                              "kind": "shape"
+                            }
+                          },
+                          {
+                            "path": "0.1.1.0.1.1",
+                            "kind": "text",
+                            "name": "idea-body",
+                            "requestedSize": {
+                              "width": {
+                                "mode": "wrap",
+                                "max": 700
+                              },
+                              "height": {
+                                "mode": "hug"
+                              }
+                            },
+                            "intrinsicSize": {
+                              "width": 394.62,
+                              "height": 25.2
+                            },
+                            "frame": {
+                              "left": 125,
+                              "top": 511,
+                              "width": 394.62,
+                              "height": 25.2
+                            },
+                            "snappedFrame": {
+                              "left": 126,
+                              "top": 512,
+                              "width": 394,
+                              "height": 26
+                            },
+                            "children": [],
+                            "text": "Start from a project, not an empty global chat.",
+                            "transform": "none",
+                            "element": {
+                              "aid": "sh/vy90je9c",
+                              "id": "6",
+                              "kind": "shape"
+                            }
+                          }
+                        ],
+                        "padding": {
+                          "top": 0,
+                          "right": 0,
+                          "bottom": 0,
+                          "left": 0
+                        },
+                        "gap": 1,
+                        "effectiveGap": 1,
+                        "justifyOffset": 0,
+                        "align": "start",
+                        "justify": "start",
+                        "contentFrame": {
+                          "left": 125,
+                          "top": 486,
+                          "width": 622.54,
+                          "height": 52
+                        },
+                        "items": [
+                          {
+                            "path": "0.1.1.0.1.0",
+                            "frame": {
+                              "left": 125,
+                              "top": 486,
+                              "width": 622.54,
+                              "height": 24
+                            }
+                          },
+                          {
+                            "path": "0.1.1.0.1.1",
+                            "frame": {
+                              "left": 125,
+                              "top": 511,
+                              "width": 394.62,
+                              "height": 25.2
+                            }
+                          }
+                        ]
+                      }
+                    ],
+                    "padding": {
+                      "top": 0,
+                      "right": 0,
+                      "bottom": 0,
+                      "left": 0
+                    },
+                    "gap": 18,
+                    "effectiveGap": 18,
+                    "justifyOffset": 0,
+                    "align": "center",
+                    "justify": "start",
+                    "contentFrame": {
+                      "left": 90,
+                      "top": 486.7,
+                      "width": 657.54,
+                      "height": 50.2
+                    },
+                    "items": [
+                      {
+                        "path": "0.1.1.0.0",
+                        "frame": {
+                          "left": 90,
+                          "top": 504,
+                          "width": 17,
+                          "height": 17
+                        }
+                      },
+                      {
+                        "path": "0.1.1.0.1",
+                        "frame": {
+                          "left": 125,
+                          "top": 486,
+                          "width": 622.54,
+                          "height": 52
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "path": "0.1.1.1",
+                    "kind": "row",
+                    "name": "idea-Let the runtime work",
+                    "requestedSize": {
+                      "width": {
+                        "mode": "fill",
+                        "value": 1
+                      },
+                      "height": {
+                        "mode": "hug"
+                      }
+                    },
+                    "intrinsicSize": {
+                      "width": 35,
+                      "height": 50.2
+                    },
+                    "frame": {
+                      "left": 90,
+                      "top": 570.9,
+                      "width": 657.54,
+                      "height": 50.2
+                    },
+                    "children": [
+                      {
+                        "path": "0.1.1.1.0",
+                        "kind": "shape",
+                        "name": "dot",
+                        "requestedSize": {
+                          "width": {
+                            "mode": "fixed",
+                            "value": 17
+                          },
+                          "height": {
+                            "mode": "fixed",
+                            "value": 17
+                          }
+                        },
+                        "intrinsicSize": {
+                          "width": 17,
+                          "height": 17
+                        },
+                        "frame": {
+                          "left": 90,
+                          "top": 588,
+                          "width": 17,
+                          "height": 17
+                        },
+                        "snappedFrame": {
+                          "left": 92,
+                          "top": 588,
+                          "width": 17,
+                          "height": 17
+                        },
+                        "children": [],
+                        "geometry": "ellipse",
+                        "element": {
+                          "aid": "sh/6dcbulwv",
+                          "id": "7",
+                          "kind": "shape"
+                        }
+                      },
+                      {
+                        "path": "0.1.1.1.1",
+                        "kind": "column",
+                        "requestedSize": {
+                          "width": {
+                            "mode": "fill",
+                            "value": 1
+                          },
+                          "height": {
+                            "mode": "hug"
+                          }
+                        },
+                        "intrinsicSize": {
+                          "width": 478.2,
+                          "height": 50.2
+                        },
+                        "frame": {
+                          "left": 125,
+                          "top": 570,
+                          "width": 622.54,
+                          "height": 52
+                        },
+                        "children": [
+                          {
+                            "path": "0.1.1.1.1.0",
+                            "kind": "text",
+                            "name": "idea-label",
+                            "requestedSize": {
+                              "width": {
+                                "mode": "fill",
+                                "value": 1
+                              },
+                              "height": {
+                                "mode": "hug"
+                              }
+                            },
+                            "intrinsicSize": {
+                              "width": 0,
+                              "height": 24
+                            },
+                            "frame": {
+                              "left": 125,
+                              "top": 570,
+                              "width": 622.54,
+                              "height": 24
+                            },
+                            "snappedFrame": {
+                              "left": 126,
+                              "top": 570,
+                              "width": 622,
+                              "height": 24
+                            },
+                            "children": [],
+                            "text": "Let the runtime work",
+                            "transform": "none",
+                            "element": {
+                              "aid": "sh/d8v6psfi",
+                              "id": "8",
+                              "kind": "shape"
+                            }
+                          },
+                          {
+                            "path": "0.1.1.1.1.1",
+                            "kind": "text",
+                            "name": "idea-body",
+                            "requestedSize": {
+                              "width": {
+                                "mode": "wrap",
+                                "max": 700
+                              },
+                              "height": {
+                                "mode": "hug"
+                              }
+                            },
+                            "intrinsicSize": {
+                              "width": 478.2,
+                              "height": 25.2
+                            },
+                            "frame": {
+                              "left": 125,
+                              "top": 595,
+                              "width": 478.2,
+                              "height": 25.2
+                            },
+                            "snappedFrame": {
+                              "left": 126,
+                              "top": 596,
+                              "width": 478,
+                              "height": 26
+                            },
+                            "children": [],
+                            "text": "Models, providers, tools, files, and memory stay scoped.",
+                            "transform": "none",
+                            "element": {
+                              "aid": "sh/onyd0z61",
+                              "id": "9",
+                              "kind": "shape"
+                            }
+                          }
+                        ],
+                        "padding": {
+                          "top": 0,
+                          "right": 0,
+                          "bottom": 0,
+                          "left": 0
+                        },
+                        "gap": 1,
+                        "effectiveGap": 1,
+                        "justifyOffset": 0,
+                        "align": "start",
+                        "justify": "start",
+                        "contentFrame": {
+                          "left": 125,
+                          "top": 570,
+                          "width": 622.54,
+                          "height": 52
+                        },
+                        "items": [
+                          {
+                            "path": "0.1.1.1.1.0",
+                            "frame": {
+                              "left": 125,
+                              "top": 570,
+                              "width": 622.54,
+                              "height": 24
+                            }
+                          },
+                          {
+                            "path": "0.1.1.1.1.1",
+                            "frame": {
+                              "left": 125,
+                              "top": 595,
+                              "width": 478.2,
+                              "height": 25.2
+                            }
+                          }
+                        ]
+                      }
+                    ],
+                    "padding": {
+                      "top": 0,
+                      "right": 0,
+                      "bottom": 0,
+                      "left": 0
+                    },
+                    "gap": 18,
+                    "effectiveGap": 18,
+                    "justifyOffset": 0,
+                    "align": "center",
+                    "justify": "start",
+                    "contentFrame": {
+                      "left": 90,
+                      "top": 570.9,
+                      "width": 657.54,
+                      "height": 50.2
+                    },
+                    "items": [
+                      {
+                        "path": "0.1.1.1.0",
+                        "frame": {
+                          "left": 90,
+                          "top": 588,
+                          "width": 17,
+                          "height": 17
+                        }
+                      },
+                      {
+                        "path": "0.1.1.1.1",
+                        "frame": {
+                          "left": 125,
+                          "top": 570,
+                          "width": 622.54,
+                          "height": 52
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "path": "0.1.1.2",
+                    "kind": "row",
+                    "name": "idea-Continue with controls",
+                    "requestedSize": {
+                      "width": {
+                        "mode": "fill",
+                        "value": 1
+                      },
+                      "height": {
+                        "mode": "hug"
+                      }
+                    },
+                    "intrinsicSize": {
+                      "width": 35,
+                      "height": 50.2
+                    },
+                    "frame": {
+                      "left": 90,
+                      "top": 655.1,
+                      "width": 657.54,
+                      "height": 50.2
+                    },
+                    "children": [
+                      {
+                        "path": "0.1.1.2.0",
+                        "kind": "shape",
+                        "name": "dot",
+                        "requestedSize": {
+                          "width": {
+                            "mode": "fixed",
+                            "value": 17
+                          },
+                          "height": {
+                            "mode": "fixed",
+                            "value": 17
+                          }
+                        },
+                        "intrinsicSize": {
+                          "width": 17,
+                          "height": 17
+                        },
+                        "frame": {
+                          "left": 90,
+                          "top": 672,
+                          "width": 17,
+                          "height": 17
+                        },
+                        "snappedFrame": {
+                          "left": 92,
+                          "top": 672,
+                          "width": 17,
+                          "height": 17
+                        },
+                        "children": [],
+                        "geometry": "ellipse",
+                        "element": {
+                          "aid": "sh/epkzupwb",
+                          "id": "10",
+                          "kind": "shape"
+                        }
+                      },
+                      {
+                        "path": "0.1.1.2.1",
+                        "kind": "column",
+                        "requestedSize": {
+                          "width": {
+                            "mode": "fill",
+                            "value": 1
+                          },
+                          "height": {
+                            "mode": "hug"
+                          }
+                        },
+                        "intrinsicSize": {
+                          "width": 436.06,
+                          "height": 50.2
+                        },
+                        "frame": {
+                          "left": 125,
+                          "top": 654,
+                          "width": 622.54,
+                          "height": 52
+                        },
+                        "children": [
+                          {
+                            "path": "0.1.1.2.1.0",
+                            "kind": "text",
+                            "name": "idea-label",
+                            "requestedSize": {
+                              "width": {
+                                "mode": "fill",
+                                "value": 1
+                              },
+                              "height": {
+                                "mode": "hug"
+                              }
+                            },
+                            "intrinsicSize": {
+                              "width": 0,
+                              "height": 24
+                            },
+                            "frame": {
+                              "left": 125,
+                              "top": 654,
+                              "width": 622.54,
+                              "height": 24
+                            },
+                            "snappedFrame": {
+                              "left": 126,
+                              "top": 654,
+                              "width": 622,
+                              "height": 24
+                            },
+                            "children": [],
+                            "text": "Continue with controls",
+                            "transform": "none",
+                            "element": {
+                              "aid": "sh/7adsji5s",
+                              "id": "11",
+                              "kind": "shape"
+                            }
+                          },
+                          {
+                            "path": "0.1.1.2.1.1",
+                            "kind": "text",
+                            "name": "idea-body",
+                            "requestedSize": {
+                              "width": {
+                                "mode": "wrap",
+                                "max": 700
+                              },
+                              "height": {
+                                "mode": "hug"
+                              }
+                            },
+                            "intrinsicSize": {
+                              "width": 436.06,
+                              "height": 25.2
+                            },
+                            "frame": {
+                              "left": 125,
+                              "top": 679,
+                              "width": 436.06,
+                              "height": 25.2
+                            },
+                            "snappedFrame": {
+                              "left": 126,
+                              "top": 680,
+                              "width": 436,
+                              "height": 26
+                            },
+                            "children": [],
+                            "text": "IRB actions let the user steer without re-explaining.",
+                            "transform": "none",
+                            "element": {
+                              "aid": "sh/wval87ed",
+                              "id": "12",
+                              "kind": "shape"
+                            }
+                          }
+                        ],
+                        "padding": {
+                          "top": 0,
+                          "right": 0,
+                          "bottom": 0,
+                          "left": 0
+                        },
+                        "gap": 1,
+                        "effectiveGap": 1,
+                        "justifyOffset": 0,
+                        "align": "start",
+                        "justify": "start",
+                        "contentFrame": {
+                          "left": 125,
+                          "top": 654,
+                          "width": 622.54,
+                          "height": 52
+                        },
+                        "items": [
+                          {
+                            "path": "0.1.1.2.1.0",
+                            "frame": {
+                              "left": 125,
+                              "top": 654,
+                              "width": 622.54,
+                              "height": 24
+                            }
+                          },
+                          {
+                            "path": "0.1.1.2.1.1",
+                            "frame": {
+                              "left": 125,
+                              "top": 679,
+                              "width": 436.06,
+                              "height": 25.2
+                            }
+                          }
+                        ]
+                      }
+                    ],
+                    "padding": {
+                      "top": 0,
+                      "right": 0,
+                      "bottom": 0,
+                      "left": 0
+                    },
+                    "gap": 18,
+                    "effectiveGap": 18,
+                    "justifyOffset": 0,
+                    "align": "center",
+                    "justify": "start",
+                    "contentFrame": {
+                      "left": 90,
+                      "top": 655.1,
+                      "width": 657.54,
+                      "height": 50.2
+                    },
+                    "items": [
+                      {
+                        "path": "0.1.1.2.0",
+                        "frame": {
+                          "left": 90,
+                          "top": 672,
+                          "width": 17,
+                          "height": 17
+                        }
+                      },
+                      {
+                        "path": "0.1.1.2.1",
+                        "frame": {
+                          "left": 125,
+                          "top": 654,
+                          "width": 622.54,
+                          "height": 52
+                        }
+                      }
+                    ]
+                  }
+                ],
+                "padding": {
+                  "top": 0,
+                  "right": 0,
+                  "bottom": 0,
+                  "left": 0
+                },
+                "gap": 34,
+                "effectiveGap": 34,
+                "justifyOffset": 259.1,
+                "align": "start",
+                "justify": "center",
+                "contentFrame": {
+                  "left": 90,
+                  "top": 227.6,
+                  "width": 657.54,
+                  "height": 736.8
+                },
+                "items": [
+                  {
+                    "path": "0.1.1.0",
+                    "frame": {
+                      "left": 90,
+                      "top": 486.7,
+                      "width": 657.54,
+                      "height": 50.2
+                    }
+                  },
+                  {
+                    "path": "0.1.1.1",
+                    "frame": {
+                      "left": 90,
+                      "top": 570.9,
+                      "width": 657.54,
+                      "height": 50.2
+                    }
+                  },
+                  {
+                    "path": "0.1.1.2",
+                    "frame": {
+                      "left": 90,
+                      "top": 655.1,
+                      "width": 657.54,
+                      "height": 50.2
+                    }
+                  }
+                ]
+              },
+              {
+                "path": "0.1.2",
+                "kind": "panel",
+                "name": "screenshot-frame",
+                "requestedSize": {
+                  "width": {
+                    "mode": "fill",
+                    "value": 1
+                  },
+                  "height": {
+                    "mode": "fill",
+                    "value": 1
+                  }
+                },
+                "intrinsicSize": {
+                  "width": 36,
+                  "height": 36
+                },
+                "frame": {
+                  "left": 801.54,
+                  "top": 227.6,
+                  "width": 1028.46,
+                  "height": 736.8
+                },
+                "snappedFrame": {
+                  "left": 801.54,
+                  "top": 227.6,
+                  "width": 1028.46,
+                  "height": 736.8
+                },
+                "children": [
+                  {
+                    "path": "0.1.2.0",
+                    "kind": "image",
+                    "name": "workspace-screenshot",
+                    "requestedSize": {
+                      "width": {
+                        "mode": "fill",
+                        "value": 1
+                      },
+                      "height": {
+                        "mode": "fill",
+                        "value": 1
+                      }
+                    },
+                    "intrinsicSize": {
+                      "width": 0,
+                      "height": 0
+                    },
+                    "frame": {
+                      "left": 819.54,
+                      "top": 245.6,
+                      "width": 992.46,
+                      "height": 700.8
+                    },
+                    "snappedFrame": {
+                      "left": 819.54,
+                      "top": 245.6,
+                      "width": 992.46,
+                      "height": 700.8
+                    },
+                    "children": [],
+                    "source": {
+                      "kind": "dataUrl"
+                    },
+                    "fit": "contain",
+                    "alt": "Forge workspace screenshot",
+                    "element": {
+                      "aid": "im/x0nuxc3y",
+                      "id": "14",
+                      "kind": "image"
+                    }
+                  }
+                ],
+                "padding": {
+                  "top": 18,
+                  "right": 18,
+                  "bottom": 18,
+                  "left": 18
+                },
+                "align": "start",
+                "justify": "start",
+                "contentFrame": {
+                  "left": 819.54,
+                  "top": 245.6,
+                  "width": 992.46,
+                  "height": 700.8
+                },
+                "element": {
+                  "aid": "sh/pg3ex0nu",
+                  "id": "13",
+                  "kind": "shape"
+                }
+              },
+              {
+                "path": "0.1.3",
+                "kind": "text",
+                "name": "source-rail",
+                "requestedSize": {
+                  "width": {
+                    "mode": "fill",
+                    "value": 1
+                  },
+                  "height": {
+                    "mode": "hug"
+                  }
+                },
+                "intrinsicSize": {
+                  "width": 0,
+                  "height": 15.6
+                },
+                "frame": {
+                  "left": 90,
+                  "top": 994.4,
+                  "width": 657.54,
+                  "height": 15.6
+                },
+                "snappedFrame": {
+                  "left": 90,
+                  "top": 994,
+                  "width": 658,
+                  "height": 16
+                },
+                "children": [],
+                "text": "Source: local Forge workspace screenshot and GLANCE.md frontend architecture.",
+                "transform": "none",
+                "element": {
+                  "aid": "sh/7mp0bi9s",
+                  "id": "15",
+                  "kind": "shape"
+                }
+              }
+            ],
+            "padding": {
+              "top": 70,
+              "right": 90,
+              "bottom": 70,
+              "left": 90
+            },
+            "columnGap": 54,
+            "rowGap": 30,
+            "alignItems": "stretch",
+            "justifyItems": "stretch",
+            "contentFrame": {
+              "left": 90,
+              "top": 70,
+              "width": 1740,
+              "height": 940
+            },
+            "columns": [
+              {
+                "mode": "fr",
+                "value": 0.78
+              },
+              {
+                "mode": "fr",
+                "value": 1.22
+              }
+            ],
+            "rows": [
+              "auto",
+              {
+                "mode": "fr",
+                "value": 1
+              },
+              "auto"
+            ],
+            "autoRows": "auto",
+            "resolvedRows": [
+              "auto",
+              {
+                "mode": "fr",
+                "value": 1
+              },
+              "auto"
+            ],
+            "columnSizes": [
+              657.54,
+              1028.46
+            ],
+            "rowSizes": [
+              127.6,
+              736.8,
+              15.6
+            ],
+            "cells": [
+              {
+                "path": "0.1.0",
+                "column": 0,
+                "row": 0,
+                "columnSpan": 2,
+                "rowSpan": 1,
+                "cellFrame": {
+                  "left": 90,
+                  "top": 70,
+                  "width": 1740,
+                  "height": 127.6
+                }
+              },
+              {
+                "path": "0.1.1",
+                "column": 0,
+                "row": 1,
+                "columnSpan": 1,
+                "rowSpan": 1,
+                "cellFrame": {
+                  "left": 90,
+                  "top": 227.6,
+                  "width": 657.54,
+                  "height": 736.8
+                }
+              },
+              {
+                "path": "0.1.2",
+                "column": 1,
+                "row": 1,
+                "columnSpan": 1,
+                "rowSpan": 1,
+                "cellFrame": {
+                  "left": 801.54,
+                  "top": 227.6,
+                  "width": 1028.46,
+                  "height": 736.8
+                }
+              },
+              {
+                "path": "0.1.3",
+                "column": 0,
+                "row": 2,
+                "columnSpan": 1,
+                "rowSpan": 1,
+                "cellFrame": {
+                  "left": 90,
+                  "top": 994.4,
+                  "width": 657.54,
+                  "height": 15.6
+                }
+              }
+            ]
+          }
+        ],
+        "padding": {
+          "top": 0,
+          "right": 0,
+          "bottom": 0,
+          "left": 0
+        },
+        "alignItems": "stretch",
+        "justifyItems": "stretch",
+        "contentFrame": {
+          "left": 0,
+          "top": 0,
+          "width": 1920,
+          "height": 1080
+        },
+        "items": [
+          {
+            "path": "0.0",
+            "frame": {
+              "left": 0,
+              "top": 0,
+              "width": 1920,
+              "height": 1080
+            }
+          },
+          {
+            "path": "0.1",
+            "frame": {
+              "left": 0,
+              "top": 0,
+              "width": 1920,
+              "height": 1080
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

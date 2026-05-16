@@ -23,6 +23,69 @@ def _is_truthy_env(name: str) -> bool:
     return token in {"1", "true", "yes", "on"}
 
 
+TRUSTED_DEV_EXECUTION_ENV = "JULIA_TRUSTED_DEV_EXECUTION"
+LEGACY_UNSAFE_SANDBOX_ENV = "JULIA_ENABLE_UNSAFE_LOCAL_SANDBOX"
+TRUSTED_DEV_DISABLE_ENV = "JULIA_DISABLE_TRUSTED_DEV_EXECUTION"
+
+
+def local_execution_profile_status(
+    *,
+    network_enabled: bool | None = None,
+) -> Dict[str, Any]:
+    """Return the active local execution profile without exposing secrets."""
+
+    trusted_flag = _is_truthy_env(TRUSTED_DEV_EXECUTION_ENV)
+    legacy_flag = _is_truthy_env(LEGACY_UNSAFE_SANDBOX_ENV)
+    disabled_flag = _is_truthy_env(TRUSTED_DEV_DISABLE_ENV)
+    enabled = bool((trusted_flag or legacy_flag) and not disabled_flag)
+    source_flags: List[str] = []
+    if trusted_flag:
+        source_flags.append(TRUSTED_DEV_EXECUTION_ENV)
+    if legacy_flag:
+        source_flags.append(LEGACY_UNSAFE_SANDBOX_ENV)
+
+    if disabled_flag:
+        status = "paused"
+        blocked_reason = (
+            "Trusted dev local execution is paused by "
+            f"{TRUSTED_DEV_DISABLE_ENV}=1."
+        )
+    elif enabled:
+        status = "active"
+        blocked_reason = ""
+    else:
+        status = "disabled"
+        blocked_reason = (
+            "Local script execution is disabled by default because it is not "
+            "OS-isolated. Start the trusted dev profile with "
+            f"{TRUSTED_DEV_EXECUTION_ENV}=1 in a trusted local environment."
+        )
+
+    return {
+        "schema": "forge_execution_profile_v1",
+        "profile_id": "trusted_dev" if enabled else "local_execution_disabled",
+        "status": status,
+        "enabled": enabled,
+        "trusted_dev": enabled,
+        "os_isolated": False,
+        "source_flags": source_flags,
+        "network_enabled": bool(network_enabled) if network_enabled is not None else False,
+        "local_script_execution": {
+            "available": enabled,
+            "blocked_reason": blocked_reason,
+        },
+        "dynamic_handler_execution": {
+            "available": enabled,
+            "blocked_reason": blocked_reason,
+        },
+        "controls": {
+            "enable_env": TRUSTED_DEV_EXECUTION_ENV,
+            "legacy_enable_env": LEGACY_UNSAFE_SANDBOX_ENV,
+            "pause_or_kill_env": TRUSTED_DEV_DISABLE_ENV,
+        },
+    }
+
+
 RESULT_PREFIX = "JULIA_RESULT:"
 LEGACY_RESULT_PREFIX = "VFORGE_RESULT:"
 logger = logging.getLogger(__name__)
@@ -88,6 +151,7 @@ class SandboxManager:
         env: Optional[Dict[str, str]] = None,
         network_enabled: Optional[bool] = None,
         compute: Optional[Dict[str, Any]] = None,
+        inherit_env: bool = True,
     ) -> ExecutionResult:
         """Run code in an isolated subprocess and return structured execution output."""
         started = time.perf_counter()
@@ -116,20 +180,20 @@ class SandboxManager:
                 result=None,
             )
 
-        if not _is_truthy_env("JULIA_ENABLE_UNSAFE_LOCAL_SANDBOX"):
+        profile_status = local_execution_profile_status()
+        if not profile_status["enabled"]:
             return ExecutionResult(
                 stdout="",
-                stderr=(
-                    "Local script execution is disabled by default because it is not "
-                    "OS-isolated. Set JULIA_ENABLE_UNSAFE_LOCAL_SANDBOX=1 only in "
-                    "trusted environments."
-                ),
+                stderr=profile_status["local_script_execution"]["blocked_reason"],
                 exit_code=126,
                 timed_out=False,
                 duration_seconds=0.0,
                 language=lang,
                 result=None,
-                metadata={"execution_disabled": True},
+                metadata={
+                    "execution_disabled": True,
+                    "execution_profile": profile_status,
+                },
             )
 
         run_dir = Path(tempfile.mkdtemp(prefix="run_", dir=self.root_dir)).resolve()
@@ -154,9 +218,33 @@ class SandboxManager:
             "max_memory_mb": max_memory,
             "network_enabled": bool(network_on),
             "allowed_paths": [str(path) for path in allowed],
+            "execution_profile": local_execution_profile_status(
+                network_enabled=network_on
+            ),
         }
 
-        child_env = dict(os.environ)
+        if inherit_env:
+            child_env = dict(os.environ)
+        else:
+            preserved_keys = {
+                "COMSPEC",
+                "HOME",
+                "HOMEDRIVE",
+                "HOMEPATH",
+                "LANG",
+                "PATH",
+                "PATHEXT",
+                "SYSTEMROOT",
+                "TEMP",
+                "TMP",
+                "USERPROFILE",
+                "WINDIR",
+            }
+            child_env = {
+                key: value
+                for key, value in os.environ.items()
+                if key.upper() in preserved_keys
+            }
         child_env.update({str(k): str(v) for k, v in dict(env or {}).items()})
         child_env["PYTHONIOENCODING"] = "utf-8"
         child_env["JULIA_NO_NETWORK"] = "0" if network_on else "1"
@@ -291,8 +379,10 @@ class SandboxManager:
         return f"""import base64
 import builtins
 import json
+import os
 import pathlib
 import socket
+import subprocess
 import traceback
 
 RESULT_PREFIX = {RESULT_PREFIX!r}
@@ -315,6 +405,16 @@ def _is_allowed(path_obj):
 
 
 _real_open = builtins.open
+_real_os_open = os.open
+_real_os_remove = os.remove
+_real_os_unlink = os.unlink
+_real_os_rename = os.rename
+_real_os_replace = os.replace
+_real_os_mkdir = os.mkdir
+_real_os_makedirs = os.makedirs
+_real_os_rmdir = os.rmdir
+_real_os_removedirs = os.removedirs
+_real_os_chdir = os.chdir
 
 
 def _guarded_open(file, *args, **kwargs):
@@ -333,6 +433,98 @@ def _guarded_open(file, *args, **kwargs):
 
 
 builtins.open = _guarded_open
+
+
+def _guarded_path(value):
+    target = _resolve_path(value)
+    if not _is_allowed(target):
+        raise PermissionError(f"Sandbox filesystem restriction: {{target}}")
+    return target
+
+
+def _patch_os_filesystem():
+    def _open(path, flags, mode=0o777, *, dir_fd=None):
+        if dir_fd is not None:
+            raise PermissionError("Sandbox filesystem restriction: dir_fd is not allowed")
+        return _real_os_open(_guarded_path(path), flags, mode)
+
+    def _remove(path, *, dir_fd=None):
+        if dir_fd is not None:
+            raise PermissionError("Sandbox filesystem restriction: dir_fd is not allowed")
+        return _real_os_remove(_guarded_path(path))
+
+    def _unlink(path, *, dir_fd=None):
+        if dir_fd is not None:
+            raise PermissionError("Sandbox filesystem restriction: dir_fd is not allowed")
+        return _real_os_unlink(_guarded_path(path))
+
+    def _rename(src, dst, *, src_dir_fd=None, dst_dir_fd=None):
+        if src_dir_fd is not None or dst_dir_fd is not None:
+            raise PermissionError("Sandbox filesystem restriction: dir_fd is not allowed")
+        return _real_os_rename(_guarded_path(src), _guarded_path(dst))
+
+    def _replace(src, dst, *, src_dir_fd=None, dst_dir_fd=None):
+        if src_dir_fd is not None or dst_dir_fd is not None:
+            raise PermissionError("Sandbox filesystem restriction: dir_fd is not allowed")
+        return _real_os_replace(_guarded_path(src), _guarded_path(dst))
+
+    def _mkdir(path, mode=0o777, *, dir_fd=None):
+        if dir_fd is not None:
+            raise PermissionError("Sandbox filesystem restriction: dir_fd is not allowed")
+        return _real_os_mkdir(_guarded_path(path), mode)
+
+    def _makedirs(name, mode=0o777, exist_ok=False):
+        return _real_os_makedirs(_guarded_path(name), mode=mode, exist_ok=exist_ok)
+
+    def _rmdir(path, *, dir_fd=None):
+        if dir_fd is not None:
+            raise PermissionError("Sandbox filesystem restriction: dir_fd is not allowed")
+        return _real_os_rmdir(_guarded_path(path))
+
+    def _removedirs(name):
+        return _real_os_removedirs(_guarded_path(name))
+
+    def _chdir(path):
+        return _real_os_chdir(_guarded_path(path))
+
+    os.open = _open
+    os.remove = _remove
+    os.unlink = _unlink
+    os.rename = _rename
+    os.replace = _replace
+    os.mkdir = _mkdir
+    os.makedirs = _makedirs
+    os.rmdir = _rmdir
+    os.removedirs = _removedirs
+    os.chdir = _chdir
+
+
+def _patch_process_execution():
+    def _blocked(*_args, **_kwargs):
+        raise PermissionError("Sandbox process execution disabled")
+
+    os.system = _blocked
+    os.popen = _blocked
+    if hasattr(os, "startfile"):
+        os.startfile = _blocked
+    for name in (
+        "spawnl",
+        "spawnle",
+        "spawnlp",
+        "spawnlpe",
+        "spawnv",
+        "spawnve",
+        "spawnvp",
+        "spawnvpe",
+    ):
+        if hasattr(os, name):
+            setattr(os, name, _blocked)
+
+    subprocess.Popen = _blocked
+    subprocess.call = _blocked
+    subprocess.check_call = _blocked
+    subprocess.check_output = _blocked
+    subprocess.run = _blocked
 
 
 def _patch_pathlib():
@@ -381,6 +573,8 @@ def _patch_network():
 
 
 _patch_pathlib()
+_patch_os_filesystem()
+_patch_process_execution()
 _patch_network()
 
 payload = base64.b64decode({encoded!r}).decode("utf-8")

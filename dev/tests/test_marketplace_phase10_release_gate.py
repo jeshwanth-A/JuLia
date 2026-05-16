@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+from threading import RLock
 import uuid
 
 import pytest
@@ -10,12 +11,15 @@ from dev.backend.adapters.stripe_adapter import construct_stripe_event
 from dev.backend.main import app
 from dev.backend.services import auth_service as auth_module
 from dev.backend.services import billing_service as billing_module
+from dev.backend.services import plugin_service as plugin_module
 from dev.backend.services.billing_service import BillingService, validate_billing_guardrails
 from dev.backend.services.container import clear_service_container
 from dev.backend.services.persistence_service import (
     PersistenceService,
     clear_local_persistence_state,
 )
+from dev.backend.services.plugin_service import PluginService
+from system.packages.plugin_manifest import validate_plugin_entry_path
 
 
 client = TestClient(app)
@@ -133,6 +137,123 @@ def _submit_listing(headers: dict[str, str], plugin_id: str) -> str:
     submission_id = str(submitted.json()["submission"]["id"]).strip()
     assert submission_id
     return submission_id
+
+
+def test_marketplace_rejects_unsafe_package_delivery_urls() -> None:
+    seller_headers, _seller_id = _auth_context(
+        "phase10-delivery-url",
+        "Phase 10 Delivery Seller",
+    )
+    plugin_id = f"phase10-delivery-{uuid.uuid4().hex[:8]}"
+
+    unsafe_create = client.post(
+        "/api/seller/listings",
+        headers=seller_headers,
+        json={
+            "id": f"{plugin_id}-bad",
+            "name": "Unsafe Delivery Package",
+            "description": "Attempts to persist an executable delivery URL.",
+            "type": "tool",
+            "version": "0.1.0",
+            "entry": "main.py",
+            "download_url": "javascript:alert(document.domain)",
+        },
+    )
+    assert unsafe_create.status_code == 400, unsafe_create.text
+    assert "http or https URL" in unsafe_create.text
+
+    created = client.post(
+        "/api/seller/listings",
+        headers=seller_headers,
+        json={
+            "id": plugin_id,
+            "name": "Safe Delivery Package",
+            "description": "Uses a safe external delivery URL.",
+            "type": "tool",
+            "version": "0.1.0",
+            "entry": "main.py",
+            "download_url": "https://packages.example.com/safe.zip",
+        },
+    )
+    assert created.status_code == 200, created.text
+    assert created.json()["package"]["download_url"] == "https://packages.example.com/safe.zip"
+
+    unsafe_update = client.patch(
+        f"/api/seller/listings/{plugin_id}",
+        headers=seller_headers,
+        json={"download_url": "data:text/html,<script>alert(1)</script>"},
+    )
+    assert unsafe_update.status_code == 400, unsafe_update.text
+    assert "http or https URL" in unsafe_update.text
+
+    unsafe_version = client.post(
+        f"/api/seller/listings/{plugin_id}/versions",
+        headers=seller_headers,
+        json={
+            "version": "0.1.1",
+            "download_url": "file:///tmp/package.zip",
+        },
+    )
+    assert unsafe_version.status_code == 400, unsafe_version.text
+    assert "http or https URL" in unsafe_version.text
+
+    cleared = client.patch(
+        f"/api/seller/listings/{plugin_id}",
+        headers=seller_headers,
+        json={"download_url": ""},
+    )
+    assert cleared.status_code == 200, cleared.text
+    assert cleared.json()["package"]["download_url"] == ""
+
+
+def test_phase10_package_upload_rejects_traversing_entry(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path,
+) -> None:
+    available_root = tmp_path / "packages" / "available"
+    outside_entry = tmp_path / "packages" / "installed" / "base-providers" / "main.py"
+
+    class _Runtime:
+        def __init__(self) -> None:
+            self.lock = RLock()
+            self.packages_available_root = available_root
+
+    runtime = _Runtime()
+    monkeypatch.setattr(plugin_module, "get_runtime", lambda: runtime)
+
+    with pytest.raises(ValueError, match="entry"):
+        PluginService().upload_plugin(
+            "seller-entry-scope",
+            {
+                "id": "phase10-entry-scope",
+                "name": "Entry Scope Package",
+                "description": "Rejects an entry path outside the package directory.",
+                "type": "tool",
+                "version": "0.1.0",
+                "entry": "../../installed/base-providers/main.py",
+                "download_url": "https://packages.example.com/safe.zip",
+            },
+        )
+
+    assert not outside_entry.exists()
+    assert not (available_root / "phase10-entry-scope").exists()
+
+
+@pytest.mark.parametrize(
+    "entry",
+    [
+        "../main.py",
+        "nested/../main.py",
+        "/tmp/main.py",
+        "C:/tmp/main.py",
+        "nested//main.py",
+        "nested/./main.py",
+        "nested/",
+    ],
+)
+def test_phase10_package_manifest_rejects_unsafe_entry_segments(entry: str) -> None:
+    with pytest.raises(ValueError, match="inside the plugin directory"):
+        validate_plugin_entry_path(entry)
 
 
 def _approve_submission(

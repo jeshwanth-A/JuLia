@@ -1,0 +1,56 @@
+- generic [ref=e1]:
+  - navigation "Skip links":
+    - link "Skip to main content" [ref=e2] [cursor=pointer]:
+      - /url: "#main-content"
+    - link "Skip to chat" [ref=e3] [cursor=pointer]:
+      - /url: "#workspace-chat"
+  - generic [ref=e9]:
+    - tablist "Workspace panels" [ref=e10]:
+      - tab "Workspace" [ref=e11] [cursor=pointer]:
+        - img [ref=e12]
+        - generic [ref=e14]: Workspace
+      - tab "Chat" [selected] [ref=e15] [cursor=pointer]:
+        - img [ref=e16]
+        - generic [ref=e18]: Chat
+      - tab "Context" [ref=e19] [cursor=pointer]:
+        - img [ref=e20]
+        - generic [ref=e22]: Context
+    - region "chat panel" [ref=e502]:
+      - generic [ref=e504]:
+        - status [ref=e506]:
+          - paragraph [ref=e507]: Workspace ready
+          - heading "No response in this project yet" [level=2] [ref=e508]
+          - paragraph [ref=e509]: Send the first request to start a session. Forge will keep the response, files, and follow-ups tied to this project.
+          - generic "What this project keeps" [ref=e510]:
+            - generic [ref=e511]: Project session
+            - generic [ref=e512]: Files
+            - generic [ref=e513]: Follow-ups
+          - button "Open Files" [ref=e514] [cursor=pointer]:
+            - img [ref=e515]
+            - generic [ref=e519]: Open Files
+        - generic [ref=e522]:
+          - generic [ref=e524]:
+            - button [ref=e526] [cursor=pointer]: Build
+            - generic [ref=e527]:
+              - generic [ref=e528]: Model
+              - generic "workspace-query-input-model" [ref=e529]:
+                - button "workspace-query-input-model" [ref=e530] [cursor=pointer]:
+                  - generic [ref=e531]: gpt-5 · OpenAI · Tools (default)
+                  - img [ref=e533]
+            - generic "workspace-query-input-thinking-level" [ref=e536]:
+              - button "workspace-query-input-thinking-level" [ref=e537] [cursor=pointer]:
+                - generic [ref=e538]: medium (default)
+                - img [ref=e540]
+          - generic [ref=e542]:
+            - generic [ref=e543]:
+              - button "Attach file" [ref=e544] [cursor=pointer]:
+                - img [ref=e545]
+              - button "Open drawing tool" [ref=e546] [cursor=pointer]:
+                - img [ref=e547]
+            - textbox "Agent query input" [active] [ref=e550]:
+              - /placeholder: "Tab mode - / commands - @ files - # tools"
+            - generic [ref=e551]:
+              - button "Options" [ref=e552] [cursor=pointer]
+              - button "Send query" [disabled] [ref=e553]:
+                - generic [ref=e554]: "->"
+  - alert [ref=e74]

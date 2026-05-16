@@ -13,8 +13,14 @@ def test_get_set_with_defaults(tmp_path) -> None:
     assert defaults["security"]["email_otp_on_login"] is False
     assert defaults["security"]["signup_email_otp_required"] is True
     assert defaults["plugin"]["tools"]["max_iterations"] == 5
+    assert defaults["plugin"]["tools"]["capability_selection"] == [
+        "use_existing_tools",
+        "create_tools",
+    ]
     assert defaults["plugin"]["router"]["active_model"] == "gpt-5"
     assert defaults["plugin"]["router"]["presets"]["reasoning"] == "gpt-5"
+    assert defaults["plugin"]["loop"]["control_policy"] == "forge_chooses"
+    assert defaults["plugin"]["loop"]["continuation_mode"] == "reply_once"
 
     registry.set("plugin.tools.max_iterations", 7)
     assert registry.get("plugin.tools.max_iterations") == 7
@@ -27,13 +33,90 @@ def test_normalization_clamps_out_of_range_values(tmp_path) -> None:
         {
             "core.font_size": 999,
             "plugin.tools.max_iterations": 0,
+            "plugin.tools.execution_mode": "local_files",
             "plugin.router.mode": "unexpected",
+            "plugin.loop.query_mode": "user_choose",
         },
     )
 
     assert normalized["core"]["font_size"] == 30
     assert normalized["plugin"]["tools"]["max_iterations"] == 1
+    assert normalized["plugin"]["tools"]["capability_selection"] == [
+        "use_existing_tools"
+    ]
+    assert "execution_mode" not in normalized["plugin"]["tools"]
     assert normalized["plugin"]["router"]["mode"] == "manual"
+    assert normalized["plugin"]["loop"]["control_policy"] == "i_choose"
+    assert "query_mode" not in normalized["plugin"]["loop"]
+
+
+def test_empty_capability_selection_is_valid_text_only_mode(tmp_path) -> None:
+    registry = SettingsRegistry(path=tmp_path / "settings.json")
+    normalized = registry.apply_overrides(
+        registry.default_payload(),
+        {
+            "plugin.tools.capability_selection": [],
+        },
+    )
+
+    assert normalized["plugin"]["tools"]["capability_selection"] == []
+
+
+def test_compaction_options_drive_agent_memory_legacy_settings(tmp_path) -> None:
+    registry = SettingsRegistry(path=tmp_path / "settings.json")
+    normalized = registry.apply_overrides(
+        registry.default_payload(),
+        {
+            "plugin.tools.compaction.auto": False,
+            "plugin.tools.summarize_memory": True,
+            "plugin.memory.window_size": 12,
+        },
+    )
+
+    assert normalized["plugin"]["tools"]["summarize_memory"] is False
+    assert normalized["plugin"]["memory"]["strategy"] == "sliding_window"
+
+    legacy = registry.to_legacy(normalized)
+    assert legacy["agent_summarize_memory"] is False
+    assert legacy["max_history_messages"] == 12
+
+    normalized = registry.apply_overrides(
+        registry.default_payload(),
+        {
+            "plugin.tools.compaction.auto": True,
+            "plugin.tools.summarize_memory": True,
+            "plugin.memory.window_size": 18,
+        },
+    )
+
+    legacy = registry.to_legacy(normalized)
+    assert legacy["agent_summarize_memory"] is True
+    assert legacy["max_history_messages"] == 18
+
+
+def test_generic_provider_settings_are_preserved_and_normalized(tmp_path) -> None:
+    registry = SettingsRegistry(path=tmp_path / "settings.json")
+    normalized = registry.apply_overrides(
+        registry.default_payload(),
+        {
+            "plugin.providers.active": ["groq", "google"],
+            "plugin.providers.groq.api_key": " groq-key ",
+            "plugin.providers.groq.base_url": " https://example.invalid/openai/v1 ",
+            "plugin.providers.google.api_key": "google-key",
+        },
+    )
+
+    providers = normalized["plugin"]["providers"]
+    assert providers["active"] == ["groq"]
+    assert providers["groq"]["api_key"] == "groq-key"
+    assert providers["groq"]["base_url"] == "https://example.invalid/openai/v1"
+    assert "google" not in providers
+    for provider_id in ("mistral", "openrouter", "xai", "together"):
+        assert providers[provider_id] == {"api_key": "", "base_url": ""}
+
+    legacy = registry.to_legacy(normalized)
+    assert legacy["groq_api_key"] == "groq-key"
+    assert legacy["groq_base_url"] == "https://example.invalid/openai/v1"
 
 
 def test_task_routing_headings_default_and_normalize(tmp_path) -> None:
@@ -48,7 +131,11 @@ def test_task_routing_headings_default_and_normalize(tmp_path) -> None:
         registry.default_payload(),
         {
             "plugin.loop.routing_headings": [
-                {"name": "Frontend", "default_model": "openai/gpt-5"},
+                {
+                    "name": "Frontend",
+                    "default_model": "openai/gpt-5",
+                    "guidance": "Focus on workspace UX.",
+                },
                 {"name": "frontend", "default_model": "openai/gpt-5-mini"},
                 {"name": "Backend", "default_model": ""},
                 {"name": "", "default_model": "openai/gpt-5"},
@@ -57,7 +144,11 @@ def test_task_routing_headings_default_and_normalize(tmp_path) -> None:
     )
 
     assert normalized["plugin"]["loop"]["routing_headings"] == [
-        {"name": "Frontend", "default_model": "openai/gpt-5"},
+        {
+            "name": "Frontend",
+            "default_model": "openai/gpt-5",
+            "guidance": "Focus on workspace UX.",
+        },
         {"name": "Backend", "default_model": "openai/gpt-5"},
     ]
 

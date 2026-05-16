@@ -2,6 +2,7 @@ import fs from "fs/promises"
 import path from "path"
 import os from "os"
 import { fileURLToPath } from "url"
+import { Context } from "../util/context"
 import { Filesystem } from "../util/filesystem"
 
 const app = "opencode"
@@ -21,18 +22,39 @@ function xdgPath(envKey: string, fallbackParts: string[]) {
   return path.join(Global.Path.home, ...fallbackParts)
 }
 
-const data = localProfileAvailable
+const defaultData = localProfileAvailable
   ? path.join(localProfileRoot, "state", app)
   : path.join(xdgPath("XDG_DATA_HOME", [".local", "share"]), app)
-const cache = localProfileAvailable
+const defaultCache = localProfileAvailable
   ? path.join(localProfileRoot, "cache", app)
   : path.join(xdgPath("XDG_CACHE_HOME", [".cache"]), app)
-const config = localProfileAvailable
+const defaultConfig = localProfileAvailable
   ? path.join(localProfileRoot, "settings", app)
   : path.join(xdgPath("XDG_CONFIG_HOME", [".config"]), app)
-const state = localProfileAvailable
+const defaultState = localProfileAvailable
   ? path.join(localProfileRoot, "state", app)
   : path.join(xdgPath("XDG_STATE_HOME", [".local", "state"]), app)
+const profileRootContext = Context.create<string>("global.profileRoot")
+
+function currentProfileRoot() {
+  try {
+    const root = profileRootContext.use().trim()
+    return root || undefined
+  } catch (e) {
+    if (e instanceof Context.NotFound) return undefined
+    throw e
+  }
+}
+
+async function ensureProfileRoot(root: string) {
+  await Promise.all([
+    fs.mkdir(path.join(root, "state", app), { recursive: true }),
+    fs.mkdir(path.join(root, "settings", app), { recursive: true }),
+    fs.mkdir(path.join(root, "cache", app), { recursive: true }),
+    fs.mkdir(path.join(root, "state", app, "log"), { recursive: true }),
+    fs.mkdir(path.join(root, "state", app, "bin"), { recursive: true }),
+  ])
+}
 
 export namespace Global {
   export const Path = {
@@ -40,12 +62,40 @@ export namespace Global {
     get home() {
       return process.env.OPENCODE_TEST_HOME || os.homedir()
     },
-    data,
-    bin: path.join(data, "bin"),
-    log: path.join(data, "log"),
-    cache,
-    config,
-    state,
+    get data() {
+      const root = currentProfileRoot()
+      return root ? path.join(root, "state", app) : defaultData
+    },
+    get bin() {
+      return path.join(Global.Path.data, "bin")
+    },
+    get log() {
+      return path.join(Global.Path.data, "log")
+    },
+    get cache() {
+      const root = currentProfileRoot()
+      return root ? path.join(root, "cache", app) : defaultCache
+    },
+    get config() {
+      const root = currentProfileRoot()
+      return root ? path.join(root, "settings", app) : defaultConfig
+    },
+    get state() {
+      const root = currentProfileRoot()
+      return root ? path.join(root, "state", app) : defaultState
+    },
+  }
+
+  export namespace Profile {
+    export function current() {
+      return currentProfileRoot()
+    }
+
+    export async function provide<R>(root: string, fn: () => R | Promise<R>): Promise<R> {
+      const resolved = path.resolve(root)
+      await ensureProfileRoot(resolved)
+      return profileRootContext.provide(resolved, fn)
+    }
   }
 }
 

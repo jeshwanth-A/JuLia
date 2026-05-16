@@ -1,5 +1,6 @@
 import { BusEvent } from "@/bus/bus-event"
 import { Bus } from "@/bus"
+import path from "path"
 import { Log } from "../util/log"
 import { describeRoute, generateSpecs, validator, resolver, openAPIRouteHandler } from "hono-openapi"
 import { Hono } from "hono"
@@ -55,6 +56,22 @@ export namespace Server {
   }
 
   const app = new Hono()
+  function decodeRequestPath(raw: string) {
+    try {
+      return decodeURIComponent(raw)
+    } catch {
+      return raw
+    }
+  }
+
+  function deriveProfileRootFromDirectory(raw: string) {
+    const directory = decodeRequestPath(raw || "").trim()
+    if (!directory) return ""
+    const resolved = path.resolve(directory)
+    if (path.basename(resolved) !== "state") return ""
+    return path.dirname(resolved)
+  }
+
   export const App: () => Hono = lazy(
     () =>
       // TODO: Break server.ts into smaller route files to fix type inference
@@ -129,6 +146,17 @@ export namespace Server {
             },
           }),
         )
+        .use(async (c, next) => {
+          const rawProfileRoot = c.req.header("x-opencode-profile-root") || ""
+          let profileRoot = decodeRequestPath(rawProfileRoot).trim()
+          if (!profileRoot) {
+            profileRoot = deriveProfileRootFromDirectory(
+              c.req.query("directory") || c.req.header("x-opencode-directory") || "",
+            )
+          }
+          if (!profileRoot) return next()
+          return Global.Profile.provide(profileRoot, () => next())
+        })
         .route("/global", GlobalRoutes())
         .put(
           "/auth/:providerID",
@@ -225,13 +253,7 @@ export namespace Server {
         .use(async (c, next) => {
           if (c.req.path === "/log") return next()
           const raw = c.req.query("directory") || c.req.header("x-opencode-directory") || process.cwd()
-          const directory = (() => {
-            try {
-              return decodeURIComponent(raw)
-            } catch {
-              return raw
-            }
-          })()
+          const directory = decodeRequestPath(raw)
           return Instance.provide({
             directory,
             init: InstanceBootstrap,

@@ -1,11 +1,13 @@
 "use client";
 
 import type { SettingsPayload } from "@/lib/api";
+import { SearchableDropdown, type DropdownOption } from "@/components/ui/SearchableDropdown";
 import {
   type OpenCodeProviderAuthMethod,
   type OpenCodeProviderDirectoryItem,
 } from "@/hooks/OpenCodeProvider";
-import { JULIA_RUNTIME_COPY } from "@/lib/juliaRuntime";
+import { formatModelLabelWithToolCapability, formatProviderLabel, JULIA_RUNTIME_COPY } from "@/lib/juliaRuntime";
+import { Plus, X } from "lucide-react";
 
 import { getAtPath } from "./settingsUtils";
 import type {
@@ -18,12 +20,44 @@ import type {
 interface CompactionSettingsSectionProps {
   settings: SettingsPayload;
   onUpdateValue: (path: string, value: unknown) => void;
+  compact?: boolean;
 }
 
 export function CompactionSettingsSection({
   settings,
   onUpdateValue,
+  compact = false,
 }: CompactionSettingsSectionProps) {
+  const autoSummarize =
+    getAtPath(settings, "plugin.tools.compaction.auto") !== false &&
+    getAtPath(settings, "plugin.tools.summarize_memory") !== false;
+
+  const updateAutoSummarize = (enabled: boolean) => {
+    onUpdateValue("plugin.tools.compaction.auto", enabled);
+    onUpdateValue("plugin.tools.summarize_memory", enabled);
+    onUpdateValue("plugin.memory.strategy", enabled ? "summarized" : "sliding_window");
+  };
+
+  const content = (
+    <div className="route-grid-2">
+      <label className="route-field">
+        <span className="route-label">Auto summarize old context</span>
+        <select
+          className="route-select"
+          onChange={(event) => updateAutoSummarize(event.target.value === "true")}
+          value={String(autoSummarize)}
+        >
+          <option value="true">enabled</option>
+          <option value="false">disabled</option>
+        </select>
+      </label>
+    </div>
+  );
+
+  if (compact) {
+    return content;
+  }
+
   return (
     <section className="route-card">
       <div
@@ -36,29 +70,7 @@ export function CompactionSettingsSection({
         </div>
       </div>
       <div className="route-stack" style={{ marginTop: 16 }}>
-        <div className="route-grid-2">
-          <label className="route-field">
-            <span className="route-label">Auto compaction</span>
-            <select
-              className="route-select"
-              onChange={(event) => onUpdateValue("plugin.tools.compaction.auto", event.target.value === "true")}
-              value={String(Boolean(getAtPath(settings, "plugin.tools.compaction.auto")))}
-            >
-              <option value="true">enabled</option>
-              <option value="false">disabled</option>
-            </select>
-          </label>
-          <label className="route-field" style={{ gridColumn: "1 / -1" }}>
-            <span className="route-label">Reserved tokens</span>
-            <input
-              className="route-input"
-              min={0}
-              onChange={(event) => onUpdateValue("plugin.tools.compaction.reserved", Number(event.target.value || "0"))}
-              type="number"
-              value={String(Number(getAtPath(settings, "plugin.tools.compaction.reserved") ?? 2048))}
-            />
-          </label>
-        </div>
+        {content}
       </div>
     </section>
   );
@@ -69,6 +81,28 @@ export interface ProviderWithStatus {
   connected: boolean;
   detail: string;
   manageable: boolean;
+}
+
+function buildProviderOptions(providers: OpenCodeProviderDirectoryItem[]): DropdownOption[] {
+  if (providers.length === 0) {
+    return [{ label: "No Forge chat providers available", value: "", disabled: true }];
+  }
+  return providers.map((provider) => ({
+    label: `${provider.name} (${formatProviderLabel(provider.id)})`,
+    value: provider.id,
+    description: provider.id,
+  }));
+}
+
+function buildAuthMethodOptions(methods: OpenCodeProviderAuthMethod[]): DropdownOption[] {
+  if (methods.length === 0) {
+    return [{ label: "No auth methods available", value: "0", disabled: true }];
+  }
+  return methods.map((method, index) => ({
+    label: method.label || (method.type === "api" ? "API key" : method.type),
+    value: String(index),
+    description: method.type,
+  }));
 }
 
 interface OpenCodeProviderSettingsSectionProps {
@@ -121,6 +155,11 @@ export function OpenCodeProviderSettingsSection({
   onRequestDelete,
 }: OpenCodeProviderSettingsSectionProps) {
   const connectedProviderCount = allProviderStatuses.filter((entry) => entry.connected).length;
+  const connectReady = Boolean(selectedProviderId)
+    && Boolean(selectedMethod)
+    && busyProviderId === null
+    && !oauthCompleting
+    && (selectedMethod?.type !== "api" || Boolean(apiKey.trim()));
 
   return (
     <section className="route-card">
@@ -140,7 +179,7 @@ export function OpenCodeProviderSettingsSection({
       <div className="route-stack" style={{ marginTop: 16 }}>
         {error ? <p className="route-error">{error}</p> : null}
         <div className="route-stack">
-          <div className="route-card" style={{ padding: 12 }}>
+          <div className="route-card provider-runtime-card" style={{ padding: 12 }}>
             <div className="route-inline" style={{ justifyContent: "space-between", alignItems: "center" }}>
               <div>
                 <div className="ui-block-title">{JULIA_RUNTIME_COPY.providerSettingsTitle}</div>
@@ -192,75 +231,88 @@ export function OpenCodeProviderSettingsSection({
               </div>
             )}
 
-            <div className="route-grid-2" style={{ marginTop: 8 }}>
-              <label className="route-field">
-                <span className="route-label">Provider</span>
-                <select
-                  className="route-select"
-                  value={selectedProviderId}
-                  onChange={(event) => onSelectProvider(event.target.value)}
+            <form
+              autoComplete="off"
+              onSubmit={(event) => {
+                event.preventDefault();
+                if (connectReady) {
+                  onConnect();
+                }
+              }}
+            >
+              <div className="route-grid-2 provider-runtime-form-grid" style={{ marginTop: 8 }}>
+                <label className="route-field">
+                  <span className="route-label">Provider</span>
+                  <SearchableDropdown
+                    aria-label="Provider"
+                    className="query-inline-select query-inline-select--opaque"
+                    onValueChange={onSelectProvider}
+                    options={buildProviderOptions(providers)}
+                    placeholder="Select provider"
+                    preferUpward={false}
+                    searchPlaceholder="Search providers..."
+                    showSearch={providers.length > 8}
+                    style={{ width: "100%" }}
+                    value={selectedProviderId}
+                  />
+                </label>
+
+                <label className="route-field">
+                  <span className="route-label">Auth method</span>
+                  <SearchableDropdown
+                    aria-label="Auth method"
+                    className="query-inline-select query-inline-select--opaque"
+                    onValueChange={(value) => onSelectMethod(Number(value))}
+                    options={buildAuthMethodOptions(selectedMethods)}
+                    placeholder="Select auth method"
+                    preferUpward={false}
+                    searchPlaceholder="Search auth methods..."
+                    showSearch={selectedMethods.length > 4}
+                    style={{ width: "100%" }}
+                    value={String(selectedMethodIndex)}
+                  />
+                </label>
+
+                <label className="route-field" style={{ gridColumn: "1 / -1" }}>
+                  <span className="route-label">API key</span>
+                  <input
+                    autoComplete="off"
+                    className="route-input"
+                    name="forge-provider-api-key"
+                    type="password"
+                    placeholder={
+                      selectedMethod?.type === "api"
+                        ? "sk-..."
+                        : "This method uses browser sign-in instead of an API key."
+                    }
+                    value={apiKey}
+                    onChange={(event) => onChangeApiKey(event.target.value)}
+                    disabled={selectedMethod?.type !== "api"}
+                  />
+                </label>
+              </div>
+
+              {selectedMethod?.type === "oauth" && (
+                <p className="route-empty" style={{ marginTop: 8 }}>
+                  Browser sign-in is supported here. Forge will open the provider flow; if the popup is blocked, use Open in this browser from the dialog.
+                </p>
+              )}
+
+              <div className="route-inline" style={{ justifyContent: "flex-end", marginTop: 8 }}>
+                <button
+                  className="route-btn route-btn--secondary route-btn--small"
+                  disabled={!connectReady}
+                  title={selectedMethod?.type === "api" && !apiKey.trim() ? "Enter an API key before connecting" : undefined}
+                  type="submit"
                 >
-                  {providers.length === 0 ? <option value="">No Forge chat providers available</option> : null}
-                  {providers.map((provider) => (
-                    <option key={provider.id} value={provider.id}>
-                      {provider.name} ({provider.id})
-                    </option>
-                  ))}
-                </select>
-              </label>
-
-              <label className="route-field">
-                <span className="route-label">Auth method</span>
-                <select
-                  className="route-select"
-                  value={String(selectedMethodIndex)}
-                  onChange={(event) => onSelectMethod(Number(event.target.value))}
-                >
-                  {selectedMethods.map((method, index) => (
-                    <option key={`${method.type}-${index}`} value={String(index)}>
-                      {method.label || method.type}
-                    </option>
-                  ))}
-                </select>
-              </label>
-
-              <label className="route-field" style={{ gridColumn: "1 / -1" }}>
-                <span className="route-label">API key</span>
-                <input
-                  className="route-input"
-                  type="password"
-                  placeholder={
-                    selectedMethod?.type === "api"
-                      ? "sk-..."
-                      : "This method uses browser sign-in instead of an API key."
-                  }
-                  value={apiKey}
-                  onChange={(event) => onChangeApiKey(event.target.value)}
-                  disabled={selectedMethod?.type !== "api"}
-                />
-              </label>
-            </div>
-
-            {selectedMethod?.type === "oauth" && (
-              <p className="route-empty" style={{ marginTop: 8 }}>
-                Browser sign-in is supported here. Forge will open the provider flow and finish the connection in-place.
-              </p>
-            )}
-
-            <div className="route-inline" style={{ justifyContent: "flex-end", marginTop: 8 }}>
-              <button
-                className="route-btn route-btn--secondary route-btn--small"
-                onClick={onConnect}
-                disabled={!selectedProviderId || busyProviderId !== null || oauthCompleting}
-                type="button"
-              >
-                {busyProviderId !== null || oauthCompleting
-                  ? "Working..."
-                  : selectedMethod?.type === "oauth"
-                    ? "Continue in browser"
-                    : "Connect"}
-              </button>
-            </div>
+                  {busyProviderId !== null || oauthCompleting
+                    ? "Working..."
+                    : selectedMethod?.type === "oauth"
+                      ? "Continue in browser"
+                      : "Connect"}
+                </button>
+              </div>
+            </form>
 
             {allProviderStatuses.length > 0 && (
               <div className="route-stack" style={{ marginTop: 12, gap: 6 }}>
@@ -366,22 +418,48 @@ export function OpenCodeProviderSettingsSection({
 interface PermissionsSettingsSectionProps {
   defaultPermission: PermissionState;
   permissionOptions: PermissionState[];
-  permissionToolIds: string[];
-  permissionFor: (toolId: string) => PermissionState;
-  formatToolLabel: (toolId: string) => string;
+  permissionPolicies: Array<{
+    id: string;
+    label: string;
+    description: string;
+    toolIds: readonly string[];
+    mode: PermissionState | "mixed";
+  }>;
   onChangeDefaultPermission: (permission: PermissionState) => void;
-  onChangePermission: (toolId: string, permission: PermissionState) => void;
+  onChangePermissionPolicy: (toolIds: readonly string[], permission: PermissionState) => void;
 }
 
 export function PermissionsSettingsSection({
   defaultPermission,
   permissionOptions,
-  permissionToolIds,
-  permissionFor,
-  formatToolLabel,
+  permissionPolicies,
   onChangeDefaultPermission,
-  onChangePermission,
+  onChangePermissionPolicy,
 }: PermissionsSettingsSectionProps) {
+  const renderModeButtons = (
+    currentMode: PermissionState | "mixed",
+    onChange: (permission: PermissionState) => void,
+    keyPrefix: string,
+    policyLabel: string,
+  ) => (
+    <div className="settings-permission-row__options">
+      {currentMode === "mixed" ? <span className="settings-permission-row__mixed">Mixed</span> : null}
+      {permissionOptions.map((option) => (
+        <button
+          aria-label={`Set ${policyLabel} action policy to ${option}`}
+          aria-pressed={currentMode === option}
+          className={`route-chip${currentMode === option ? " plugin-filter-chip--active" : ""}`}
+          key={`${keyPrefix}-${option}`}
+          onClick={() => onChange(option)}
+          title={`Set ${policyLabel} to ${option}`}
+          type="button"
+        >
+          {option}
+        </button>
+      ))}
+    </div>
+  );
+
   return (
     <section className="route-card">
       <div
@@ -389,51 +467,38 @@ export function PermissionsSettingsSection({
         style={{ justifyContent: "space-between", alignItems: "flex-start", gap: 16, flexWrap: "wrap" }}
       >
         <div className="route-stack" style={{ gap: 6 }}>
-          <h3 className="route-card-title" style={{ marginBottom: 0 }}>Permissions</h3>
-          <p className="route-copy" style={{ margin: 0 }}>Configure default approval modes for Forge actions.</p>
+          <h3 className="route-card-title" style={{ marginBottom: 0 }}>Action Policy</h3>
+          <p className="route-copy" style={{ margin: 0 }}>
+            Control the Forge actions that affect privacy, files, network access, installs, generated assets, and agents.
+          </p>
         </div>
       </div>
       <div className="route-stack" style={{ marginTop: 16 }}>
-        <div className="route-stack">
-          <div className="route-inline" style={{ justifyContent: "space-between" }}>
-            <span className="route-label" style={{ margin: 0 }}>Default</span>
-            <div className="route-inline">
-              {permissionOptions.map((option) => (
-                <button
-                  className={`route-chip${defaultPermission === option ? " plugin-filter-chip--active" : ""}`}
-                  key={`default-${option}`}
-                  onClick={() => onChangeDefaultPermission(option)}
-                  type="button"
-                >
-                  {option}
-                </button>
-              ))}
+        <div className="settings-permission-list">
+          <div className="settings-permission-row">
+            <div className="settings-permission-row__copy">
+              <span className="settings-permission-row__title">Everything else</span>
+              <span className="settings-permission-row__description">
+                Fallback approval mode for lower-risk or newly installed tools that are not covered below.
+              </span>
             </div>
+            {renderModeButtons(defaultPermission, onChangeDefaultPermission, "default", "Everything else")}
           </div>
-          {permissionToolIds.length > 0 ? (
-            permissionToolIds.map((toolId) => {
-              const current = permissionFor(toolId);
-              return (
-                <div className="route-inline" key={toolId} style={{ justifyContent: "space-between" }}>
-                  <span className="route-label" style={{ margin: 0 }}>{formatToolLabel(toolId)}</span>
-                  <div className="route-inline">
-                    {permissionOptions.map((option) => (
-                      <button
-                        className={`route-chip${current === option ? " plugin-filter-chip--active" : ""}`}
-                        key={`${toolId}-${option}`}
-                        onClick={() => onChangePermission(toolId, option)}
-                        type="button"
-                      >
-                        {option}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              );
-            })
-          ) : (
-            <p className="route-empty">No key permission controls available.</p>
-          )}
+          {permissionPolicies.map((policy) => (
+            <div className="settings-permission-row" key={policy.id}>
+              <div className="settings-permission-row__copy">
+                <span className="settings-permission-row__title">{policy.label}</span>
+                <span className="settings-permission-row__description">{policy.description}</span>
+                <span className="settings-permission-row__meta">{policy.toolIds.length} linked runtime actions</span>
+              </div>
+              {renderModeButtons(
+                policy.mode,
+                (permission) => onChangePermissionPolicy(policy.toolIds, permission),
+                policy.id,
+                policy.label,
+              )}
+            </div>
+          ))}
         </div>
       </div>
     </section>
@@ -469,6 +534,9 @@ export function McpServersSection({
   onRemove,
   onAdd,
 }: McpServersSectionProps) {
+  const canAdd = Boolean(newName.trim())
+    && (newType === "local" ? Boolean(newCommand.trim()) : Boolean(newUrl.trim()));
+
   return (
     <section className="route-card">
       <div
@@ -555,7 +623,13 @@ export function McpServersSection({
               </label>
             )}
           </div>
-          <button className="route-btn route-btn--secondary" onClick={onAdd} type="button">
+          <button
+            className="route-btn route-btn--secondary"
+            disabled={!canAdd}
+            onClick={onAdd}
+            title={canAdd ? "Add MCP server" : "Enter a server name and connection details"}
+            type="button"
+          >
             Add MCP server
           </button>
         </div>
@@ -572,6 +646,23 @@ interface TaskRoutingSectionProps {
   onRemove: (index: number) => void;
 }
 
+function buildTaskRoutingModelOptions(currentModel: string, modelOptions: string[] = []): DropdownOption[] {
+  const seen = new Set<string>();
+  const options: DropdownOption[] = [];
+  const addToken = (token: string) => {
+    const normalized = token.trim();
+    if (!normalized || seen.has(normalized)) {
+      return;
+    }
+    seen.add(normalized);
+    options.push({ label: formatModelLabelWithToolCapability(normalized), value: normalized });
+  };
+
+  addToken(currentModel);
+  modelOptions.forEach(addToken);
+  return options;
+}
+
 export function TaskRoutingSection({
   headings,
   modelOptions,
@@ -586,83 +677,87 @@ export function TaskRoutingSection({
         style={{ justifyContent: "space-between", alignItems: "center", gap: 16, flexWrap: "wrap" }}
       >
         <div className="route-stack" style={{ gap: 6 }}>
-          <h3 className="route-card-title" style={{ marginBottom: 0 }}>Task Routing</h3>
+          <h3 className="route-card-title" style={{ marginBottom: 0 }}>Guild Presets</h3>
           <p className="route-copy" style={{ margin: 0 }}>
-            Define task headings and their default models for delegated work.
+            Guide Multi Agent child allocation with headings, preferred models, and optional guidance.
           </p>
         </div>
         <button
+          aria-label="Add guild preset"
           className="route-btn route-btn--secondary route-btn--small"
           onClick={onAdd}
           type="button"
-          title="Add heading"
+          title="Add guild preset"
         >
-          +
+          <Plus aria-hidden="true" size={14} strokeWidth={2.25} />
+          <span>Add preset</span>
         </button>
       </div>
       <div className="route-stack" style={{ marginTop: 12, gap: 6 }}>
         {headings.length === 0 ? (
-          <p className="route-empty">No routing headings configured. Click + to add one.</p>
+          <p className="route-empty">No guild presets configured. Add a preset to start.</p>
         ) : (
           headings.map((heading, index) => (
             <div
-              className="route-inline"
+              className="settings-guild-preset-row"
               key={`${heading.name}-${index}`}
-              style={{
-                gap: 8,
-                alignItems: "center",
-                padding: "8px 10px",
-                borderRadius: 6,
-                background: "rgba(156, 163, 175, 0.04)",
-                border: "1px solid rgba(156, 163, 175, 0.12)",
-              }}
             >
-              <input
-                className="route-input"
-                onChange={(event) => onPatch(index, { name: event.target.value })}
-                type="text"
-                value={heading.name}
-                placeholder="Heading name"
-                style={{ flex: 1, minWidth: 100 }}
-              />
-              {modelOptions && modelOptions.length > 0 ? (
-                <select
-                  className="route-select"
-                  value={heading.default_model}
-                  onChange={(event) => onPatch(index, { default_model: event.target.value })}
-                  style={{ flex: 1, minWidth: 140 }}
-                >
-                  {!modelOptions.includes(heading.default_model) && heading.default_model && (
-                    <option value={heading.default_model}>{heading.default_model}</option>
-                  )}
-                  {modelOptions.map((token) => (
-                    <option key={token} value={token}>{token}</option>
-                  ))}
-                </select>
-              ) : (
+              <div className="settings-guild-preset-row__top">
                 <input
+                  aria-label={`Guild preset heading ${index + 1}`}
                   className="route-input"
-                  onChange={(event) => onPatch(index, { default_model: event.target.value })}
-                  placeholder="provider/model"
+                  onChange={(event) => onPatch(index, { name: event.target.value })}
                   type="text"
-                  value={heading.default_model}
-                  style={{ flex: 1, minWidth: 140 }}
+                  value={heading.name}
+                  placeholder="Heading name"
                 />
-              )}
-              <button
-                className="route-btn route-btn--secondary route-btn--small"
-                onClick={() => onRemove(index)}
-                type="button"
-                title="Remove heading"
-                style={{
-                  padding: "4px 8px",
-                  fontSize: "0.8rem",
-                  color: "var(--text-muted, #9ca3af)",
-                  flexShrink: 0,
-                }}
-              >
-                ×
-              </button>
+                {modelOptions && modelOptions.length > 0 ? (
+                  <SearchableDropdown
+                    aria-label={`Default model for ${heading.name || "guild preset"}`}
+                    className="settings-task-routing-model"
+                    label={`Default model for ${heading.name || "guild preset"}`}
+                    value={heading.default_model}
+                    onValueChange={(value) => onPatch(index, { default_model: value })}
+                    options={buildTaskRoutingModelOptions(heading.default_model, modelOptions)}
+                    placeholder="Select model"
+                    searchPlaceholder="Search guild models..."
+                    preferUpward={false}
+                    style={{ flex: "1 1 220px", minWidth: 160 }}
+                  />
+                ) : (
+                  <input
+                    aria-label={`Default model for ${heading.name || "guild preset"}`}
+                    className="route-input"
+                    onChange={(event) => onPatch(index, { default_model: event.target.value })}
+                    placeholder="provider/model"
+                    type="text"
+                    value={heading.default_model}
+                  />
+                )}
+                <button
+                  aria-label={`Remove ${heading.name || "guild preset"}`}
+                  className="route-btn route-btn--secondary route-btn--small"
+                  onClick={() => onRemove(index)}
+                  type="button"
+                  title={`Remove ${heading.name || "guild preset"}`}
+                  style={{
+                    padding: "4px 8px",
+                    fontSize: "0.8rem",
+                    color: "var(--text-muted, #9ca3af)",
+                    flexShrink: 0,
+                  }}
+                >
+                  <X aria-hidden="true" size={14} strokeWidth={2.25} />
+                </button>
+              </div>
+              <textarea
+                aria-label={`Guidance for ${heading.name || "guild preset"}`}
+                className="route-input settings-guild-preset-row__guidance"
+                onChange={(event) => onPatch(index, { guidance: event.target.value })}
+                placeholder="Optional child-agent guidance"
+                rows={2}
+                value={heading.guidance ?? ""}
+              />
             </div>
           ))
         )}

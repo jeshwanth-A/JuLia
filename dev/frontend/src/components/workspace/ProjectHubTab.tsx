@@ -5,7 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { ConfirmDialog } from "@/components/common/ConfirmDialog";
 import { useOpenCodeContext } from "@/hooks/OpenCodeProvider";
-import { useForgeAccountProfile } from "@/hooks/useForgeAccountProfile";
+
 import {
   archiveProject,
   createProject,
@@ -38,9 +38,7 @@ import {
 import { toast } from "@/lib/toast";
 import { getErrorMessage } from "@/lib/utils";
 import {
-  buildDefaultSpaceName,
   compareProjectsDefaultFirst,
-  isDefaultSpaceProject,
 } from "@/lib/workspaceProjects";
 
 import { useWorkspaceState } from "./WorkspaceStateContext";
@@ -82,10 +80,7 @@ function formatThreshold(value: string): string {
   return `$${parsed.toFixed(2)}`;
 }
 
-function projectDisplayTitle(project: ProjectRecord, spaceLabel: string): string {
-  if (isDefaultSpaceProject(project)) {
-    return spaceLabel;
-  }
+function projectDisplayTitle(project: ProjectRecord): string {
   return project.name || "Untitled project";
 }
 
@@ -97,7 +92,7 @@ export function ProjectHubTab() {
     setCurrentProjectId,
     setSidebarTab,
   } = useWorkspaceState();
-  const { profile } = useForgeAccountProfile();
+
   const {
     state: openCode,
     createSession,
@@ -127,7 +122,7 @@ export function ProjectHubTab() {
   const [settingsInstructionsLoading, setSettingsInstructionsLoading] = useState(false);
   const [settingsSaving, setSettingsSaving] = useState(false);
   const [settingsToolCount, setSettingsToolCount] = useState(0);
-  const spaceLabel = buildDefaultSpaceName(profile?.forge_name);
+
 
   const notifyProjectsChanged = useCallback(() => {
     if (typeof window === "undefined") {
@@ -287,7 +282,7 @@ export function ProjectHubTab() {
     const fromTimestamp = fromDate ? new Date(`${fromDate}T00:00:00`).getTime() : null;
     const toTimestamp = toDate ? new Date(`${toDate}T23:59:59`).getTime() : null;
     return sortedProjects.filter((project) => {
-      const projectTitle = projectDisplayTitle(project, spaceLabel);
+      const projectTitle = projectDisplayTitle(project);
       if (normalizedSearch && !projectTitle.toLowerCase().includes(normalizedSearch)) {
         return false;
       }
@@ -300,7 +295,7 @@ export function ProjectHubTab() {
       }
       return true;
     });
-  }, [fromDate, searchTerm, spaceLabel, sortedProjects, toDate]);
+  }, [fromDate, searchTerm, sortedProjects, toDate]);
 
   const ensureProjectSession = useCallback(async (project: ProjectRecord) => {
     const knownSessionIds = getSessionIdsForProject(project.id);
@@ -371,10 +366,6 @@ export function ProjectHubTab() {
   }, [nameDraft, notifyProjectsChanged]);
 
   const handleRenameStart = useCallback((project: ProjectRecord) => {
-    if (isDefaultSpaceProject(project)) {
-      toast.error("Forge manages the name of My Space.");
-      return;
-    }
     setEditingProjectId(project.id);
     setRenameDraft(project.name);
   }, []);
@@ -428,22 +419,12 @@ export function ProjectHubTab() {
   }, [notifyProjectsChanged]);
 
   const handleArchiveProject = useCallback((projectId: string, projectName: string) => {
-    const project = projects.find((item) => item.id === projectId);
-    if (isDefaultSpaceProject(project)) {
-      toast.error("My Space is fixed and cannot be archived.");
-      return;
-    }
     setDeleteDialog({ id: projectId, name: projectName, mode: "archive" });
-  }, [projects]);
+  }, []);
 
   const handleDeleteProject = useCallback((projectId: string, projectName: string) => {
-    const project = projects.find((item) => item.id === projectId);
-    if (isDefaultSpaceProject(project)) {
-      toast.error("My Space is fixed and cannot be deleted.");
-      return;
-    }
     setDeleteDialog({ id: projectId, name: projectName, mode: "delete" });
-  }, [projects]);
+  }, []);
 
   const confirmDeleteProject = useCallback(async () => {
     if (!deleteDialog) {
@@ -555,7 +536,7 @@ export function ProjectHubTab() {
   const settingsProject = settingsProjectId
     ? projects.find((project) => project.id === settingsProjectId) ?? null
     : null;
-  const settingsProjectTitle = settingsProject ? projectDisplayTitle(settingsProject, spaceLabel) : "";
+  const settingsProjectTitle = settingsProject ? projectDisplayTitle(settingsProject) : "";
   const availablePlugins = useMemo(
     () => [...plugins].sort((left, right) => left.name.localeCompare(right.name, undefined, { sensitivity: "base" })),
     [plugins],
@@ -639,7 +620,6 @@ export function ProjectHubTab() {
             ))
           ) : (
             visibleProjects.map((project) => {
-              const isSpaceProject = isDefaultSpaceProject(project);
               const isRenaming = editingProjectId === project.id;
               const renameBusy = busyProjectAction === `rename:${project.id}`;
               const duplicateBusy = busyProjectAction === `duplicate:${project.id}`;
@@ -647,7 +627,7 @@ export function ProjectHubTab() {
               const deleteBusy = busyProjectAction === `delete:${project.id}`;
               const exportBusy = busyProjectAction === `export:${project.id}`;
               const openBusy = busyProjectAction === `open:${project.id}`;
-              const projectTitle = projectDisplayTitle(project, spaceLabel);
+              const projectTitle = projectDisplayTitle(project);
               return (
                 <article className="route-card route-stack project-card" key={project.id}>
                   <div
@@ -672,17 +652,13 @@ export function ProjectHubTab() {
                   ) : (
                     <div className="route-inline" style={{ justifyContent: "space-between", alignItems: "flex-start" }}>
                       <h3 className="ui-block-title">{projectTitle}</h3>
-                      {isSpaceProject ? (
-                        <span className="route-chip">Space</span>
-                      ) : (
-                        <button className="route-btn route-btn--secondary route-btn--small" onClick={() => handleRenameStart(project)} title="Rename project" type="button">
-                          Rename
-                        </button>
-                      )}
+                      <button className="route-btn route-btn--secondary route-btn--small" onClick={() => handleRenameStart(project)} title="Rename project" type="button">
+                        Rename
+                      </button>
                     </div>
                   )}
                   <div className="route-inline">
-                    <span className="route-chip">{isSpaceProject ? "Space" : currentProjectId === project.id ? "Current" : "Project"}</span>
+                    <span className="route-chip">{currentProjectId === project.id ? "Current" : "Project"}</span>
                     <span className="route-chip">{getProjectSizeScore(project)} saved signal{getProjectSizeScore(project) === 1 ? "" : "s"}</span>
                   </div>
                   <p className="route-empty">Updated {formatTimestamp(project.updated_at)}</p>
@@ -698,16 +674,12 @@ export function ProjectHubTab() {
                     <button className="route-btn route-btn--secondary route-btn--small" disabled={duplicateBusy} onClick={() => void handleDuplicateProject(project.id)} type="button">
                       {duplicateBusy ? "Duplicating..." : "Duplicate"}
                     </button>
-                    {!isSpaceProject ? (
-                      <button className="route-btn route-btn--secondary route-btn--small" disabled={archiveBusy} onClick={() => handleArchiveProject(project.id, projectTitle)} type="button">
-                        {archiveBusy ? "Archiving..." : "Archive"}
-                      </button>
-                    ) : null}
-                    {!isSpaceProject ? (
-                      <button className="route-btn route-btn--secondary route-btn--small" disabled={deleteBusy} onClick={() => handleDeleteProject(project.id, projectTitle)} type="button">
-                        {deleteBusy ? "Deleting..." : "Delete"}
-                      </button>
-                    ) : null}
+                    <button className="route-btn route-btn--secondary route-btn--small" disabled={archiveBusy} onClick={() => handleArchiveProject(project.id, projectTitle)} type="button">
+                      {archiveBusy ? "Archiving..." : "Archive"}
+                    </button>
+                    <button className="route-btn route-btn--secondary route-btn--small" disabled={deleteBusy} onClick={() => handleDeleteProject(project.id, projectTitle)} type="button">
+                      {deleteBusy ? "Deleting..." : "Delete"}
+                    </button>
                     <button className="route-btn route-btn--secondary route-btn--small" disabled={exportBusy} onClick={() => void handleExportProject(project.id)} type="button">
                       {exportBusy ? "Exporting..." : "Export ZIP"}
                     </button>

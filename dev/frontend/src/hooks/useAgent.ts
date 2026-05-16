@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import {
   getAgentBudget,
@@ -63,6 +63,19 @@ const HEARTBEAT_STALE_THRESHOLD_MS = 120_000;
 interface UseAgentOptions {
   projectId?: string | null;
   sessionId?: string | null;
+  onRuntimeFilesChanged?: (detail: RuntimeFilesChangedNotification) => void;
+}
+
+interface ActiveAgentRequest {
+  queryId: number;
+  requestId: string;
+  projectId: string | null;
+  requestScopeKey: string;
+  viewScopeKey: string;
+}
+
+interface RuntimeFilesChangedNotification {
+  projectId?: string | null;
 }
 
 export interface AgentSummary {
@@ -98,6 +111,7 @@ export interface UseAgentResult {
 
 interface AgentSocketEnvelope {
   type?: unknown;
+  request_id?: unknown;
   text?: unknown;
   step?: unknown;
   output?: unknown;
@@ -106,6 +120,51 @@ interface AgentSocketEnvelope {
 
 function makeId(prefix: string): string {
   return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
+function readErrorDetail(value: unknown): string {
+  if (typeof value === "string") {
+    return value.trim();
+  }
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    return "";
+  }
+  const record = value as Record<string, unknown>;
+  if (typeof record.detail === "string" && record.detail.trim()) {
+    return record.detail.trim();
+  }
+  if (typeof record.message === "string" && record.message.trim()) {
+    return record.message.trim();
+  }
+  if (record.error && typeof record.error === "object" && !Array.isArray(record.error)) {
+    return readErrorDetail(record.error);
+  }
+  return "";
+}
+
+function formatAgentErrorMessage(value: unknown): string {
+  const raw = String(value ?? "").trim() || "Agent request failed.";
+  const jsonStart = raw.indexOf("{");
+  let prefix = "";
+  let detail = "";
+
+  if (jsonStart >= 0) {
+    prefix = raw.slice(0, jsonStart).replace(/:\s*$/, "").trim();
+    try {
+      detail = readErrorDetail(JSON.parse(raw.slice(jsonStart)));
+    } catch {
+      detail = "";
+    }
+  }
+
+  const message = detail ? `${prefix ? `${prefix}: ` : ""}${detail}` : raw;
+  if (
+    /model is not supported|provider.*unavailable|connection.*unavailable|model connection/i.test(message) &&
+    !/Open Models/i.test(message)
+  ) {
+    return `${message} Open Models to choose another model connection or connect a supported provider.`;
+  }
+  return message;
 }
 
 function normalizeToolCall(value: unknown): AgentToolCall {
@@ -223,6 +282,9 @@ function collectOutputAnnotations(
 
   for (const candidate of [
     output.annotation,
+    output.multi_agent_run_graph,
+    output.super_multi_agent_run_graph,
+    output.irb,
     output.response_interaction,
     output.task_graph,
   ]) {
@@ -284,6 +346,113 @@ function normalizeEnvelopeSteps(
   }));
 }
 
+const RUNTIME_FILE_MUTATION_TOOLS = new Set([
+  "create_file",
+  "create_runtime_file",
+  "delete_file",
+  "delete_runtime_file",
+  "export_file",
+  "export_model",
+  "register_file",
+  "save_file",
+  "transfer_file",
+  "update_file",
+  "update_file_content",
+  "update_runtime_file",
+  "write_file",
+]);
+
+const RUNTIME_FILE_MUTATION_FLAGS = [
+  "created",
+  "updated",
+  "deleted",
+  "registered",
+  "saved",
+  "written",
+];
+
+function normalizeToolNameValue(value: unknown): string {
+  return String(value ?? "").trim().toLowerCase();
+}
+
+function collectStepToolNames(step: AgentStep): string[] {
+  const names = new Set<string>();
+  const add = (value: unknown) => {
+    const name = normalizeToolNameValue(value);
+    if (name) {
+      names.add(name);
+    }
+  };
+  add(step.tool_name);
+  step.tool_calls.forEach((call) => add(call.name));
+  step.observations.forEach((observation) => add(observation.tool_name));
+  const toolNames = step.metadata?.tool_names;
+  if (Array.isArray(toolNames)) {
+    toolNames.forEach(add);
+  }
+  return Array.from(names);
+}
+
+function stepStatusAllowsRuntimeFileRefresh(step: AgentStep): boolean {
+  const status = normalizeToolNameValue(step.status);
+  return !["blocked", "canceled", "cancelled", "error", "failed"].includes(status);
+}
+
+function resultLooksLikeRuntimeFileMutation(result: unknown): boolean {
+  if (typeof result !== "object" || result === null || Array.isArray(result)) {
+    return false;
+  }
+  const record = result as Record<string, unknown>;
+  const hasFileIdentity =
+    typeof record.file_id === "string" ||
+    typeof record.location === "string" ||
+    typeof record.storage_ref === "string";
+  if (!hasFileIdentity) {
+    return false;
+  }
+  return RUNTIME_FILE_MUTATION_FLAGS.some((flag) => Boolean(record[flag]));
+}
+
+function stepMutatesRuntimeFiles(step: AgentStep): boolean {
+  if (!stepStatusAllowsRuntimeFileRefresh(step)) {
+    return false;
+  }
+  const toolNames = collectStepToolNames(step);
+  const hasRuntimeFileMutationTool = toolNames.some((name) => RUNTIME_FILE_MUTATION_TOOLS.has(name));
+  if (hasRuntimeFileMutationTool) {
+    return step.observations.length === 0 || step.observations.some((observation) => observation.success);
+  }
+  return step.observations.some(
+    (observation) => observation.success && resultLooksLikeRuntimeFileMutation(observation.result),
+  );
+}
+
+function runtimeFileMutationFingerprint(record: AgentStepRecord): string {
+  return [
+    record.queryId,
+    record.index,
+    collectStepToolNames(record.step).sort().join(","),
+    normalizeToolNameValue(record.step.status),
+    normalizeToolNameValue(record.step.result_type),
+  ].join(":");
+}
+
+function normalizeScopeToken(value?: string | null): string {
+  return String(value ?? "").trim();
+}
+
+function agentScopeKey(projectId?: string | null, sessionId?: string | null): string {
+  return `${normalizeScopeToken(projectId)}::${normalizeScopeToken(sessionId)}`;
+}
+
+function socketEventMatchesActiveRequest(
+  envelope: AgentSocketEnvelope,
+  activeRequest: ActiveAgentRequest,
+): boolean {
+  const requestId = String(envelope.request_id ?? "").trim();
+  return Boolean(requestId) && requestId === activeRequest.requestId;
+}
+
 function projectHistoryStorageKey(projectId: string, sessionId?: string | null): string {
   const base = `julia-agent-history-v1:${projectId}`;
   return sessionId ? `${base}:${sessionId}` : base;
@@ -330,10 +499,15 @@ function normalizePersistedStepRecord(value: unknown): AgentStepRecord | null {
 }
 
 export function useAgent(options: UseAgentOptions = {}): UseAgentResult {
-  const { projectId, sessionId } = options;
+  const { projectId, sessionId, onRuntimeFilesChanged } = options;
+  const currentScopeKey = agentScopeKey(projectId, sessionId);
   const wsRef = useRef<WebSocket | null>(null);
   const latestQueryIdRef = useRef(0);
   const activeQueryIdRef = useRef(0);
+  const activeRequestRef = useRef<ActiveAgentRequest | null>(null);
+  const visibleScopeKeyRef = useRef(currentScopeKey);
+  const runtimeFilesChangedRef = useRef(onRuntimeFilesChanged);
+  const notifiedRuntimeFileChangeStepsRef = useRef<Set<string>>(new Set());
   const lastSubmittedRef = useRef<{ text: string; at: number }>({ text: "", at: 0 });
   const lastResponseQueryIdRef = useRef<number>(-1);
   const reconnectAttemptsRef = useRef(0);
@@ -348,6 +522,20 @@ export function useAgent(options: UseAgentOptions = {}): UseAgentResult {
   const [error, setError] = useState<string | null>(null);
   const [budget, setBudget] = useState<AgentBudget | null>(null);
   const [activeStepCount, setActiveStepCount] = useState(0);
+  const messagesRef = useRef<AgentMessage[]>([]);
+  const stepsRef = useRef<AgentStepRecord[]>([]);
+
+  useEffect(() => {
+    messagesRef.current = messages;
+  }, [messages]);
+
+  useEffect(() => {
+    stepsRef.current = steps;
+  }, [steps]);
+
+  useEffect(() => {
+    runtimeFilesChangedRef.current = onRuntimeFilesChanged;
+  }, [onRuntimeFilesChanged]);
 
   const appendMessage = useCallback((role: AgentMessage["role"], text: string, queryId: number, annotations?: Record<string, unknown>[]) => {
     const cleaned = text.trim();
@@ -380,6 +568,30 @@ export function useAgent(options: UseAgentOptions = {}): UseAgentResult {
     }
   }, []);
 
+  const notifyRuntimeFilesChangedForSteps = useCallback((
+    records: AgentStepRecord[],
+    fallbackProjectId?: string | null,
+  ) => {
+    if (records.length === 0 || !runtimeFilesChangedRef.current) {
+      return;
+    }
+    let shouldNotify = false;
+    for (const record of records) {
+      if (!stepMutatesRuntimeFiles(record.step)) {
+        continue;
+      }
+      const fingerprint = runtimeFileMutationFingerprint(record);
+      if (notifiedRuntimeFileChangeStepsRef.current.has(fingerprint)) {
+        continue;
+      }
+      notifiedRuntimeFileChangeStepsRef.current.add(fingerprint);
+      shouldNotify = true;
+    }
+    if (shouldNotify) {
+      runtimeFilesChangedRef.current({ projectId: fallbackProjectId ?? null });
+    }
+  }, []);
+
   const executeTool = useCallback(
     async (toolCall: AgentToolCall) => {
       const call = normalizeToolCall(toolCall);
@@ -391,29 +603,32 @@ export function useAgent(options: UseAgentOptions = {}): UseAgentResult {
       const prefix = `Manual ${call.name}`;
 
       try {
-        const payload = await runAgentTool(call.name, call.arguments);
+        const scopedArguments =
+          projectId && !Object.prototype.hasOwnProperty.call(call.arguments, "project_id")
+            ? { ...call.arguments, project_id: projectId }
+            : call.arguments;
+        const payload = await runAgentTool(call.name, scopedArguments);
         const observation: AgentObservation = {
           tool_name: call.name,
           result: payload.result,
           success: true,
           error: "",
         };
+        const stepRecord: AgentStepRecord = {
+          id: makeId("manual-step"),
+          queryId,
+          index: stepsRef.current.filter((entry) => entry.queryId === queryId).length + 1,
+          step: {
+            thought: `${prefix} executed.`,
+            tool_calls: [call],
+            observations: [observation],
+          },
+        };
         setSteps((current) => {
           const index = current.filter((entry) => entry.queryId === queryId).length + 1;
-          return [
-            ...current,
-            {
-              id: makeId("manual-step"),
-              queryId,
-              index,
-              step: {
-                thought: `${prefix} executed.`,
-                tool_calls: [call],
-                observations: [observation],
-              },
-            },
-          ];
+          return [...current, { ...stepRecord, index }];
         });
+        notifyRuntimeFilesChangedForSteps([stepRecord], projectId ?? null);
         setStatusText(`${prefix} complete.`);
         appendMessage("system", `${prefix} complete.`, queryId);
         await refreshBudget();
@@ -450,7 +665,7 @@ export function useAgent(options: UseAgentOptions = {}): UseAgentResult {
         throw cause;
       }
     },
-    [appendMessage, refreshBudget],
+    [appendMessage, notifyRuntimeFilesChangedForSteps, projectId, refreshBudget],
   );
 
   const sendQuery = useCallback(
@@ -478,10 +693,22 @@ export function useAgent(options: UseAgentOptions = {}): UseAgentResult {
         return;
       }
 
+      const contextSessionId =
+        typeof context.session_id === "string" && context.session_id.trim()
+          ? context.session_id.trim()
+          : undefined;
       const queryId = latestQueryIdRef.current + 1;
+      const requestId = makeId("agent-request");
       latestQueryIdRef.current = queryId;
       activeQueryIdRef.current = queryId;
       lastResponseQueryIdRef.current = -1;
+      activeRequestRef.current = {
+        queryId,
+        requestId,
+        projectId: projectId ?? null,
+        requestScopeKey: agentScopeKey(projectId, contextSessionId ?? sessionId),
+        viewScopeKey: currentScopeKey,
+      };
       setActiveStepCount(0);
       setIsStreaming(true);
       setError(null);
@@ -491,14 +718,15 @@ export function useAgent(options: UseAgentOptions = {}): UseAgentResult {
       socket.send(
         JSON.stringify({
           type: "query",
+          request_id: requestId,
           text: cleaned,
           project_id: projectId ?? undefined,
-          session_id: sessionId ?? undefined,
+          session_id: contextSessionId ?? sessionId ?? undefined,
           context,
         }),
       );
     },
-    [appendMessage, isStreaming, projectId, sessionId],
+    [appendMessage, currentScopeKey, isStreaming, projectId, sessionId],
   );
 
   const addSystemMessage = useCallback(
@@ -532,6 +760,7 @@ export function useAgent(options: UseAgentOptions = {}): UseAgentResult {
       setStatusText("Response complete.");
       setSteps((current) => [...current, ...normalizedRecords]);
       setActiveStepCount(normalizedRecords.length);
+      notifyRuntimeFilesChangedForSteps(normalizedRecords, projectId ?? null);
 
       if (responseText) {
         appendMessage(
@@ -544,7 +773,7 @@ export function useAgent(options: UseAgentOptions = {}): UseAgentResult {
 
       void refreshBudget();
     },
-    [appendMessage, refreshBudget],
+    [appendMessage, notifyRuntimeFilesChangedForSteps, projectId, refreshBudget],
   );
 
   const clearConversation = useCallback(() => {
@@ -571,6 +800,35 @@ export function useAgent(options: UseAgentOptions = {}): UseAgentResult {
     totalSteps: steps.length,
     activeStepCount,
   };
+
+  useLayoutEffect(() => {
+    const previousScopeKey = visibleScopeKeyRef.current;
+    visibleScopeKeyRef.current = currentScopeKey;
+    if (previousScopeKey === currentScopeKey) {
+      return;
+    }
+    const activeRequest = activeRequestRef.current;
+    if (activeRequest?.requestScopeKey === currentScopeKey) {
+      activeRequestRef.current = {
+        ...activeRequest,
+        viewScopeKey: currentScopeKey,
+      };
+      return;
+    }
+    if (
+      activeRequest &&
+      activeRequest.viewScopeKey !== currentScopeKey
+    ) {
+      activeRequestRef.current = null;
+      activeQueryIdRef.current = 0;
+      lastResponseQueryIdRef.current = -1;
+      lastSubmittedRef.current = { text: "", at: 0 };
+      setIsStreaming(false);
+      setError(null);
+      setActiveStepCount(0);
+      setStatusText("Agent connected.");
+    }
+  }, [currentScopeKey]);
 
   useEffect(() => {
     let disposed = false;
@@ -678,6 +936,7 @@ export function useAgent(options: UseAgentOptions = {}): UseAgentResult {
         };
 
         socket.onclose = (event) => {
+          const activeRequest = activeRequestRef.current;
           if (wsRef.current === socket) {
             wsRef.current = null;
           }
@@ -693,6 +952,16 @@ export function useAgent(options: UseAgentOptions = {}): UseAgentResult {
             setStatusText("WebSocket protocol mismatch.");
             toast.error("Agent protocol mismatch. Please refresh.");
             return;
+          }
+          if (activeRequest) {
+            const message =
+              "Forge connection closed before the response finished. Check the backend/provider state and try again.";
+            activeRequestRef.current = null;
+            activeQueryIdRef.current = 0;
+            lastResponseQueryIdRef.current = -1;
+            setError(message);
+            setStatusText("Agent error.");
+            appendMessage("error", message, activeRequest.queryId);
           }
           if (event.code === 1000) {
             setIsReconnecting(false);
@@ -728,19 +997,27 @@ export function useAgent(options: UseAgentOptions = {}): UseAgentResult {
           }
           const type = String(envelope.type ?? "").trim().toLowerCase();
           lastPongAt = Date.now();
-          const queryId = activeQueryIdRef.current || latestQueryIdRef.current || 0;
 
           if (type === "pong") {
             return;
           }
 
           if (type === "status") {
+            const activeRequest = activeRequestRef.current;
+            if (!activeRequest || !socketEventMatchesActiveRequest(envelope, activeRequest)) {
+              return;
+            }
             const text = String(envelope.text ?? "").trim();
             setStatusText(text || "Running...");
             return;
           }
 
           if (type === "step") {
+            const activeRequest = activeRequestRef.current;
+            if (!activeRequest || !socketEventMatchesActiveRequest(envelope, activeRequest)) {
+              return;
+            }
+            const queryId = activeRequest.queryId;
             const stepPayload =
               typeof envelope.step === "object" && envelope.step !== null
                 ? (envelope.step as Record<string, unknown>)
@@ -749,15 +1026,27 @@ export function useAgent(options: UseAgentOptions = {}): UseAgentResult {
               Array.isArray(stepPayload.tool_calls) || Array.isArray(stepPayload.observations)
                 ? normalizeStep(stepPayload)
                 : normalizePublicStep(stepPayload);
+            const stepRecord: AgentStepRecord = {
+              id: makeId("step"),
+              queryId,
+              index: stepsRef.current.filter((entry) => entry.queryId === queryId).length + 1,
+              step,
+            };
             setSteps((current) => {
               const index = current.filter((entry) => entry.queryId === queryId).length + 1;
-              return [...current, { id: makeId("step"), queryId, index, step }];
+              return [...current, { ...stepRecord, index }];
             });
+            notifyRuntimeFilesChangedForSteps([stepRecord], activeRequest.projectId);
             setActiveStepCount((current) => current + 1);
             return;
           }
 
           if (type === "response") {
+            const activeRequest = activeRequestRef.current;
+            if (!activeRequest || !socketEventMatchesActiveRequest(envelope, activeRequest)) {
+              return;
+            }
+            const queryId = activeRequest.queryId;
             if (queryId === lastResponseQueryIdRef.current) {
               return;
             }
@@ -767,21 +1056,21 @@ export function useAgent(options: UseAgentOptions = {}): UseAgentResult {
                 ? (envelope.output as Record<string, unknown>)
                 : {};
             const responseText = canonicalResponseText(output);
-
-            const allAnnotations: Record<string, unknown>[] = [];
-            setSteps((currentSteps) => {
-              const querySteps = currentSteps.filter(s => s.queryId === queryId);
-              for (const record of querySteps) {
-                if (record.step.annotation) {
-                  allAnnotations.push(record.step.annotation);
-                }
-              }
-              for (const annotation of collectOutputAnnotations(output)) {
-                allAnnotations.push(annotation);
-              }
-              return currentSteps;
-            });
-            const dedupedAnnotations = dedupeAnnotations(allAnnotations);
+            const stepAnnotations = stepsRef.current
+              .filter((record) => record.queryId === queryId)
+              .map((record) => record.step.annotation)
+              .filter((annotation): annotation is Record<string, unknown> =>
+                Boolean(annotation),
+              );
+            const dedupedAnnotations = collectOutputAnnotations(
+              output,
+              stepAnnotations,
+            );
+            const outputStepRecords = normalizeEnvelopeSteps(output).map((record) => ({
+              ...record,
+              queryId,
+            }));
+            notifyRuntimeFilesChangedForSteps(outputStepRecords, activeRequest.projectId);
 
             if (responseText) {
               appendMessage(
@@ -793,15 +1082,24 @@ export function useAgent(options: UseAgentOptions = {}): UseAgentResult {
             }
             setIsStreaming(false);
             setStatusText("Response complete.");
+            activeRequestRef.current = null;
+            activeQueryIdRef.current = 0;
             void refreshBudget();
             return;
           }
 
           if (type === "error") {
-            const message = String(envelope.message ?? "Agent request failed.");
+            const activeRequest = activeRequestRef.current;
+            if (!activeRequest || !socketEventMatchesActiveRequest(envelope, activeRequest)) {
+              return;
+            }
+            const queryId = activeRequest.queryId;
+            const message = formatAgentErrorMessage(envelope.message);
             setError(message);
             setIsStreaming(false);
             setStatusText("Agent error.");
+            activeRequestRef.current = null;
+            activeQueryIdRef.current = 0;
             appendMessage("error", message, queryId);
           }
         };
@@ -834,17 +1132,48 @@ export function useAgent(options: UseAgentOptions = {}): UseAgentResult {
     };
   }, [appendMessage, refreshBudget]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     initialLoadDoneRef.current = false;
     if (typeof window === "undefined" || !projectId) {
+      setMessages([]);
+      setSteps([]);
+      setError(null);
+      setIsStreaming(false);
+      setActiveStepCount(0);
+      latestQueryIdRef.current = 0;
+      activeQueryIdRef.current = 0;
+      lastResponseQueryIdRef.current = -1;
+      initialLoadDoneRef.current = true;
+      return;
+    }
+    if (!sessionId) {
+      setMessages([]);
+      setSteps([]);
+      setError(null);
+      setIsStreaming(false);
+      setActiveStepCount(0);
+      latestQueryIdRef.current = 0;
+      activeQueryIdRef.current = 0;
+      lastResponseQueryIdRef.current = -1;
+      initialLoadDoneRef.current = true;
       return;
     }
     try {
       const raw = window.localStorage.getItem(projectHistoryStorageKey(projectId, sessionId));
       if (!raw) {
+        const activeRequest = activeRequestRef.current;
+        if (activeRequest?.requestScopeKey === currentScopeKey) {
+          initialLoadDoneRef.current = true;
+          return;
+        }
         setMessages([]);
         setSteps([]);
+        setError(null);
+        setIsStreaming(false);
         setActiveStepCount(0);
+        latestQueryIdRef.current = 0;
+        activeQueryIdRef.current = 0;
+        lastResponseQueryIdRef.current = -1;
         initialLoadDoneRef.current = true;
         return;
       }
@@ -857,20 +1186,34 @@ export function useAgent(options: UseAgentOptions = {}): UseAgentResult {
         : [];
       setMessages(persistedMessages);
       setSteps(persistedSteps);
+      setError(null);
+      setIsStreaming(false);
       setActiveStepCount(persistedSteps.length);
+      latestQueryIdRef.current = Math.max(
+        0,
+        ...persistedMessages.map((message) => message.queryId),
+        ...persistedSteps.map((step) => step.queryId),
+      );
+      activeQueryIdRef.current = 0;
+      lastResponseQueryIdRef.current = -1;
       if (persistedMessages.length || persistedSteps.length) {
         setStatusText("Loaded project conversation history.");
       }
     } catch {
       setMessages([]);
       setSteps([]);
+      setError(null);
+      setIsStreaming(false);
       setActiveStepCount(0);
+      latestQueryIdRef.current = 0;
+      activeQueryIdRef.current = 0;
+      lastResponseQueryIdRef.current = -1;
     }
     initialLoadDoneRef.current = true;
-  }, [projectId, sessionId]);
+  }, [currentScopeKey, projectId, sessionId]);
 
   useEffect(() => {
-    if (typeof window === "undefined" || !projectId || !initialLoadDoneRef.current) {
+    if (typeof window === "undefined" || !projectId || !sessionId || !initialLoadDoneRef.current) {
       return;
     }
     if (messages.length === 0 && steps.length === 0) {

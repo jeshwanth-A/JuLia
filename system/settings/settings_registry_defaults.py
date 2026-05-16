@@ -59,13 +59,14 @@ class SettingsRegistryDefaultsMixin:
                     "sandbox_timeout_seconds": 30,
                     "sandbox_memory_mb": 512,
                     "sandbox_allow_network": False,
-                    "permissions": {},
+                    "permissions": {"*": "ask"},
                     "compaction": {
                         "auto": True,
                         "reserved": 2048,
                     },
                     "mcp_servers": {},
                     "agent_model_overrides": {},
+                    "capability_selection": ["use_existing_tools", "create_tools"],
                 },
                 "memory": {
                     "strategy": "summarized",
@@ -79,7 +80,8 @@ class SettingsRegistryDefaultsMixin:
                 },
                 "loop": {
                     "active": "react",
-                    "query_mode": "forge_choose",
+                    "control_policy": "forge_chooses",
+                    "continuation_mode": "reply_once",
                     "show_thinking": True,
                     "thinking_display": "collapsible",
                     "planning_for_complex": True,
@@ -98,6 +100,14 @@ class SettingsRegistryDefaultsMixin:
                                 },
                                 {
                                     "name": "Architecture",
+                                    "default_model": cls.DEFAULT_ROUTING_MODEL_TOKEN,
+                                },
+                                {
+                                    "name": "Threads",
+                                    "default_model": cls.DEFAULT_ROUTING_MODEL_TOKEN,
+                                },
+                                {
+                                    "name": "Artifacts",
                                     "default_model": cls.DEFAULT_ROUTING_MODEL_TOKEN,
                                 },
                             ],
@@ -119,6 +129,26 @@ class SettingsRegistryDefaultsMixin:
                         "base_url": "",
                     },
                     "anthropic": {
+                        "api_key": "",
+                        "base_url": "",
+                    },
+                    "groq": {
+                        "api_key": "",
+                        "base_url": "",
+                    },
+                    "mistral": {
+                        "api_key": "",
+                        "base_url": "",
+                    },
+                    "openrouter": {
+                        "api_key": "",
+                        "base_url": "",
+                    },
+                    "xai": {
+                        "api_key": "",
+                        "base_url": "",
+                    },
+                    "together": {
                         "api_key": "",
                         "base_url": "",
                     },

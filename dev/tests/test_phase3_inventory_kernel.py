@@ -111,7 +111,9 @@ def test_tool_manager_marks_legacy_inventory_tools_as_compatibility_only(
     tmp_path: Path,
 ) -> None:
     manager = ToolManager(working_dir=tmp_path)
-    schemas = {row["name"]: row for row in manager.get_tool_schemas()}
+    schemas = {
+        row["name"]: row for row in manager.get_tool_schemas(include_hidden=True)
+    }
 
     assert schemas["list_tools"]["deprecated"] is True
     assert schemas["list_tools"]["compatibility_only"] is True

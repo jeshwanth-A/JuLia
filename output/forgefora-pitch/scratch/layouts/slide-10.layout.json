@@ -1,0 +1,1908 @@
+{
+  "schema": "openai.presentation.layout/v4",
+  "unit": "px",
+  "slide": {
+    "aid": "sl/pwbzxg",
+    "id": "pwbzxg",
+    "slide": 10,
+    "layoutId": "3af280ce-2df9-422d-80a8-cc03cf9576f8",
+    "layoutName": "Title Slide",
+    "layoutType": "title",
+    "masterLayoutId": "a7f317b8-d202-4518-bdb9-44066ff49fae",
+    "masterLayoutName": "Master",
+    "frame": {
+      "left": 0,
+      "top": 0,
+      "width": 1920,
+      "height": 1080
+    }
+  },
+  "theme": {
+    "colorSchemeName": "ChatGPT",
+    "colors": {
+      "accent1": "#156082",
+      "accent2": "#E97132",
+      "accent3": "#196B24",
+      "accent4": "#0F9ED5",
+      "accent5": "#A02B93",
+      "accent6": "#4EA72E",
+      "bg1": "#FFFFFF",
+      "bg2": "#000000",
+      "tx1": "#1F1F1F",
+      "tx2": "#FFFFFF",
+      "dk1": "#000000",
+      "lt1": "#FFFFFF",
+      "dk2": "#0E2841",
+      "lt2": "#E8E8E8",
+      "hlink": "#467886",
+      "folHlink": "#96607D"
+    },
+    "typefaces": [
+      "+mn-lt"
+    ]
+  },
+  "inheritedLayers": [
+    {
+      "scope": "layout",
+      "id": "3af280ce-2df9-422d-80a8-cc03cf9576f8",
+      "name": "Title Slide",
+      "type": "title",
+      "parentLayoutId": "a7f317b8-d202-4518-bdb9-44066ff49fae",
+      "elements": []
+    },
+    {
+      "scope": "master",
+      "id": "a7f317b8-d202-4518-bdb9-44066ff49fae",
+      "name": "Master",
+      "type": "master",
+      "elements": []
+    }
+  ],
+  "elements": [
+    {
+      "order": 1,
+      "kind": "shape",
+      "scope": "slide",
+      "aid": "sh/udg7adsj",
+      "id": "1",
+      "name": "background",
+      "bbox": [
+        0,
+        0,
+        1920,
+        1080
+      ],
+      "composeSource": {
+        "run": 1,
+        "path": "0.0"
+      },
+      "geometry": "rect",
+      "fillColor": "#141821"
+    },
+    {
+      "order": 2,
+      "kind": "shape",
+      "scope": "slide",
+      "aid": "sh/54zidony",
+      "id": "2",
+      "name": "ask-eyebrow",
+      "bbox": [
+        90,
+        306,
+        832,
+        26
+      ],
+      "composeSource": {
+        "run": 1,
+        "path": "0.1.0.0"
+      },
+      "geometry": "rect",
+      "text": "The ask",
+      "textPreview": "The ask",
+      "resolvedFontSize": 21,
+      "resolvedTextStyle": {
+        "fontSize": 21,
+        "typeface": "+mn-lt",
+        "bold": true,
+        "alignment": "left"
+      },
+      "textLayout": {
+        "lineCount": 1,
+        "lines": [
+          {
+            "index": 1,
+            "text": "The ask"
+          }
+        ]
+      },
+      "paragraphs": [
+        {
+          "index": 1,
+          "text": "The ask",
+          "runs": [
+            {
+              "index": 1,
+              "text": "The ask",
+              "fontSize": 21,
+              "color": "#E8B84A",
+              "bold": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "order": 3,
+      "kind": "shape",
+      "scope": "slide",
+      "aid": "sh/cj6tovah",
+      "id": "3",
+      "name": "ask-title-text",
+      "bbox": [
+        90,
+        358,
+        638,
+        282
+      ],
+      "composeSource": {
+        "run": 1,
+        "path": "0.1.0.1"
+      },
+      "geometry": "rect",
+      "text": "Turn the working platform into proof.",
+      "textPreview": "Turn the working platform into proof.",
+      "resolvedFontSize": 78,
+      "resolvedTextStyle": {
+        "fontSize": 78,
+        "typeface": "+mn-lt",
+        "bold": true,
+        "alignment": "left"
+      },
+      "textLayout": {
+        "lineCount": 2,
+        "lines": [
+          {
+            "index": 1,
+            "text": "Turn the working"
+          },
+          {
+            "index": 2,
+            "text": "platform into proof."
+          }
+        ]
+      },
+      "paragraphs": [
+        {
+          "index": 1,
+          "text": "Turn the working platform into proof.",
+          "runs": [
+            {
+              "index": 1,
+              "text": "Turn the working platform into proof.",
+              "fontSize": 78,
+              "color": "#FFFFFF",
+              "bold": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "order": 4,
+      "kind": "shape",
+      "scope": "slide",
+      "aid": "sh/nap4r65w",
+      "id": "4",
+      "name": "ask-subtitle",
+      "bbox": [
+        90,
+        668,
+        714,
+        72
+      ],
+      "composeSource": {
+        "run": 1,
+        "path": "0.1.0.2"
+      },
+      "geometry": "rect",
+      "text": "Forgefora needs beta users, capability creators, and launch capital aligned around governed creation.",
+      "textPreview": "Forgefora needs beta users, capability creators, and launch capital aligned around governed creation.",
+      "resolvedFontSize": 30,
+      "resolvedTextStyle": {
+        "fontSize": 30,
+        "typeface": "+mn-lt",
+        "alignment": "left"
+      },
+      "textLayout": {
+        "lineCount": 2,
+        "lines": [
+          {
+            "index": 1,
+            "text": "Forgefora needs beta users, capability creators, and launch"
+          },
+          {
+            "index": 2,
+            "text": "capital aligned around governed creation."
+          }
+        ]
+      },
+      "paragraphs": [
+        {
+          "index": 1,
+          "text": "Forgefora needs beta users, capability creators, and launch capital aligned around governed creation.",
+          "runs": [
+            {
+              "index": 1,
+              "text": "Forgefora needs beta users, capability creators, and launch capital aligned around governed creation.",
+              "fontSize": 30,
+              "color": "#C9D3DB"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "order": 5,
+      "kind": "shape",
+      "scope": "slide",
+      "aid": "sh/upwb2hwf",
+      "id": "5",
+      "name": "dot",
+      "bbox": [
+        1000,
+        412,
+        17,
+        17
+      ],
+      "composeSource": {
+        "run": 1,
+        "path": "0.1.1.0.0"
+      },
+      "geometry": "ellipse",
+      "fillColor": "#8FD1E8"
+    },
+    {
+      "order": 6,
+      "kind": "shape",
+      "scope": "slide",
+      "aid": "sh/5gbq1ory",
+      "id": "6",
+      "name": "idea-label",
+      "bbox": [
+        1034,
+        384,
+        798,
+        24
+      ],
+      "composeSource": {
+        "run": 1,
+        "path": "0.1.1.0.1.0"
+      },
+      "geometry": "rect",
+      "text": "Design partners",
+      "textPreview": "Design partners",
+      "resolvedFontSize": 20,
+      "resolvedTextStyle": {
+        "fontSize": 20,
+        "typeface": "+mn-lt",
+        "bold": true,
+        "alignment": "left"
+      },
+      "textLayout": {
+        "lineCount": 1,
+        "lines": [
+          {
+            "index": 1,
+            "text": "Design partners"
+          }
+        ]
+      },
+      "paragraphs": [
+        {
+          "index": 1,
+          "text": "Design partners",
+          "runs": [
+            {
+              "index": 1,
+              "text": "Design partners",
+              "fontSize": 20,
+              "color": "#FFFFFF",
+              "bold": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "order": 7,
+      "kind": "shape",
+      "scope": "slide",
+      "aid": "sh/cvixczed",
+      "id": "7",
+      "name": "idea-body",
+      "bbox": [
+        1034,
+        410,
+        540,
+        52
+      ],
+      "composeSource": {
+        "run": 1,
+        "path": "0.1.1.0.1.1"
+      },
+      "geometry": "rect",
+      "text": "High-intent teams with messy creation workflows and real files.",
+      "textPreview": "High-intent teams with messy creation workflows and real files.",
+      "resolvedFontSize": 21,
+      "resolvedTextStyle": {
+        "fontSize": 21,
+        "typeface": "+mn-lt",
+        "alignment": "left"
+      },
+      "textLayout": {
+        "lineCount": 1,
+        "lines": [
+          {
+            "index": 1,
+            "text": "High-intent teams with messy creation workflows and real files."
+          }
+        ]
+      },
+      "paragraphs": [
+        {
+          "index": 1,
+          "text": "High-intent teams with messy creation workflows and real files.",
+          "runs": [
+            {
+              "index": 1,
+              "text": "High-intent teams with messy creation workflows and real files.",
+              "fontSize": 21,
+              "color": "#C9D3DB"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "order": 8,
+      "kind": "shape",
+      "scope": "slide",
+      "aid": "sh/jm1cfa9w",
+      "id": "8",
+      "name": "dot",
+      "bbox": [
+        1000,
+        516,
+        17,
+        17
+      ],
+      "composeSource": {
+        "run": 1,
+        "path": "0.1.1.1.0"
+      },
+      "geometry": "ellipse",
+      "fillColor": "#F06449"
+    },
+    {
+      "order": 9,
+      "kind": "shape",
+      "scope": "slide",
+      "aid": "sh/u18jqh0f",
+      "id": "9",
+      "name": "idea-label",
+      "bbox": [
+        1034,
+        496,
+        798,
+        24
+      ],
+      "composeSource": {
+        "run": 1,
+        "path": "0.1.1.1.1.0"
+      },
+      "geometry": "rect",
+      "text": "Package creators",
+      "textPreview": "Package creators",
+      "resolvedFontSize": 20,
+      "resolvedTextStyle": {
+        "fontSize": 20,
+        "typeface": "+mn-lt",
+        "bold": true,
+        "alignment": "left"
+      },
+      "textLayout": {
+        "lineCount": 1,
+        "lines": [
+          {
+            "index": 1,
+            "text": "Package creators"
+          }
+        ]
+      },
+      "paragraphs": [
+        {
+          "index": 1,
+          "text": "Package creators",
+          "runs": [
+            {
+              "index": 1,
+              "text": "Package creators",
+              "fontSize": 20,
+              "color": "#FFFFFF",
+              "bold": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "order": 10,
+      "kind": "shape",
+      "scope": "slide",
+      "aid": "sh/w3m94fu1",
+      "id": "10",
+      "name": "idea-body",
+      "bbox": [
+        1034,
+        522,
+        614,
+        26
+      ],
+      "composeSource": {
+        "run": 1,
+        "path": "0.1.1.1.1.1"
+      },
+      "geometry": "rect",
+      "text": "Early sellers who can turn repeated workflows into reusable capabilities.",
+      "textPreview": "Early sellers who can turn repeated workflows into reusable capabilities.",
+      "resolvedFontSize": 21,
+      "resolvedTextStyle": {
+        "fontSize": 21,
+        "typeface": "+mn-lt",
+        "alignment": "left"
+      },
+      "textLayout": {
+        "lineCount": 2,
+        "lines": [
+          {
+            "index": 1,
+            "text": "Early sellers who can turn repeated workflows into reusable"
+          },
+          {
+            "index": 2,
+            "text": "capabilities."
+          }
+        ]
+      },
+      "paragraphs": [
+        {
+          "index": 1,
+          "text": "Early sellers who can turn repeated workflows into reusable capabilities.",
+          "runs": [
+            {
+              "index": 1,
+              "text": "Early sellers who can turn repeated workflows into reusable capabilities.",
+              "fontSize": 21,
+              "color": "#C9D3DB"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "order": 11,
+      "kind": "shape",
+      "scope": "slide",
+      "aid": "sh/loj2t83i",
+      "id": "11",
+      "name": "dot",
+      "bbox": [
+        1000,
+        616,
+        17,
+        17
+      ],
+      "composeSource": {
+        "run": 1,
+        "path": "0.1.1.2.0"
+      },
+      "geometry": "ellipse",
+      "fillColor": "#37A987"
+    },
+    {
+      "order": 12,
+      "kind": "shape",
+      "scope": "slide",
+      "aid": "sh/ex0nuxc3",
+      "id": "12",
+      "name": "idea-label",
+      "bbox": [
+        1034,
+        586,
+        798,
+        24
+      ],
+      "composeSource": {
+        "run": 1,
+        "path": "0.1.1.2.1.0"
+      },
+      "geometry": "rect",
+      "text": "Launch support",
+      "textPreview": "Launch support",
+      "resolvedFontSize": 20,
+      "resolvedTextStyle": {
+        "fontSize": 20,
+        "typeface": "+mn-lt",
+        "bold": true,
+        "alignment": "left"
+      },
+      "textLayout": {
+        "lineCount": 1,
+        "lines": [
+          {
+            "index": 1,
+            "text": "Launch support"
+          }
+        ]
+      },
+      "paragraphs": [
+        {
+          "index": 1,
+          "text": "Launch support",
+          "runs": [
+            {
+              "index": 1,
+              "text": "Launch support",
+              "fontSize": 20,
+              "color": "#FFFFFF",
+              "bold": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "order": 13,
+      "kind": "shape",
+      "scope": "slide",
+      "aid": "sh/3itgfmlk",
+      "id": "13",
+      "name": "idea-body",
+      "bbox": [
+        1034,
+        612,
+        628,
+        52
+      ],
+      "composeSource": {
+        "run": 1,
+        "path": "0.1.1.2.1.1"
+      },
+      "geometry": "rect",
+      "text": "Infra, security, provider coverage, observability, and go-to-market runway.",
+      "textPreview": "Infra, security, provider coverage, observability, and go-to-market runway.",
+      "resolvedFontSize": 21,
+      "resolvedTextStyle": {
+        "fontSize": 21,
+        "typeface": "+mn-lt",
+        "alignment": "left"
+      },
+      "textLayout": {
+        "lineCount": 1,
+        "lines": [
+          {
+            "index": 1,
+            "text": "Infra, security, provider coverage, observability, and go-to-market runway."
+          }
+        ]
+      },
+      "paragraphs": [
+        {
+          "index": 1,
+          "text": "Infra, security, provider coverage, observability, and go-to-market runway.",
+          "runs": [
+            {
+              "index": 1,
+              "text": "Infra, security, provider coverage, observability, and go-to-market runway.",
+              "fontSize": 21,
+              "color": "#C9D3DB"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "order": 14,
+      "kind": "shape",
+      "scope": "slide",
+      "aid": "sh/wb2hwfyx",
+      "id": "14",
+      "name": "source-rail",
+      "bbox": [
+        90,
+        990,
+        832,
+        16
+      ],
+      "composeSource": {
+        "run": 1,
+        "path": "0.1.2"
+      },
+      "geometry": "rect",
+      "text": "Forgefora | forgefora.com | Pitch deck generated from local repo truth",
+      "textPreview": "Forgefora | forgefora.com | Pitch deck generated from local repo truth",
+      "resolvedFontSize": 13,
+      "resolvedTextStyle": {
+        "fontSize": 13,
+        "typeface": "+mn-lt",
+        "alignment": "left"
+      },
+      "textLayout": {
+        "lineCount": 1,
+        "lines": [
+          {
+            "index": 1,
+            "text": "Forgefora | forgefora.com | Pitch deck generated from local repo truth"
+          }
+        ]
+      },
+      "paragraphs": [
+        {
+          "index": 1,
+          "text": "Forgefora | forgefora.com | Pitch deck generated from local repo truth",
+          "runs": [
+            {
+              "index": 1,
+              "text": "Forgefora | forgefora.com | Pitch deck generated from local repo truth",
+              "fontSize": 13,
+              "color": "#9EAAB5"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "composeRuns": [
+    {
+      "index": 1,
+      "frame": {
+        "left": 0,
+        "top": 0,
+        "width": 1920,
+        "height": 1080
+      },
+      "baseUnit": 8,
+      "root": {
+        "path": "0",
+        "kind": "layers",
+        "name": "slide-layers",
+        "requestedSize": {
+          "width": {
+            "mode": "fill",
+            "value": 1
+          },
+          "height": {
+            "mode": "fill",
+            "value": 1
+          }
+        },
+        "intrinsicSize": {
+          "width": 0,
+          "height": 0
+        },
+        "frame": {
+          "left": 0,
+          "top": 0,
+          "width": 1920,
+          "height": 1080
+        },
+        "children": [
+          {
+            "path": "0.0",
+            "kind": "shape",
+            "name": "background",
+            "requestedSize": {
+              "width": {
+                "mode": "fill",
+                "value": 1
+              },
+              "height": {
+                "mode": "fill",
+                "value": 1
+              }
+            },
+            "intrinsicSize": {
+              "width": 0,
+              "height": 0
+            },
+            "frame": {
+              "left": 0,
+              "top": 0,
+              "width": 1920,
+              "height": 1080
+            },
+            "snappedFrame": {
+              "left": 0,
+              "top": 0,
+              "width": 1920,
+              "height": 1080
+            },
+            "children": [],
+            "geometry": "rect",
+            "element": {
+              "aid": "sh/udg7adsj",
+              "id": "1",
+              "kind": "shape"
+            }
+          },
+          {
+            "path": "0.1",
+            "kind": "grid",
+            "name": "ask-root",
+            "requestedSize": {
+              "width": {
+                "mode": "fill",
+                "value": 1
+              },
+              "height": {
+                "mode": "fill",
+                "value": 1
+              }
+            },
+            "intrinsicSize": {
+              "width": 256,
+              "height": 183.6
+            },
+            "frame": {
+              "left": 0,
+              "top": 0,
+              "width": 1920,
+              "height": 1080
+            },
+            "children": [
+              {
+                "path": "0.1.0",
+                "kind": "column",
+                "name": "ask-title",
+                "requestedSize": {
+                  "width": {
+                    "mode": "fill",
+                    "value": 1
+                  },
+                  "height": {
+                    "mode": "fill",
+                    "value": 1
+                  }
+                },
+                "intrinsicSize": {
+                  "width": 713.68,
+                  "height": 340.4
+                },
+                "frame": {
+                  "left": 90,
+                  "top": 74,
+                  "width": 832,
+                  "height": 896.4
+                },
+                "children": [
+                  {
+                    "path": "0.1.0.0",
+                    "kind": "text",
+                    "name": "ask-eyebrow",
+                    "requestedSize": {
+                      "width": {
+                        "mode": "fill",
+                        "value": 1
+                      },
+                      "height": {
+                        "mode": "hug"
+                      }
+                    },
+                    "intrinsicSize": {
+                      "width": 0,
+                      "height": 25.2
+                    },
+                    "frame": {
+                      "left": 90,
+                      "top": 305.2,
+                      "width": 832,
+                      "height": 25.2
+                    },
+                    "snappedFrame": {
+                      "left": 90,
+                      "top": 306,
+                      "width": 832,
+                      "height": 26
+                    },
+                    "children": [],
+                    "text": "The ask",
+                    "transform": "none",
+                    "element": {
+                      "aid": "sh/54zidony",
+                      "id": "2",
+                      "kind": "shape"
+                    }
+                  },
+                  {
+                    "path": "0.1.0.1",
+                    "kind": "text",
+                    "name": "ask-title-text",
+                    "requestedSize": {
+                      "width": {
+                        "mode": "wrap",
+                        "max": 760
+                      },
+                      "height": {
+                        "mode": "hug"
+                      }
+                    },
+                    "intrinsicSize": {
+                      "width": 637.66,
+                      "height": 187.2
+                    },
+                    "frame": {
+                      "left": 90,
+                      "top": 358.4,
+                      "width": 637.66,
+                      "height": 280.8
+                    },
+                    "snappedFrame": {
+                      "left": 90,
+                      "top": 358,
+                      "width": 638,
+                      "height": 282
+                    },
+                    "children": [],
+                    "text": "Turn the working platform into proof.",
+                    "transform": "none",
+                    "element": {
+                      "aid": "sh/cj6tovah",
+                      "id": "3",
+                      "kind": "shape"
+                    }
+                  },
+                  {
+                    "path": "0.1.0.2",
+                    "kind": "text",
+                    "name": "ask-subtitle",
+                    "requestedSize": {
+                      "width": {
+                        "mode": "wrap",
+                        "max": 760
+                      },
+                      "height": {
+                        "mode": "hug"
+                      }
+                    },
+                    "intrinsicSize": {
+                      "width": 713.68,
+                      "height": 72
+                    },
+                    "frame": {
+                      "left": 90,
+                      "top": 667.2,
+                      "width": 713.68,
+                      "height": 72
+                    },
+                    "snappedFrame": {
+                      "left": 90,
+                      "top": 668,
+                      "width": 714,
+                      "height": 72
+                    },
+                    "children": [],
+                    "text": "Forgefora needs beta users, capability creators, and launch capital aligned around governed creation.",
+                    "transform": "none",
+                    "element": {
+                      "aid": "sh/nap4r65w",
+                      "id": "4",
+                      "kind": "shape"
+                    }
+                  }
+                ],
+                "padding": {
+                  "top": 0,
+                  "right": 0,
+                  "bottom": 0,
+                  "left": 0
+                },
+                "gap": 28,
+                "effectiveGap": 28,
+                "justifyOffset": 231.2,
+                "align": "start",
+                "justify": "center",
+                "contentFrame": {
+                  "left": 90,
+                  "top": 74,
+                  "width": 832,
+                  "height": 896.4
+                },
+                "items": [
+                  {
+                    "path": "0.1.0.0",
+                    "frame": {
+                      "left": 90,
+                      "top": 305.2,
+                      "width": 832,
+                      "height": 25.2
+                    }
+                  },
+                  {
+                    "path": "0.1.0.1",
+                    "frame": {
+                      "left": 90,
+                      "top": 358.4,
+                      "width": 637.66,
+                      "height": 280.8
+                    }
+                  },
+                  {
+                    "path": "0.1.0.2",
+                    "frame": {
+                      "left": 90,
+                      "top": 667.2,
+                      "width": 713.68,
+                      "height": 72
+                    }
+                  }
+                ]
+              },
+              {
+                "path": "0.1.1",
+                "kind": "column",
+                "name": "ask-list",
+                "requestedSize": {
+                  "width": {
+                    "mode": "fill",
+                    "value": 1
+                  },
+                  "height": {
+                    "mode": "fill",
+                    "value": 1
+                  }
+                },
+                "intrinsicSize": {
+                  "width": 0,
+                  "height": 226.6
+                },
+                "frame": {
+                  "left": 998,
+                  "top": 74,
+                  "width": 832,
+                  "height": 896.4
+                },
+                "children": [
+                  {
+                    "path": "0.1.1.0",
+                    "kind": "row",
+                    "name": "idea-Design partners",
+                    "requestedSize": {
+                      "width": {
+                        "mode": "fill",
+                        "value": 1
+                      },
+                      "height": {
+                        "mode": "hug"
+                      }
+                    },
+                    "intrinsicSize": {
+                      "width": 35,
+                      "height": 50.2
+                    },
+                    "frame": {
+                      "left": 998,
+                      "top": 383.7,
+                      "width": 832,
+                      "height": 75.4
+                    },
+                    "children": [
+                      {
+                        "path": "0.1.1.0.0",
+                        "kind": "shape",
+                        "name": "dot",
+                        "requestedSize": {
+                          "width": {
+                            "mode": "fixed",
+                            "value": 17
+                          },
+                          "height": {
+                            "mode": "fixed",
+                            "value": 17
+                          }
+                        },
+                        "intrinsicSize": {
+                          "width": 17,
+                          "height": 17
+                        },
+                        "frame": {
+                          "left": 998,
+                          "top": 412,
+                          "width": 17,
+                          "height": 17
+                        },
+                        "snappedFrame": {
+                          "left": 1000,
+                          "top": 412,
+                          "width": 17,
+                          "height": 17
+                        },
+                        "children": [],
+                        "geometry": "ellipse",
+                        "element": {
+                          "aid": "sh/upwb2hwf",
+                          "id": "5",
+                          "kind": "shape"
+                        }
+                      },
+                      {
+                        "path": "0.1.1.0.1",
+                        "kind": "column",
+                        "requestedSize": {
+                          "width": {
+                            "mode": "fill",
+                            "value": 1
+                          },
+                          "height": {
+                            "mode": "hug"
+                          }
+                        },
+                        "intrinsicSize": {
+                          "width": 539.37,
+                          "height": 50.2
+                        },
+                        "frame": {
+                          "left": 1033,
+                          "top": 384,
+                          "width": 797,
+                          "height": 76
+                        },
+                        "children": [
+                          {
+                            "path": "0.1.1.0.1.0",
+                            "kind": "text",
+                            "name": "idea-label",
+                            "requestedSize": {
+                              "width": {
+                                "mode": "fill",
+                                "value": 1
+                              },
+                              "height": {
+                                "mode": "hug"
+                              }
+                            },
+                            "intrinsicSize": {
+                              "width": 0,
+                              "height": 24
+                            },
+                            "frame": {
+                              "left": 1033,
+                              "top": 384,
+                              "width": 797,
+                              "height": 24
+                            },
+                            "snappedFrame": {
+                              "left": 1034,
+                              "top": 384,
+                              "width": 798,
+                              "height": 24
+                            },
+                            "children": [],
+                            "text": "Design partners",
+                            "transform": "none",
+                            "element": {
+                              "aid": "sh/5gbq1ory",
+                              "id": "6",
+                              "kind": "shape"
+                            }
+                          },
+                          {
+                            "path": "0.1.1.0.1.1",
+                            "kind": "text",
+                            "name": "idea-body",
+                            "requestedSize": {
+                              "width": {
+                                "mode": "wrap",
+                                "max": 700
+                              },
+                              "height": {
+                                "mode": "hug"
+                              }
+                            },
+                            "intrinsicSize": {
+                              "width": 539.37,
+                              "height": 25.2
+                            },
+                            "frame": {
+                              "left": 1033,
+                              "top": 409,
+                              "width": 539.37,
+                              "height": 50.4
+                            },
+                            "snappedFrame": {
+                              "left": 1034,
+                              "top": 410,
+                              "width": 540,
+                              "height": 52
+                            },
+                            "children": [],
+                            "text": "High-intent teams with messy creation workflows and real files.",
+                            "transform": "none",
+                            "element": {
+                              "aid": "sh/cvixczed",
+                              "id": "7",
+                              "kind": "shape"
+                            }
+                          }
+                        ],
+                        "padding": {
+                          "top": 0,
+                          "right": 0,
+                          "bottom": 0,
+                          "left": 0
+                        },
+                        "gap": 1,
+                        "effectiveGap": 1,
+                        "justifyOffset": 0,
+                        "align": "start",
+                        "justify": "start",
+                        "contentFrame": {
+                          "left": 1033,
+                          "top": 384,
+                          "width": 797,
+                          "height": 76
+                        },
+                        "items": [
+                          {
+                            "path": "0.1.1.0.1.0",
+                            "frame": {
+                              "left": 1033,
+                              "top": 384,
+                              "width": 797,
+                              "height": 24
+                            }
+                          },
+                          {
+                            "path": "0.1.1.0.1.1",
+                            "frame": {
+                              "left": 1033,
+                              "top": 409,
+                              "width": 539.37,
+                              "height": 50.4
+                            }
+                          }
+                        ]
+                      }
+                    ],
+                    "padding": {
+                      "top": 0,
+                      "right": 0,
+                      "bottom": 0,
+                      "left": 0
+                    },
+                    "gap": 18,
+                    "effectiveGap": 18,
+                    "justifyOffset": 0,
+                    "align": "center",
+                    "justify": "start",
+                    "contentFrame": {
+                      "left": 998,
+                      "top": 383.7,
+                      "width": 832,
+                      "height": 75.4
+                    },
+                    "items": [
+                      {
+                        "path": "0.1.1.0.0",
+                        "frame": {
+                          "left": 998,
+                          "top": 412,
+                          "width": 17,
+                          "height": 17
+                        }
+                      },
+                      {
+                        "path": "0.1.1.0.1",
+                        "frame": {
+                          "left": 1033,
+                          "top": 384,
+                          "width": 797,
+                          "height": 76
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "path": "0.1.1.1",
+                    "kind": "row",
+                    "name": "idea-Package creators",
+                    "requestedSize": {
+                      "width": {
+                        "mode": "fill",
+                        "value": 1
+                      },
+                      "height": {
+                        "mode": "hug"
+                      }
+                    },
+                    "intrinsicSize": {
+                      "width": 35,
+                      "height": 50.2
+                    },
+                    "frame": {
+                      "left": 998,
+                      "top": 497.1,
+                      "width": 832,
+                      "height": 50.2
+                    },
+                    "children": [
+                      {
+                        "path": "0.1.1.1.0",
+                        "kind": "shape",
+                        "name": "dot",
+                        "requestedSize": {
+                          "width": {
+                            "mode": "fixed",
+                            "value": 17
+                          },
+                          "height": {
+                            "mode": "fixed",
+                            "value": 17
+                          }
+                        },
+                        "intrinsicSize": {
+                          "width": 17,
+                          "height": 17
+                        },
+                        "frame": {
+                          "left": 998,
+                          "top": 514,
+                          "width": 17,
+                          "height": 17
+                        },
+                        "snappedFrame": {
+                          "left": 1000,
+                          "top": 516,
+                          "width": 17,
+                          "height": 17
+                        },
+                        "children": [],
+                        "geometry": "ellipse",
+                        "element": {
+                          "aid": "sh/jm1cfa9w",
+                          "id": "8",
+                          "kind": "shape"
+                        }
+                      },
+                      {
+                        "path": "0.1.1.1.1",
+                        "kind": "column",
+                        "requestedSize": {
+                          "width": {
+                            "mode": "fill",
+                            "value": 1
+                          },
+                          "height": {
+                            "mode": "hug"
+                          }
+                        },
+                        "intrinsicSize": {
+                          "width": 614.3,
+                          "height": 50.2
+                        },
+                        "frame": {
+                          "left": 1033,
+                          "top": 496,
+                          "width": 797,
+                          "height": 52
+                        },
+                        "children": [
+                          {
+                            "path": "0.1.1.1.1.0",
+                            "kind": "text",
+                            "name": "idea-label",
+                            "requestedSize": {
+                              "width": {
+                                "mode": "fill",
+                                "value": 1
+                              },
+                              "height": {
+                                "mode": "hug"
+                              }
+                            },
+                            "intrinsicSize": {
+                              "width": 0,
+                              "height": 24
+                            },
+                            "frame": {
+                              "left": 1033,
+                              "top": 496,
+                              "width": 797,
+                              "height": 24
+                            },
+                            "snappedFrame": {
+                              "left": 1034,
+                              "top": 496,
+                              "width": 798,
+                              "height": 24
+                            },
+                            "children": [],
+                            "text": "Package creators",
+                            "transform": "none",
+                            "element": {
+                              "aid": "sh/u18jqh0f",
+                              "id": "9",
+                              "kind": "shape"
+                            }
+                          },
+                          {
+                            "path": "0.1.1.1.1.1",
+                            "kind": "text",
+                            "name": "idea-body",
+                            "requestedSize": {
+                              "width": {
+                                "mode": "wrap",
+                                "max": 700
+                              },
+                              "height": {
+                                "mode": "hug"
+                              }
+                            },
+                            "intrinsicSize": {
+                              "width": 614.3,
+                              "height": 25.2
+                            },
+                            "frame": {
+                              "left": 1033,
+                              "top": 521,
+                              "width": 614.3,
+                              "height": 25.2
+                            },
+                            "snappedFrame": {
+                              "left": 1034,
+                              "top": 522,
+                              "width": 614,
+                              "height": 26
+                            },
+                            "children": [],
+                            "text": "Early sellers who can turn repeated workflows into reusable capabilities.",
+                            "transform": "none",
+                            "element": {
+                              "aid": "sh/w3m94fu1",
+                              "id": "10",
+                              "kind": "shape"
+                            }
+                          }
+                        ],
+                        "padding": {
+                          "top": 0,
+                          "right": 0,
+                          "bottom": 0,
+                          "left": 0
+                        },
+                        "gap": 1,
+                        "effectiveGap": 1,
+                        "justifyOffset": 0,
+                        "align": "start",
+                        "justify": "start",
+                        "contentFrame": {
+                          "left": 1033,
+                          "top": 496,
+                          "width": 797,
+                          "height": 52
+                        },
+                        "items": [
+                          {
+                            "path": "0.1.1.1.1.0",
+                            "frame": {
+                              "left": 1033,
+                              "top": 496,
+                              "width": 797,
+                              "height": 24
+                            }
+                          },
+                          {
+                            "path": "0.1.1.1.1.1",
+                            "frame": {
+                              "left": 1033,
+                              "top": 521,
+                              "width": 614.3,
+                              "height": 25.2
+                            }
+                          }
+                        ]
+                      }
+                    ],
+                    "padding": {
+                      "top": 0,
+                      "right": 0,
+                      "bottom": 0,
+                      "left": 0
+                    },
+                    "gap": 18,
+                    "effectiveGap": 18,
+                    "justifyOffset": 0,
+                    "align": "center",
+                    "justify": "start",
+                    "contentFrame": {
+                      "left": 998,
+                      "top": 497.1,
+                      "width": 832,
+                      "height": 50.2
+                    },
+                    "items": [
+                      {
+                        "path": "0.1.1.1.0",
+                        "frame": {
+                          "left": 998,
+                          "top": 514,
+                          "width": 17,
+                          "height": 17
+                        }
+                      },
+                      {
+                        "path": "0.1.1.1.1",
+                        "frame": {
+                          "left": 1033,
+                          "top": 496,
+                          "width": 797,
+                          "height": 52
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "path": "0.1.1.2",
+                    "kind": "row",
+                    "name": "idea-Launch support",
+                    "requestedSize": {
+                      "width": {
+                        "mode": "fill",
+                        "value": 1
+                      },
+                      "height": {
+                        "mode": "hug"
+                      }
+                    },
+                    "intrinsicSize": {
+                      "width": 35,
+                      "height": 50.2
+                    },
+                    "frame": {
+                      "left": 998,
+                      "top": 585.3,
+                      "width": 832,
+                      "height": 75.4
+                    },
+                    "children": [
+                      {
+                        "path": "0.1.1.2.0",
+                        "kind": "shape",
+                        "name": "dot",
+                        "requestedSize": {
+                          "width": {
+                            "mode": "fixed",
+                            "value": 17
+                          },
+                          "height": {
+                            "mode": "fixed",
+                            "value": 17
+                          }
+                        },
+                        "intrinsicSize": {
+                          "width": 17,
+                          "height": 17
+                        },
+                        "frame": {
+                          "left": 998,
+                          "top": 614,
+                          "width": 17,
+                          "height": 17
+                        },
+                        "snappedFrame": {
+                          "left": 1000,
+                          "top": 616,
+                          "width": 17,
+                          "height": 17
+                        },
+                        "children": [],
+                        "geometry": "ellipse",
+                        "element": {
+                          "aid": "sh/loj2t83i",
+                          "id": "11",
+                          "kind": "shape"
+                        }
+                      },
+                      {
+                        "path": "0.1.1.2.1",
+                        "kind": "column",
+                        "requestedSize": {
+                          "width": {
+                            "mode": "fill",
+                            "value": 1
+                          },
+                          "height": {
+                            "mode": "hug"
+                          }
+                        },
+                        "intrinsicSize": {
+                          "width": 627.33,
+                          "height": 50.2
+                        },
+                        "frame": {
+                          "left": 1033,
+                          "top": 586,
+                          "width": 797,
+                          "height": 76
+                        },
+                        "children": [
+                          {
+                            "path": "0.1.1.2.1.0",
+                            "kind": "text",
+                            "name": "idea-label",
+                            "requestedSize": {
+                              "width": {
+                                "mode": "fill",
+                                "value": 1
+                              },
+                              "height": {
+                                "mode": "hug"
+                              }
+                            },
+                            "intrinsicSize": {
+                              "width": 0,
+                              "height": 24
+                            },
+                            "frame": {
+                              "left": 1033,
+                              "top": 586,
+                              "width": 797,
+                              "height": 24
+                            },
+                            "snappedFrame": {
+                              "left": 1034,
+                              "top": 586,
+                              "width": 798,
+                              "height": 24
+                            },
+                            "children": [],
+                            "text": "Launch support",
+                            "transform": "none",
+                            "element": {
+                              "aid": "sh/ex0nuxc3",
+                              "id": "12",
+                              "kind": "shape"
+                            }
+                          },
+                          {
+                            "path": "0.1.1.2.1.1",
+                            "kind": "text",
+                            "name": "idea-body",
+                            "requestedSize": {
+                              "width": {
+                                "mode": "wrap",
+                                "max": 700
+                              },
+                              "height": {
+                                "mode": "hug"
+                              }
+                            },
+                            "intrinsicSize": {
+                              "width": 627.33,
+                              "height": 25.2
+                            },
+                            "frame": {
+                              "left": 1033,
+                              "top": 611,
+                              "width": 627.33,
+                              "height": 50.4
+                            },
+                            "snappedFrame": {
+                              "left": 1034,
+                              "top": 612,
+                              "width": 628,
+                              "height": 52
+                            },
+                            "children": [],
+                            "text": "Infra, security, provider coverage, observability, and go-to-market runway.",
+                            "transform": "none",
+                            "element": {
+                              "aid": "sh/3itgfmlk",
+                              "id": "13",
+                              "kind": "shape"
+                            }
+                          }
+                        ],
+                        "padding": {
+                          "top": 0,
+                          "right": 0,
+                          "bottom": 0,
+                          "left": 0
+                        },
+                        "gap": 1,
+                        "effectiveGap": 1,
+                        "justifyOffset": 0,
+                        "align": "start",
+                        "justify": "start",
+                        "contentFrame": {
+                          "left": 1033,
+                          "top": 586,
+                          "width": 797,
+                          "height": 76
+                        },
+                        "items": [
+                          {
+                            "path": "0.1.1.2.1.0",
+                            "frame": {
+                              "left": 1033,
+                              "top": 586,
+                              "width": 797,
+                              "height": 24
+                            }
+                          },
+                          {
+                            "path": "0.1.1.2.1.1",
+                            "frame": {
+                              "left": 1033,
+                              "top": 611,
+                              "width": 627.33,
+                              "height": 50.4
+                            }
+                          }
+                        ]
+                      }
+                    ],
+                    "padding": {
+                      "top": 0,
+                      "right": 0,
+                      "bottom": 0,
+                      "left": 0
+                    },
+                    "gap": 18,
+                    "effectiveGap": 18,
+                    "justifyOffset": 0,
+                    "align": "center",
+                    "justify": "start",
+                    "contentFrame": {
+                      "left": 998,
+                      "top": 585.3,
+                      "width": 832,
+                      "height": 75.4
+                    },
+                    "items": [
+                      {
+                        "path": "0.1.1.2.0",
+                        "frame": {
+                          "left": 998,
+                          "top": 614,
+                          "width": 17,
+                          "height": 17
+                        }
+                      },
+                      {
+                        "path": "0.1.1.2.1",
+                        "frame": {
+                          "left": 1033,
+                          "top": 586,
+                          "width": 797,
+                          "height": 76
+                        }
+                      }
+                    ]
+                  }
+                ],
+                "padding": {
+                  "top": 0,
+                  "right": 0,
+                  "bottom": 0,
+                  "left": 0
+                },
+                "gap": 38,
+                "effectiveGap": 38,
+                "justifyOffset": 309.7,
+                "align": "start",
+                "justify": "center",
+                "contentFrame": {
+                  "left": 998,
+                  "top": 74,
+                  "width": 832,
+                  "height": 896.4
+                },
+                "items": [
+                  {
+                    "path": "0.1.1.0",
+                    "frame": {
+                      "left": 998,
+                      "top": 383.7,
+                      "width": 832,
+                      "height": 75.4
+                    }
+                  },
+                  {
+                    "path": "0.1.1.1",
+                    "frame": {
+                      "left": 998,
+                      "top": 497.1,
+                      "width": 832,
+                      "height": 50.2
+                    }
+                  },
+                  {
+                    "path": "0.1.1.2",
+                    "frame": {
+                      "left": 998,
+                      "top": 585.3,
+                      "width": 832,
+                      "height": 75.4
+                    }
+                  }
+                ]
+              },
+              {
+                "path": "0.1.2",
+                "kind": "text",
+                "name": "source-rail",
+                "requestedSize": {
+                  "width": {
+                    "mode": "fill",
+                    "value": 1
+                  },
+                  "height": {
+                    "mode": "hug"
+                  }
+                },
+                "intrinsicSize": {
+                  "width": 0,
+                  "height": 15.6
+                },
+                "frame": {
+                  "left": 90,
+                  "top": 990.4,
+                  "width": 832,
+                  "height": 15.6
+                },
+                "snappedFrame": {
+                  "left": 90,
+                  "top": 990,
+                  "width": 832,
+                  "height": 16
+                },
+                "children": [],
+                "text": "Forgefora | forgefora.com | Pitch deck generated from local repo truth",
+                "transform": "none",
+                "element": {
+                  "aid": "sh/wb2hwfyx",
+                  "id": "14",
+                  "kind": "shape"
+                }
+              }
+            ],
+            "padding": {
+              "top": 74,
+              "right": 90,
+              "bottom": 74,
+              "left": 90
+            },
+            "columnGap": 76,
+            "rowGap": 20,
+            "alignItems": "stretch",
+            "justifyItems": "stretch",
+            "contentFrame": {
+              "left": 90,
+              "top": 74,
+              "width": 1740,
+              "height": 932
+            },
+            "columns": [
+              {
+                "mode": "fr",
+                "value": 1
+              },
+              {
+                "mode": "fr",
+                "value": 1
+              }
+            ],
+            "rows": [
+              {
+                "mode": "fr",
+                "value": 1
+              },
+              "auto"
+            ],
+            "autoRows": "auto",
+            "resolvedRows": [
+              {
+                "mode": "fr",
+                "value": 1
+              },
+              "auto"
+            ],
+            "columnSizes": [
+              832,
+              832
+            ],
+            "rowSizes": [
+              896.4,
+              15.6
+            ],
+            "cells": [
+              {
+                "path": "0.1.0",
+                "column": 0,
+                "row": 0,
+                "columnSpan": 1,
+                "rowSpan": 1,
+                "cellFrame": {
+                  "left": 90,
+                  "top": 74,
+                  "width": 832,
+                  "height": 896.4
+                }
+              },
+              {
+                "path": "0.1.1",
+                "column": 1,
+                "row": 0,
+                "columnSpan": 1,
+                "rowSpan": 1,
+                "cellFrame": {
+                  "left": 998,
+                  "top": 74,
+                  "width": 832,
+                  "height": 896.4
+                }
+              },
+              {
+                "path": "0.1.2",
+                "column": 0,
+                "row": 1,
+                "columnSpan": 1,
+                "rowSpan": 1,
+                "cellFrame": {
+                  "left": 90,
+                  "top": 990.4,
+                  "width": 832,
+                  "height": 15.6
+                }
+              }
+            ]
+          }
+        ],
+        "padding": {
+          "top": 0,
+          "right": 0,
+          "bottom": 0,
+          "left": 0
+        },
+        "alignItems": "stretch",
+        "justifyItems": "stretch",
+        "contentFrame": {
+          "left": 0,
+          "top": 0,
+          "width": 1920,
+          "height": 1080
+        },
+        "items": [
+          {
+            "path": "0.0",
+            "frame": {
+              "left": 0,
+              "top": 0,
+              "width": 1920,
+              "height": 1080
+            }
+          },
+          {
+            "path": "0.1",
+            "frame": {
+              "left": 0,
+              "top": 0,
+              "width": 1920,
+              "height": 1080
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

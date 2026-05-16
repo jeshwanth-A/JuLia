@@ -1,0 +1,286 @@
+- generic [ref=e1]:
+  - navigation "Skip links":
+    - link "Skip to main content" [ref=e2] [cursor=pointer]:
+      - /url: "#main-content"
+    - link "Skip to chat" [ref=e3] [cursor=pointer]:
+      - /url: "#workspace-chat"
+  - generic [ref=e9]:
+    - tablist "Workspace panels" [ref=e10]:
+      - tab "Workspace" [selected] [ref=e11] [cursor=pointer]:
+        - img [ref=e12]
+      - tab "Chat" [ref=e14] [cursor=pointer]:
+        - img [ref=e15]
+      - tab "Context" [ref=e17] [cursor=pointer]:
+        - img [ref=e18]
+    - region "sidebar panel" [ref=e72]:
+      - generic [ref=e73]:
+        - generic [ref=e74]:
+          - generic [ref=e75]:
+            - button "Open About" [ref=e76] [cursor=pointer]:
+              - generic [ref=e77]: F
+            - generic [ref=e79]: Forge for 331
+          - button "Collapse workspace sidebar" [ref=e80] [cursor=pointer]:
+            - img [ref=e81]
+        - tablist "Workspace navigation" [ref=e84]:
+          - tab "Projects" [selected] [ref=e85] [cursor=pointer]:
+            - img [ref=e86]
+            - generic [ref=e88]: Projects
+          - tab "Sessions" [ref=e89] [cursor=pointer]:
+            - img [ref=e90]
+            - generic [ref=e92]: Sessions
+        - generic [ref=e94]:
+          - generic [ref=e95]:
+            - heading "Projects" [level=3] [ref=e96]
+            - generic [ref=e97]:
+              - button "New project" [ref=e98] [cursor=pointer]:
+                - img [ref=e99]
+              - button "Refresh projects" [ref=e100] [cursor=pointer]:
+                - img [ref=e101]
+          - textbox "Search projects…" [ref=e105]
+          - generic [ref=e106]:
+            - generic [ref=e107]:
+              - button "Project test 3" [ref=e108] [cursor=pointer]:
+                - generic [ref=e109]:
+                  - generic [ref=e110]:
+                    - img [ref=e112]
+                    - generic [ref=e114]: test 3
+                    - generic [ref=e115]: Current
+                  - generic [ref=e116]: No sessions · updated 1d
+              - button "Open settings for test 3" [active] [ref=e117] [cursor=pointer]:
+                - img [ref=e118]
+            - generic [ref=e121]:
+              - button "Project beta" [ref=e122] [cursor=pointer]:
+                - generic [ref=e123]:
+                  - generic [ref=e124]:
+                    - img [ref=e126]
+                    - generic [ref=e128]: beta
+                  - generic [ref=e129]: No sessions · updated 5d
+              - button "Open settings for beta" [ref=e130] [cursor=pointer]:
+                - img [ref=e131]
+          - dialog "Project settings" [ref=e135]:
+            - generic [ref=e136]:
+              - generic [ref=e138]:
+                - generic [ref=e139]:
+                  - generic [ref=e140]: Project Setup
+                  - heading "test 3" [level=2] [ref=e141]
+                  - paragraph [ref=e142]: Policies, default packages, and project-scoped guidance.
+                - generic [ref=e143]:
+                  - button "Save settings" [ref=e144] [cursor=pointer]
+                  - button "Close" [ref=e145] [cursor=pointer]
+              - generic [ref=e146]:
+                - article [ref=e147]:
+                  - generic [ref=e148]: Budget
+                  - heading "No alert" [level=2] [ref=e149]
+                  - paragraph [ref=e150]: Project-bound warning threshold used during routing and execution.
+                - article [ref=e151]:
+                  - generic [ref=e152]: Packages
+                  - heading "0" [level=2] [ref=e153]
+                  - paragraph [ref=e154]: Only selected package tools stay active by default.
+                - article [ref=e155]:
+                  - generic [ref=e156]: Tools
+                  - heading "65" [level=2] [ref=e157]
+                  - paragraph [ref=e158]: Current project tool inventory after filtering.
+              - generic [ref=e159]:
+                - generic [ref=e161]:
+                  - heading "Project color" [level=2] [ref=e162]
+                  - paragraph [ref=e163]: Choose a color to distinguish this project.
+                - generic [ref=e165]:
+                  - generic [ref=e166]: Color
+                  - generic [ref=e167]:
+                    - textbox "Color Save Color" [ref=e168]: "#888888"
+                    - textbox "#888888" [ref=e169]
+                    - button "Save Color" [ref=e170] [cursor=pointer]
+              - generic [ref=e171]:
+                - generic [ref=e172]:
+                  - generic [ref=e173]:
+                    - heading "Project instructions" [level=2] [ref=e174]
+                    - paragraph [ref=e175]: Persistent guidance for Forge inside this project.
+                  - generic [ref=e176]: Optional
+                - generic [ref=e177]:
+                  - generic [ref=e178]: Instructions for Forge
+                  - textbox "Instructions for Forge" [ref=e179]:
+                    - /placeholder: Describe architecture, domain rules, stack expectations, or project-specific constraints.
+              - generic [ref=e180]:
+                - generic [ref=e181]:
+                  - generic [ref=e182]:
+                    - heading "Budget policy" [level=2] [ref=e183]
+                    - paragraph [ref=e184]: Set an internal warning threshold for this project.
+                  - generic [ref=e185]: No alert
+                - generic [ref=e186]:
+                  - generic [ref=e187]: Threshold in USD
+                  - spinbutton "Threshold in USD" [ref=e188]
+              - generic [ref=e189]:
+                - generic [ref=e190]:
+                  - generic [ref=e191]:
+                    - heading "Default package stack" [level=2] [ref=e192]
+                    - paragraph [ref=e193]: Choose installed packages that should light up by default.
+                  - generic [ref=e194]: 0 selected
+                - generic [ref=e195]:
+                  - button "Agent Agent display and appearance settings Off loop 1.0.0 Installed" [ref=e196] [cursor=pointer]:
+                    - generic [ref=e197]:
+                      - generic [ref=e198]:
+                        - strong [ref=e199]: Agent
+                        - generic [ref=e200]: Agent display and appearance settings
+                      - generic [ref=e201]: "Off"
+                    - generic [ref=e202]:
+                      - generic [ref=e203]: loop
+                      - generic [ref=e204]: 1.0.0
+                      - generic [ref=e205]: Installed
+                  - button "APIs API provider credentials and activation Off provider 1.0.0 Installed" [ref=e206] [cursor=pointer]:
+                    - generic [ref=e207]:
+                      - generic [ref=e208]:
+                        - strong [ref=e209]: APIs
+                        - generic [ref=e210]: API provider credentials and activation
+                      - generic [ref=e211]: "Off"
+                    - generic [ref=e212]:
+                      - generic [ref=e213]: provider
+                      - generic [ref=e214]: 1.0.0
+                      - generic [ref=e215]: Installed
+                  - button "Beginner Guided safer defaults Off preset 1.0.0 Installed" [ref=e216] [cursor=pointer]:
+                    - generic [ref=e217]:
+                      - generic [ref=e218]:
+                        - strong [ref=e219]: Beginner
+                        - generic [ref=e220]: Guided safer defaults
+                      - generic [ref=e221]: "Off"
+                    - generic [ref=e222]:
+                      - generic [ref=e223]: preset
+                      - generic [ref=e224]: 1.0.0
+                      - generic [ref=e225]: Installed
+                  - button "Core Agent Cards Default UI cards for thought/tool/test rendering Off card 1.0.0" [ref=e226] [cursor=pointer]:
+                    - generic [ref=e227]:
+                      - generic [ref=e228]:
+                        - strong [ref=e229]: Core Agent Cards
+                        - generic [ref=e230]: Default UI cards for thought/tool/test rendering
+                      - generic [ref=e231]: "Off"
+                    - generic [ref=e232]:
+                      - generic [ref=e233]: card
+                      - generic [ref=e234]: 1.0.0
+                  - button "Cost Saver Lower-cost routing defaults Off preset 1.0.0 Installed" [ref=e235] [cursor=pointer]:
+                    - generic [ref=e236]:
+                      - generic [ref=e237]:
+                        - strong [ref=e238]: Cost Saver
+                        - generic [ref=e239]: Lower-cost routing defaults
+                      - generic [ref=e240]: "Off"
+                    - generic [ref=e241]:
+                      - generic [ref=e242]: preset
+                      - generic [ref=e243]: 1.0.0
+                      - generic [ref=e244]: Installed
+                  - button "Default Safe balanced defaults Off preset 1.0.0 Installed" [ref=e245] [cursor=pointer]:
+                    - generic [ref=e246]:
+                      - generic [ref=e247]:
+                        - strong [ref=e248]: Default
+                        - generic [ref=e249]: Safe balanced defaults
+                      - generic [ref=e250]: "Off"
+                    - generic [ref=e251]:
+                      - generic [ref=e252]: preset
+                      - generic [ref=e253]: 1.0.0
+                      - generic [ref=e254]: Installed
+                  - button "Integration Plugin Plugin for integration lifecycle testing Off tool 0.1.0" [ref=e255] [cursor=pointer]:
+                    - generic [ref=e256]:
+                      - generic [ref=e257]:
+                        - strong [ref=e258]: Integration Plugin
+                        - generic [ref=e259]: Plugin for integration lifecycle testing
+                      - generic [ref=e260]: "Off"
+                    - generic [ref=e261]:
+                      - generic [ref=e262]: tool
+                      - generic [ref=e263]: 0.1.0
+                  - button "Memory Conversation memory and context retention Off memory 1.0.0 Installed" [ref=e264] [cursor=pointer]:
+                    - generic [ref=e265]:
+                      - generic [ref=e266]:
+                        - strong [ref=e267]: Memory
+                        - generic [ref=e268]: Conversation memory and context retention
+                      - generic [ref=e269]: "Off"
+                    - generic [ref=e270]:
+                      - generic [ref=e271]: memory
+                      - generic [ref=e272]: 1.0.0
+                      - generic [ref=e273]: Installed
+                  - button "Models Parametric model types for the workspace Off model 1.0.0 Installed" [ref=e274] [cursor=pointer]:
+                    - generic [ref=e275]:
+                      - generic [ref=e276]:
+                        - strong [ref=e277]: Models
+                        - generic [ref=e278]: Parametric model types for the workspace
+                      - generic [ref=e279]: "Off"
+                    - generic [ref=e280]:
+                      - generic [ref=e281]: model
+                      - generic [ref=e282]: 1.0.0
+                      - generic [ref=e283]: Installed
+                  - button "Phase 3 Package Private draft listing Off tool 0.1.0" [ref=e284] [cursor=pointer]:
+                    - generic [ref=e285]:
+                      - generic [ref=e286]:
+                        - strong [ref=e287]: Phase 3 Package
+                        - generic [ref=e288]: Private draft listing
+                      - generic [ref=e289]: "Off"
+                    - generic [ref=e290]:
+                      - generic [ref=e291]: tool
+                      - generic [ref=e292]: 0.1.0
+                  - button "Phase 4 Package Phase 4 commerce test package Off tool 0.1.0" [ref=e293] [cursor=pointer]:
+                    - generic [ref=e294]:
+                      - generic [ref=e295]:
+                        - strong [ref=e296]: Phase 4 Package
+                        - generic [ref=e297]: Phase 4 commerce test package
+                      - generic [ref=e298]: "Off"
+                    - generic [ref=e299]:
+                      - generic [ref=e300]: tool
+                      - generic [ref=e301]: 0.1.0
+                  - button "Power User Maximum autonomy and advanced defaults Off preset 1.0.0 Installed" [ref=e302] [cursor=pointer]:
+                    - generic [ref=e303]:
+                      - generic [ref=e304]:
+                        - strong [ref=e305]: Power User
+                        - generic [ref=e306]: Maximum autonomy and advanced defaults
+                      - generic [ref=e307]: "Off"
+                    - generic [ref=e308]:
+                      - generic [ref=e309]: preset
+                      - generic [ref=e310]: 1.0.0
+                      - generic [ref=e311]: Installed
+                  - button "Quality Max High-quality reasoning defaults Off preset 1.0.0 Installed" [ref=e312] [cursor=pointer]:
+                    - generic [ref=e313]:
+                      - generic [ref=e314]:
+                        - strong [ref=e315]: Quality Max
+                        - generic [ref=e316]: High-quality reasoning defaults
+                      - generic [ref=e317]: "Off"
+                    - generic [ref=e318]:
+                      - generic [ref=e319]: preset
+                      - generic [ref=e320]: 1.0.0
+                      - generic [ref=e321]: Installed
+                  - button "Routing Model routing and task-based model selection Off router 1.0.0 Installed" [ref=e322] [cursor=pointer]:
+                    - generic [ref=e323]:
+                      - generic [ref=e324]:
+                        - strong [ref=e325]: Routing
+                        - generic [ref=e326]: Model routing and task-based model selection
+                      - generic [ref=e327]: "Off"
+                    - generic [ref=e328]:
+                      - generic [ref=e329]: router
+                      - generic [ref=e330]: 1.0.0
+                      - generic [ref=e331]: Installed
+                  - button "Runtime Scoped Package Ensures package activation follows the caller runtime. Off tool 0.1.0" [ref=e332] [cursor=pointer]:
+                    - generic [ref=e333]:
+                      - generic [ref=e334]:
+                        - strong [ref=e335]: Runtime Scoped Package
+                        - generic [ref=e336]: Ensures package activation follows the caller runtime.
+                      - generic [ref=e337]: "Off"
+                    - generic [ref=e338]:
+                      - generic [ref=e339]: tool
+                      - generic [ref=e340]: 0.1.0
+                  - button "Scope Plugin desc Off tool 0.1.0" [ref=e341] [cursor=pointer]:
+                    - generic [ref=e342]:
+                      - generic [ref=e343]:
+                        - strong [ref=e344]: Scope Plugin
+                        - generic [ref=e345]: desc
+                      - generic [ref=e346]: "Off"
+                    - generic [ref=e347]:
+                      - generic [ref=e348]: tool
+                      - generic [ref=e349]: 0.1.0
+                  - button "Tools Agent tools for model manipulation, testing, and vision Off tool 1.0.0 Installed" [ref=e350] [cursor=pointer]:
+                    - generic [ref=e351]:
+                      - generic [ref=e352]:
+                        - strong [ref=e353]: Tools
+                        - generic [ref=e354]: Agent tools for model manipulation, testing, and vision
+                      - generic [ref=e355]: "Off"
+                    - generic [ref=e356]:
+                      - generic [ref=e357]: tool
+                      - generic [ref=e358]: 1.0.0
+                      - generic [ref=e359]: Installed
+              - generic [ref=e360]:
+                - paragraph [ref=e361]: Changes stay scoped to this project.
+                - button "Save project setup" [ref=e362] [cursor=pointer]
+  - alert [ref=e71]

@@ -56,6 +56,10 @@ def _health_url() -> str:
     return f"http://{_host()}:{_port()}/global/health"
 
 
+def opencode_base_url() -> str:
+    return f"http://{_host()}:{_port()}"
+
+
 def _opencode_env() -> dict[str, str]:
     ensure_canonical_roots()
     env = os.environ.copy()

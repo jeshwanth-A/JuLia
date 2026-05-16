@@ -107,6 +107,7 @@ class ToolDefinition:
         )
     )
     project_id: Optional[str] = None
+    metadata: Dict[str, Any] = field(default_factory=dict)
 
 
 __all__ = [

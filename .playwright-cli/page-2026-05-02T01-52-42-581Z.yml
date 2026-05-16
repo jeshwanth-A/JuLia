@@ -1,0 +1,198 @@
+- generic [ref=e1]:
+  - navigation "Skip links":
+    - link "Skip to main content" [ref=e2] [cursor=pointer]:
+      - /url: "#main-content"
+    - link "Skip to chat" [ref=e3] [cursor=pointer]:
+      - /url: "#workspace-chat"
+  - generic [ref=e9]:
+    - tablist "Workspace panels" [ref=e10]:
+      - tab "Workspace" [ref=e11] [cursor=pointer]:
+        - img [ref=e12]
+      - tab "Chat" [ref=e14] [cursor=pointer]:
+        - img [ref=e15]
+      - tab "Context" [selected] [ref=e17] [cursor=pointer]:
+        - img [ref=e18]
+    - region "context panel" [ref=e299]:
+      - generic [ref=e300]:
+        - generic [ref=e301]:
+          - generic [ref=e302]:
+            - tab "Models" [active] [selected] [ref=e303] [cursor=pointer]:
+              - generic [ref=e304]: Models
+            - tab "Forge" [ref=e305] [cursor=pointer]:
+              - generic [ref=e306]: Forge
+            - generic "Workspace utilities" [ref=e307]:
+              - button "Store" [ref=e308] [cursor=pointer]:
+                - img [ref=e309]
+              - button "Settings" [ref=e312] [cursor=pointer]:
+                - img [ref=e313]
+          - button "Collapse context panel" [ref=e317] [cursor=pointer]:
+            - img [ref=e318]
+            - generic [ref=e321]: Close
+          - generic [ref=e322]:
+            - tab "Files" [ref=e323] [cursor=pointer]:
+              - generic [ref=e324]: Files
+            - tab "Programs" [ref=e325] [cursor=pointer]:
+              - generic [ref=e326]: Programs
+            - tab "Tools" [ref=e327] [cursor=pointer]:
+              - generic [ref=e328]: Tools
+        - tabpanel "Models" [ref=e387]:
+          - generic [ref=e390]:
+            - heading "Provider & Model Runtime" [level=3] [ref=e393]
+            - generic [ref=e396]:
+              - generic [ref=e397]:
+                - generic [ref=e398]:
+                  - generic [ref=e399]: Model Connections
+                  - paragraph [ref=e400]: "Connect providers for Forge chat models (/, @, #). The Forge API auto-starts the embedded runtime in local dev."
+                  - paragraph [ref=e401]: "Connected: 2 / 2"
+                - generic [ref=e402]:
+                  - generic [ref=e403]: Runtime Online
+                  - button "Refresh" [ref=e404] [cursor=pointer]
+              - generic [ref=e405]:
+                - generic [ref=e406]:
+                  - generic [ref=e407]:
+                    - generic [ref=e408]: Provider
+                    - combobox "Provider" [ref=e409]:
+                      - option "302.AI (302ai)"
+                      - option "Alibaba (alibaba)"
+                      - option "Scaleway (scaleway)"
+                      - option "NanoGPT (nano-gpt)"
+                      - option "Abacus (abacus)"
+                      - option "Perplexity Agent (perplexity-agent)"
+                      - option "SiliconFlow (China) (siliconflow-cn)"
+                      - option "submodel (submodel)"
+                      - option "MiniMax Coding Plan (minimax.io) (minimax-coding-plan)"
+                      - option "Perplexity (perplexity)"
+                      - option "DeepSeek (deepseek)"
+                      - option "Llama (llama)"
+                      - option "OpenRouter (openrouter)"
+                      - option "Fireworks AI (fireworks-ai)"
+                      - option "Kimi For Coding (kimi-for-coding)"
+                      - option "Moark (moark)"
+                      - option "OpenCode Go (opencode-go)"
+                      - option "IO.NET (io-net)"
+                      - option "Alibaba (China) (alibaba-cn)"
+                      - option "MiniMax Coding Plan (minimaxi.com) (minimax-cn-coding-plan)"
+                      - option "Jiekou.AI (jiekou)"
+                      - option "Bailing (bailing)"
+                      - option "iFlow (iflowcn)"
+                      - option "v0 (v0)"
+                      - option "Hugging Face (huggingface)"
+                      - option "ZenMux (zenmux)"
+                      - option "Upstage (upstage)"
+                      - option "NovitaAI (novita-ai)"
+                      - option "Xiaomi Token Plan (China) (xiaomi-token-plan-cn)"
+                      - option "Weights & Biases (wandb)"
+                      - option "Chutes (chutes)"
+                      - option "DInference (dinference)"
+                      - option "Vivgrid (vivgrid)"
+                      - option "Deep Infra (deepinfra)"
+                      - option "Qiniu (qiniu-ai)"
+                      - option "Kilo Gateway (kilo)"
+                      - option "SAP AI Core (sap-ai-core)"
+                      - option "Morph (morph)"
+                      - option "Cloudflare AI Gateway (cloudflare-ai-gateway)"
+                      - option "GitHub Copilot (github-copilot)"
+                      - option "Mixlayer (mixlayer)"
+                      - option "Xiaomi Token Plan (Singapore) (xiaomi-token-plan-sgp)"
+                      - option "Z.AI (zai)"
+                      - option "OpenCode Zen (opencode)"
+                      - option "StepFun (stepfun)"
+                      - option "Nebius Token Factory (nebius)"
+                      - option "Poe (poe)"
+                      - option "Helicone (helicone)"
+                      - option "Ollama Cloud (ollama-cloud)"
+                      - option "Z.AI Coding Plan (zai-coding-plan)"
+                      - option "Amazon Bedrock (amazon-bedrock)"
+                      - option "The Grid AI (the-grid-ai)"
+                      - option "Baseten (baseten)"
+                      - option "Zhipu AI Coding Plan (zhipuai-coding-plan)"
+                      - option "Alibaba Coding Plan (alibaba-coding-plan)"
+                      - option "Venice AI (venice)"
+                      - option "AIHubMix (aihubmix)"
+                      - option "Cerebras (cerebras)"
+                      - option "Firmware (firmware)"
+                      - option "LMStudio (lmstudio)"
+                      - option "LucidQuery AI (lucidquery)"
+                      - option "Moonshot AI (China) (moonshotai-cn)"
+                      - option "Azure Cognitive Services (azure-cognitive-services)"
+                      - option "abliteration.ai (abliteration-ai)"
+                      - option "Wafer (wafer.ai)"
+                      - option "Cohere (cohere)"
+                      - option "CloudFerro Sherlock (cloudferro-sherlock)"
+                      - option "KUAE Cloud Coding Plan (kuae-cloud-coding-plan)"
+                      - option "xAI (xai)"
+                      - option "Meganova (meganova)"
+                      - option "Vertex (Anthropic) (google-vertex-anthropic)"
+                      - option "evroc (evroc)"
+                      - option "Synthetic (synthetic)"
+                      - option "Nvidia (nvidia)"
+                      - option "Inference (inference)"
+                      - option "Inception (inception)"
+                      - option "OpenAI (openai)" [selected]
+                      - option "Requesty (requesty)"
+                      - option "DigitalOcean (digitalocean)"
+                      - option "Vultr (vultr)"
+                      - option "Alibaba Coding Plan (China) (alibaba-coding-plan-cn)"
+                      - option "Mistral (mistral)"
+                      - option "OVHcloud AI Endpoints (ovhcloud)"
+                      - option "Friendli (friendli)"
+                      - option "Cortecs (cortecs)"
+                      - option "SiliconFlow (siliconflow)"
+                      - option "Vercel AI Gateway (vercel)"
+                      - option "MiniMax (minimax.io) (minimax)"
+                      - option "LLM Gateway (llmgateway)"
+                      - option "Vertex (google-vertex)"
+                      - option "Cloudflare Workers AI (cloudflare-workers-ai)"
+                      - option "Groq (groq)"
+                      - option "Azure (azure)"
+                      - option "FastRouter (fastrouter)"
+                      - option "STACKIT (stackit)"
+                      - option "Tencent Coding Plan (China) (tencent-coding-plan)"
+                      - option "Privatemode AI (privatemode-ai)"
+                      - option "Google (google)"
+                      - option "D.Run (China) (drun)"
+                      - option "Moonshot AI (moonshotai)"
+                      - option "Berget.AI (berget)"
+                      - option "GitHub Models (github-models)"
+                      - option "Together AI (togetherai)"
+                      - option "QiHang (qihang-ai)"
+                      - option "Tencent TokenHub (tencent-tokenhub)"
+                      - option "Anthropic (anthropic)"
+                      - option "ModelScope (modelscope)"
+                      - option "HPC-AI (hpc-ai)"
+                      - option "GitLab Duo (gitlab)"
+                      - option "Xiaomi (xiaomi)"
+                      - option "Clarifai (clarifai)"
+                      - option "MiniMax (minimaxi.com) (minimax-cn)"
+                      - option "Regolo AI (regolo-ai)"
+                      - option "Xiaomi Token Plan (Europe) (xiaomi-token-plan-ams)"
+                      - option "Zhipu AI (zhipuai)"
+                      - option "Nova (nova)"
+                  - generic [ref=e410]:
+                    - generic [ref=e411]: Auth method
+                    - combobox "Auth method" [ref=e412]:
+                      - option "ChatGPT Pro/Plus (browser)" [selected]
+                      - option "ChatGPT Pro/Plus (headless)"
+                      - option "Manually enter API Key"
+                  - generic [ref=e413]:
+                    - generic [ref=e414]: API key
+                    - textbox "API key" [disabled] [ref=e415]:
+                      - /placeholder: This method uses browser sign-in instead of an API key.
+                - paragraph [ref=e416]: Browser sign-in is supported here. Forge will open the provider flow; if the popup is blocked, use Open in this browser from the dialog.
+                - button "Continue in browser" [ref=e418] [cursor=pointer]
+              - generic [ref=e419]:
+                - generic [ref=e420]:
+                  - generic [ref=e421]:
+                    - generic [ref=e424]: OpenAI
+                    - generic [ref=e425]: Saved connection.
+                  - generic [ref=e426]:
+                    - button "Disconnect" [ref=e427] [cursor=pointer]
+                    - button "Delete" [ref=e428] [cursor=pointer]
+                - generic [ref=e429]:
+                  - generic [ref=e430]:
+                    - generic [ref=e433]: Google
+                    - generic [ref=e434]: Saved in Forge settings.
+                  - generic [ref=e435]:
+                    - button "Disconnect" [ref=e436] [cursor=pointer]
+                    - button "Delete" [ref=e437] [cursor=pointer]
+  - alert [ref=e71]

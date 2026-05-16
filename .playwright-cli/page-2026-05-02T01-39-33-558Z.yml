@@ -1,0 +1,93 @@
+- generic [ref=e1]:
+  - navigation "Skip links":
+    - link "Skip to main content" [ref=e2] [cursor=pointer]:
+      - /url: "#main-content"
+    - link "Skip to chat" [ref=e3] [cursor=pointer]:
+      - /url: "#workspace-chat"
+  - generic [ref=e9]:
+    - tablist "Workspace panels" [ref=e10]:
+      - tab "Workspace" [ref=e11] [cursor=pointer]:
+        - img [ref=e12]
+      - tab "Chat" [selected] [ref=e14] [cursor=pointer]:
+        - img [ref=e15]
+      - tab "Context" [ref=e17] [cursor=pointer]:
+        - img [ref=e18]
+    - region "chat panel" [ref=e20]:
+      - generic [ref=e22]:
+        - status [ref=e24]:
+          - paragraph [ref=e25]: Workspace ready
+          - heading "Select a project to begin" [level=2] [ref=e26]
+          - paragraph [ref=e27]: Choose or create a project so Forge can keep sessions and files together.
+          - generic "What this project keeps" [ref=e28]:
+            - generic [ref=e29]: Project session
+            - generic [ref=e30]: Files
+            - generic [ref=e31]: Follow-ups
+          - button "Open Projects" [ref=e32] [cursor=pointer]:
+            - img [ref=e33]
+            - generic [ref=e35]: Open Projects
+        - generic [ref=e38]:
+          - generic [ref=e40]:
+            - button [ref=e42] [cursor=pointer]: Build
+            - generic [ref=e43]:
+              - generic [ref=e44]: Model
+              - generic "workspace-query-input-model" [ref=e45]:
+                - button "workspace-query-input-model" [ref=e46] [cursor=pointer]:
+                  - generic [ref=e47]: gpt-5 · OpenAI · Tools (default)
+                  - img [ref=e49]
+            - generic "workspace-query-input-thinking-level" [ref=e52]:
+              - button "workspace-query-input-thinking-level" [ref=e53] [cursor=pointer]:
+                - generic [ref=e54]: medium (default)
+                - img [ref=e56]
+          - generic [ref=e58]:
+            - generic [ref=e59]:
+              - button "Attach file" [ref=e60] [cursor=pointer]:
+                - img [ref=e61]
+              - button "Open drawing tool" [ref=e62] [cursor=pointer]:
+                - img [ref=e63]
+            - textbox "Agent query input" [ref=e66]:
+              - /placeholder: "Tab mode - / commands - @ files - # tools"
+            - generic [ref=e67]:
+              - button "Options" [expanded] [active] [ref=e68] [cursor=pointer]
+              - button "Send query" [disabled] [ref=e69]:
+                - generic [ref=e70]: "->"
+          - dialog "Options" [ref=e72]:
+            - generic [ref=e73]:
+              - tablist "Options sections" [ref=e74]:
+                - tab "Toggles" [selected] [ref=e75] [cursor=pointer]:
+                  - generic [ref=e76]: Toggles
+                - tab "Personalisation" [ref=e77] [cursor=pointer]:
+                  - generic [ref=e78]: Personalisation
+                - tab "Appearance" [ref=e79] [cursor=pointer]:
+                  - generic [ref=e80]: Appearance
+                - tab "Keyboard Shortcuts" [ref=e81] [cursor=pointer]:
+                  - generic [ref=e82]: Keyboard Shortcuts
+              - tabpanel "Toggles" [ref=e83]:
+                - generic [ref=e84]:
+                  - generic [ref=e85]:
+                    - generic [ref=e86]:
+                      - generic [ref=e87]: Agent Type
+                      - generic "workspace-query-input-taskation-mode" [ref=e88]:
+                        - button "workspace-query-input-taskation-mode" [ref=e89] [cursor=pointer]:
+                          - generic [ref=e90]: Single Agent
+                          - img [ref=e92]
+                    - generic [ref=e94]:
+                      - generic [ref=e95]: Access
+                      - generic "workspace-query-input-access-scope" [ref=e96]:
+                        - button "workspace-query-input-access-scope" [ref=e97] [cursor=pointer]:
+                          - generic [ref=e98]: Current Project
+                          - img [ref=e100]
+                    - generic [ref=e102]:
+                      - generic [ref=e103]: Memory
+                      - generic "workspace-query-input-memory-scope" [ref=e104]:
+                        - button "workspace-query-input-memory-scope" [ref=e105] [cursor=pointer]:
+                          - generic [ref=e106]: Current Session
+                          - img [ref=e108]
+                      - generic [ref=e110]: Controls what Forge may read for this turn. New saved context still writes to this project.
+                    - generic [ref=e111]:
+                      - generic [ref=e112]: Tooling
+                      - generic "workspace-query-input-execution-mode" [ref=e113]:
+                        - button "workspace-query-input-execution-mode" [ref=e114] [cursor=pointer]:
+                          - generic [ref=e115]: Local & Live
+                          - img [ref=e117]
+                  - paragraph [ref=e120]: Loading settings...
+  - alert [ref=e71]

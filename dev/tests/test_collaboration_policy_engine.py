@@ -6,7 +6,6 @@ correction recording, and prompt block generation.
 
 from __future__ import annotations
 
-import pytest
 
 from system.collaboration import (
     ActionAnnotation,

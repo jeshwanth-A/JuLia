@@ -12,7 +12,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Any, Dict, Optional
 
-from system.contracts.visibility import VisibilityTier
+from .visibility import VisibilityTier
 
 
 def _utc_now() -> str:

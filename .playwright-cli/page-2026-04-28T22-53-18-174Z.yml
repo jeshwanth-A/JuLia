@@ -1,0 +1,207 @@
+- generic [ref=e1]:
+  - navigation "Skip links":
+    - link "Skip to main content" [ref=e2] [cursor=pointer]:
+      - /url: "#main-content"
+    - link "Skip to chat" [ref=e3] [cursor=pointer]:
+      - /url: "#workspace-chat"
+  - generic [ref=e9]:
+    - complementary "Workspace navigation" [ref=e10]:
+      - generic [ref=e12]:
+        - generic [ref=e14]:
+          - button "Open About" [ref=e15] [cursor=pointer]:
+            - generic [ref=e16]: F
+          - generic [ref=e18]: Forge for 331
+        - tablist "Workspace navigation" [ref=e19]:
+          - tab "Projects" [selected] [ref=e20] [cursor=pointer]:
+            - img [ref=e21]
+            - generic [ref=e23]: Projects
+          - tab "Sessions" [ref=e24] [cursor=pointer]:
+            - img [ref=e25]
+            - generic [ref=e27]: Sessions
+          - tab "Items" [ref=e28] [cursor=pointer]:
+            - img [ref=e29]
+            - generic [ref=e32]: Items
+        - generic [ref=e34]:
+          - generic [ref=e35]:
+            - heading "Projects" [level=3] [ref=e36]
+            - generic [ref=e37]:
+              - button "New project" [ref=e38] [cursor=pointer]:
+                - img [ref=e39]
+              - button "Refresh projects" [ref=e40] [cursor=pointer]:
+                - img [ref=e41]
+          - textbox "Search projects…" [ref=e45]
+          - generic [ref=e46]:
+            - generic [ref=e47]:
+              - button "Project test 3" [ref=e48] [cursor=pointer]:
+                - generic [ref=e49]:
+                  - generic [ref=e50]:
+                    - img [ref=e52]
+                    - text: test 3
+                  - generic [ref=e54]: No sessions · updated 18h
+              - button "Open settings for test 3" [ref=e55] [cursor=pointer]:
+                - img [ref=e56]
+            - generic [ref=e59]:
+              - button "Project beta" [ref=e60] [cursor=pointer]:
+                - generic [ref=e61]:
+                  - generic [ref=e62]:
+                    - img [ref=e64]
+                    - text: beta
+                  - generic [ref=e66]: No sessions · updated 4d
+              - button "Open settings for beta" [ref=e67] [cursor=pointer]:
+                - img [ref=e68]
+      - button "Collapse workspace sidebar" [ref=e71] [cursor=pointer]:
+        - img [ref=e72]
+      - generic "Drag to resize sidebar, double-click to reset" [ref=e74]
+    - complementary "Chat panel" [ref=e75]:
+      - generic [ref=e78]:
+        - status [ref=e80]:
+          - paragraph [ref=e81]: Workspace ready
+          - heading "No response in this project yet" [level=2] [ref=e82]
+          - paragraph [ref=e83]: Send the first request to start a session. Forge will keep the response, files, work items, and follow-ups tied to this project.
+          - generic "What this project keeps" [ref=e84]:
+            - generic [ref=e85]: Project session
+            - generic [ref=e86]: Files
+            - generic [ref=e87]: Work items
+        - generic [ref=e90]:
+          - generic [ref=e92]:
+            - button [ref=e94] [cursor=pointer]: Build
+            - generic [ref=e95]:
+              - generic [ref=e96]: Model
+              - generic "workspace-query-input-model" [ref=e97]:
+                - button "workspace-query-input-model" [ref=e98] [cursor=pointer]:
+                  - generic [ref=e99]: gpt-5 · OpenAI
+                  - img [ref=e101]
+            - generic "workspace-query-input-thinking-level" [ref=e104]:
+              - button "workspace-query-input-thinking-level" [ref=e105] [cursor=pointer]:
+                - generic [ref=e106]: medium
+                - img [ref=e108]
+          - generic [ref=e110]:
+            - generic [ref=e111]:
+              - button "Attach file" [ref=e112] [cursor=pointer]:
+                - img [ref=e113]
+              - button "Open drawing tool" [ref=e114] [cursor=pointer]:
+                - img [ref=e115]
+            - textbox "Agent query input" [ref=e118]:
+              - /placeholder: "Tab mode - / commands - @ files - # tools"
+            - generic [ref=e119]:
+              - button "Options" [expanded] [active] [ref=e120] [cursor=pointer]
+              - button "Send query" [disabled] [ref=e121]:
+                - generic [ref=e122]: "->"
+          - dialog "Options" [ref=e212]:
+            - generic [ref=e213]:
+              - tablist "Options sections" [ref=e214]:
+                - tab "Toggles" [selected] [ref=e215] [cursor=pointer]:
+                  - generic [ref=e216]: Toggles
+                - tab "Personalisation" [ref=e217] [cursor=pointer]:
+                  - generic [ref=e218]: Personalisation
+                - tab "Appearance" [ref=e219] [cursor=pointer]:
+                  - generic [ref=e220]: Appearance
+                - tab "Keyboard Shortcuts" [ref=e221] [cursor=pointer]:
+                  - generic [ref=e222]: Keyboard Shortcuts
+              - tabpanel "Toggles" [ref=e223]:
+                - generic [ref=e224]:
+                  - generic [ref=e225]:
+                    - generic [ref=e226]:
+                      - generic [ref=e227]: Control
+                      - generic "workspace-query-input-query-mode" [ref=e228]:
+                        - button "workspace-query-input-query-mode" [ref=e229] [cursor=pointer]:
+                          - generic [ref=e230]: Forge chooses
+                          - img [ref=e232]
+                      - generic [ref=e234]: Controls how Forge chooses or asks before answering this turn.
+                    - generic [ref=e235]:
+                      - generic [ref=e236]: Agent Type
+                      - generic "workspace-query-input-taskation-mode" [ref=e237]:
+                        - button "workspace-query-input-taskation-mode" [ref=e238] [cursor=pointer]:
+                          - generic [ref=e239]: Single Agent
+                          - img [ref=e241]
+                    - generic [ref=e243]:
+                      - generic [ref=e244]: Access
+                      - generic "workspace-query-input-access-scope" [ref=e245]:
+                        - button "workspace-query-input-access-scope" [ref=e246] [cursor=pointer]:
+                          - generic [ref=e247]: Current Project
+                          - img [ref=e249]
+                    - generic [ref=e251]:
+                      - generic [ref=e252]: Memory
+                      - generic "workspace-query-input-memory-scope" [ref=e253]:
+                        - button "workspace-query-input-memory-scope" [ref=e254] [cursor=pointer]:
+                          - generic [ref=e255]: Current Session
+                          - img [ref=e257]
+                      - generic [ref=e259]: Controls what Forge may read for this turn. New saved context still writes to this project.
+                    - generic [ref=e260]:
+                      - generic [ref=e261]: Tooling
+                      - generic "workspace-query-input-execution-mode" [ref=e262]:
+                        - button "workspace-query-input-execution-mode" [ref=e263] [cursor=pointer]:
+                          - generic [ref=e264]: Local & Live
+                          - img [ref=e266]
+                  - generic [ref=e268]:
+                    - generic [ref=e270]:
+                      - checkbox "Show IRB" [ref=e271]
+                      - generic [ref=e272]: Show IRB
+                    - generic [ref=e274]:
+                      - generic [ref=e275]: Auto summarize old context
+                      - combobox "Auto summarize old context" [ref=e276]:
+                        - option "enabled"
+                        - option "disabled" [selected]
+    - complementary "Context panel" [ref=e128]:
+      - button "Collapse context panel" [ref=e129] [cursor=pointer]:
+        - img [ref=e130]
+      - generic [ref=e133]:
+        - generic [ref=e134]:
+          - generic [ref=e135]:
+            - tab "Models" [ref=e136] [cursor=pointer]:
+              - generic [ref=e137]: Models
+            - tab "Forge" [ref=e138] [cursor=pointer]:
+              - generic [ref=e139]: Forge
+            - generic "Workspace utilities" [ref=e140]:
+              - button "Store" [ref=e141] [cursor=pointer]:
+                - img [ref=e142]
+              - button "Settings" [ref=e145] [cursor=pointer]:
+                - img [ref=e146]
+          - generic [ref=e149]:
+            - tab "Files" [selected] [ref=e150] [cursor=pointer]:
+              - generic [ref=e151]: Files
+            - tab "Programs" [ref=e152] [cursor=pointer]:
+              - generic [ref=e153]: Programs
+            - tab "Tools" [ref=e154] [cursor=pointer]:
+              - generic [ref=e155]: Tools
+        - tabpanel "Files" [ref=e157]:
+          - generic [ref=e158]:
+            - generic [ref=e159]:
+              - generic [ref=e160]:
+                - button "All" [ref=e161] [cursor=pointer]:
+                  - img [ref=e162]
+                  - generic [ref=e164]: All
+                - generic [ref=e165]: "|"
+                - button "beta" [ref=e166] [cursor=pointer]:
+                  - img [ref=e167]
+                  - generic [ref=e169]: beta
+                - generic [ref=e170]: "|"
+                - button "test 3" [pressed] [ref=e171] [cursor=pointer]:
+                  - img [ref=e172]
+                  - generic [ref=e174]: test 3
+              - generic [ref=e175]:
+                - generic [ref=e176]:
+                  - img [ref=e177]
+                  - textbox "Search files…" [ref=e180]
+                - button "Add file to test 3" [ref=e181]:
+                  - img [ref=e182]
+                - button "Open draw canvas" [ref=e183]:
+                  - img [ref=e184]
+                - button "Refresh file list" [ref=e186]:
+                  - img [ref=e187]
+              - generic [ref=e190]:
+                - button "Tree" [pressed] [ref=e191] [cursor=pointer]
+                - button "Grid" [ref=e192] [cursor=pointer]
+            - generic [ref=e195]:
+              - button "test 3 1" [ref=e196]:
+                - img [ref=e197]
+                - generic [ref=e199]: test 3
+                - generic [ref=e200]: "1"
+              - generic "drawing-1777353187224.png" [ref=e202]:
+                - generic [ref=e203]:
+                  - img [ref=e205]
+                  - generic [ref=e208]:
+                    - generic [ref=e209]: drawing-1777353187224.png
+                    - generic [ref=e210]: Root
+                - button "Star" [ref=e211] [cursor=pointer]
+  - alert [ref=e7]

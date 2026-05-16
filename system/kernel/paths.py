@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import datetime, timezone
+import hashlib
 import json
 from pathlib import Path
 import shutil
@@ -35,6 +36,42 @@ USER_ACTION_LOGS_ROOT = USER_LOGS_ROOT / "actions"
 
 WORKSPACE_DATA_ROOT = PROJECT_ROOT / "workspace_data"
 WORKSPACE_MIGRATION_SENTINEL = USER_STATE_ROOT / "workspace-data-migration-v1.json"
+
+
+def filesystem_scope_token(value: str) -> str:
+    token = str(value or "").strip()
+    if not token:
+        return "anonymous"
+    return hashlib.sha256(token.encode("utf-8")).hexdigest()[:24]
+
+
+def user_account_root(user_id: str) -> Path:
+    token = str(user_id or "").strip()
+    if not token:
+        raise ValueError("user_id is required.")
+    ensure_canonical_roots()
+    root = USER_STATE_ROOT / "accounts" / filesystem_scope_token(token)
+    root.mkdir(parents=True, exist_ok=True)
+    return root
+
+
+def user_opencode_profile_root(user_id: str) -> Path:
+    root = user_account_root(user_id)
+    for child in ("state", "settings", "cache"):
+        (root / child).mkdir(parents=True, exist_ok=True)
+    return root
+
+
+def user_opencode_working_directory(user_id: str) -> Path:
+    directory = user_opencode_profile_root(user_id) / "state"
+    directory.mkdir(parents=True, exist_ok=True)
+    return directory
+
+
+def user_opencode_auth_json_path(user_id: str) -> Path:
+    path = user_opencode_profile_root(user_id) / "state" / "opencode" / "auth.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    return path
 
 
 def _utc_now() -> str:

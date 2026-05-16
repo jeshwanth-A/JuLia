@@ -29,7 +29,9 @@ export function DrawModal({
   drawLastPointRef,
   drawLine,
 }: DrawModalProps) {
-  void _drawTarget;
+  const isFilesTarget = _drawTarget === "files";
+  const primaryAction = isFilesTarget ? saveDrawToFiles : attachDrawToQuery;
+  const primaryLabel = isFilesTarget ? "Save to Files" : "Attach to Query";
   return (
     <div
       className="fixed inset-0 bg-black/80 flex items-center justify-center z-[9999]"
@@ -109,16 +111,10 @@ export function DrawModal({
           </button>
           <div className="flex gap-2">
             <button
-              onClick={attachDrawToQuery}
-              className="px-4 py-2 rounded-lg border border-[var(--app-border)] bg-transparent cursor-pointer font-medium"
-            >
-              Attach to Query
-            </button>
-            <button
-              onClick={saveDrawToFiles}
+              onClick={primaryAction}
               className="px-4 py-2 rounded-lg border-none bg-[var(--app-accent)] text-white cursor-pointer font-semibold"
             >
-              Save to Files
+              {primaryLabel}
             </button>
           </div>
         </div>

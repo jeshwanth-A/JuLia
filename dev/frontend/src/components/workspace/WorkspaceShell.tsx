@@ -5,7 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as
 
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { useGlobalShortcuts } from "@/hooks/useGlobalShortcuts";
-import { OpenCodeProvider, useOpenCodeContext } from "@/hooks/OpenCodeProvider";
+import { OpenCodeProvider } from "@/hooks/OpenCodeProvider";
 import { loadProject, saveProject } from "@/lib/api";
 import { getErrorMessage } from "@/lib/utils";
 
@@ -14,6 +14,9 @@ import { ContextPanel } from "./ContextPanel";
 import { Sidebar } from "./Sidebar";
 import { SettingsOverlay } from "./SettingsOverlay";
 import { StoreOverlay } from "./StoreOverlay";
+import { MemoryOverlay } from "./MemoryOverlay";
+import { SessionsOverlay } from "./SessionsOverlay";
+import { ViewsOverlay } from "./ViewsOverlay";
 import { AboutOverlay } from "./AboutOverlay";
 import { WorkspaceEventsProvider } from "./WorkspaceEventContexts";
 import {
@@ -63,7 +66,8 @@ function CompactContextIcon() {
 function CollapseLeftIcon() {
   return (
     <svg aria-hidden="true" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      <path d="m15 18-6-6 6-6" />
+      <path d="M19 12H5" />
+      <path d="M12 19l-7-7 7-7" />
     </svg>
   );
 }
@@ -71,7 +75,8 @@ function CollapseLeftIcon() {
 function CollapseRightIcon() {
   return (
     <svg aria-hidden="true" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      <path d="m9 18 6-6-6-6" />
+      <path d="M5 12h14" />
+      <path d="M12 5l7 7-7 7" />
     </svg>
   );
 }
@@ -91,9 +96,6 @@ export function WorkspaceShell() {
 function WorkspaceShellInner() {
   const [isMounted, setIsMounted] = useState(false);
   const {
-    state: { session: activeSession },
-  } = useOpenCodeContext();
-  const {
     state: {
       splitRatio,
       chatOpen,
@@ -111,7 +113,12 @@ function WorkspaceShellInner() {
     setContextOpen,
     setResourceSubTab,
     setSidebarOpen,
+    setSidebarTab,
     setSidebarWidth,
+    setSettingsOverlayOpen,
+    setStoreOverlayOpen,
+    setMemoryOverlayOpen,
+    setSessionsOverlayOpen,
   } = useWorkspaceState();
   const searchParams = useSearchParams();
 
@@ -165,12 +172,76 @@ function WorkspaceShellInner() {
   }, [chatOpen, contextOpen, isCompactLayout]);
 
   useEffect(() => {
-    if (searchParams?.get("panel") !== "project-hub") {
+    const panel = String(searchParams?.get("panel") ?? "").trim().toLowerCase();
+    if (!panel) {
       return;
     }
-    setContextOpen(true);
-    setResourceSubTab("project-hub");
-  }, [searchParams, setContextOpen, setResourceSubTab]);
+
+    if (panel === "projects" || panel === "project-hub") {
+      setSidebarOpen(true);
+      setSidebarTab("projects");
+      setResourceSubTab((current) => (current === "project-hub" ? "models" : current));
+      if (isCompactLayout) {
+        setCompactPanel("sidebar");
+      }
+      return;
+    }
+
+    if (panel === "sessions") {
+      setSessionsOverlayOpen(true);
+      return;
+    }
+
+    if (panel === "items" || panel === "work-items") {
+      setSidebarOpen(true);
+      setSidebarTab("sessions");
+      if (isCompactLayout) {
+        setCompactPanel("sidebar");
+      }
+      return;
+    }
+
+    const resourcePanel = panel === "forge" || panel === "agent" || panel === "agents"
+      ? "agent"
+      : panel === "provider" || panel === "providers" || panel === "connect" || panel === "models"
+        ? "models"
+        : panel === "files" || panel === "programs" || panel === "tools"
+          ? panel
+          : null;
+    if (resourcePanel) {
+      setContextOpen(true);
+      setResourceSubTab(resourcePanel);
+      if (isCompactLayout) {
+        setCompactPanel("context");
+      }
+      return;
+    }
+
+    if (panel === "settings") {
+      setSettingsOverlayOpen(true);
+      return;
+    }
+
+    if (panel === "memory" || panel === "memories") {
+      setMemoryOverlayOpen(true);
+      return;
+    }
+
+    if (panel === "store") {
+      setStoreOverlayOpen(true);
+    }
+  }, [
+    isCompactLayout,
+    searchParams,
+    setContextOpen,
+    setResourceSubTab,
+    setMemoryOverlayOpen,
+    setSessionsOverlayOpen,
+    setSettingsOverlayOpen,
+    setSidebarOpen,
+    setSidebarTab,
+    setStoreOverlayOpen,
+  ]);
 
   useEffect(() => {
     if (!currentProjectId) {
@@ -412,6 +483,7 @@ function WorkspaceShellInner() {
                 type="button"
               >
                 <CompactWorkspaceIcon />
+                <span>Workspace</span>
               </button>
               <button
                 aria-selected={compactPanel === "chat"}
@@ -423,6 +495,7 @@ function WorkspaceShellInner() {
                 type="button"
               >
                 <CompactChatIcon />
+                <span>Chat</span>
               </button>
               <button
                 aria-selected={compactPanel === "context"}
@@ -434,6 +507,7 @@ function WorkspaceShellInner() {
                 type="button"
               >
                 <CompactContextIcon />
+                <span>Context</span>
               </button>
             </div>
 
@@ -446,7 +520,6 @@ function WorkspaceShellInner() {
               {compactPanel === "chat" && (
                 <ErrorBoundary fallbackDescription="Chat panel crashed while rendering.">
                   <AgentChatPanel
-                    key={activeSession?.id ?? "no-session"}
                     isContextVisible={false}
                     isSidebarVisible={false}
                     onToggleContext={() => setCompactPanel("context")}
@@ -467,6 +540,9 @@ function WorkspaceShellInner() {
         <AboutOverlay />
         <SettingsOverlay />
         <StoreOverlay />
+        <MemoryOverlay />
+        <SessionsOverlay />
+        <ViewsOverlay />
       </div>
     );
   }
@@ -529,7 +605,6 @@ function WorkspaceShellInner() {
           <div className="workspace-side__content">
             <ErrorBoundary fallbackDescription="Chat panel crashed while rendering.">
               <AgentChatPanel
-                key={activeSession?.id ?? "no-session"}
                 isContextVisible={isContextVisible}
                 isSidebarVisible={isSidebarVisible}
                 onToggleChat={handleToggleChat}
@@ -563,6 +638,7 @@ function WorkspaceShellInner() {
 
         {!isSidebarVisible && (
           <button
+            aria-label="Open workspace sidebar"
             aria-controls="workspace-sidebar"
             aria-expanded={false}
             className="panel-float-toggle panel-float-toggle--sidebar panel-float-toggle--visible"
@@ -571,8 +647,10 @@ function WorkspaceShellInner() {
             type="button"
           >
             <svg aria-hidden="true" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <path d="m9 18 6-6-6-6" />
+              <path d="M5 12h14" />
+              <path d="M12 5l7 7-7 7" />
             </svg>
+            <span className="panel-float-toggle__label">Open sidebar</span>
           </button>
         )}
 
@@ -606,6 +684,7 @@ function WorkspaceShellInner() {
 
         {!isChatVisible && (
           <button
+            aria-label="Open chat panel"
             aria-controls="workspace-chat"
             aria-expanded={false}
             className="panel-float-toggle panel-float-toggle--left panel-float-toggle--visible"
@@ -614,13 +693,16 @@ function WorkspaceShellInner() {
             type="button"
           >
             <svg aria-hidden="true" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <path d="m9 18 6-6-6-6" />
+              <path d="M5 12h14" />
+              <path d="M12 5l7 7-7 7" />
             </svg>
+            <span className="panel-float-toggle__label">Open chat</span>
           </button>
         )}
 
         {!isContextVisible && (
           <button
+            aria-label="Open context panel"
             aria-controls="workspace-context"
             aria-expanded={false}
             className="panel-float-toggle panel-float-toggle--right panel-float-toggle--visible"
@@ -629,8 +711,10 @@ function WorkspaceShellInner() {
             type="button"
           >
             <svg aria-hidden="true" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <path d="m15 18-6-6 6-6" />
+              <path d="M19 12H5" />
+              <path d="M12 19l-7-7 7-7" />
             </svg>
+            <span className="panel-float-toggle__label">Open context</span>
           </button>
         )}
       </div>
@@ -638,6 +722,9 @@ function WorkspaceShellInner() {
       <AboutOverlay />
       <SettingsOverlay />
       <StoreOverlay />
+      <MemoryOverlay />
+      <SessionsOverlay />
+      <ViewsOverlay />
     </div>
   );
 }

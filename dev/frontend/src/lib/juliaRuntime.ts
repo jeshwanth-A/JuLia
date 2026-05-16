@@ -5,12 +5,39 @@ import type { Model } from "@/types/opencode";
 export const JULIA_DEFAULT_AGENT = "build";
 export const JULIA_DEFAULT_MODEL = "openai/gpt-5";
 export const JULIA_DEFAULT_VARIANT = "medium";
-export const JULIA_SUPPORTED_PROVIDER_IDS = ["nvidia", "openai"] as const;
+// Kept as a preferred/display-family list for legacy imports. Forge chat now
+// accepts any non-empty provider ID advertised by the embedded runtime.
+export const JULIA_SUPPORTED_PROVIDER_IDS = [
+  "nvidia",
+  "openai",
+  "anthropic",
+  "google",
+  "groq",
+  "mistral",
+  "openrouter",
+  "xai",
+  "together",
+  "togetherai",
+  "github-copilot",
+] as const;
 
 const JULIA_SUPPORTED_PROVIDER_ID_SET = new Set<string>(JULIA_SUPPORTED_PROVIDER_IDS);
+const JULIA_DEPRECATED_MODEL_TOKENS = new Set<string>([
+  "nvidia/minimaxai/minimax-m2",
+  "nvidia_nim/minimaxai/minimax-m2",
+]);
 
 const PROVIDER_LABELS: Record<string, string> = {
+  "amazon-bedrock": "Amazon Bedrock",
+  anthropic: "Anthropic",
+  azure: "Azure OpenAI",
+  "azure-cognitive-services": "Azure Cognitive Services",
+  cerebras: "Cerebras",
+  cohere: "Cohere",
+  deepinfra: "DeepInfra",
   google: "Google",
+  "google-vertex": "Google Vertex AI",
+  "google-vertex-anthropic": "Google Vertex Anthropic",
   "github-copilot": "GitHub Copilot",
   groq: "Groq",
   mistral: "Mistral",
@@ -18,6 +45,12 @@ const PROVIDER_LABELS: Record<string, string> = {
   openai: "OpenAI",
   opencode: "OpenCode",
   openrouter: "OpenRouter",
+  perplexity: "Perplexity",
+  together: "Together",
+  togetherai: "Together AI",
+  v0: "v0",
+  venice: "Venice",
+  vercel: "Vercel AI Gateway",
   xai: "xAI",
 };
 
@@ -29,7 +62,7 @@ export const JULIA_RUNTIME_COPY = {
   agentAnalyzingDetail: "Forge is analyzing your request.",
   providerSetupTitle: "Connect a Forge model connection",
   providerSetupDescription:
-    "The Forge runtime is online, but no Forge-compatible model connection is ready yet. Connect one provider to enable chat, slash commands, and file-aware prompts.",
+    "The Forge runtime is online, but no model connection is ready yet. Connect any provider from the embedded runtime to enable chat, slash commands, and file-aware prompts.",
   providerSetupContinueError: "Select a provider to continue.",
   providerAlreadyConnected: (providerName: string) => `${providerName} is already connected.`,
   providerSelectionRequired: "Select a provider.",
@@ -52,14 +85,16 @@ export const JULIA_RUNTIME_COPY = {
   providerSettingsChatOauthOnly: "OAuth setup is available from the model connection dialog in chat.",
   shellOffline: "The Forge runtime is offline. Shell commands require the embedded runtime.",
   helpText:
-    "Slash commands: /new /sessions /models /agents /connect /mcps /skills /status /themes /compact /share /unshare /undo /redo /thinking /details /governed /followup /help, plus embedded runtime commands like /init and /review when available.",
+    "Slash commands: /new /sessions /model /models /draw /mcps /status /settings /forge /compact /share /undo /thinking /toggle-thinking.",
   webOnlyCommand: (command: string) => `/${command} is available in the embedded runtime TUI, not Forge web.`,
   chatModelRequired: "Connect a Forge-compatible model connection before using Forge chat.",
   chatModelUnsupported: (modelToken: string) =>
-    `Forge chat currently supports NVIDIA and OpenAI models. The selected model connection (${modelToken}) will not be used in Forge chat.`,
+    `Forge chat can use provider/model connections advertised by the embedded runtime. The selected model connection (${modelToken}) is not available for Forge chat.`,
   sessionTitleUpdateFailed: "Failed to update the Forge session title.",
   sessionsListFailed: "Failed to list Forge runtime sessions.",
+  sessionStatusFailed: "Failed to load Forge runtime session status.",
   sessionCreateFailed: "Failed to create a Forge runtime session.",
+  sessionForkFailed: "Failed to start a Forge thread from that message.",
   sessionLoadFailed: "Failed to load the Forge runtime session.",
   sessionDeleteFailed: "Failed to delete the Forge runtime session.",
   sessionMessagesLoadFailed: "Failed to load Forge runtime messages.",
@@ -89,7 +124,6 @@ export const JULIA_RUNTIME_COPY = {
   runtimeStreamDisconnected: "Forge runtime event stream disconnected.",
   runtimeStreamConnectFailed: "Failed to connect the Forge runtime event stream.",
   connectRuntimeProvider: "Connect a model provider to the Forge runtime.",
-  runtimeSkills: "Open available Forge runtime skills and commands.",
   runtimeInventory: "Open Forge runtime inventory.",
 } as const;
 
@@ -97,6 +131,14 @@ export interface ModelTokenParts {
   token: string;
   providerID: string;
   modelID: string;
+}
+
+export type ModelToolCapabilityKind = "native_tools" | "text_tool_protocol" | "text_only" | "unknown";
+
+export interface ModelToolCapabilityLabel {
+  kind: ModelToolCapabilityKind;
+  label: "Tools" | "Text tools" | "Chat only";
+  description: string;
 }
 
 export type JuLiaProviderSource = "env" | "config" | "custom" | "api";
@@ -118,7 +160,7 @@ export interface JuLiaProviderConnectionState {
   detail: string;
 }
 
-type ModelLike = string | Pick<Model, "providerID" | "id">;
+type ModelLike = string | (Pick<Model, "providerID" | "id"> & Record<string, unknown>);
 
 function hasNonEmptyString(value: unknown): value is string {
   return typeof value === "string" && value.trim().length > 0;
@@ -220,13 +262,109 @@ export function formatModelLabel(model: ModelLike): string {
   return describeModel(model).label;
 }
 
+const NATIVE_TOOL_PROVIDER_IDS = new Set(["openai", "groq", "mistral", "openrouter", "xai", "together", "togetherai"]);
+const TEXT_TOOL_PROVIDER_IDS = new Set(["nvidia", "nvidia_nim", "netmind", "netmind_nim"]);
+
+function asRecord(value: unknown): Record<string, unknown> | undefined {
+  return value && typeof value === "object" && !Array.isArray(value)
+    ? value as Record<string, unknown>
+    : undefined;
+}
+
+function coerceBoolean(value: unknown): boolean | undefined {
+  if (typeof value === "boolean") {
+    return value;
+  }
+  if (typeof value === "number" && (value === 0 || value === 1)) {
+    return Boolean(value);
+  }
+  if (typeof value === "string") {
+    const lowered = value.trim().toLowerCase();
+    if (["true", "yes", "1"].includes(lowered)) return true;
+    if (["false", "no", "0"].includes(lowered)) return false;
+  }
+  return undefined;
+}
+
+function resolveOpenCodeToolCallState(model: ModelLike): boolean | undefined {
+  if (typeof model === "string") {
+    return undefined;
+  }
+  const record = asRecord(model);
+  if (!record) {
+    return undefined;
+  }
+  const direct = coerceBoolean(record.tool_call ?? record.toolcall);
+  if (direct !== undefined) {
+    return direct;
+  }
+  const capabilities = asRecord(record.capabilities);
+  if (!capabilities) {
+    return undefined;
+  }
+  return coerceBoolean(capabilities.toolcall ?? capabilities.tool_call ?? capabilities.tools);
+}
+
+export function resolveModelToolCapability(model: ModelLike): ModelToolCapabilityLabel {
+  const parsed = parseModelToken(toModelToken(model));
+  const providerID = parsed?.providerID.trim().toLowerCase() ?? "";
+  const toolCallState = resolveOpenCodeToolCallState(model);
+  if (toolCallState === false) {
+    return {
+      kind: providerID ? "text_only" : "unknown",
+      label: "Chat only",
+      description: "OpenCode/model metadata says this model does not support tool calls.",
+    };
+  }
+  if (toolCallState === true && providerID && !NATIVE_TOOL_PROVIDER_IDS.has(providerID) && !TEXT_TOOL_PROVIDER_IDS.has(providerID)) {
+    return {
+      kind: "text_tool_protocol",
+      label: "Text tools",
+      description: "OpenCode/model metadata says this model supports tool calls; Forge uses strict TOOL_CALLS JSON through the engine bridge.",
+    };
+  }
+  if (NATIVE_TOOL_PROVIDER_IDS.has(providerID)) {
+    return {
+      kind: "native_tools",
+      label: "Tools",
+      description: toolCallState === true
+        ? "OpenCode/model metadata says this model supports tool calls, and this connection can receive native Forge tool schemas."
+        : providerID === "openai"
+          ? "OpenAI API-key connections can receive native Forge tool schemas; OAuth is handled as text tools by the backend."
+          : "This verified OpenAI-compatible connection can receive native Forge tool schemas.",
+    };
+  }
+  if (TEXT_TOOL_PROVIDER_IDS.has(providerID)) {
+    return {
+      kind: "text_tool_protocol",
+      label: "Text tools",
+      description: toolCallState === true
+        ? "OpenCode/model metadata says this model supports tool calls; Forge requests strict TOOL_CALLS JSON instead of native schemas."
+        : "Forge can request strict TOOL_CALLS JSON, but this is not native tool calling.",
+    };
+  }
+  return {
+    kind: providerID ? "text_only" : "unknown",
+    label: "Chat only",
+    description: "Forge will not expect workspace tool execution from this model connection.",
+  };
+}
+
+export function formatModelLabelWithToolCapability(model: ModelLike): string {
+  const capability = resolveModelToolCapability(model);
+  return `${formatModelLabel(model)} · ${capability.label}`;
+}
+
 export function isJuLiaSupportedProviderID(providerID: string): boolean {
-  return resolveJuLiaProviderFamily(providerID) !== null;
+  return providerID.trim().length > 0;
 }
 
 export function isJuLiaCompatibleModel(model: ModelLike): boolean {
   const parsed = parseModelToken(toModelToken(model));
   if (!parsed) {
+    return false;
+  }
+  if (JULIA_DEPRECATED_MODEL_TOKENS.has(parsed.token.toLowerCase())) {
     return false;
   }
   return isJuLiaSupportedProviderID(parsed.providerID);

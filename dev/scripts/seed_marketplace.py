@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+# ruff: noqa: E402 - script inserts repo roots before importing app modules.
+
 import json
 from pathlib import Path
 import sys

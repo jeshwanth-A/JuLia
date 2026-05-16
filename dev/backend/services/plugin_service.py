@@ -10,6 +10,7 @@ from pathlib import Path
 import re
 import shutil
 from typing import Any, Dict, List
+from urllib.parse import urlparse
 import uuid
 
 from dev.backend.runtime import get_runtime
@@ -19,9 +20,36 @@ from dev.backend.services.persistence_service import PersistenceService
 from system.packages.plugin_manifest import PluginManifest
 from system.kernel.utils import safe_json_load_file
 
+_SAFE_EXTERNAL_URL_SCHEMES = {"http", "https"}
+
 
 def _utc_now() -> str:
     return datetime.now(timezone.utc).replace(microsecond=0).isoformat()
+
+
+def _normalize_external_url(
+    value: Any,
+    *,
+    field_name: str = "download_url",
+    strict: bool = False,
+) -> str:
+    token = str(value or "").strip()
+    if not token:
+        return ""
+    parsed = urlparse(token)
+    if parsed.scheme.lower() in _SAFE_EXTERNAL_URL_SCHEMES and parsed.netloc:
+        return token
+    if strict:
+        raise ValueError(f"{field_name} must be an http or https URL.")
+    return ""
+
+
+def _resolve_plugin_entry_path(package_root: Path, entry: str) -> Path:
+    root = package_root.resolve()
+    target = (root / Path(str(entry))).resolve()
+    if target == root or root not in target.parents:
+        raise ValueError("Plugin entry must stay inside the package directory.")
+    return target
 
 
 def _marketplace_metadata(manifest: Any) -> Dict[str, Any]:
@@ -57,9 +85,9 @@ def _marketplace_metadata(manifest: Any) -> Dict[str, Any]:
         str(marketplace.get("currency", raw.get("currency", "usd"))).strip().lower()
         or "usd"
     )
-    download_url = str(
+    download_url = _normalize_external_url(
         marketplace.get("download_url", raw.get("download_url", ""))
-    ).strip()
+    )
     uploaded_by = str(marketplace.get("uploaded_by", raw.get("author", ""))).strip()
     uploaded_at = str(marketplace.get("uploaded_at", "")).strip()
     signature_sha256 = (
@@ -464,6 +492,11 @@ class PluginService:
         except (TypeError, ValueError) as exc:
             raise ValueError("price_cents must be an integer >= 0.") from exc
 
+        download_url = _normalize_external_url(
+            payload.get("download_url", ""),
+            strict=True,
+        )
+
         manifest_payload: Dict[str, Any] = {
             "id": str(payload.get("id", "")).strip(),
             "name": str(payload.get("name", "")).strip(),
@@ -492,12 +525,12 @@ class PluginService:
             "icon": str(payload.get("icon", "")).strip(),
             "price_cents": price_cents,
             "currency": str(payload.get("currency", "usd")).strip().lower() or "usd",
-            "download_url": str(payload.get("download_url", "")).strip(),
+            "download_url": download_url,
             "marketplace": {
                 "price_cents": price_cents,
                 "currency": str(payload.get("currency", "usd")).strip().lower()
                 or "usd",
-                "download_url": str(payload.get("download_url", "")).strip(),
+                "download_url": download_url,
                 "uploaded_by": actor,
                 "uploaded_at": _utc_now(),
                 "signature_sha256": "",
@@ -526,7 +559,7 @@ class PluginService:
             )
 
             if manifest.type != "preset":
-                entry_path = target / manifest.entry
+                entry_path = _resolve_plugin_entry_path(target, manifest.entry)
                 entry_path.parent.mkdir(parents=True, exist_ok=True)
                 entry_path.write_text(
                     '"""Generated marketplace plugin scaffold."""\n\n'
@@ -800,7 +833,9 @@ class PackageService(PluginService):
             "plugin_id": token,
             "price_cents": price_cents,
             "currency": str(metadata.get("currency", listing.get("currency", "usd"))).strip().lower() or "usd",
-            "download_url": str(metadata.get("download_url", listing.get("download_url", ""))).strip(),
+            "download_url": _normalize_external_url(
+                metadata.get("download_url", listing.get("download_url", ""))
+            ),
             "uploaded_by": str(metadata.get("uploaded_by", listing.get("uploaded_by", ""))).strip(),
             "uploaded_at": str(metadata.get("uploaded_at", listing.get("uploaded_at", ""))).strip(),
             "signature_sha256": str(
@@ -984,7 +1019,13 @@ class PackageService(PluginService):
         allowed_changes: Dict[str, Any] = {}
         for key in ("description", "icon", "price_cents", "currency", "download_url"):
             if key in changes:
-                allowed_changes[key] = changes[key]
+                if key == "download_url":
+                    allowed_changes[key] = _normalize_external_url(
+                        changes[key],
+                        strict=True,
+                    )
+                else:
+                    allowed_changes[key] = changes[key]
         updated = self.persistence.upsert_plugin_marketplace_item(
             listing_id,
             {**metadata, **allowed_changes},
@@ -1009,7 +1050,10 @@ class PackageService(PluginService):
             "id": f"version-{uuid.uuid4().hex[:12]}",
             "semver": str(payload.get("version", "")).strip(),
             "changelog": str(payload.get("changelog", "")).strip(),
-            "download_url": str(payload.get("download_url", "")).strip(),
+            "download_url": _normalize_external_url(
+                payload.get("download_url", ""),
+                strict=True,
+            ),
             "file_size_bytes": int(payload.get("file_size_bytes", 0) or 0),
             "compatibility": dict(payload.get("compatibility", {}))
             if isinstance(payload.get("compatibility"), dict)
@@ -1310,6 +1354,10 @@ class PackageService(PluginService):
             raise PermissionError("Order does not belong to the current buyer.")
         if str(order.get("plugin_id", "")).strip() != str(package_id).strip():
             raise ValueError("order_id does not match the requested package.")
+        if str(order.get("status", "")).strip().lower() != "completed":
+            raise PermissionError("Only completed purchases can be reviewed.")
+        if not self.persistence.has_active_entitlement(user_id, package_id):
+            raise PermissionError("An active entitlement is required before reviewing.")
         review = self.persistence.upsert_marketplace_review(
             f"review-{uuid.uuid4().hex[:12]}",
             {

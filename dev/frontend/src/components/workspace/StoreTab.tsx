@@ -67,6 +67,15 @@ function getPublisherName(plugin: PluginRecord): string {
   return isVerifiedPublisher(plugin) ? "Forge" : "Independent creator";
 }
 
+function isSkillPackage(plugin: PluginRecord): boolean {
+  const fields = [
+    plugin.id,
+    plugin.name,
+    plugin.type,
+  ].map((value) => String(value ?? "").trim().toLowerCase());
+  return fields.some((value) => value === "skill" || value === "skills" || value.includes("-skill") || value.includes("_skill"));
+}
+
 export function StoreTab() {
   const [currentUser, setCurrentUser] = useState<AuthUser | null>(null);
   const [subscription, setSubscription] = useState<SubscriptionStatus | null>(null);
@@ -87,8 +96,8 @@ export function StoreTab() {
         getCurrentUser(signal).catch(() => null),
       ]);
 
-    setInstalledPlugins(pluginResponse.plugins ?? []);
-    setMarketplace(marketplaceResponse.items ?? []);
+    setInstalledPlugins((pluginResponse.plugins ?? []).filter((plugin) => !isSkillPackage(plugin)));
+    setMarketplace((marketplaceResponse.items ?? []).filter((plugin) => !isSkillPackage(plugin)));
     setSubscription(subscriptionResponse);
     setCurrentUser(userResponse?.user ?? null);
   }, []);
@@ -301,8 +310,8 @@ export function StoreTab() {
             <Link className="route-btn route-btn--secondary route-btn--small" href="/settings">
               Settings & Billing
             </Link>
-            <Link className="route-btn route-btn--secondary route-btn--small" href="/workspace?panel=project-hub">
-              Project Hub
+            <Link className="route-btn route-btn--secondary route-btn--small" href="/workspace?panel=projects">
+              Projects
             </Link>
           </div>
         </div>
@@ -419,7 +428,7 @@ export function StoreTab() {
             Create a project, then activate packages where the user will actually use them instead of leaving them isolated in account settings.
           </p>
           <div className="route-inline">
-            <Link className="route-btn route-btn--primary route-btn--small" href="/workspace?panel=project-hub&new=1">
+            <Link className="route-btn route-btn--primary route-btn--small" href="/workspace?panel=projects&new=1">
               Create Project
             </Link>
             <Link className="route-btn route-btn--secondary route-btn--small" href="/plugins">

@@ -17,9 +17,12 @@ from dev.backend.services.contracts import (
     BillingServicePort,
     ComputeServicePort,
     ConnectorServicePort,
-    MarketplaceAccountServicePort,
     ItemsServicePort,
+    MarketplaceAccountServicePort,
+    MemoryServicePort,
     ModelServicePort,
+    MultiAgentRunServicePort,
+    NonstopRunServicePort,
     PersonalizationServicePort,
     PackageServicePort,
     PluginServicePort,
@@ -27,17 +30,22 @@ from dev.backend.services.contracts import (
     RuntimeBackboneServicePort,
     SellerConsoleServicePort,
     SettingsServicePort,
+    SuperMultiAgentRunServicePort,
     TestServicePort,
     ToolsServicePort,
     VisionsServicePort,
 )
 from dev.backend.services.items_service import ItemsService
+from dev.backend.services.memory_service import MemoryService
+from dev.backend.services.multi_agent_service import MultiAgentRunService
 from dev.backend.services.model_service import ModelService
+from dev.backend.services.nonstop_service import NonstopRunService
 from dev.backend.services.personalization_service import PersonalizationService
 from dev.backend.services.plugin_service import PackageService
 from dev.backend.services.project_service import ProjectService
 from dev.backend.services.runtime_backbone_service import RuntimeBackboneService
 from dev.backend.services.settings_service import SettingsService
+from dev.backend.services.super_multi_agent_service import SuperMultiAgentRunService
 from dev.backend.services.test_service import TestService
 from dev.backend.services.tools_service import ToolsService
 from dev.backend.services.visions_service import VisionsService
@@ -105,6 +113,25 @@ def get_visions_service() -> VisionsServicePort:
 
 def get_items_service() -> ItemsServicePort:
     return cast(ItemsServicePort, _resolve("items", ItemsService))
+
+
+def get_memory_service() -> MemoryServicePort:
+    return cast(MemoryServicePort, _resolve("memory", MemoryService))
+
+
+def get_nonstop_service() -> NonstopRunServicePort:
+    return cast(NonstopRunServicePort, _resolve("nonstop", NonstopRunService))
+
+
+def get_multi_agent_service() -> MultiAgentRunServicePort:
+    return cast(MultiAgentRunServicePort, _resolve("multi_agent", MultiAgentRunService))
+
+
+def get_super_multi_agent_service() -> SuperMultiAgentRunServicePort:
+    return cast(
+        SuperMultiAgentRunServicePort,
+        _resolve("super_multi_agent", SuperMultiAgentRunService),
+    )
 
 
 def get_runtime_backbone_service() -> RuntimeBackboneServicePort:

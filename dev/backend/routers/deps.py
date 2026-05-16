@@ -137,6 +137,8 @@ def get_current_user(
     dev_user = resolve_request_dev_bypass_user(request)
     if dev_user is not None:
         return dev_user
+    if not resolved or not resolved.strip():
+        raise HTTPException(status_code=401, detail="Missing Authorization header.")
     try:
         return get_auth_service().current_user(resolved)
     except PermissionError as exc:

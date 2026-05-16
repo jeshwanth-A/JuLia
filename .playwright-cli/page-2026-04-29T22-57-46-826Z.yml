@@ -1,0 +1,60 @@
+- generic [active] [ref=e1]:
+  - navigation "Skip links":
+    - link "Skip to main content" [ref=e2] [cursor=pointer]:
+      - /url: "#main-content"
+    - link "Skip to chat" [ref=e3] [cursor=pointer]:
+      - /url: "#workspace-chat"
+  - generic [ref=e9]:
+    - tablist "Workspace panels" [ref=e10]:
+      - tab "Workspace" [selected] [ref=e11] [cursor=pointer]:
+        - img [ref=e12]
+      - tab "Chat" [ref=e14] [cursor=pointer]:
+        - img [ref=e15]
+      - tab "Context" [ref=e17] [cursor=pointer]:
+        - img [ref=e18]
+    - region "sidebar panel" [ref=e72]:
+      - generic [ref=e73]:
+        - generic [ref=e74]:
+          - generic [ref=e75]:
+            - button "Open About" [ref=e76] [cursor=pointer]:
+              - generic [ref=e77]: F
+            - generic [ref=e79]: Forge for 331
+          - button "Collapse workspace sidebar" [ref=e80] [cursor=pointer]:
+            - img [ref=e81]
+        - tablist "Workspace navigation" [ref=e84]:
+          - tab "Projects" [selected] [ref=e85] [cursor=pointer]:
+            - img [ref=e86]
+            - generic [ref=e88]: Projects
+          - tab "Sessions" [ref=e89] [cursor=pointer]:
+            - img [ref=e90]
+            - generic [ref=e92]: Sessions
+        - generic [ref=e94]:
+          - generic [ref=e95]:
+            - heading "Projects" [level=3] [ref=e96]
+            - generic [ref=e97]:
+              - button "New project" [ref=e98] [cursor=pointer]:
+                - img [ref=e99]
+              - button "Refresh projects" [ref=e100] [cursor=pointer]:
+                - img [ref=e101]
+          - textbox "Search projects…" [ref=e105]
+          - generic [ref=e106]:
+            - generic [ref=e107]:
+              - button "Project test 3" [ref=e108] [cursor=pointer]:
+                - generic [ref=e109]:
+                  - generic [ref=e110]:
+                    - img [ref=e112]
+                    - generic [ref=e114]: test 3
+                    - generic [ref=e115]: Current
+                  - generic [ref=e116]: No sessions · updated 1d
+              - button "Open settings for test 3" [ref=e117] [cursor=pointer]:
+                - img [ref=e118]
+            - generic [ref=e121]:
+              - button "Project beta" [ref=e122] [cursor=pointer]:
+                - generic [ref=e123]:
+                  - generic [ref=e124]:
+                    - img [ref=e126]
+                    - generic [ref=e128]: beta
+                  - generic [ref=e129]: No sessions · updated 5d
+              - button "Open settings for beta" [ref=e130] [cursor=pointer]:
+                - img [ref=e131]
+  - alert [ref=e71]

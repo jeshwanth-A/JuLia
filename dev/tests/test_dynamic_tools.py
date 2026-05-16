@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import json
+
 import pytest
 
 from tools.runtime.tool_manager import ToolManager
@@ -65,7 +67,7 @@ def test_dynamic_tool_overwrite_replaces_handler(
 
 def test_dynamic_tool_cannot_overwrite_builtin(tmp_path) -> None:
     manager = _manager_with_tool_permissions(tmp_path)
-    with pytest.raises(ValueError, match="Cannot overwrite builtin tool"):
+    with pytest.raises(ValueError, match="reserved|Cannot overwrite builtin tool"):
         manager.execute(
             "register_tool",
             {
@@ -74,3 +76,66 @@ def test_dynamic_tool_cannot_overwrite_builtin(tmp_path) -> None:
                 "parameters": {},
             },
         )
+
+
+def test_dynamic_tool_metadata_secrets_are_redacted_and_env_isolated(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path,
+) -> None:
+    monkeypatch.setenv("JULIA_ENABLE_UNSAFE_LOCAL_SANDBOX", "1")
+    monkeypatch.setenv("OUTSIDE_SECRET", "must_not_leak")
+    manager = _manager_with_tool_permissions(tmp_path)
+
+    registered = manager.execute(
+        "register_tool",
+        {
+            "name": "secret_demo",
+            "description": "Secret-aware dynamic tool.",
+            "parameters": {},
+            "blueprint": {"summary": "Read only its scoped API token."},
+            "secret_requirements": ["API_TOKEN"],
+            "secret_values": {"API_TOKEN": "inside-secret"},
+            "handler_code": (
+                "import json, os\n"
+                "print(json.dumps({\n"
+                "  'token': os.environ.get('API_TOKEN'),\n"
+                "  'outside': os.environ.get('OUTSIDE_SECRET'),\n"
+                "}))"
+            ),
+        },
+    )
+
+    assert "inside-secret" not in json.dumps(registered)
+    tool_payload = registered["tool"]
+    assert tool_payload["metadata"]["secret_refs"]["API_TOKEN"].startswith("secret://")
+    assert tool_payload["metadata"]["secret_requirements"][0]["set"] is True
+
+    result = manager.execute("secret_demo", {})
+    assert result["token"] == "inside-secret"
+    assert result["outside"] is None
+
+    reloaded = _manager_with_tool_permissions(tmp_path)
+    reloaded_result = reloaded.execute("secret_demo", {})
+    assert reloaded_result["token"] == "inside-secret"
+    assert reloaded_result["outside"] is None
+
+
+def test_dynamic_tool_test_updates_status(monkeypatch: pytest.MonkeyPatch, tmp_path) -> None:
+    monkeypatch.setenv("JULIA_ENABLE_UNSAFE_LOCAL_SANDBOX", "1")
+    manager = _manager_with_tool_permissions(tmp_path)
+    _register_demo_tool(manager, multiplier=5)
+
+    tested = manager.execute(
+        "test_tool",
+        {
+            "tool_name": "dynamic_demo",
+            "arguments": {"value": 3},
+        },
+    )
+
+    assert tested["passed"] is True
+    assert tested["status"] == "passed"
+    assert tested["result"]["result"] == 15
+    updated = next(tool for tool in manager.list_tools() if tool["id"] == "dynamic_demo")
+    assert updated["test_status"] == "passed"
+    assert updated["install_status"] == "tested"

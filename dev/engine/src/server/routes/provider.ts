@@ -6,14 +6,89 @@ import { Config } from "../../config/config"
 import { Provider } from "../../provider/provider"
 import { ModelsDev } from "../../provider/models"
 import { ProviderAuth } from "../../provider/auth"
-import { mapValues } from "remeda"
+import { ProviderTransform } from "../../provider/transform"
+import { mapValues, mergeDeep } from "remeda"
+import { generateText, wrapLanguageModel, type ModelMessage } from "ai"
 import { errors } from "../error"
 import { lazy } from "../../util/lazy"
 import { Instance } from "../../project/instance"
+import { Installation } from "../../installation"
 
 const ProviderDirectoryItem = Provider.Info.extend({
   disconnected: z.boolean().optional(),
 })
+
+const ChatContentBlock = z.record(z.string(), z.any())
+const ChatMessage = z.object({
+  role: z.enum(["system", "user", "assistant", "tool"]),
+  content: z.union([z.string(), z.array(ChatContentBlock)]),
+})
+const ProviderChatRequest = z.object({
+  providerID: z.string().min(1),
+  modelID: z.string().min(1),
+  messages: z.array(ChatMessage).default([]),
+  system: z.array(z.string()).optional(),
+  temperature: z.number().optional(),
+  maxOutputTokens: z.number().int().positive().optional(),
+  timeoutSeconds: z.number().int().positive().max(600).optional(),
+  sessionID: z.string().optional(),
+})
+
+function normalizeMessageContent(content: string | z.infer<typeof ChatContentBlock>[]): ModelMessage["content"] {
+  if (typeof content === "string") {
+    return content
+  }
+
+  const parts: unknown[] = []
+  for (const block of content) {
+    const blockType = String(block.type ?? "").trim().toLowerCase()
+    if (blockType === "text") {
+      const text = String(block.text ?? "").trim()
+      if (text) parts.push({ type: "text", text })
+      continue
+    }
+
+    if (blockType === "image") {
+      const source = block.source
+      if (source && typeof source === "object" && !Array.isArray(source)) {
+        const data = String(source.data ?? "").trim()
+        const mediaType = String(source.media_type ?? source.mediaType ?? "image/png").trim() || "image/png"
+        if (data) {
+          parts.push({ type: "image", image: `data:${mediaType};base64,${data}` })
+          continue
+        }
+      }
+
+      const image = block.image ?? block.image_url?.url
+      if (typeof image === "string" && image.trim()) {
+        parts.push({ type: "image", image: image.trim() })
+      }
+    }
+  }
+
+  return (parts.length > 0 ? parts : "") as ModelMessage["content"]
+}
+
+function normalizeMessages(input: z.infer<typeof ProviderChatRequest>): ModelMessage[] {
+  const messages: ModelMessage[] = []
+  for (const system of input.system ?? []) {
+    const content = system.trim()
+    if (content) {
+      messages.push({ role: "system", content })
+    }
+  }
+  for (const message of input.messages) {
+    const content = normalizeMessageContent(message.content)
+    if (content === "" || (Array.isArray(content) && content.length === 0)) {
+      continue
+    }
+    messages.push({
+      role: message.role,
+      content,
+    } as ModelMessage)
+  }
+  return messages
+}
 
 async function getStoredAuth(providerID: string) {
   return (await Auth.all({ includeDisconnected: true }))[providerID]
@@ -115,6 +190,117 @@ export const ProviderRoutes = lazy(() =>
           default: mapValues(providers, (item) => Provider.sort(Object.values(item.models))[0].id),
           connected: connectedProviders.map(([providerID]) => providerID),
         })
+      },
+    )
+    .post(
+      "/chat",
+      describeRoute({
+        summary: "Run a provider chat completion",
+        description:
+          "Execute a plain-text chat completion through any provider/model available in the embedded runtime.",
+        operationId: "provider.chat",
+        responses: {
+          200: {
+            description: "Provider chat response",
+            content: {
+              "application/json": {
+                schema: resolver(
+                  z.object({
+                    text: z.string(),
+                    providerID: z.string(),
+                    modelID: z.string(),
+                    finishReason: z.string().optional(),
+                    usage: z.any().optional(),
+                  }),
+                ),
+              },
+            },
+          },
+          ...errors(400),
+        },
+      }),
+      validator("json", ProviderChatRequest),
+      async (c) => {
+        const input = c.req.valid("json")
+        const sessionID = input.sessionID?.trim() || "forge-provider-bridge"
+
+        try {
+          const model = await Provider.getModel(input.providerID, input.modelID)
+          const [language, provider] = await Promise.all([
+            Provider.getLanguage(model),
+            Provider.getProvider(input.providerID),
+          ])
+          if (!provider) {
+            return c.json({ message: `Provider ${input.providerID} is not available in the runtime.` }, { status: 400 })
+          }
+
+          const options = mergeDeep(
+            ProviderTransform.options({
+              model,
+              sessionID,
+              providerOptions: provider.options,
+            }),
+            model.options,
+          ) as Record<string, any>
+          const timeoutMs = Math.max(1, input.timeoutSeconds ?? 60) * 1000
+          const messages = normalizeMessages(input)
+          if (messages.length === 0) {
+            return c.json({ message: "At least one chat message is required." }, { status: 400 })
+          }
+
+          const result = await generateText({
+            model: wrapLanguageModel({
+              model: language,
+              middleware: [
+                {
+                  async transformParams(args) {
+                    if (args.type === "generate") {
+                      // @ts-expect-error AI SDK exposes prompt on generate params.
+                      args.params.prompt = ProviderTransform.message(args.params.prompt, model, options)
+                    }
+                    return args.params
+                  },
+                },
+              ],
+            }),
+            messages,
+            temperature: model.capabilities.temperature
+              ? (input.temperature ?? ProviderTransform.temperature(model))
+              : undefined,
+            providerOptions: ProviderTransform.providerOptions(model, options),
+            maxOutputTokens: Math.min(
+              input.maxOutputTokens ?? ProviderTransform.maxOutputTokens(model),
+              ProviderTransform.maxOutputTokens(model),
+            ),
+            headers: {
+              ...(input.providerID !== "anthropic"
+                ? {
+                    "User-Agent": `opencode/${Installation.VERSION}`,
+                  }
+                : undefined),
+              ...model.headers,
+            },
+            maxRetries: 0,
+            abortSignal: AbortSignal.timeout(timeoutMs),
+          })
+
+          const text = result.text.trim()
+          if (!text) {
+            return c.json({ message: `${provider.name} returned an empty response.` }, { status: 400 })
+          }
+          return c.json({
+            text,
+            providerID: model.providerID,
+            modelID: model.id,
+            finishReason: result.finishReason,
+            usage: result.usage,
+          })
+        } catch (error) {
+          const message = error instanceof Error && error.message.trim()
+            ? error.message
+            : `Failed to run ${input.providerID}/${input.modelID}.`
+          return c.json({ message }, { status: 400 })
+        }
       },
     )
     .post(

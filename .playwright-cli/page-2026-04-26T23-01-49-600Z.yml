@@ -1,0 +1,1968 @@
+- generic [ref=e1]:
+  - navigation "Skip links":
+    - link "Skip to main content" [ref=e2] [cursor=pointer]:
+      - /url: "#main-content"
+    - link "Skip to chat" [ref=e3] [cursor=pointer]:
+      - /url: "#workspace-chat"
+  - generic [ref=e9]:
+    - complementary "Workspace navigation" [ref=e10]:
+      - generic [ref=e12]:
+        - generic [ref=e14]:
+          - button "Open About" [ref=e15] [cursor=pointer]:
+            - generic [ref=e16]: F
+          - generic [ref=e18]: Forge for 331
+        - tablist "Workspace navigation" [ref=e19]:
+          - tab "Projects" [selected] [ref=e20] [cursor=pointer]:
+            - img [ref=e21]
+            - generic [ref=e23]: Projects
+          - tab "Sessions" [ref=e24] [cursor=pointer]:
+            - img [ref=e25]
+            - generic [ref=e27]: Sessions
+          - tab "Items" [ref=e28] [cursor=pointer]:
+            - img [ref=e29]
+            - generic [ref=e32]: Items
+        - generic [ref=e910]:
+          - generic [ref=e911]:
+            - heading "Projects" [level=3] [ref=e912]
+            - generic [ref=e913]:
+              - button "New project" [ref=e914] [cursor=pointer]:
+                - img [ref=e915]
+              - button "Refresh projects" [ref=e916] [cursor=pointer]:
+                - img [ref=e917]
+          - textbox "Search projects…" [ref=e921]
+          - generic [ref=e923]:
+            - button "Project beta" [ref=e924] [cursor=pointer]:
+              - generic [ref=e925]:
+                - generic [ref=e926]:
+                  - img [ref=e928]
+                  - text: beta
+                - generic [ref=e930]: 1 session · updated 2d
+            - button "Open settings for beta" [active] [ref=e931] [cursor=pointer]:
+              - img [ref=e932]
+          - dialog "Project settings" [ref=e936]:
+            - generic [ref=e937]:
+              - generic [ref=e939]:
+                - generic [ref=e940]:
+                  - generic [ref=e941]: Project Setup
+                  - heading "beta" [level=2] [ref=e942]
+                  - paragraph [ref=e943]: Policies, default packages, and project-scoped guidance.
+                - generic [ref=e944]:
+                  - button "Save settings" [ref=e945] [cursor=pointer]
+                  - button "Close" [ref=e946] [cursor=pointer]
+              - generic [ref=e947]:
+                - article [ref=e948]:
+                  - generic [ref=e949]: Budget
+                  - heading "No alert" [level=2] [ref=e950]
+                  - paragraph [ref=e951]: Project-bound warning threshold used during routing and execution.
+                - article [ref=e952]:
+                  - generic [ref=e953]: Packages
+                  - heading "0" [level=2] [ref=e954]
+                  - paragraph [ref=e955]: Only selected package tools stay active by default.
+                - article [ref=e956]:
+                  - generic [ref=e957]: Tools
+                  - heading "55" [level=2] [ref=e958]
+                  - paragraph [ref=e959]: Current project tool inventory after filtering.
+              - generic [ref=e960]:
+                - generic [ref=e962]:
+                  - heading "Project color" [level=2] [ref=e963]
+                  - paragraph [ref=e964]: Choose a color to distinguish this project.
+                - generic [ref=e966]:
+                  - generic [ref=e967]: Color
+                  - generic [ref=e968]:
+                    - 'textbox "Color #7e1b1b Save Color" [ref=e969]': "#7e1b1b"
+                    - textbox "#888888" [ref=e970]: "#7e1b1b"
+                    - button "Save Color" [ref=e971] [cursor=pointer]
+              - generic [ref=e972]:
+                - generic [ref=e973]:
+                  - generic [ref=e974]:
+                    - heading "Project instructions" [level=2] [ref=e975]
+                    - paragraph [ref=e976]: Persistent guidance for Forge inside this project.
+                  - generic [ref=e977]: Configured
+                - generic [ref=e978]:
+                  - generic [ref=e979]: Instructions for Forge
+                  - textbox "Instructions for Forge" [ref=e980]:
+                    - /placeholder: Describe architecture, domain rules, stack expectations, or project-specific constraints.
+                    - text: this is to test
+              - generic [ref=e981]:
+                - generic [ref=e982]:
+                  - generic [ref=e983]:
+                    - heading "Budget policy" [level=2] [ref=e984]
+                    - paragraph [ref=e985]: Set an internal warning threshold for this project.
+                  - generic [ref=e986]: No alert
+                - generic [ref=e987]:
+                  - generic [ref=e988]: Threshold in USD
+                  - spinbutton "Threshold in USD" [ref=e989]
+              - generic [ref=e990]:
+                - generic [ref=e991]:
+                  - generic [ref=e992]:
+                    - heading "Default package stack" [level=2] [ref=e993]
+                    - paragraph [ref=e994]: Choose installed packages that should light up by default.
+                  - generic [ref=e995]: 0 selected
+                - generic [ref=e996]:
+                  - button "Agent Agent display and appearance settings Off loop 1.0.0 Installed" [ref=e997] [cursor=pointer]:
+                    - generic [ref=e998]:
+                      - generic [ref=e999]:
+                        - strong [ref=e1000]: Agent
+                        - generic [ref=e1001]: Agent display and appearance settings
+                      - generic [ref=e1002]: "Off"
+                    - generic [ref=e1003]:
+                      - generic [ref=e1004]: loop
+                      - generic [ref=e1005]: 1.0.0
+                      - generic [ref=e1006]: Installed
+                  - button "APIs API provider credentials and activation Off provider 1.0.0 Installed" [ref=e1007] [cursor=pointer]:
+                    - generic [ref=e1008]:
+                      - generic [ref=e1009]:
+                        - strong [ref=e1010]: APIs
+                        - generic [ref=e1011]: API provider credentials and activation
+                      - generic [ref=e1012]: "Off"
+                    - generic [ref=e1013]:
+                      - generic [ref=e1014]: provider
+                      - generic [ref=e1015]: 1.0.0
+                      - generic [ref=e1016]: Installed
+                  - button "Beginner Guided safer defaults Off preset 1.0.0 Installed" [ref=e1017] [cursor=pointer]:
+                    - generic [ref=e1018]:
+                      - generic [ref=e1019]:
+                        - strong [ref=e1020]: Beginner
+                        - generic [ref=e1021]: Guided safer defaults
+                      - generic [ref=e1022]: "Off"
+                    - generic [ref=e1023]:
+                      - generic [ref=e1024]: preset
+                      - generic [ref=e1025]: 1.0.0
+                      - generic [ref=e1026]: Installed
+                  - button "Core Agent Cards Default UI cards for thought/tool/test rendering Off card 1.0.0" [ref=e1027] [cursor=pointer]:
+                    - generic [ref=e1028]:
+                      - generic [ref=e1029]:
+                        - strong [ref=e1030]: Core Agent Cards
+                        - generic [ref=e1031]: Default UI cards for thought/tool/test rendering
+                      - generic [ref=e1032]: "Off"
+                    - generic [ref=e1033]:
+                      - generic [ref=e1034]: card
+                      - generic [ref=e1035]: 1.0.0
+                  - button "Cost Saver Lower-cost routing defaults Off preset 1.0.0 Installed" [ref=e1036] [cursor=pointer]:
+                    - generic [ref=e1037]:
+                      - generic [ref=e1038]:
+                        - strong [ref=e1039]: Cost Saver
+                        - generic [ref=e1040]: Lower-cost routing defaults
+                      - generic [ref=e1041]: "Off"
+                    - generic [ref=e1042]:
+                      - generic [ref=e1043]: preset
+                      - generic [ref=e1044]: 1.0.0
+                      - generic [ref=e1045]: Installed
+                  - button "Default Safe balanced defaults Off preset 1.0.0 Installed" [ref=e1046] [cursor=pointer]:
+                    - generic [ref=e1047]:
+                      - generic [ref=e1048]:
+                        - strong [ref=e1049]: Default
+                        - generic [ref=e1050]: Safe balanced defaults
+                      - generic [ref=e1051]: "Off"
+                    - generic [ref=e1052]:
+                      - generic [ref=e1053]: preset
+                      - generic [ref=e1054]: 1.0.0
+                      - generic [ref=e1055]: Installed
+                  - button "Integration Plugin Plugin for integration lifecycle testing Off tool 0.1.0" [ref=e1056] [cursor=pointer]:
+                    - generic [ref=e1057]:
+                      - generic [ref=e1058]:
+                        - strong [ref=e1059]: Integration Plugin
+                        - generic [ref=e1060]: Plugin for integration lifecycle testing
+                      - generic [ref=e1061]: "Off"
+                    - generic [ref=e1062]:
+                      - generic [ref=e1063]: tool
+                      - generic [ref=e1064]: 0.1.0
+                  - button "Integration Plugin Plugin for integration lifecycle testing Off tool 0.1.0" [ref=e1065] [cursor=pointer]:
+                    - generic [ref=e1066]:
+                      - generic [ref=e1067]:
+                        - strong [ref=e1068]: Integration Plugin
+                        - generic [ref=e1069]: Plugin for integration lifecycle testing
+                      - generic [ref=e1070]: "Off"
+                    - generic [ref=e1071]:
+                      - generic [ref=e1072]: tool
+                      - generic [ref=e1073]: 0.1.0
+                  - button "Integration Plugin Plugin for integration lifecycle testing Off tool 0.1.0" [ref=e1074] [cursor=pointer]:
+                    - generic [ref=e1075]:
+                      - generic [ref=e1076]:
+                        - strong [ref=e1077]: Integration Plugin
+                        - generic [ref=e1078]: Plugin for integration lifecycle testing
+                      - generic [ref=e1079]: "Off"
+                    - generic [ref=e1080]:
+                      - generic [ref=e1081]: tool
+                      - generic [ref=e1082]: 0.1.0
+                  - button "Memory Conversation memory and context retention Off memory 1.0.0 Installed" [ref=e1083] [cursor=pointer]:
+                    - generic [ref=e1084]:
+                      - generic [ref=e1085]:
+                        - strong [ref=e1086]: Memory
+                        - generic [ref=e1087]: Conversation memory and context retention
+                      - generic [ref=e1088]: "Off"
+                    - generic [ref=e1089]:
+                      - generic [ref=e1090]: memory
+                      - generic [ref=e1091]: 1.0.0
+                      - generic [ref=e1092]: Installed
+                  - button "Models Parametric model types for the workspace Off model 1.0.0 Installed" [ref=e1093] [cursor=pointer]:
+                    - generic [ref=e1094]:
+                      - generic [ref=e1095]:
+                        - strong [ref=e1096]: Models
+                        - generic [ref=e1097]: Parametric model types for the workspace
+                      - generic [ref=e1098]: "Off"
+                    - generic [ref=e1099]:
+                      - generic [ref=e1100]: model
+                      - generic [ref=e1101]: 1.0.0
+                      - generic [ref=e1102]: Installed
+                  - button "Phase 3 Package Private draft listing Off tool 0.1.0" [ref=e1103] [cursor=pointer]:
+                    - generic [ref=e1104]:
+                      - generic [ref=e1105]:
+                        - strong [ref=e1106]: Phase 3 Package
+                        - generic [ref=e1107]: Private draft listing
+                      - generic [ref=e1108]: "Off"
+                    - generic [ref=e1109]:
+                      - generic [ref=e1110]: tool
+                      - generic [ref=e1111]: 0.1.0
+                  - button "Phase 3 Package Private draft listing Off tool 0.1.0" [ref=e1112] [cursor=pointer]:
+                    - generic [ref=e1113]:
+                      - generic [ref=e1114]:
+                        - strong [ref=e1115]: Phase 3 Package
+                        - generic [ref=e1116]: Private draft listing
+                      - generic [ref=e1117]: "Off"
+                    - generic [ref=e1118]:
+                      - generic [ref=e1119]: tool
+                      - generic [ref=e1120]: 0.1.0
+                  - button "Phase 3 Package Private draft listing Off tool 0.1.0" [ref=e1121] [cursor=pointer]:
+                    - generic [ref=e1122]:
+                      - generic [ref=e1123]:
+                        - strong [ref=e1124]: Phase 3 Package
+                        - generic [ref=e1125]: Private draft listing
+                      - generic [ref=e1126]: "Off"
+                    - generic [ref=e1127]:
+                      - generic [ref=e1128]: tool
+                      - generic [ref=e1129]: 0.1.0
+                  - button "Phase 3 Package Private draft listing Off tool 0.1.0" [ref=e1130] [cursor=pointer]:
+                    - generic [ref=e1131]:
+                      - generic [ref=e1132]:
+                        - strong [ref=e1133]: Phase 3 Package
+                        - generic [ref=e1134]: Private draft listing
+                      - generic [ref=e1135]: "Off"
+                    - generic [ref=e1136]:
+                      - generic [ref=e1137]: tool
+                      - generic [ref=e1138]: 0.1.0
+                  - button "Phase 3 Package Private draft listing Off tool 0.1.0" [ref=e1139] [cursor=pointer]:
+                    - generic [ref=e1140]:
+                      - generic [ref=e1141]:
+                        - strong [ref=e1142]: Phase 3 Package
+                        - generic [ref=e1143]: Private draft listing
+                      - generic [ref=e1144]: "Off"
+                    - generic [ref=e1145]:
+                      - generic [ref=e1146]: tool
+                      - generic [ref=e1147]: 0.1.0
+                  - button "Phase 3 Package Private draft listing Off tool 0.1.0" [ref=e1148] [cursor=pointer]:
+                    - generic [ref=e1149]:
+                      - generic [ref=e1150]:
+                        - strong [ref=e1151]: Phase 3 Package
+                        - generic [ref=e1152]: Private draft listing
+                      - generic [ref=e1153]: "Off"
+                    - generic [ref=e1154]:
+                      - generic [ref=e1155]: tool
+                      - generic [ref=e1156]: 0.1.0
+                  - button "Phase 3 Package Private draft listing Off tool 0.1.0" [ref=e1157] [cursor=pointer]:
+                    - generic [ref=e1158]:
+                      - generic [ref=e1159]:
+                        - strong [ref=e1160]: Phase 3 Package
+                        - generic [ref=e1161]: Private draft listing
+                      - generic [ref=e1162]: "Off"
+                    - generic [ref=e1163]:
+                      - generic [ref=e1164]: tool
+                      - generic [ref=e1165]: 0.1.0
+                  - button "Phase 3 Package Private draft listing Off tool 0.1.0" [ref=e1166] [cursor=pointer]:
+                    - generic [ref=e1167]:
+                      - generic [ref=e1168]:
+                        - strong [ref=e1169]: Phase 3 Package
+                        - generic [ref=e1170]: Private draft listing
+                      - generic [ref=e1171]: "Off"
+                    - generic [ref=e1172]:
+                      - generic [ref=e1173]: tool
+                      - generic [ref=e1174]: 0.1.0
+                  - button "Phase 3 Package Private draft listing Off tool 0.1.0" [ref=e1175] [cursor=pointer]:
+                    - generic [ref=e1176]:
+                      - generic [ref=e1177]:
+                        - strong [ref=e1178]: Phase 3 Package
+                        - generic [ref=e1179]: Private draft listing
+                      - generic [ref=e1180]: "Off"
+                    - generic [ref=e1181]:
+                      - generic [ref=e1182]: tool
+                      - generic [ref=e1183]: 0.1.0
+                  - button "Phase 3 Package Private draft listing Off tool 0.1.0" [ref=e1184] [cursor=pointer]:
+                    - generic [ref=e1185]:
+                      - generic [ref=e1186]:
+                        - strong [ref=e1187]: Phase 3 Package
+                        - generic [ref=e1188]: Private draft listing
+                      - generic [ref=e1189]: "Off"
+                    - generic [ref=e1190]:
+                      - generic [ref=e1191]: tool
+                      - generic [ref=e1192]: 0.1.0
+                  - button "Phase 3 Package Private draft listing Off tool 0.1.0" [ref=e1193] [cursor=pointer]:
+                    - generic [ref=e1194]:
+                      - generic [ref=e1195]:
+                        - strong [ref=e1196]: Phase 3 Package
+                        - generic [ref=e1197]: Private draft listing
+                      - generic [ref=e1198]: "Off"
+                    - generic [ref=e1199]:
+                      - generic [ref=e1200]: tool
+                      - generic [ref=e1201]: 0.1.0
+                  - button "Phase 3 Package Private draft listing Off tool 0.1.0" [ref=e1202] [cursor=pointer]:
+                    - generic [ref=e1203]:
+                      - generic [ref=e1204]:
+                        - strong [ref=e1205]: Phase 3 Package
+                        - generic [ref=e1206]: Private draft listing
+                      - generic [ref=e1207]: "Off"
+                    - generic [ref=e1208]:
+                      - generic [ref=e1209]: tool
+                      - generic [ref=e1210]: 0.1.0
+                  - button "Phase 3 Package Private draft listing Off tool 0.1.0" [ref=e1211] [cursor=pointer]:
+                    - generic [ref=e1212]:
+                      - generic [ref=e1213]:
+                        - strong [ref=e1214]: Phase 3 Package
+                        - generic [ref=e1215]: Private draft listing
+                      - generic [ref=e1216]: "Off"
+                    - generic [ref=e1217]:
+                      - generic [ref=e1218]: tool
+                      - generic [ref=e1219]: 0.1.0
+                  - button "Phase 3 Package Private draft listing Off tool 0.1.0" [ref=e1220] [cursor=pointer]:
+                    - generic [ref=e1221]:
+                      - generic [ref=e1222]:
+                        - strong [ref=e1223]: Phase 3 Package
+                        - generic [ref=e1224]: Private draft listing
+                      - generic [ref=e1225]: "Off"
+                    - generic [ref=e1226]:
+                      - generic [ref=e1227]: tool
+                      - generic [ref=e1228]: 0.1.0
+                  - button "Phase 3 Package Private draft listing Off tool 0.1.0" [ref=e1229] [cursor=pointer]:
+                    - generic [ref=e1230]:
+                      - generic [ref=e1231]:
+                        - strong [ref=e1232]: Phase 3 Package
+                        - generic [ref=e1233]: Private draft listing
+                      - generic [ref=e1234]: "Off"
+                    - generic [ref=e1235]:
+                      - generic [ref=e1236]: tool
+                      - generic [ref=e1237]: 0.1.0
+                  - button "Phase 3 Package Private draft listing Off tool 0.1.0" [ref=e1238] [cursor=pointer]:
+                    - generic [ref=e1239]:
+                      - generic [ref=e1240]:
+                        - strong [ref=e1241]: Phase 3 Package
+                        - generic [ref=e1242]: Private draft listing
+                      - generic [ref=e1243]: "Off"
+                    - generic [ref=e1244]:
+                      - generic [ref=e1245]: tool
+                      - generic [ref=e1246]: 0.1.0
+                  - button "Phase 3 Package Private draft listing Off tool 0.1.0" [ref=e1247] [cursor=pointer]:
+                    - generic [ref=e1248]:
+                      - generic [ref=e1249]:
+                        - strong [ref=e1250]: Phase 3 Package
+                        - generic [ref=e1251]: Private draft listing
+                      - generic [ref=e1252]: "Off"
+                    - generic [ref=e1253]:
+                      - generic [ref=e1254]: tool
+                      - generic [ref=e1255]: 0.1.0
+                  - button "Phase 3 Package Private draft listing Off tool 0.1.0" [ref=e1256] [cursor=pointer]:
+                    - generic [ref=e1257]:
+                      - generic [ref=e1258]:
+                        - strong [ref=e1259]: Phase 3 Package
+                        - generic [ref=e1260]: Private draft listing
+                      - generic [ref=e1261]: "Off"
+                    - generic [ref=e1262]:
+                      - generic [ref=e1263]: tool
+                      - generic [ref=e1264]: 0.1.0
+                  - button "Phase 3 Package Private draft listing Off tool 0.1.0" [ref=e1265] [cursor=pointer]:
+                    - generic [ref=e1266]:
+                      - generic [ref=e1267]:
+                        - strong [ref=e1268]: Phase 3 Package
+                        - generic [ref=e1269]: Private draft listing
+                      - generic [ref=e1270]: "Off"
+                    - generic [ref=e1271]:
+                      - generic [ref=e1272]: tool
+                      - generic [ref=e1273]: 0.1.0
+                  - button "Phase 3 Package Private draft listing Off tool 0.1.0" [ref=e1274] [cursor=pointer]:
+                    - generic [ref=e1275]:
+                      - generic [ref=e1276]:
+                        - strong [ref=e1277]: Phase 3 Package
+                        - generic [ref=e1278]: Private draft listing
+                      - generic [ref=e1279]: "Off"
+                    - generic [ref=e1280]:
+                      - generic [ref=e1281]: tool
+                      - generic [ref=e1282]: 0.1.0
+                  - button "Phase 3 Package Private draft listing Off tool 0.1.0" [ref=e1283] [cursor=pointer]:
+                    - generic [ref=e1284]:
+                      - generic [ref=e1285]:
+                        - strong [ref=e1286]: Phase 3 Package
+                        - generic [ref=e1287]: Private draft listing
+                      - generic [ref=e1288]: "Off"
+                    - generic [ref=e1289]:
+                      - generic [ref=e1290]: tool
+                      - generic [ref=e1291]: 0.1.0
+                  - button "Phase 3 Package Private draft listing Off tool 0.1.0" [ref=e1292] [cursor=pointer]:
+                    - generic [ref=e1293]:
+                      - generic [ref=e1294]:
+                        - strong [ref=e1295]: Phase 3 Package
+                        - generic [ref=e1296]: Private draft listing
+                      - generic [ref=e1297]: "Off"
+                    - generic [ref=e1298]:
+                      - generic [ref=e1299]: tool
+                      - generic [ref=e1300]: 0.1.0
+                  - button "Phase 3 Package Private draft listing Off tool 0.1.0" [ref=e1301] [cursor=pointer]:
+                    - generic [ref=e1302]:
+                      - generic [ref=e1303]:
+                        - strong [ref=e1304]: Phase 3 Package
+                        - generic [ref=e1305]: Private draft listing
+                      - generic [ref=e1306]: "Off"
+                    - generic [ref=e1307]:
+                      - generic [ref=e1308]: tool
+                      - generic [ref=e1309]: 0.1.0
+                  - button "Phase 3 Package Private draft listing Off tool 0.1.0" [ref=e1310] [cursor=pointer]:
+                    - generic [ref=e1311]:
+                      - generic [ref=e1312]:
+                        - strong [ref=e1313]: Phase 3 Package
+                        - generic [ref=e1314]: Private draft listing
+                      - generic [ref=e1315]: "Off"
+                    - generic [ref=e1316]:
+                      - generic [ref=e1317]: tool
+                      - generic [ref=e1318]: 0.1.0
+                  - button "Phase 3 Package Private draft listing Off tool 0.1.0" [ref=e1319] [cursor=pointer]:
+                    - generic [ref=e1320]:
+                      - generic [ref=e1321]:
+                        - strong [ref=e1322]: Phase 3 Package
+                        - generic [ref=e1323]: Private draft listing
+                      - generic [ref=e1324]: "Off"
+                    - generic [ref=e1325]:
+                      - generic [ref=e1326]: tool
+                      - generic [ref=e1327]: 0.1.0
+                  - button "Phase 3 Package Private draft listing Off tool 0.1.0" [ref=e1328] [cursor=pointer]:
+                    - generic [ref=e1329]:
+                      - generic [ref=e1330]:
+                        - strong [ref=e1331]: Phase 3 Package
+                        - generic [ref=e1332]: Private draft listing
+                      - generic [ref=e1333]: "Off"
+                    - generic [ref=e1334]:
+                      - generic [ref=e1335]: tool
+                      - generic [ref=e1336]: 0.1.0
+                  - button "Phase 3 Package Private draft listing Off tool 0.1.0" [ref=e1337] [cursor=pointer]:
+                    - generic [ref=e1338]:
+                      - generic [ref=e1339]:
+                        - strong [ref=e1340]: Phase 3 Package
+                        - generic [ref=e1341]: Private draft listing
+                      - generic [ref=e1342]: "Off"
+                    - generic [ref=e1343]:
+                      - generic [ref=e1344]: tool
+                      - generic [ref=e1345]: 0.1.0
+                  - button "Phase 3 Package Private draft listing Off tool 0.1.0" [ref=e1346] [cursor=pointer]:
+                    - generic [ref=e1347]:
+                      - generic [ref=e1348]:
+                        - strong [ref=e1349]: Phase 3 Package
+                        - generic [ref=e1350]: Private draft listing
+                      - generic [ref=e1351]: "Off"
+                    - generic [ref=e1352]:
+                      - generic [ref=e1353]: tool
+                      - generic [ref=e1354]: 0.1.0
+                  - button "Phase 3 Package Private draft listing Off tool 0.1.0" [ref=e1355] [cursor=pointer]:
+                    - generic [ref=e1356]:
+                      - generic [ref=e1357]:
+                        - strong [ref=e1358]: Phase 3 Package
+                        - generic [ref=e1359]: Private draft listing
+                      - generic [ref=e1360]: "Off"
+                    - generic [ref=e1361]:
+                      - generic [ref=e1362]: tool
+                      - generic [ref=e1363]: 0.1.0
+                  - button "Phase 3 Package Private draft listing Off tool 0.1.0" [ref=e1364] [cursor=pointer]:
+                    - generic [ref=e1365]:
+                      - generic [ref=e1366]:
+                        - strong [ref=e1367]: Phase 3 Package
+                        - generic [ref=e1368]: Private draft listing
+                      - generic [ref=e1369]: "Off"
+                    - generic [ref=e1370]:
+                      - generic [ref=e1371]: tool
+                      - generic [ref=e1372]: 0.1.0
+                  - button "Phase 3 Package Private draft listing Off tool 0.1.0" [ref=e1373] [cursor=pointer]:
+                    - generic [ref=e1374]:
+                      - generic [ref=e1375]:
+                        - strong [ref=e1376]: Phase 3 Package
+                        - generic [ref=e1377]: Private draft listing
+                      - generic [ref=e1378]: "Off"
+                    - generic [ref=e1379]:
+                      - generic [ref=e1380]: tool
+                      - generic [ref=e1381]: 0.1.0
+                  - button "Phase 3 Package Private draft listing Off tool 0.1.0" [ref=e1382] [cursor=pointer]:
+                    - generic [ref=e1383]:
+                      - generic [ref=e1384]:
+                        - strong [ref=e1385]: Phase 3 Package
+                        - generic [ref=e1386]: Private draft listing
+                      - generic [ref=e1387]: "Off"
+                    - generic [ref=e1388]:
+                      - generic [ref=e1389]: tool
+                      - generic [ref=e1390]: 0.1.0
+                  - button "Phase 3 Package Private draft listing Off tool 0.1.0" [ref=e1391] [cursor=pointer]:
+                    - generic [ref=e1392]:
+                      - generic [ref=e1393]:
+                        - strong [ref=e1394]: Phase 3 Package
+                        - generic [ref=e1395]: Private draft listing
+                      - generic [ref=e1396]: "Off"
+                    - generic [ref=e1397]:
+                      - generic [ref=e1398]: tool
+                      - generic [ref=e1399]: 0.1.0
+                  - button "Phase 3 Package Private draft listing Off tool 0.1.0" [ref=e1400] [cursor=pointer]:
+                    - generic [ref=e1401]:
+                      - generic [ref=e1402]:
+                        - strong [ref=e1403]: Phase 3 Package
+                        - generic [ref=e1404]: Private draft listing
+                      - generic [ref=e1405]: "Off"
+                    - generic [ref=e1406]:
+                      - generic [ref=e1407]: tool
+                      - generic [ref=e1408]: 0.1.0
+                  - button "Phase 3 Package Private draft listing Off tool 0.1.0" [ref=e1409] [cursor=pointer]:
+                    - generic [ref=e1410]:
+                      - generic [ref=e1411]:
+                        - strong [ref=e1412]: Phase 3 Package
+                        - generic [ref=e1413]: Private draft listing
+                      - generic [ref=e1414]: "Off"
+                    - generic [ref=e1415]:
+                      - generic [ref=e1416]: tool
+                      - generic [ref=e1417]: 0.1.0
+                  - button "Phase 3 Package Private draft listing Off tool 0.1.0" [ref=e1418] [cursor=pointer]:
+                    - generic [ref=e1419]:
+                      - generic [ref=e1420]:
+                        - strong [ref=e1421]: Phase 3 Package
+                        - generic [ref=e1422]: Private draft listing
+                      - generic [ref=e1423]: "Off"
+                    - generic [ref=e1424]:
+                      - generic [ref=e1425]: tool
+                      - generic [ref=e1426]: 0.1.0
+                  - button "Phase 3 Package Private draft listing Off tool 0.1.0" [ref=e1427] [cursor=pointer]:
+                    - generic [ref=e1428]:
+                      - generic [ref=e1429]:
+                        - strong [ref=e1430]: Phase 3 Package
+                        - generic [ref=e1431]: Private draft listing
+                      - generic [ref=e1432]: "Off"
+                    - generic [ref=e1433]:
+                      - generic [ref=e1434]: tool
+                      - generic [ref=e1435]: 0.1.0
+                  - button "Phase 3 Package Private draft listing Off tool 0.1.0" [ref=e1436] [cursor=pointer]:
+                    - generic [ref=e1437]:
+                      - generic [ref=e1438]:
+                        - strong [ref=e1439]: Phase 3 Package
+                        - generic [ref=e1440]: Private draft listing
+                      - generic [ref=e1441]: "Off"
+                    - generic [ref=e1442]:
+                      - generic [ref=e1443]: tool
+                      - generic [ref=e1444]: 0.1.0
+                  - button "Phase 3 Package Private draft listing Off tool 0.1.0" [ref=e1445] [cursor=pointer]:
+                    - generic [ref=e1446]:
+                      - generic [ref=e1447]:
+                        - strong [ref=e1448]: Phase 3 Package
+                        - generic [ref=e1449]: Private draft listing
+                      - generic [ref=e1450]: "Off"
+                    - generic [ref=e1451]:
+                      - generic [ref=e1452]: tool
+                      - generic [ref=e1453]: 0.1.0
+                  - button "Phase 3 Package Private draft listing Off tool 0.1.0" [ref=e1454] [cursor=pointer]:
+                    - generic [ref=e1455]:
+                      - generic [ref=e1456]:
+                        - strong [ref=e1457]: Phase 3 Package
+                        - generic [ref=e1458]: Private draft listing
+                      - generic [ref=e1459]: "Off"
+                    - generic [ref=e1460]:
+                      - generic [ref=e1461]: tool
+                      - generic [ref=e1462]: 0.1.0
+                  - button "Phase 3 Package Private draft listing Off tool 0.1.0" [ref=e1463] [cursor=pointer]:
+                    - generic [ref=e1464]:
+                      - generic [ref=e1465]:
+                        - strong [ref=e1466]: Phase 3 Package
+                        - generic [ref=e1467]: Private draft listing
+                      - generic [ref=e1468]: "Off"
+                    - generic [ref=e1469]:
+                      - generic [ref=e1470]: tool
+                      - generic [ref=e1471]: 0.1.0
+                  - button "Phase 3 Package Private draft listing Off tool 0.1.0" [ref=e1472] [cursor=pointer]:
+                    - generic [ref=e1473]:
+                      - generic [ref=e1474]:
+                        - strong [ref=e1475]: Phase 3 Package
+                        - generic [ref=e1476]: Private draft listing
+                      - generic [ref=e1477]: "Off"
+                    - generic [ref=e1478]:
+                      - generic [ref=e1479]: tool
+                      - generic [ref=e1480]: 0.1.0
+                  - button "Phase 3 Package Private draft listing Off tool 0.1.0" [ref=e1481] [cursor=pointer]:
+                    - generic [ref=e1482]:
+                      - generic [ref=e1483]:
+                        - strong [ref=e1484]: Phase 3 Package
+                        - generic [ref=e1485]: Private draft listing
+                      - generic [ref=e1486]: "Off"
+                    - generic [ref=e1487]:
+                      - generic [ref=e1488]: tool
+                      - generic [ref=e1489]: 0.1.0
+                  - button "Phase 3 Package Private draft listing Off tool 0.1.0" [ref=e1490] [cursor=pointer]:
+                    - generic [ref=e1491]:
+                      - generic [ref=e1492]:
+                        - strong [ref=e1493]: Phase 3 Package
+                        - generic [ref=e1494]: Private draft listing
+                      - generic [ref=e1495]: "Off"
+                    - generic [ref=e1496]:
+                      - generic [ref=e1497]: tool
+                      - generic [ref=e1498]: 0.1.0
+                  - button "Phase 3 Package Private draft listing Off tool 0.1.0" [ref=e1499] [cursor=pointer]:
+                    - generic [ref=e1500]:
+                      - generic [ref=e1501]:
+                        - strong [ref=e1502]: Phase 3 Package
+                        - generic [ref=e1503]: Private draft listing
+                      - generic [ref=e1504]: "Off"
+                    - generic [ref=e1505]:
+                      - generic [ref=e1506]: tool
+                      - generic [ref=e1507]: 0.1.0
+                  - button "Phase 3 Package Private draft listing Off tool 0.1.0" [ref=e1508] [cursor=pointer]:
+                    - generic [ref=e1509]:
+                      - generic [ref=e1510]:
+                        - strong [ref=e1511]: Phase 3 Package
+                        - generic [ref=e1512]: Private draft listing
+                      - generic [ref=e1513]: "Off"
+                    - generic [ref=e1514]:
+                      - generic [ref=e1515]: tool
+                      - generic [ref=e1516]: 0.1.0
+                  - button "Phase 3 Package Private draft listing Off tool 0.1.0" [ref=e1517] [cursor=pointer]:
+                    - generic [ref=e1518]:
+                      - generic [ref=e1519]:
+                        - strong [ref=e1520]: Phase 3 Package
+                        - generic [ref=e1521]: Private draft listing
+                      - generic [ref=e1522]: "Off"
+                    - generic [ref=e1523]:
+                      - generic [ref=e1524]: tool
+                      - generic [ref=e1525]: 0.1.0
+                  - button "Phase 3 Package Private draft listing Off tool 0.1.0" [ref=e1526] [cursor=pointer]:
+                    - generic [ref=e1527]:
+                      - generic [ref=e1528]:
+                        - strong [ref=e1529]: Phase 3 Package
+                        - generic [ref=e1530]: Private draft listing
+                      - generic [ref=e1531]: "Off"
+                    - generic [ref=e1532]:
+                      - generic [ref=e1533]: tool
+                      - generic [ref=e1534]: 0.1.0
+                  - button "Phase 3 Package Private draft listing Off tool 0.1.0" [ref=e1535] [cursor=pointer]:
+                    - generic [ref=e1536]:
+                      - generic [ref=e1537]:
+                        - strong [ref=e1538]: Phase 3 Package
+                        - generic [ref=e1539]: Private draft listing
+                      - generic [ref=e1540]: "Off"
+                    - generic [ref=e1541]:
+                      - generic [ref=e1542]: tool
+                      - generic [ref=e1543]: 0.1.0
+                  - button "Phase 3 Package Private draft listing Off tool 0.1.0" [ref=e1544] [cursor=pointer]:
+                    - generic [ref=e1545]:
+                      - generic [ref=e1546]:
+                        - strong [ref=e1547]: Phase 3 Package
+                        - generic [ref=e1548]: Private draft listing
+                      - generic [ref=e1549]: "Off"
+                    - generic [ref=e1550]:
+                      - generic [ref=e1551]: tool
+                      - generic [ref=e1552]: 0.1.0
+                  - button "Phase 3 Package Private draft listing Off tool 0.1.0" [ref=e1553] [cursor=pointer]:
+                    - generic [ref=e1554]:
+                      - generic [ref=e1555]:
+                        - strong [ref=e1556]: Phase 3 Package
+                        - generic [ref=e1557]: Private draft listing
+                      - generic [ref=e1558]: "Off"
+                    - generic [ref=e1559]:
+                      - generic [ref=e1560]: tool
+                      - generic [ref=e1561]: 0.1.0
+                  - button "Phase 3 Package Private draft listing Off tool 0.1.0" [ref=e1562] [cursor=pointer]:
+                    - generic [ref=e1563]:
+                      - generic [ref=e1564]:
+                        - strong [ref=e1565]: Phase 3 Package
+                        - generic [ref=e1566]: Private draft listing
+                      - generic [ref=e1567]: "Off"
+                    - generic [ref=e1568]:
+                      - generic [ref=e1569]: tool
+                      - generic [ref=e1570]: 0.1.0
+                  - button "Phase 3 Package Private draft listing Off tool 0.1.0" [ref=e1571] [cursor=pointer]:
+                    - generic [ref=e1572]:
+                      - generic [ref=e1573]:
+                        - strong [ref=e1574]: Phase 3 Package
+                        - generic [ref=e1575]: Private draft listing
+                      - generic [ref=e1576]: "Off"
+                    - generic [ref=e1577]:
+                      - generic [ref=e1578]: tool
+                      - generic [ref=e1579]: 0.1.0
+                  - button "Phase 3 Package Private draft listing Off tool 0.1.0" [ref=e1580] [cursor=pointer]:
+                    - generic [ref=e1581]:
+                      - generic [ref=e1582]:
+                        - strong [ref=e1583]: Phase 3 Package
+                        - generic [ref=e1584]: Private draft listing
+                      - generic [ref=e1585]: "Off"
+                    - generic [ref=e1586]:
+                      - generic [ref=e1587]: tool
+                      - generic [ref=e1588]: 0.1.0
+                  - button "Phase 3 Package Private draft listing Off tool 0.1.0" [ref=e1589] [cursor=pointer]:
+                    - generic [ref=e1590]:
+                      - generic [ref=e1591]:
+                        - strong [ref=e1592]: Phase 3 Package
+                        - generic [ref=e1593]: Private draft listing
+                      - generic [ref=e1594]: "Off"
+                    - generic [ref=e1595]:
+                      - generic [ref=e1596]: tool
+                      - generic [ref=e1597]: 0.1.0
+                  - button "Phase 3 Package Private draft listing Off tool 0.1.0" [ref=e1598] [cursor=pointer]:
+                    - generic [ref=e1599]:
+                      - generic [ref=e1600]:
+                        - strong [ref=e1601]: Phase 3 Package
+                        - generic [ref=e1602]: Private draft listing
+                      - generic [ref=e1603]: "Off"
+                    - generic [ref=e1604]:
+                      - generic [ref=e1605]: tool
+                      - generic [ref=e1606]: 0.1.0
+                  - button "Phase 3 Package Private draft listing Off tool 0.1.0" [ref=e1607] [cursor=pointer]:
+                    - generic [ref=e1608]:
+                      - generic [ref=e1609]:
+                        - strong [ref=e1610]: Phase 3 Package
+                        - generic [ref=e1611]: Private draft listing
+                      - generic [ref=e1612]: "Off"
+                    - generic [ref=e1613]:
+                      - generic [ref=e1614]: tool
+                      - generic [ref=e1615]: 0.1.0
+                  - button "Phase 3 Package Private draft listing Off tool 0.1.0" [ref=e1616] [cursor=pointer]:
+                    - generic [ref=e1617]:
+                      - generic [ref=e1618]:
+                        - strong [ref=e1619]: Phase 3 Package
+                        - generic [ref=e1620]: Private draft listing
+                      - generic [ref=e1621]: "Off"
+                    - generic [ref=e1622]:
+                      - generic [ref=e1623]: tool
+                      - generic [ref=e1624]: 0.1.0
+                  - button "Phase 3 Package Private draft listing Off tool 0.1.0" [ref=e1625] [cursor=pointer]:
+                    - generic [ref=e1626]:
+                      - generic [ref=e1627]:
+                        - strong [ref=e1628]: Phase 3 Package
+                        - generic [ref=e1629]: Private draft listing
+                      - generic [ref=e1630]: "Off"
+                    - generic [ref=e1631]:
+                      - generic [ref=e1632]: tool
+                      - generic [ref=e1633]: 0.1.0
+                  - button "Phase 3 Package Private draft listing Off tool 0.1.0" [ref=e1634] [cursor=pointer]:
+                    - generic [ref=e1635]:
+                      - generic [ref=e1636]:
+                        - strong [ref=e1637]: Phase 3 Package
+                        - generic [ref=e1638]: Private draft listing
+                      - generic [ref=e1639]: "Off"
+                    - generic [ref=e1640]:
+                      - generic [ref=e1641]: tool
+                      - generic [ref=e1642]: 0.1.0
+                  - button "Phase 3 Package Private draft listing Off tool 0.1.0" [ref=e1643] [cursor=pointer]:
+                    - generic [ref=e1644]:
+                      - generic [ref=e1645]:
+                        - strong [ref=e1646]: Phase 3 Package
+                        - generic [ref=e1647]: Private draft listing
+                      - generic [ref=e1648]: "Off"
+                    - generic [ref=e1649]:
+                      - generic [ref=e1650]: tool
+                      - generic [ref=e1651]: 0.1.0
+                  - button "Phase 3 Package Private draft listing Off tool 0.1.0" [ref=e1652] [cursor=pointer]:
+                    - generic [ref=e1653]:
+                      - generic [ref=e1654]:
+                        - strong [ref=e1655]: Phase 3 Package
+                        - generic [ref=e1656]: Private draft listing
+                      - generic [ref=e1657]: "Off"
+                    - generic [ref=e1658]:
+                      - generic [ref=e1659]: tool
+                      - generic [ref=e1660]: 0.1.0
+                  - button "Phase 3 Package Private draft listing Off tool 0.1.0" [ref=e1661] [cursor=pointer]:
+                    - generic [ref=e1662]:
+                      - generic [ref=e1663]:
+                        - strong [ref=e1664]: Phase 3 Package
+                        - generic [ref=e1665]: Private draft listing
+                      - generic [ref=e1666]: "Off"
+                    - generic [ref=e1667]:
+                      - generic [ref=e1668]: tool
+                      - generic [ref=e1669]: 0.1.0
+                  - button "Phase 3 Package Private draft listing Off tool 0.1.0" [ref=e1670] [cursor=pointer]:
+                    - generic [ref=e1671]:
+                      - generic [ref=e1672]:
+                        - strong [ref=e1673]: Phase 3 Package
+                        - generic [ref=e1674]: Private draft listing
+                      - generic [ref=e1675]: "Off"
+                    - generic [ref=e1676]:
+                      - generic [ref=e1677]: tool
+                      - generic [ref=e1678]: 0.1.0
+                  - button "Phase 3 Package Private draft listing Off tool 0.1.0" [ref=e1679] [cursor=pointer]:
+                    - generic [ref=e1680]:
+                      - generic [ref=e1681]:
+                        - strong [ref=e1682]: Phase 3 Package
+                        - generic [ref=e1683]: Private draft listing
+                      - generic [ref=e1684]: "Off"
+                    - generic [ref=e1685]:
+                      - generic [ref=e1686]: tool
+                      - generic [ref=e1687]: 0.1.0
+                  - button "Phase 3 Package Private draft listing Off tool 0.1.0" [ref=e1688] [cursor=pointer]:
+                    - generic [ref=e1689]:
+                      - generic [ref=e1690]:
+                        - strong [ref=e1691]: Phase 3 Package
+                        - generic [ref=e1692]: Private draft listing
+                      - generic [ref=e1693]: "Off"
+                    - generic [ref=e1694]:
+                      - generic [ref=e1695]: tool
+                      - generic [ref=e1696]: 0.1.0
+                  - button "Phase 3 Package Private draft listing Off tool 0.1.0" [ref=e1697] [cursor=pointer]:
+                    - generic [ref=e1698]:
+                      - generic [ref=e1699]:
+                        - strong [ref=e1700]: Phase 3 Package
+                        - generic [ref=e1701]: Private draft listing
+                      - generic [ref=e1702]: "Off"
+                    - generic [ref=e1703]:
+                      - generic [ref=e1704]: tool
+                      - generic [ref=e1705]: 0.1.0
+                  - button "Phase 3 Package Private draft listing Off tool 0.1.0" [ref=e1706] [cursor=pointer]:
+                    - generic [ref=e1707]:
+                      - generic [ref=e1708]:
+                        - strong [ref=e1709]: Phase 3 Package
+                        - generic [ref=e1710]: Private draft listing
+                      - generic [ref=e1711]: "Off"
+                    - generic [ref=e1712]:
+                      - generic [ref=e1713]: tool
+                      - generic [ref=e1714]: 0.1.0
+                  - button "Phase 3 Package Private draft listing Off tool 0.1.0" [ref=e1715] [cursor=pointer]:
+                    - generic [ref=e1716]:
+                      - generic [ref=e1717]:
+                        - strong [ref=e1718]: Phase 3 Package
+                        - generic [ref=e1719]: Private draft listing
+                      - generic [ref=e1720]: "Off"
+                    - generic [ref=e1721]:
+                      - generic [ref=e1722]: tool
+                      - generic [ref=e1723]: 0.1.0
+                  - button "Phase 3 Package Private draft listing Off tool 0.1.0" [ref=e1724] [cursor=pointer]:
+                    - generic [ref=e1725]:
+                      - generic [ref=e1726]:
+                        - strong [ref=e1727]: Phase 3 Package
+                        - generic [ref=e1728]: Private draft listing
+                      - generic [ref=e1729]: "Off"
+                    - generic [ref=e1730]:
+                      - generic [ref=e1731]: tool
+                      - generic [ref=e1732]: 0.1.0
+                  - button "Phase 3 Package Private draft listing Off tool 0.1.0" [ref=e1733] [cursor=pointer]:
+                    - generic [ref=e1734]:
+                      - generic [ref=e1735]:
+                        - strong [ref=e1736]: Phase 3 Package
+                        - generic [ref=e1737]: Private draft listing
+                      - generic [ref=e1738]: "Off"
+                    - generic [ref=e1739]:
+                      - generic [ref=e1740]: tool
+                      - generic [ref=e1741]: 0.1.0
+                  - button "Phase 3 Package Private draft listing Off tool 0.1.0" [ref=e1742] [cursor=pointer]:
+                    - generic [ref=e1743]:
+                      - generic [ref=e1744]:
+                        - strong [ref=e1745]: Phase 3 Package
+                        - generic [ref=e1746]: Private draft listing
+                      - generic [ref=e1747]: "Off"
+                    - generic [ref=e1748]:
+                      - generic [ref=e1749]: tool
+                      - generic [ref=e1750]: 0.1.0
+                  - button "Phase 3 Package Private draft listing Off tool 0.1.0" [ref=e1751] [cursor=pointer]:
+                    - generic [ref=e1752]:
+                      - generic [ref=e1753]:
+                        - strong [ref=e1754]: Phase 3 Package
+                        - generic [ref=e1755]: Private draft listing
+                      - generic [ref=e1756]: "Off"
+                    - generic [ref=e1757]:
+                      - generic [ref=e1758]: tool
+                      - generic [ref=e1759]: 0.1.0
+                  - button "Phase 3 Package Private draft listing Off tool 0.1.0" [ref=e1760] [cursor=pointer]:
+                    - generic [ref=e1761]:
+                      - generic [ref=e1762]:
+                        - strong [ref=e1763]: Phase 3 Package
+                        - generic [ref=e1764]: Private draft listing
+                      - generic [ref=e1765]: "Off"
+                    - generic [ref=e1766]:
+                      - generic [ref=e1767]: tool
+                      - generic [ref=e1768]: 0.1.0
+                  - button "Phase 3 Package Private draft listing Off tool 0.1.0" [ref=e1769] [cursor=pointer]:
+                    - generic [ref=e1770]:
+                      - generic [ref=e1771]:
+                        - strong [ref=e1772]: Phase 3 Package
+                        - generic [ref=e1773]: Private draft listing
+                      - generic [ref=e1774]: "Off"
+                    - generic [ref=e1775]:
+                      - generic [ref=e1776]: tool
+                      - generic [ref=e1777]: 0.1.0
+                  - button "Phase 3 Package Private draft listing Off tool 0.1.0" [ref=e1778] [cursor=pointer]:
+                    - generic [ref=e1779]:
+                      - generic [ref=e1780]:
+                        - strong [ref=e1781]: Phase 3 Package
+                        - generic [ref=e1782]: Private draft listing
+                      - generic [ref=e1783]: "Off"
+                    - generic [ref=e1784]:
+                      - generic [ref=e1785]: tool
+                      - generic [ref=e1786]: 0.1.0
+                  - button "Phase 3 Package Private draft listing Off tool 0.1.0" [ref=e1787] [cursor=pointer]:
+                    - generic [ref=e1788]:
+                      - generic [ref=e1789]:
+                        - strong [ref=e1790]: Phase 3 Package
+                        - generic [ref=e1791]: Private draft listing
+                      - generic [ref=e1792]: "Off"
+                    - generic [ref=e1793]:
+                      - generic [ref=e1794]: tool
+                      - generic [ref=e1795]: 0.1.0
+                  - button "Phase 3 Package Private draft listing Off tool 0.1.0" [ref=e1796] [cursor=pointer]:
+                    - generic [ref=e1797]:
+                      - generic [ref=e1798]:
+                        - strong [ref=e1799]: Phase 3 Package
+                        - generic [ref=e1800]: Private draft listing
+                      - generic [ref=e1801]: "Off"
+                    - generic [ref=e1802]:
+                      - generic [ref=e1803]: tool
+                      - generic [ref=e1804]: 0.1.0
+                  - button "Phase 3 Package Private draft listing Off tool 0.1.0" [ref=e1805] [cursor=pointer]:
+                    - generic [ref=e1806]:
+                      - generic [ref=e1807]:
+                        - strong [ref=e1808]: Phase 3 Package
+                        - generic [ref=e1809]: Private draft listing
+                      - generic [ref=e1810]: "Off"
+                    - generic [ref=e1811]:
+                      - generic [ref=e1812]: tool
+                      - generic [ref=e1813]: 0.1.0
+                  - button "Phase 3 Package Private draft listing Off tool 0.1.0" [ref=e1814] [cursor=pointer]:
+                    - generic [ref=e1815]:
+                      - generic [ref=e1816]:
+                        - strong [ref=e1817]: Phase 3 Package
+                        - generic [ref=e1818]: Private draft listing
+                      - generic [ref=e1819]: "Off"
+                    - generic [ref=e1820]:
+                      - generic [ref=e1821]: tool
+                      - generic [ref=e1822]: 0.1.0
+                  - button "Phase 4 Package Phase 4 commerce test package Off tool 0.1.0" [ref=e1823] [cursor=pointer]:
+                    - generic [ref=e1824]:
+                      - generic [ref=e1825]:
+                        - strong [ref=e1826]: Phase 4 Package
+                        - generic [ref=e1827]: Phase 4 commerce test package
+                      - generic [ref=e1828]: "Off"
+                    - generic [ref=e1829]:
+                      - generic [ref=e1830]: tool
+                      - generic [ref=e1831]: 0.1.0
+                  - button "Phase 4 Package Phase 4 commerce test package Off tool 0.1.0" [ref=e1832] [cursor=pointer]:
+                    - generic [ref=e1833]:
+                      - generic [ref=e1834]:
+                        - strong [ref=e1835]: Phase 4 Package
+                        - generic [ref=e1836]: Phase 4 commerce test package
+                      - generic [ref=e1837]: "Off"
+                    - generic [ref=e1838]:
+                      - generic [ref=e1839]: tool
+                      - generic [ref=e1840]: 0.1.0
+                  - button "Phase 4 Package Phase 4 commerce test package Off tool 0.1.0" [ref=e1841] [cursor=pointer]:
+                    - generic [ref=e1842]:
+                      - generic [ref=e1843]:
+                        - strong [ref=e1844]: Phase 4 Package
+                        - generic [ref=e1845]: Phase 4 commerce test package
+                      - generic [ref=e1846]: "Off"
+                    - generic [ref=e1847]:
+                      - generic [ref=e1848]: tool
+                      - generic [ref=e1849]: 0.1.0
+                  - button "Phase 4 Package Phase 4 commerce test package Off tool 0.1.0" [ref=e1850] [cursor=pointer]:
+                    - generic [ref=e1851]:
+                      - generic [ref=e1852]:
+                        - strong [ref=e1853]: Phase 4 Package
+                        - generic [ref=e1854]: Phase 4 commerce test package
+                      - generic [ref=e1855]: "Off"
+                    - generic [ref=e1856]:
+                      - generic [ref=e1857]: tool
+                      - generic [ref=e1858]: 0.1.0
+                  - button "Phase 4 Package Phase 4 commerce test package Off tool 0.1.0" [ref=e1859] [cursor=pointer]:
+                    - generic [ref=e1860]:
+                      - generic [ref=e1861]:
+                        - strong [ref=e1862]: Phase 4 Package
+                        - generic [ref=e1863]: Phase 4 commerce test package
+                      - generic [ref=e1864]: "Off"
+                    - generic [ref=e1865]:
+                      - generic [ref=e1866]: tool
+                      - generic [ref=e1867]: 0.1.0
+                  - button "Phase 4 Package Phase 4 commerce test package Off tool 0.1.0" [ref=e1868] [cursor=pointer]:
+                    - generic [ref=e1869]:
+                      - generic [ref=e1870]:
+                        - strong [ref=e1871]: Phase 4 Package
+                        - generic [ref=e1872]: Phase 4 commerce test package
+                      - generic [ref=e1873]: "Off"
+                    - generic [ref=e1874]:
+                      - generic [ref=e1875]: tool
+                      - generic [ref=e1876]: 0.1.0
+                  - button "Phase 4 Package Phase 4 commerce test package Off tool 0.1.0" [ref=e1877] [cursor=pointer]:
+                    - generic [ref=e1878]:
+                      - generic [ref=e1879]:
+                        - strong [ref=e1880]: Phase 4 Package
+                        - generic [ref=e1881]: Phase 4 commerce test package
+                      - generic [ref=e1882]: "Off"
+                    - generic [ref=e1883]:
+                      - generic [ref=e1884]: tool
+                      - generic [ref=e1885]: 0.1.0
+                  - button "Phase 4 Package Phase 4 commerce test package Off tool 0.1.0" [ref=e1886] [cursor=pointer]:
+                    - generic [ref=e1887]:
+                      - generic [ref=e1888]:
+                        - strong [ref=e1889]: Phase 4 Package
+                        - generic [ref=e1890]: Phase 4 commerce test package
+                      - generic [ref=e1891]: "Off"
+                    - generic [ref=e1892]:
+                      - generic [ref=e1893]: tool
+                      - generic [ref=e1894]: 0.1.0
+                  - button "Phase 4 Package Phase 4 commerce test package Off tool 0.1.0" [ref=e1895] [cursor=pointer]:
+                    - generic [ref=e1896]:
+                      - generic [ref=e1897]:
+                        - strong [ref=e1898]: Phase 4 Package
+                        - generic [ref=e1899]: Phase 4 commerce test package
+                      - generic [ref=e1900]: "Off"
+                    - generic [ref=e1901]:
+                      - generic [ref=e1902]: tool
+                      - generic [ref=e1903]: 0.1.0
+                  - button "Phase 4 Package Phase 4 commerce test package Off tool 0.1.0" [ref=e1904] [cursor=pointer]:
+                    - generic [ref=e1905]:
+                      - generic [ref=e1906]:
+                        - strong [ref=e1907]: Phase 4 Package
+                        - generic [ref=e1908]: Phase 4 commerce test package
+                      - generic [ref=e1909]: "Off"
+                    - generic [ref=e1910]:
+                      - generic [ref=e1911]: tool
+                      - generic [ref=e1912]: 0.1.0
+                  - button "Phase 4 Package Phase 4 commerce test package Off tool 0.1.0" [ref=e1913] [cursor=pointer]:
+                    - generic [ref=e1914]:
+                      - generic [ref=e1915]:
+                        - strong [ref=e1916]: Phase 4 Package
+                        - generic [ref=e1917]: Phase 4 commerce test package
+                      - generic [ref=e1918]: "Off"
+                    - generic [ref=e1919]:
+                      - generic [ref=e1920]: tool
+                      - generic [ref=e1921]: 0.1.0
+                  - button "Phase 4 Package Phase 4 commerce test package Off tool 0.1.0" [ref=e1922] [cursor=pointer]:
+                    - generic [ref=e1923]:
+                      - generic [ref=e1924]:
+                        - strong [ref=e1925]: Phase 4 Package
+                        - generic [ref=e1926]: Phase 4 commerce test package
+                      - generic [ref=e1927]: "Off"
+                    - generic [ref=e1928]:
+                      - generic [ref=e1929]: tool
+                      - generic [ref=e1930]: 0.1.0
+                  - button "Phase 4 Package Phase 4 commerce test package Off tool 0.1.0" [ref=e1931] [cursor=pointer]:
+                    - generic [ref=e1932]:
+                      - generic [ref=e1933]:
+                        - strong [ref=e1934]: Phase 4 Package
+                        - generic [ref=e1935]: Phase 4 commerce test package
+                      - generic [ref=e1936]: "Off"
+                    - generic [ref=e1937]:
+                      - generic [ref=e1938]: tool
+                      - generic [ref=e1939]: 0.1.0
+                  - button "Phase 4 Package Phase 4 commerce test package Off tool 0.1.0" [ref=e1940] [cursor=pointer]:
+                    - generic [ref=e1941]:
+                      - generic [ref=e1942]:
+                        - strong [ref=e1943]: Phase 4 Package
+                        - generic [ref=e1944]: Phase 4 commerce test package
+                      - generic [ref=e1945]: "Off"
+                    - generic [ref=e1946]:
+                      - generic [ref=e1947]: tool
+                      - generic [ref=e1948]: 0.1.0
+                  - button "Phase 4 Package Phase 4 commerce test package Off tool 0.1.0" [ref=e1949] [cursor=pointer]:
+                    - generic [ref=e1950]:
+                      - generic [ref=e1951]:
+                        - strong [ref=e1952]: Phase 4 Package
+                        - generic [ref=e1953]: Phase 4 commerce test package
+                      - generic [ref=e1954]: "Off"
+                    - generic [ref=e1955]:
+                      - generic [ref=e1956]: tool
+                      - generic [ref=e1957]: 0.1.0
+                  - button "Phase 4 Package Phase 4 commerce test package Off tool 0.1.0" [ref=e1958] [cursor=pointer]:
+                    - generic [ref=e1959]:
+                      - generic [ref=e1960]:
+                        - strong [ref=e1961]: Phase 4 Package
+                        - generic [ref=e1962]: Phase 4 commerce test package
+                      - generic [ref=e1963]: "Off"
+                    - generic [ref=e1964]:
+                      - generic [ref=e1965]: tool
+                      - generic [ref=e1966]: 0.1.0
+                  - button "Phase 4 Package Phase 4 commerce test package Off tool 0.1.0" [ref=e1967] [cursor=pointer]:
+                    - generic [ref=e1968]:
+                      - generic [ref=e1969]:
+                        - strong [ref=e1970]: Phase 4 Package
+                        - generic [ref=e1971]: Phase 4 commerce test package
+                      - generic [ref=e1972]: "Off"
+                    - generic [ref=e1973]:
+                      - generic [ref=e1974]: tool
+                      - generic [ref=e1975]: 0.1.0
+                  - button "Phase 4 Package Phase 4 commerce test package Off tool 0.1.0" [ref=e1976] [cursor=pointer]:
+                    - generic [ref=e1977]:
+                      - generic [ref=e1978]:
+                        - strong [ref=e1979]: Phase 4 Package
+                        - generic [ref=e1980]: Phase 4 commerce test package
+                      - generic [ref=e1981]: "Off"
+                    - generic [ref=e1982]:
+                      - generic [ref=e1983]: tool
+                      - generic [ref=e1984]: 0.1.0
+                  - button "Phase 4 Package Phase 4 commerce test package Off tool 0.1.0" [ref=e1985] [cursor=pointer]:
+                    - generic [ref=e1986]:
+                      - generic [ref=e1987]:
+                        - strong [ref=e1988]: Phase 4 Package
+                        - generic [ref=e1989]: Phase 4 commerce test package
+                      - generic [ref=e1990]: "Off"
+                    - generic [ref=e1991]:
+                      - generic [ref=e1992]: tool
+                      - generic [ref=e1993]: 0.1.0
+                  - button "Phase 4 Package Phase 4 commerce test package Off tool 0.1.0" [ref=e1994] [cursor=pointer]:
+                    - generic [ref=e1995]:
+                      - generic [ref=e1996]:
+                        - strong [ref=e1997]: Phase 4 Package
+                        - generic [ref=e1998]: Phase 4 commerce test package
+                      - generic [ref=e1999]: "Off"
+                    - generic [ref=e2000]:
+                      - generic [ref=e2001]: tool
+                      - generic [ref=e2002]: 0.1.0
+                  - button "Phase 4 Package Phase 4 commerce test package Off tool 0.1.0" [ref=e2003] [cursor=pointer]:
+                    - generic [ref=e2004]:
+                      - generic [ref=e2005]:
+                        - strong [ref=e2006]: Phase 4 Package
+                        - generic [ref=e2007]: Phase 4 commerce test package
+                      - generic [ref=e2008]: "Off"
+                    - generic [ref=e2009]:
+                      - generic [ref=e2010]: tool
+                      - generic [ref=e2011]: 0.1.0
+                  - button "Phase 4 Package Phase 4 commerce test package Off tool 0.1.0" [ref=e2012] [cursor=pointer]:
+                    - generic [ref=e2013]:
+                      - generic [ref=e2014]:
+                        - strong [ref=e2015]: Phase 4 Package
+                        - generic [ref=e2016]: Phase 4 commerce test package
+                      - generic [ref=e2017]: "Off"
+                    - generic [ref=e2018]:
+                      - generic [ref=e2019]: tool
+                      - generic [ref=e2020]: 0.1.0
+                  - button "Phase 4 Package Phase 4 commerce test package Off tool 0.1.0" [ref=e2021] [cursor=pointer]:
+                    - generic [ref=e2022]:
+                      - generic [ref=e2023]:
+                        - strong [ref=e2024]: Phase 4 Package
+                        - generic [ref=e2025]: Phase 4 commerce test package
+                      - generic [ref=e2026]: "Off"
+                    - generic [ref=e2027]:
+                      - generic [ref=e2028]: tool
+                      - generic [ref=e2029]: 0.1.0
+                  - button "Phase 4 Package Phase 4 commerce test package Off tool 0.1.0" [ref=e2030] [cursor=pointer]:
+                    - generic [ref=e2031]:
+                      - generic [ref=e2032]:
+                        - strong [ref=e2033]: Phase 4 Package
+                        - generic [ref=e2034]: Phase 4 commerce test package
+                      - generic [ref=e2035]: "Off"
+                    - generic [ref=e2036]:
+                      - generic [ref=e2037]: tool
+                      - generic [ref=e2038]: 0.1.0
+                  - button "Phase 4 Package Phase 4 commerce test package Off tool 0.1.0" [ref=e2039] [cursor=pointer]:
+                    - generic [ref=e2040]:
+                      - generic [ref=e2041]:
+                        - strong [ref=e2042]: Phase 4 Package
+                        - generic [ref=e2043]: Phase 4 commerce test package
+                      - generic [ref=e2044]: "Off"
+                    - generic [ref=e2045]:
+                      - generic [ref=e2046]: tool
+                      - generic [ref=e2047]: 0.1.0
+                  - button "Phase 4 Package Phase 4 commerce test package Off tool 0.1.0" [ref=e2048] [cursor=pointer]:
+                    - generic [ref=e2049]:
+                      - generic [ref=e2050]:
+                        - strong [ref=e2051]: Phase 4 Package
+                        - generic [ref=e2052]: Phase 4 commerce test package
+                      - generic [ref=e2053]: "Off"
+                    - generic [ref=e2054]:
+                      - generic [ref=e2055]: tool
+                      - generic [ref=e2056]: 0.1.0
+                  - button "Phase 4 Package Phase 4 commerce test package Off tool 0.1.0" [ref=e2057] [cursor=pointer]:
+                    - generic [ref=e2058]:
+                      - generic [ref=e2059]:
+                        - strong [ref=e2060]: Phase 4 Package
+                        - generic [ref=e2061]: Phase 4 commerce test package
+                      - generic [ref=e2062]: "Off"
+                    - generic [ref=e2063]:
+                      - generic [ref=e2064]: tool
+                      - generic [ref=e2065]: 0.1.0
+                  - button "Phase 4 Package Phase 4 commerce test package Off tool 0.1.0" [ref=e2066] [cursor=pointer]:
+                    - generic [ref=e2067]:
+                      - generic [ref=e2068]:
+                        - strong [ref=e2069]: Phase 4 Package
+                        - generic [ref=e2070]: Phase 4 commerce test package
+                      - generic [ref=e2071]: "Off"
+                    - generic [ref=e2072]:
+                      - generic [ref=e2073]: tool
+                      - generic [ref=e2074]: 0.1.0
+                  - button "Phase 4 Package Phase 4 commerce test package Off tool 0.1.0" [ref=e2075] [cursor=pointer]:
+                    - generic [ref=e2076]:
+                      - generic [ref=e2077]:
+                        - strong [ref=e2078]: Phase 4 Package
+                        - generic [ref=e2079]: Phase 4 commerce test package
+                      - generic [ref=e2080]: "Off"
+                    - generic [ref=e2081]:
+                      - generic [ref=e2082]: tool
+                      - generic [ref=e2083]: 0.1.0
+                  - button "Phase 4 Package Phase 4 commerce test package Off tool 0.1.0" [ref=e2084] [cursor=pointer]:
+                    - generic [ref=e2085]:
+                      - generic [ref=e2086]:
+                        - strong [ref=e2087]: Phase 4 Package
+                        - generic [ref=e2088]: Phase 4 commerce test package
+                      - generic [ref=e2089]: "Off"
+                    - generic [ref=e2090]:
+                      - generic [ref=e2091]: tool
+                      - generic [ref=e2092]: 0.1.0
+                  - button "Phase 4 Package Phase 4 commerce test package Off tool 0.1.0" [ref=e2093] [cursor=pointer]:
+                    - generic [ref=e2094]:
+                      - generic [ref=e2095]:
+                        - strong [ref=e2096]: Phase 4 Package
+                        - generic [ref=e2097]: Phase 4 commerce test package
+                      - generic [ref=e2098]: "Off"
+                    - generic [ref=e2099]:
+                      - generic [ref=e2100]: tool
+                      - generic [ref=e2101]: 0.1.0
+                  - button "Phase 4 Package Phase 4 commerce test package Off tool 0.1.0" [ref=e2102] [cursor=pointer]:
+                    - generic [ref=e2103]:
+                      - generic [ref=e2104]:
+                        - strong [ref=e2105]: Phase 4 Package
+                        - generic [ref=e2106]: Phase 4 commerce test package
+                      - generic [ref=e2107]: "Off"
+                    - generic [ref=e2108]:
+                      - generic [ref=e2109]: tool
+                      - generic [ref=e2110]: 0.1.0
+                  - button "Phase 4 Package Phase 4 commerce test package Off tool 0.1.0" [ref=e2111] [cursor=pointer]:
+                    - generic [ref=e2112]:
+                      - generic [ref=e2113]:
+                        - strong [ref=e2114]: Phase 4 Package
+                        - generic [ref=e2115]: Phase 4 commerce test package
+                      - generic [ref=e2116]: "Off"
+                    - generic [ref=e2117]:
+                      - generic [ref=e2118]: tool
+                      - generic [ref=e2119]: 0.1.0
+                  - button "Phase 4 Package Phase 4 commerce test package Off tool 0.1.0" [ref=e2120] [cursor=pointer]:
+                    - generic [ref=e2121]:
+                      - generic [ref=e2122]:
+                        - strong [ref=e2123]: Phase 4 Package
+                        - generic [ref=e2124]: Phase 4 commerce test package
+                      - generic [ref=e2125]: "Off"
+                    - generic [ref=e2126]:
+                      - generic [ref=e2127]: tool
+                      - generic [ref=e2128]: 0.1.0
+                  - button "Phase 4 Package Phase 4 commerce test package Off tool 0.1.0" [ref=e2129] [cursor=pointer]:
+                    - generic [ref=e2130]:
+                      - generic [ref=e2131]:
+                        - strong [ref=e2132]: Phase 4 Package
+                        - generic [ref=e2133]: Phase 4 commerce test package
+                      - generic [ref=e2134]: "Off"
+                    - generic [ref=e2135]:
+                      - generic [ref=e2136]: tool
+                      - generic [ref=e2137]: 0.1.0
+                  - button "Phase 4 Package Phase 4 commerce test package Off tool 0.1.0" [ref=e2138] [cursor=pointer]:
+                    - generic [ref=e2139]:
+                      - generic [ref=e2140]:
+                        - strong [ref=e2141]: Phase 4 Package
+                        - generic [ref=e2142]: Phase 4 commerce test package
+                      - generic [ref=e2143]: "Off"
+                    - generic [ref=e2144]:
+                      - generic [ref=e2145]: tool
+                      - generic [ref=e2146]: 0.1.0
+                  - button "Phase 4 Package Phase 4 commerce test package Off tool 0.1.0" [ref=e2147] [cursor=pointer]:
+                    - generic [ref=e2148]:
+                      - generic [ref=e2149]:
+                        - strong [ref=e2150]: Phase 4 Package
+                        - generic [ref=e2151]: Phase 4 commerce test package
+                      - generic [ref=e2152]: "Off"
+                    - generic [ref=e2153]:
+                      - generic [ref=e2154]: tool
+                      - generic [ref=e2155]: 0.1.0
+                  - button "Phase 4 Package Phase 4 commerce test package Off tool 0.1.0" [ref=e2156] [cursor=pointer]:
+                    - generic [ref=e2157]:
+                      - generic [ref=e2158]:
+                        - strong [ref=e2159]: Phase 4 Package
+                        - generic [ref=e2160]: Phase 4 commerce test package
+                      - generic [ref=e2161]: "Off"
+                    - generic [ref=e2162]:
+                      - generic [ref=e2163]: tool
+                      - generic [ref=e2164]: 0.1.0
+                  - button "Phase 4 Package Phase 4 commerce test package Off tool 0.1.0" [ref=e2165] [cursor=pointer]:
+                    - generic [ref=e2166]:
+                      - generic [ref=e2167]:
+                        - strong [ref=e2168]: Phase 4 Package
+                        - generic [ref=e2169]: Phase 4 commerce test package
+                      - generic [ref=e2170]: "Off"
+                    - generic [ref=e2171]:
+                      - generic [ref=e2172]: tool
+                      - generic [ref=e2173]: 0.1.0
+                  - button "Phase 4 Package Phase 4 commerce test package Off tool 0.1.0" [ref=e2174] [cursor=pointer]:
+                    - generic [ref=e2175]:
+                      - generic [ref=e2176]:
+                        - strong [ref=e2177]: Phase 4 Package
+                        - generic [ref=e2178]: Phase 4 commerce test package
+                      - generic [ref=e2179]: "Off"
+                    - generic [ref=e2180]:
+                      - generic [ref=e2181]: tool
+                      - generic [ref=e2182]: 0.1.0
+                  - button "Phase 4 Package Phase 4 commerce test package Off tool 0.1.0" [ref=e2183] [cursor=pointer]:
+                    - generic [ref=e2184]:
+                      - generic [ref=e2185]:
+                        - strong [ref=e2186]: Phase 4 Package
+                        - generic [ref=e2187]: Phase 4 commerce test package
+                      - generic [ref=e2188]: "Off"
+                    - generic [ref=e2189]:
+                      - generic [ref=e2190]: tool
+                      - generic [ref=e2191]: 0.1.0
+                  - button "Phase 4 Package Phase 4 commerce test package Off tool 0.1.0" [ref=e2192] [cursor=pointer]:
+                    - generic [ref=e2193]:
+                      - generic [ref=e2194]:
+                        - strong [ref=e2195]: Phase 4 Package
+                        - generic [ref=e2196]: Phase 4 commerce test package
+                      - generic [ref=e2197]: "Off"
+                    - generic [ref=e2198]:
+                      - generic [ref=e2199]: tool
+                      - generic [ref=e2200]: 0.1.0
+                  - button "Phase 4 Package Phase 4 commerce test package Off tool 0.1.0" [ref=e2201] [cursor=pointer]:
+                    - generic [ref=e2202]:
+                      - generic [ref=e2203]:
+                        - strong [ref=e2204]: Phase 4 Package
+                        - generic [ref=e2205]: Phase 4 commerce test package
+                      - generic [ref=e2206]: "Off"
+                    - generic [ref=e2207]:
+                      - generic [ref=e2208]: tool
+                      - generic [ref=e2209]: 0.1.0
+                  - button "Phase 4 Package Phase 4 commerce test package Off tool 0.1.0" [ref=e2210] [cursor=pointer]:
+                    - generic [ref=e2211]:
+                      - generic [ref=e2212]:
+                        - strong [ref=e2213]: Phase 4 Package
+                        - generic [ref=e2214]: Phase 4 commerce test package
+                      - generic [ref=e2215]: "Off"
+                    - generic [ref=e2216]:
+                      - generic [ref=e2217]: tool
+                      - generic [ref=e2218]: 0.1.0
+                  - button "Phase 4 Package Phase 4 commerce test package Off tool 0.1.0" [ref=e2219] [cursor=pointer]:
+                    - generic [ref=e2220]:
+                      - generic [ref=e2221]:
+                        - strong [ref=e2222]: Phase 4 Package
+                        - generic [ref=e2223]: Phase 4 commerce test package
+                      - generic [ref=e2224]: "Off"
+                    - generic [ref=e2225]:
+                      - generic [ref=e2226]: tool
+                      - generic [ref=e2227]: 0.1.0
+                  - button "Phase 4 Package Phase 4 commerce test package Off tool 0.1.0" [ref=e2228] [cursor=pointer]:
+                    - generic [ref=e2229]:
+                      - generic [ref=e2230]:
+                        - strong [ref=e2231]: Phase 4 Package
+                        - generic [ref=e2232]: Phase 4 commerce test package
+                      - generic [ref=e2233]: "Off"
+                    - generic [ref=e2234]:
+                      - generic [ref=e2235]: tool
+                      - generic [ref=e2236]: 0.1.0
+                  - button "Phase 4 Package Phase 4 commerce test package Off tool 0.1.0" [ref=e2237] [cursor=pointer]:
+                    - generic [ref=e2238]:
+                      - generic [ref=e2239]:
+                        - strong [ref=e2240]: Phase 4 Package
+                        - generic [ref=e2241]: Phase 4 commerce test package
+                      - generic [ref=e2242]: "Off"
+                    - generic [ref=e2243]:
+                      - generic [ref=e2244]: tool
+                      - generic [ref=e2245]: 0.1.0
+                  - button "Phase 4 Package Phase 4 commerce test package Off tool 0.1.0" [ref=e2246] [cursor=pointer]:
+                    - generic [ref=e2247]:
+                      - generic [ref=e2248]:
+                        - strong [ref=e2249]: Phase 4 Package
+                        - generic [ref=e2250]: Phase 4 commerce test package
+                      - generic [ref=e2251]: "Off"
+                    - generic [ref=e2252]:
+                      - generic [ref=e2253]: tool
+                      - generic [ref=e2254]: 0.1.0
+                  - button "Phase 4 Package Phase 4 commerce test package Off tool 0.1.0" [ref=e2255] [cursor=pointer]:
+                    - generic [ref=e2256]:
+                      - generic [ref=e2257]:
+                        - strong [ref=e2258]: Phase 4 Package
+                        - generic [ref=e2259]: Phase 4 commerce test package
+                      - generic [ref=e2260]: "Off"
+                    - generic [ref=e2261]:
+                      - generic [ref=e2262]: tool
+                      - generic [ref=e2263]: 0.1.0
+                  - button "Phase 4 Package Phase 4 commerce test package Off tool 0.1.0" [ref=e2264] [cursor=pointer]:
+                    - generic [ref=e2265]:
+                      - generic [ref=e2266]:
+                        - strong [ref=e2267]: Phase 4 Package
+                        - generic [ref=e2268]: Phase 4 commerce test package
+                      - generic [ref=e2269]: "Off"
+                    - generic [ref=e2270]:
+                      - generic [ref=e2271]: tool
+                      - generic [ref=e2272]: 0.1.0
+                  - button "Phase 4 Package Phase 4 commerce test package Off tool 0.1.0" [ref=e2273] [cursor=pointer]:
+                    - generic [ref=e2274]:
+                      - generic [ref=e2275]:
+                        - strong [ref=e2276]: Phase 4 Package
+                        - generic [ref=e2277]: Phase 4 commerce test package
+                      - generic [ref=e2278]: "Off"
+                    - generic [ref=e2279]:
+                      - generic [ref=e2280]: tool
+                      - generic [ref=e2281]: 0.1.0
+                  - button "Phase 4 Package Phase 4 commerce test package Off tool 0.1.0" [ref=e2282] [cursor=pointer]:
+                    - generic [ref=e2283]:
+                      - generic [ref=e2284]:
+                        - strong [ref=e2285]: Phase 4 Package
+                        - generic [ref=e2286]: Phase 4 commerce test package
+                      - generic [ref=e2287]: "Off"
+                    - generic [ref=e2288]:
+                      - generic [ref=e2289]: tool
+                      - generic [ref=e2290]: 0.1.0
+                  - button "Phase 4 Package Phase 4 commerce test package Off tool 0.1.0" [ref=e2291] [cursor=pointer]:
+                    - generic [ref=e2292]:
+                      - generic [ref=e2293]:
+                        - strong [ref=e2294]: Phase 4 Package
+                        - generic [ref=e2295]: Phase 4 commerce test package
+                      - generic [ref=e2296]: "Off"
+                    - generic [ref=e2297]:
+                      - generic [ref=e2298]: tool
+                      - generic [ref=e2299]: 0.1.0
+                  - button "Phase 4 Package Phase 4 commerce test package Off tool 0.1.0" [ref=e2300] [cursor=pointer]:
+                    - generic [ref=e2301]:
+                      - generic [ref=e2302]:
+                        - strong [ref=e2303]: Phase 4 Package
+                        - generic [ref=e2304]: Phase 4 commerce test package
+                      - generic [ref=e2305]: "Off"
+                    - generic [ref=e2306]:
+                      - generic [ref=e2307]: tool
+                      - generic [ref=e2308]: 0.1.0
+                  - button "Phase 4 Package Phase 4 commerce test package Off tool 0.1.0" [ref=e2309] [cursor=pointer]:
+                    - generic [ref=e2310]:
+                      - generic [ref=e2311]:
+                        - strong [ref=e2312]: Phase 4 Package
+                        - generic [ref=e2313]: Phase 4 commerce test package
+                      - generic [ref=e2314]: "Off"
+                    - generic [ref=e2315]:
+                      - generic [ref=e2316]: tool
+                      - generic [ref=e2317]: 0.1.0
+                  - button "Phase 4 Package Phase 4 commerce test package Off tool 0.1.0" [ref=e2318] [cursor=pointer]:
+                    - generic [ref=e2319]:
+                      - generic [ref=e2320]:
+                        - strong [ref=e2321]: Phase 4 Package
+                        - generic [ref=e2322]: Phase 4 commerce test package
+                      - generic [ref=e2323]: "Off"
+                    - generic [ref=e2324]:
+                      - generic [ref=e2325]: tool
+                      - generic [ref=e2326]: 0.1.0
+                  - button "Phase 4 Package Phase 4 commerce test package Off tool 0.1.0" [ref=e2327] [cursor=pointer]:
+                    - generic [ref=e2328]:
+                      - generic [ref=e2329]:
+                        - strong [ref=e2330]: Phase 4 Package
+                        - generic [ref=e2331]: Phase 4 commerce test package
+                      - generic [ref=e2332]: "Off"
+                    - generic [ref=e2333]:
+                      - generic [ref=e2334]: tool
+                      - generic [ref=e2335]: 0.1.0
+                  - button "Phase 4 Package Phase 4 commerce test package Off tool 0.1.0" [ref=e2336] [cursor=pointer]:
+                    - generic [ref=e2337]:
+                      - generic [ref=e2338]:
+                        - strong [ref=e2339]: Phase 4 Package
+                        - generic [ref=e2340]: Phase 4 commerce test package
+                      - generic [ref=e2341]: "Off"
+                    - generic [ref=e2342]:
+                      - generic [ref=e2343]: tool
+                      - generic [ref=e2344]: 0.1.0
+                  - button "Phase 4 Package Phase 4 commerce test package Off tool 0.1.0" [ref=e2345] [cursor=pointer]:
+                    - generic [ref=e2346]:
+                      - generic [ref=e2347]:
+                        - strong [ref=e2348]: Phase 4 Package
+                        - generic [ref=e2349]: Phase 4 commerce test package
+                      - generic [ref=e2350]: "Off"
+                    - generic [ref=e2351]:
+                      - generic [ref=e2352]: tool
+                      - generic [ref=e2353]: 0.1.0
+                  - button "Phase 4 Package Phase 4 commerce test package Off tool 0.1.0" [ref=e2354] [cursor=pointer]:
+                    - generic [ref=e2355]:
+                      - generic [ref=e2356]:
+                        - strong [ref=e2357]: Phase 4 Package
+                        - generic [ref=e2358]: Phase 4 commerce test package
+                      - generic [ref=e2359]: "Off"
+                    - generic [ref=e2360]:
+                      - generic [ref=e2361]: tool
+                      - generic [ref=e2362]: 0.1.0
+                  - button "Phase 4 Package Phase 4 commerce test package Off tool 0.1.0" [ref=e2363] [cursor=pointer]:
+                    - generic [ref=e2364]:
+                      - generic [ref=e2365]:
+                        - strong [ref=e2366]: Phase 4 Package
+                        - generic [ref=e2367]: Phase 4 commerce test package
+                      - generic [ref=e2368]: "Off"
+                    - generic [ref=e2369]:
+                      - generic [ref=e2370]: tool
+                      - generic [ref=e2371]: 0.1.0
+                  - button "Phase 4 Package Phase 4 commerce test package Off tool 0.1.0" [ref=e2372] [cursor=pointer]:
+                    - generic [ref=e2373]:
+                      - generic [ref=e2374]:
+                        - strong [ref=e2375]: Phase 4 Package
+                        - generic [ref=e2376]: Phase 4 commerce test package
+                      - generic [ref=e2377]: "Off"
+                    - generic [ref=e2378]:
+                      - generic [ref=e2379]: tool
+                      - generic [ref=e2380]: 0.1.0
+                  - button "Phase 4 Package Phase 4 commerce test package Off tool 0.1.0" [ref=e2381] [cursor=pointer]:
+                    - generic [ref=e2382]:
+                      - generic [ref=e2383]:
+                        - strong [ref=e2384]: Phase 4 Package
+                        - generic [ref=e2385]: Phase 4 commerce test package
+                      - generic [ref=e2386]: "Off"
+                    - generic [ref=e2387]:
+                      - generic [ref=e2388]: tool
+                      - generic [ref=e2389]: 0.1.0
+                  - button "Phase 4 Package Phase 4 commerce test package Off tool 0.1.0" [ref=e2390] [cursor=pointer]:
+                    - generic [ref=e2391]:
+                      - generic [ref=e2392]:
+                        - strong [ref=e2393]: Phase 4 Package
+                        - generic [ref=e2394]: Phase 4 commerce test package
+                      - generic [ref=e2395]: "Off"
+                    - generic [ref=e2396]:
+                      - generic [ref=e2397]: tool
+                      - generic [ref=e2398]: 0.1.0
+                  - button "Phase 4 Package Phase 4 commerce test package Off tool 0.1.0" [ref=e2399] [cursor=pointer]:
+                    - generic [ref=e2400]:
+                      - generic [ref=e2401]:
+                        - strong [ref=e2402]: Phase 4 Package
+                        - generic [ref=e2403]: Phase 4 commerce test package
+                      - generic [ref=e2404]: "Off"
+                    - generic [ref=e2405]:
+                      - generic [ref=e2406]: tool
+                      - generic [ref=e2407]: 0.1.0
+                  - button "Phase 4 Package Phase 4 commerce test package Off tool 0.1.0" [ref=e2408] [cursor=pointer]:
+                    - generic [ref=e2409]:
+                      - generic [ref=e2410]:
+                        - strong [ref=e2411]: Phase 4 Package
+                        - generic [ref=e2412]: Phase 4 commerce test package
+                      - generic [ref=e2413]: "Off"
+                    - generic [ref=e2414]:
+                      - generic [ref=e2415]: tool
+                      - generic [ref=e2416]: 0.1.0
+                  - button "Phase 4 Package Phase 4 commerce test package Off tool 0.1.0" [ref=e2417] [cursor=pointer]:
+                    - generic [ref=e2418]:
+                      - generic [ref=e2419]:
+                        - strong [ref=e2420]: Phase 4 Package
+                        - generic [ref=e2421]: Phase 4 commerce test package
+                      - generic [ref=e2422]: "Off"
+                    - generic [ref=e2423]:
+                      - generic [ref=e2424]: tool
+                      - generic [ref=e2425]: 0.1.0
+                  - button "Phase 4 Package Phase 4 commerce test package Off tool 0.1.0" [ref=e2426] [cursor=pointer]:
+                    - generic [ref=e2427]:
+                      - generic [ref=e2428]:
+                        - strong [ref=e2429]: Phase 4 Package
+                        - generic [ref=e2430]: Phase 4 commerce test package
+                      - generic [ref=e2431]: "Off"
+                    - generic [ref=e2432]:
+                      - generic [ref=e2433]: tool
+                      - generic [ref=e2434]: 0.1.0
+                  - button "Phase 4 Package Phase 4 commerce test package Off tool 0.1.0" [ref=e2435] [cursor=pointer]:
+                    - generic [ref=e2436]:
+                      - generic [ref=e2437]:
+                        - strong [ref=e2438]: Phase 4 Package
+                        - generic [ref=e2439]: Phase 4 commerce test package
+                      - generic [ref=e2440]: "Off"
+                    - generic [ref=e2441]:
+                      - generic [ref=e2442]: tool
+                      - generic [ref=e2443]: 0.1.0
+                  - button "Phase 4 Package Phase 4 commerce test package Off tool 0.1.0" [ref=e2444] [cursor=pointer]:
+                    - generic [ref=e2445]:
+                      - generic [ref=e2446]:
+                        - strong [ref=e2447]: Phase 4 Package
+                        - generic [ref=e2448]: Phase 4 commerce test package
+                      - generic [ref=e2449]: "Off"
+                    - generic [ref=e2450]:
+                      - generic [ref=e2451]: tool
+                      - generic [ref=e2452]: 0.1.0
+                  - button "Phase 4 Package Phase 4 commerce test package Off tool 0.1.0" [ref=e2453] [cursor=pointer]:
+                    - generic [ref=e2454]:
+                      - generic [ref=e2455]:
+                        - strong [ref=e2456]: Phase 4 Package
+                        - generic [ref=e2457]: Phase 4 commerce test package
+                      - generic [ref=e2458]: "Off"
+                    - generic [ref=e2459]:
+                      - generic [ref=e2460]: tool
+                      - generic [ref=e2461]: 0.1.0
+                  - button "Phase 4 Package Phase 4 commerce test package Off tool 0.1.0" [ref=e2462] [cursor=pointer]:
+                    - generic [ref=e2463]:
+                      - generic [ref=e2464]:
+                        - strong [ref=e2465]: Phase 4 Package
+                        - generic [ref=e2466]: Phase 4 commerce test package
+                      - generic [ref=e2467]: "Off"
+                    - generic [ref=e2468]:
+                      - generic [ref=e2469]: tool
+                      - generic [ref=e2470]: 0.1.0
+                  - button "Phase 4 Package Phase 4 commerce test package Off tool 0.1.0" [ref=e2471] [cursor=pointer]:
+                    - generic [ref=e2472]:
+                      - generic [ref=e2473]:
+                        - strong [ref=e2474]: Phase 4 Package
+                        - generic [ref=e2475]: Phase 4 commerce test package
+                      - generic [ref=e2476]: "Off"
+                    - generic [ref=e2477]:
+                      - generic [ref=e2478]: tool
+                      - generic [ref=e2479]: 0.1.0
+                  - button "Phase 4 Package Phase 4 commerce test package Off tool 0.1.0" [ref=e2480] [cursor=pointer]:
+                    - generic [ref=e2481]:
+                      - generic [ref=e2482]:
+                        - strong [ref=e2483]: Phase 4 Package
+                        - generic [ref=e2484]: Phase 4 commerce test package
+                      - generic [ref=e2485]: "Off"
+                    - generic [ref=e2486]:
+                      - generic [ref=e2487]: tool
+                      - generic [ref=e2488]: 0.1.0
+                  - button "Phase 4 Package Phase 4 commerce test package Off tool 0.1.0" [ref=e2489] [cursor=pointer]:
+                    - generic [ref=e2490]:
+                      - generic [ref=e2491]:
+                        - strong [ref=e2492]: Phase 4 Package
+                        - generic [ref=e2493]: Phase 4 commerce test package
+                      - generic [ref=e2494]: "Off"
+                    - generic [ref=e2495]:
+                      - generic [ref=e2496]: tool
+                      - generic [ref=e2497]: 0.1.0
+                  - button "Phase 4 Package Phase 4 commerce test package Off tool 0.1.0" [ref=e2498] [cursor=pointer]:
+                    - generic [ref=e2499]:
+                      - generic [ref=e2500]:
+                        - strong [ref=e2501]: Phase 4 Package
+                        - generic [ref=e2502]: Phase 4 commerce test package
+                      - generic [ref=e2503]: "Off"
+                    - generic [ref=e2504]:
+                      - generic [ref=e2505]: tool
+                      - generic [ref=e2506]: 0.1.0
+                  - button "Phase 4 Package Phase 4 commerce test package Off tool 0.1.0" [ref=e2507] [cursor=pointer]:
+                    - generic [ref=e2508]:
+                      - generic [ref=e2509]:
+                        - strong [ref=e2510]: Phase 4 Package
+                        - generic [ref=e2511]: Phase 4 commerce test package
+                      - generic [ref=e2512]: "Off"
+                    - generic [ref=e2513]:
+                      - generic [ref=e2514]: tool
+                      - generic [ref=e2515]: 0.1.0
+                  - button "Phase 4 Package Phase 4 commerce test package Off tool 0.1.0" [ref=e2516] [cursor=pointer]:
+                    - generic [ref=e2517]:
+                      - generic [ref=e2518]:
+                        - strong [ref=e2519]: Phase 4 Package
+                        - generic [ref=e2520]: Phase 4 commerce test package
+                      - generic [ref=e2521]: "Off"
+                    - generic [ref=e2522]:
+                      - generic [ref=e2523]: tool
+                      - generic [ref=e2524]: 0.1.0
+                  - button "Phase 4 Package Phase 4 commerce test package Off tool 0.1.0" [ref=e2525] [cursor=pointer]:
+                    - generic [ref=e2526]:
+                      - generic [ref=e2527]:
+                        - strong [ref=e2528]: Phase 4 Package
+                        - generic [ref=e2529]: Phase 4 commerce test package
+                      - generic [ref=e2530]: "Off"
+                    - generic [ref=e2531]:
+                      - generic [ref=e2532]: tool
+                      - generic [ref=e2533]: 0.1.0
+                  - button "Phase 4 Package Phase 4 commerce test package Off tool 0.1.0" [ref=e2534] [cursor=pointer]:
+                    - generic [ref=e2535]:
+                      - generic [ref=e2536]:
+                        - strong [ref=e2537]: Phase 4 Package
+                        - generic [ref=e2538]: Phase 4 commerce test package
+                      - generic [ref=e2539]: "Off"
+                    - generic [ref=e2540]:
+                      - generic [ref=e2541]: tool
+                      - generic [ref=e2542]: 0.1.0
+                  - button "Phase 4 Package Phase 4 commerce test package Off tool 0.1.0" [ref=e2543] [cursor=pointer]:
+                    - generic [ref=e2544]:
+                      - generic [ref=e2545]:
+                        - strong [ref=e2546]: Phase 4 Package
+                        - generic [ref=e2547]: Phase 4 commerce test package
+                      - generic [ref=e2548]: "Off"
+                    - generic [ref=e2549]:
+                      - generic [ref=e2550]: tool
+                      - generic [ref=e2551]: 0.1.0
+                  - button "Phase 4 Package Phase 4 commerce test package Off tool 0.1.0" [ref=e2552] [cursor=pointer]:
+                    - generic [ref=e2553]:
+                      - generic [ref=e2554]:
+                        - strong [ref=e2555]: Phase 4 Package
+                        - generic [ref=e2556]: Phase 4 commerce test package
+                      - generic [ref=e2557]: "Off"
+                    - generic [ref=e2558]:
+                      - generic [ref=e2559]: tool
+                      - generic [ref=e2560]: 0.1.0
+                  - button "Power User Maximum autonomy and advanced defaults Off preset 1.0.0 Installed" [ref=e2561] [cursor=pointer]:
+                    - generic [ref=e2562]:
+                      - generic [ref=e2563]:
+                        - strong [ref=e2564]: Power User
+                        - generic [ref=e2565]: Maximum autonomy and advanced defaults
+                      - generic [ref=e2566]: "Off"
+                    - generic [ref=e2567]:
+                      - generic [ref=e2568]: preset
+                      - generic [ref=e2569]: 1.0.0
+                      - generic [ref=e2570]: Installed
+                  - button "Quality Max High-quality reasoning defaults Off preset 1.0.0 Installed" [ref=e2571] [cursor=pointer]:
+                    - generic [ref=e2572]:
+                      - generic [ref=e2573]:
+                        - strong [ref=e2574]: Quality Max
+                        - generic [ref=e2575]: High-quality reasoning defaults
+                      - generic [ref=e2576]: "Off"
+                    - generic [ref=e2577]:
+                      - generic [ref=e2578]: preset
+                      - generic [ref=e2579]: 1.0.0
+                      - generic [ref=e2580]: Installed
+                  - button "Routing Model routing and task-based model selection Off router 1.0.0 Installed" [ref=e2581] [cursor=pointer]:
+                    - generic [ref=e2582]:
+                      - generic [ref=e2583]:
+                        - strong [ref=e2584]: Routing
+                        - generic [ref=e2585]: Model routing and task-based model selection
+                      - generic [ref=e2586]: "Off"
+                    - generic [ref=e2587]:
+                      - generic [ref=e2588]: router
+                      - generic [ref=e2589]: 1.0.0
+                      - generic [ref=e2590]: Installed
+                  - button "Runtime Scoped Package Ensures package activation follows the caller runtime. Off tool 0.1.0" [ref=e2591] [cursor=pointer]:
+                    - generic [ref=e2592]:
+                      - generic [ref=e2593]:
+                        - strong [ref=e2594]: Runtime Scoped Package
+                        - generic [ref=e2595]: Ensures package activation follows the caller runtime.
+                      - generic [ref=e2596]: "Off"
+                    - generic [ref=e2597]:
+                      - generic [ref=e2598]: tool
+                      - generic [ref=e2599]: 0.1.0
+                  - button "Runtime Scoped Package Ensures package activation follows the caller runtime. Off tool 0.1.0" [ref=e2600] [cursor=pointer]:
+                    - generic [ref=e2601]:
+                      - generic [ref=e2602]:
+                        - strong [ref=e2603]: Runtime Scoped Package
+                        - generic [ref=e2604]: Ensures package activation follows the caller runtime.
+                      - generic [ref=e2605]: "Off"
+                    - generic [ref=e2606]:
+                      - generic [ref=e2607]: tool
+                      - generic [ref=e2608]: 0.1.0
+                  - button "Runtime Scoped Package Ensures package activation follows the caller runtime. Off tool 0.1.0" [ref=e2609] [cursor=pointer]:
+                    - generic [ref=e2610]:
+                      - generic [ref=e2611]:
+                        - strong [ref=e2612]: Runtime Scoped Package
+                        - generic [ref=e2613]: Ensures package activation follows the caller runtime.
+                      - generic [ref=e2614]: "Off"
+                    - generic [ref=e2615]:
+                      - generic [ref=e2616]: tool
+                      - generic [ref=e2617]: 0.1.0
+                  - button "Runtime Scoped Package Ensures package activation follows the caller runtime. Off tool 0.1.0" [ref=e2618] [cursor=pointer]:
+                    - generic [ref=e2619]:
+                      - generic [ref=e2620]:
+                        - strong [ref=e2621]: Runtime Scoped Package
+                        - generic [ref=e2622]: Ensures package activation follows the caller runtime.
+                      - generic [ref=e2623]: "Off"
+                    - generic [ref=e2624]:
+                      - generic [ref=e2625]: tool
+                      - generic [ref=e2626]: 0.1.0
+                  - button "Runtime Scoped Package Ensures package activation follows the caller runtime. Off tool 0.1.0" [ref=e2627] [cursor=pointer]:
+                    - generic [ref=e2628]:
+                      - generic [ref=e2629]:
+                        - strong [ref=e2630]: Runtime Scoped Package
+                        - generic [ref=e2631]: Ensures package activation follows the caller runtime.
+                      - generic [ref=e2632]: "Off"
+                    - generic [ref=e2633]:
+                      - generic [ref=e2634]: tool
+                      - generic [ref=e2635]: 0.1.0
+                  - button "Runtime Scoped Package Ensures package activation follows the caller runtime. Off tool 0.1.0" [ref=e2636] [cursor=pointer]:
+                    - generic [ref=e2637]:
+                      - generic [ref=e2638]:
+                        - strong [ref=e2639]: Runtime Scoped Package
+                        - generic [ref=e2640]: Ensures package activation follows the caller runtime.
+                      - generic [ref=e2641]: "Off"
+                    - generic [ref=e2642]:
+                      - generic [ref=e2643]: tool
+                      - generic [ref=e2644]: 0.1.0
+                  - button "Runtime Scoped Package Ensures package activation follows the caller runtime. Off tool 0.1.0" [ref=e2645] [cursor=pointer]:
+                    - generic [ref=e2646]:
+                      - generic [ref=e2647]:
+                        - strong [ref=e2648]: Runtime Scoped Package
+                        - generic [ref=e2649]: Ensures package activation follows the caller runtime.
+                      - generic [ref=e2650]: "Off"
+                    - generic [ref=e2651]:
+                      - generic [ref=e2652]: tool
+                      - generic [ref=e2653]: 0.1.0
+                  - button "Runtime Scoped Package Ensures package activation follows the caller runtime. Off tool 0.1.0" [ref=e2654] [cursor=pointer]:
+                    - generic [ref=e2655]:
+                      - generic [ref=e2656]:
+                        - strong [ref=e2657]: Runtime Scoped Package
+                        - generic [ref=e2658]: Ensures package activation follows the caller runtime.
+                      - generic [ref=e2659]: "Off"
+                    - generic [ref=e2660]:
+                      - generic [ref=e2661]: tool
+                      - generic [ref=e2662]: 0.1.0
+                  - button "Runtime Scoped Package Ensures package activation follows the caller runtime. Off tool 0.1.0" [ref=e2663] [cursor=pointer]:
+                    - generic [ref=e2664]:
+                      - generic [ref=e2665]:
+                        - strong [ref=e2666]: Runtime Scoped Package
+                        - generic [ref=e2667]: Ensures package activation follows the caller runtime.
+                      - generic [ref=e2668]: "Off"
+                    - generic [ref=e2669]:
+                      - generic [ref=e2670]: tool
+                      - generic [ref=e2671]: 0.1.0
+                  - button "Runtime Scoped Package Ensures package activation follows the caller runtime. Off tool 0.1.0" [ref=e2672] [cursor=pointer]:
+                    - generic [ref=e2673]:
+                      - generic [ref=e2674]:
+                        - strong [ref=e2675]: Runtime Scoped Package
+                        - generic [ref=e2676]: Ensures package activation follows the caller runtime.
+                      - generic [ref=e2677]: "Off"
+                    - generic [ref=e2678]:
+                      - generic [ref=e2679]: tool
+                      - generic [ref=e2680]: 0.1.0
+                  - button "Runtime Scoped Package Ensures package activation follows the caller runtime. Off tool 0.1.0" [ref=e2681] [cursor=pointer]:
+                    - generic [ref=e2682]:
+                      - generic [ref=e2683]:
+                        - strong [ref=e2684]: Runtime Scoped Package
+                        - generic [ref=e2685]: Ensures package activation follows the caller runtime.
+                      - generic [ref=e2686]: "Off"
+                    - generic [ref=e2687]:
+                      - generic [ref=e2688]: tool
+                      - generic [ref=e2689]: 0.1.0
+                  - button "Runtime Scoped Package Ensures package activation follows the caller runtime. Off tool 0.1.0" [ref=e2690] [cursor=pointer]:
+                    - generic [ref=e2691]:
+                      - generic [ref=e2692]:
+                        - strong [ref=e2693]: Runtime Scoped Package
+                        - generic [ref=e2694]: Ensures package activation follows the caller runtime.
+                      - generic [ref=e2695]: "Off"
+                    - generic [ref=e2696]:
+                      - generic [ref=e2697]: tool
+                      - generic [ref=e2698]: 0.1.0
+                  - button "Runtime Scoped Package Ensures package activation follows the caller runtime. Off tool 0.1.0" [ref=e2699] [cursor=pointer]:
+                    - generic [ref=e2700]:
+                      - generic [ref=e2701]:
+                        - strong [ref=e2702]: Runtime Scoped Package
+                        - generic [ref=e2703]: Ensures package activation follows the caller runtime.
+                      - generic [ref=e2704]: "Off"
+                    - generic [ref=e2705]:
+                      - generic [ref=e2706]: tool
+                      - generic [ref=e2707]: 0.1.0
+                  - button "Runtime Scoped Package Ensures package activation follows the caller runtime. Off tool 0.1.0" [ref=e2708] [cursor=pointer]:
+                    - generic [ref=e2709]:
+                      - generic [ref=e2710]:
+                        - strong [ref=e2711]: Runtime Scoped Package
+                        - generic [ref=e2712]: Ensures package activation follows the caller runtime.
+                      - generic [ref=e2713]: "Off"
+                    - generic [ref=e2714]:
+                      - generic [ref=e2715]: tool
+                      - generic [ref=e2716]: 0.1.0
+                  - button "Runtime Scoped Package Ensures package activation follows the caller runtime. Off tool 0.1.0" [ref=e2717] [cursor=pointer]:
+                    - generic [ref=e2718]:
+                      - generic [ref=e2719]:
+                        - strong [ref=e2720]: Runtime Scoped Package
+                        - generic [ref=e2721]: Ensures package activation follows the caller runtime.
+                      - generic [ref=e2722]: "Off"
+                    - generic [ref=e2723]:
+                      - generic [ref=e2724]: tool
+                      - generic [ref=e2725]: 0.1.0
+                  - button "Runtime Scoped Package Ensures package activation follows the caller runtime. Off tool 0.1.0" [ref=e2726] [cursor=pointer]:
+                    - generic [ref=e2727]:
+                      - generic [ref=e2728]:
+                        - strong [ref=e2729]: Runtime Scoped Package
+                        - generic [ref=e2730]: Ensures package activation follows the caller runtime.
+                      - generic [ref=e2731]: "Off"
+                    - generic [ref=e2732]:
+                      - generic [ref=e2733]: tool
+                      - generic [ref=e2734]: 0.1.0
+                  - button "Runtime Scoped Package Ensures package activation follows the caller runtime. Off tool 0.1.0" [ref=e2735] [cursor=pointer]:
+                    - generic [ref=e2736]:
+                      - generic [ref=e2737]:
+                        - strong [ref=e2738]: Runtime Scoped Package
+                        - generic [ref=e2739]: Ensures package activation follows the caller runtime.
+                      - generic [ref=e2740]: "Off"
+                    - generic [ref=e2741]:
+                      - generic [ref=e2742]: tool
+                      - generic [ref=e2743]: 0.1.0
+                  - button "Runtime Scoped Package Ensures package activation follows the caller runtime. Off tool 0.1.0" [ref=e2744] [cursor=pointer]:
+                    - generic [ref=e2745]:
+                      - generic [ref=e2746]:
+                        - strong [ref=e2747]: Runtime Scoped Package
+                        - generic [ref=e2748]: Ensures package activation follows the caller runtime.
+                      - generic [ref=e2749]: "Off"
+                    - generic [ref=e2750]:
+                      - generic [ref=e2751]: tool
+                      - generic [ref=e2752]: 0.1.0
+                  - button "Scope Plugin desc Off tool 0.1.0" [ref=e2753] [cursor=pointer]:
+                    - generic [ref=e2754]:
+                      - generic [ref=e2755]:
+                        - strong [ref=e2756]: Scope Plugin
+                        - generic [ref=e2757]: desc
+                      - generic [ref=e2758]: "Off"
+                    - generic [ref=e2759]:
+                      - generic [ref=e2760]: tool
+                      - generic [ref=e2761]: 0.1.0
+                  - button "Tools Agent tools for model manipulation, testing, and vision Off tool 1.0.0 Installed" [ref=e2762] [cursor=pointer]:
+                    - generic [ref=e2763]:
+                      - generic [ref=e2764]:
+                        - strong [ref=e2765]: Tools
+                        - generic [ref=e2766]: Agent tools for model manipulation, testing, and vision
+                      - generic [ref=e2767]: "Off"
+                    - generic [ref=e2768]:
+                      - generic [ref=e2769]: tool
+                      - generic [ref=e2770]: 1.0.0
+                      - generic [ref=e2771]: Installed
+              - generic [ref=e2772]:
+                - paragraph [ref=e2773]: Changes stay scoped to this project.
+                - button "Save project setup" [ref=e2774] [cursor=pointer]
+      - button "Collapse workspace sidebar" [ref=e48] [cursor=pointer]:
+        - img [ref=e49]
+      - generic "Drag to resize sidebar, double-click to reset" [ref=e51]
+    - complementary "Chat panel" [ref=e52]:
+      - generic [ref=e55]:
+        - status [ref=e57]:
+          - paragraph [ref=e58]: Workspace ready
+          - heading "No response in this project yet" [level=2] [ref=e174]
+          - paragraph [ref=e60]: Send the first request to start a session. Forge will keep the response, files, work items, and follow-ups tied to this project.
+          - generic "What this project keeps" [ref=e61]:
+            - generic [ref=e62]: Project session
+            - generic [ref=e63]: Files
+            - generic [ref=e64]: Work items
+        - generic [ref=e67]:
+          - generic [ref=e69]:
+            - button [ref=e71] [cursor=pointer]: Build
+            - generic [ref=e72]:
+              - generic [ref=e73]: Model
+              - generic "workspace-query-input-model" [ref=e74]:
+                - button "workspace-query-input-model" [ref=e75] [cursor=pointer]:
+                  - generic [ref=e76]: gpt-5 · OpenAI
+                  - img [ref=e78]
+            - generic "workspace-query-input-thinking-level" [ref=e81]:
+              - button "workspace-query-input-thinking-level" [ref=e82] [cursor=pointer]:
+                - generic [ref=e83]: medium
+                - img [ref=e85]
+          - generic [ref=e87]:
+            - generic [ref=e88]:
+              - button "Attach file" [ref=e89] [cursor=pointer]:
+                - img [ref=e90]
+              - button "Open drawing tool" [ref=e91] [cursor=pointer]:
+                - img [ref=e92]
+            - textbox "Agent query input" [ref=e95]:
+              - /placeholder: "Tab mode - / commands - @ files - # tools"
+            - generic [ref=e96]:
+              - button "Options" [ref=e97] [cursor=pointer]
+              - button "Send query" [disabled] [ref=e98]:
+                - generic [ref=e99]: "->"
+    - complementary "Context panel" [ref=e105]:
+      - button "Collapse context panel" [ref=e106] [cursor=pointer]:
+        - img [ref=e107]
+      - generic [ref=e110]:
+        - generic [ref=e111]:
+          - generic [ref=e112]:
+            - tab "Models" [ref=e113] [cursor=pointer]:
+              - generic [ref=e114]: Models
+            - tab "Forge" [ref=e115] [cursor=pointer]:
+              - generic [ref=e116]: Forge
+            - generic "Workspace utilities" [ref=e117]:
+              - button "Store" [ref=e118] [cursor=pointer]:
+                - img [ref=e119]
+              - button "Settings" [ref=e122] [cursor=pointer]:
+                - img [ref=e123]
+          - generic [ref=e126]:
+            - tab "Files" [selected] [ref=e127] [cursor=pointer]:
+              - generic [ref=e128]: Files
+            - tab "Programs" [ref=e129] [cursor=pointer]:
+              - generic [ref=e130]: Programs
+            - tab "Tools" [ref=e131] [cursor=pointer]:
+              - generic [ref=e132]: Tools
+        - tabpanel "Files" [ref=e134]:
+          - generic [ref=e135]:
+            - generic [ref=e136]:
+              - generic [ref=e137]:
+                - button "All" [ref=e138] [cursor=pointer]:
+                  - img [ref=e139]
+                  - generic [ref=e141]: All
+                - generic [ref=e175]: "|"
+                - button "beta" [pressed] [ref=e176] [cursor=pointer]:
+                  - img [ref=e177]
+                  - generic [ref=e179]: beta
+              - generic [ref=e142]:
+                - generic [ref=e143]:
+                  - img [ref=e144]
+                  - textbox "Search files…" [ref=e147]
+                - button "Add file to beta" [ref=e180]:
+                  - img [ref=e149]
+                - button "Open draw canvas" [ref=e150]:
+                  - img [ref=e151]
+                - button "Refresh file list" [ref=e153]:
+                  - img [ref=e154]
+              - generic [ref=e157]:
+                - button "Tree" [pressed] [ref=e158] [cursor=pointer]
+                - button "Grid" [ref=e159] [cursor=pointer]
+            - button "beta 0" [ref=e183]:
+              - img [ref=e184]
+              - generic [ref=e186]: beta
+              - generic [ref=e187]: "0"
+  - alert [ref=e7]

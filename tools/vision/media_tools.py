@@ -58,9 +58,6 @@ class VisionToolbox:
             title = f"Fetched: {parsed.netloc}{parsed.path[:40]}"
 
         kind = "image" if content_type.startswith("image/") else "media"
-        preview = (
-            f"Source URL: {url}\nContent-Type: {content_type}\nSize: {len(data)} bytes"
-        )
 
         return self.store.register_existing_file(
             dest,

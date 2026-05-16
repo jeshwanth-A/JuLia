@@ -1,0 +1,144 @@
+- generic [ref=e1]:
+  - navigation "Skip links":
+    - link "Skip to main content" [ref=e2] [cursor=pointer]:
+      - /url: "#main-content"
+    - link "Skip to chat" [ref=e3] [cursor=pointer]:
+      - /url: "#workspace-chat"
+  - generic [ref=e74]:
+    - tablist "Workspace panels" [ref=e75]:
+      - tab "Workspace" [ref=e76] [cursor=pointer]:
+        - img [ref=e77]
+      - tab "Chat" [ref=e79] [cursor=pointer]:
+        - img [ref=e80]
+      - tab "Context" [active] [selected] [ref=e82] [cursor=pointer]:
+        - img [ref=e83]
+    - region "context panel" [ref=e251]:
+      - generic [ref=e252]:
+        - generic [ref=e253]:
+          - generic [ref=e254]:
+            - tab "Models" [ref=e255] [cursor=pointer]:
+              - generic [ref=e256]: Models
+            - tab "Forge" [ref=e257] [cursor=pointer]:
+              - generic [ref=e258]: Forge
+            - generic "Workspace utilities" [ref=e259]:
+              - button "Store" [ref=e260] [cursor=pointer]:
+                - img [ref=e261]
+              - button "Settings" [ref=e264] [cursor=pointer]:
+                - img [ref=e265]
+          - button "Collapse context panel" [ref=e269] [cursor=pointer]:
+            - img [ref=e270]
+            - generic [ref=e273]: Close
+          - generic [ref=e274]:
+            - tab "Files" [selected] [ref=e275] [cursor=pointer]:
+              - generic [ref=e276]: Files
+            - tab "Programs" [ref=e277] [cursor=pointer]:
+              - generic [ref=e278]: Programs
+            - tab "Tools" [ref=e279] [cursor=pointer]:
+              - generic [ref=e280]: Tools
+        - tabpanel "Files" [ref=e282]:
+          - generic [ref=e283]:
+            - generic [ref=e284]:
+              - generic [ref=e285]:
+                - button "All" [ref=e286] [cursor=pointer]:
+                  - img [ref=e287]
+                  - generic [ref=e289]: All
+                - generic [ref=e290]: "|"
+                - button "beta" [ref=e291] [cursor=pointer]:
+                  - img [ref=e292]
+                  - generic [ref=e294]: beta
+                - generic [ref=e295]: "|"
+                - button "test 3" [pressed] [ref=e296] [cursor=pointer]:
+                  - img [ref=e297]
+                  - generic [ref=e299]: test 3
+              - generic [ref=e300]:
+                - generic [ref=e301]:
+                  - img [ref=e302]
+                  - textbox "Search files…" [ref=e305]
+                - button "Add file to test 3" [ref=e306]:
+                  - img [ref=e307]
+                - button "Open draw canvas" [ref=e308]:
+                  - img [ref=e309]
+                - button "Refresh file list" [ref=e311]:
+                  - img [ref=e312]
+              - generic [ref=e315]:
+                - button "Tree" [pressed] [ref=e316] [cursor=pointer]
+                - button "Grid" [ref=e317] [cursor=pointer]
+            - generic [ref=e320]:
+              - button "test 3 13" [ref=e321]:
+                - img [ref=e322]
+                - generic [ref=e324]: test 3
+                - generic [ref=e325]: "13"
+              - generic [ref=e326]:
+                - button "basic-html-project 4" [ref=e328]:
+                  - img [ref=e329]
+                  - generic [ref=e331]: basic-html-project
+                  - generic [ref=e332]: "4"
+                - button "simple-form 1" [ref=e334]:
+                  - img [ref=e335]
+                  - generic [ref=e337]: simple-form
+                  - generic [ref=e338]: "1"
+                - generic "donkeys_facts.txt" [ref=e339]:
+                  - generic [ref=e340]:
+                    - img [ref=e342]
+                    - generic [ref=e345]:
+                      - generic [ref=e346]: donkeys_facts.txt
+                      - generic [ref=e347]: Root
+                  - button "Add donkeys_facts.txt to favorites" [ref=e348] [cursor=pointer]:
+                    - img [ref=e349]
+                - generic "donkeys_overview.txt" [ref=e351]:
+                  - generic [ref=e352]:
+                    - img [ref=e354]
+                    - generic [ref=e357]:
+                      - generic [ref=e358]: donkeys_overview.txt
+                      - generic [ref=e359]: Root
+                  - button "Add donkeys_overview.txt to favorites" [ref=e360] [cursor=pointer]:
+                    - img [ref=e361]
+                - generic "donkeys.txt" [ref=e363]:
+                  - generic [ref=e364]:
+                    - img [ref=e366]
+                    - generic [ref=e369]:
+                      - generic [ref=e370]: donkeys.txt
+                      - generic [ref=e371]: Root
+                  - button "Add donkeys.txt to favorites" [ref=e372] [cursor=pointer]:
+                    - img [ref=e373]
+                - generic "drawing-1777353187224.png" [ref=e375]:
+                  - generic [ref=e376]:
+                    - img [ref=e378]
+                    - generic [ref=e381]:
+                      - generic [ref=e382]: drawing-1777353187224.png
+                      - generic [ref=e383]: Root
+                  - button "Add drawing-1777353187224.png to favorites" [ref=e384] [cursor=pointer]:
+                    - img [ref=e385]
+                - generic "me a file of .md" [ref=e387]:
+                  - generic [ref=e388]:
+                    - img [ref=e390]
+                    - generic [ref=e393]:
+                      - generic [ref=e394]: me a file of .md
+                      - generic [ref=e395]: Root
+                  - button "Add me a file of .md to favorites" [ref=e396] [cursor=pointer]:
+                    - img [ref=e397]
+                - generic "Sample.java" [ref=e399]:
+                  - generic [ref=e400]:
+                    - img [ref=e402]
+                    - generic [ref=e405]:
+                      - generic [ref=e406]: Sample.java
+                      - generic [ref=e407]: Root
+                  - button "Add Sample.java to favorites" [ref=e408] [cursor=pointer]:
+                    - img [ref=e409]
+                - generic "text_file.txt" [ref=e411]:
+                  - generic [ref=e412]:
+                    - img [ref=e414]
+                    - generic [ref=e417]:
+                      - generic [ref=e418]: text_file.txt
+                      - generic [ref=e419]: Root
+                  - button "Add text_file.txt to favorites" [ref=e420] [cursor=pointer]:
+                    - img [ref=e421]
+                - generic "what_you_love.txt" [ref=e423]:
+                  - generic [ref=e424]:
+                    - img [ref=e426]
+                    - generic [ref=e429]:
+                      - generic [ref=e430]: what_you_love.txt
+                      - generic [ref=e431]: Root
+                  - button "Add what_you_love.txt to favorites" [ref=e432] [cursor=pointer]:
+                    - img [ref=e433]
+  - alert [ref=e71]

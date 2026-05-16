@@ -128,6 +128,42 @@ def test_phase2_personalization_service_merges_profiles_and_overrides() -> None:
     assert payload["merge_provenance"]["active_brain_id"] == "project_profile"
 
 
+def test_phase2_personalization_labels_drive_effective_policy() -> None:
+    service = PersonalizationService()
+    user_id = f"user-{uuid.uuid4().hex[:8]}"
+    project_id = f"project-{uuid.uuid4().hex[:8]}"
+
+    service.update_user_profile(
+        user_id,
+        {
+            "autonomy": {
+                "level": "high",
+                "propose_plan_for_multi_step": False,
+            },
+            "clarification": {
+                "frequency": "high",
+            },
+        },
+    )
+
+    payload = service.get_turn_injection_payload(
+        user_id,
+        project_id,
+        context_type="coding",
+        session_id="session-policy-labels",
+        turn_id="turn-policy-labels",
+    )
+
+    assert payload["collaboration_policy"]["propose_plan_threshold"] == 10
+    assert payload["collaboration_policy"]["max_unsolicited_questions_per_turn"] == 3
+    assert payload["collaboration_policy"]["prefer_infer_over_ask"] is False
+    assert payload["merge_provenance"]["propose_plan_threshold"] == "user_profile"
+    assert (
+        payload["merge_provenance"]["max_unsolicited_questions_per_turn"]
+        == "user_profile"
+    )
+
+
 def test_phase2_manager_injects_personalization_into_embedded_adapter_context() -> None:
     captured_calls: list[dict[str, object]] = []
 

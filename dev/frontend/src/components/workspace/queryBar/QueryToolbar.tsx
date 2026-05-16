@@ -1,229 +1,108 @@
 "use client";
 
 import { SearchableDropdown } from "@/components/ui/SearchableDropdown";
-import { formatModelLabel } from "@/lib/juliaRuntime";
+import { ModelSelector } from "./ModelSelector";
 
 interface QueryToolbarProps {
   inputId: string;
   showModeTabs: boolean;
   mode: string;
   showKeyboardHint: boolean;
-  accessScopeOptions: Array<{ label: string; value: string; description?: string }>;
-  memoryScopeOptions: Array<{ label: string; value: string; description?: string }>;
-  queryModeOptions: Array<{ label: string; value: string; description?: string }>;
-  executionModeOptions: Array<{ label: string; value: string; description?: string }>;
-  accessScope?: string;
-  memoryScope?: string;
-  queryMode?: string;
-  executionMode?: string;
   thinkingValue: string;
   visibleThinkingOptions: string[];
   model: string;
   modelOptions: string[];
+  defaultModelValue?: string | null;
+  defaultThinkingValue?: string | null;
   thinkingDisabled: boolean;
+  modelOpenRequestKey?: number;
+  thinkingOpenRequestKey?: number;
   onChangeMode?: (mode: string) => void;
-  onChangeAccessScope?: (scope: string) => void;
-  onChangeMemoryScope?: (scope: string) => void;
-  onChangeQueryMode?: (mode: string) => void;
-  onChangeExecutionMode?: (mode: string) => void;
   onChangeThinking?: (thinking: string) => void;
   onChangeModel?: (model: string) => void;
+  onSetDefaultModel?: (model: string) => void;
+  onSetDefaultThinking?: (thinking: string) => void;
 }
 
 export function QueryToolbar({
   inputId,
   showModeTabs,
   mode,
-  showKeyboardHint,
-  accessScopeOptions,
-  memoryScopeOptions,
-  queryModeOptions,
-  executionModeOptions,
-  accessScope,
-  memoryScope,
-  queryMode,
-  executionMode,
   thinkingValue,
   visibleThinkingOptions,
   model,
   modelOptions,
+  defaultModelValue,
+  defaultThinkingValue,
   thinkingDisabled,
+  modelOpenRequestKey,
+  thinkingOpenRequestKey,
   onChangeMode,
-  onChangeAccessScope,
-  onChangeMemoryScope,
-  onChangeQueryMode,
-  onChangeExecutionMode,
   onChangeThinking,
   onChangeModel,
+  onSetDefaultModel,
+  onSetDefaultThinking,
 }: QueryToolbarProps) {
+  const activeModeLabel = mode === "plan" ? "Plan" : "Build";
+
   return (
-    <div className="query-toolbar" style={{ paddingBottom: "4px" }}>
-      <div className="query-toolbar-head">
+    <div className="query-toolbar">
+      <div className="query-toolbar-controls">
         {showModeTabs ? (
-          <div className="query-mode-tabs" role="tablist" aria-label="Agent mode">
-            {[
-              { id: "build", label: "Build" },
-              { id: "plan", label: "Plan" },
-            ].map((tab) => {
-              const active = mode === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  aria-selected={active}
-                  className={`query-mode-tab query-mode-tab--${tab.id}${active ? " query-mode-tab--active" : ""}`}
-                  onClick={() => onChangeMode?.(tab.id)}
-                  role="tab"
-                  title={tab.label}
-                  type="button"
-                >
-                  <span className="query-mode-tab__label">{tab.label}</span>
-                </button>
-              );
-            })}
-          </div>
+          <label className="query-toolbar-field query-toolbar-field--mode">
+            <button
+              className="query-mode-active-btn"
+              onClick={() => onChangeMode?.(mode === "plan" ? "build" : "plan")}
+              title="Toggle mode"
+              type="button"
+            >
+              {activeModeLabel}
+            </button>
+          </label>
         ) : null}
 
-        {showKeyboardHint && (
-          <div className="query-hint-text query-hint-text--fade" role="note" aria-label="Query keyboard helpers">
-            <span className="query-hint-text__inline" style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "8px" }}>
-              <span style={{ display: "flex", alignItems: "center", gap: "4px" }}>
-                <span>Tab switches</span>
-                <span className="query-hint-text__chip">Build/Plan</span>
-              </span>
-              <span style={{ opacity: 0.3 }}>•</span>
-              <span style={{ display: "flex", alignItems: "center", gap: "4px" }}>
-                <span className="query-hint-text__chip">/</span>
-                <span>commands</span>
-              </span>
-              <span style={{ opacity: 0.3 }}>•</span>
-              <span style={{ display: "flex", alignItems: "center", gap: "4px" }}>
-                <span className="query-hint-text__chip">@</span>
-                <span>files</span>
-              </span>
-              <span style={{ opacity: 0.3 }}>•</span>
-              <span style={{ display: "flex", alignItems: "center", gap: "4px" }}>
-                <span className="query-hint-text__chip">#</span>
-                <span>tools</span>
-              </span>
-            </span>
-          </div>
-        )}
-      </div>
+        <ModelSelector
+          inputId={inputId}
+          model={model}
+          modelOptions={modelOptions}
+          defaultModelValue={defaultModelValue}
+          onChangeModel={onChangeModel}
+          onSetDefaultModel={onSetDefaultModel}
+          openRequestKey={modelOpenRequestKey}
+        />
 
-      <div className="query-toolbar-controls">
-        <div className="query-toolbar-col">
-          {accessScopeOptions.length > 0 && (
-            <label className="query-toolbar-field query-toolbar-field--access">
-              <span className="query-toolbar-label">Access</span>
-              <SearchableDropdown
-                aria-label={`${inputId}-access-scope`}
-                className="query-inline-select query-inline-select--opaque"
-                onValueChange={(value) => onChangeAccessScope?.(value)}
-                value={accessScope ?? accessScopeOptions[0]?.value}
-                options={accessScopeOptions.map((opt) => ({
-                  label: opt.label,
-                  value: opt.value,
-                  description: opt.description,
-                }))}
-                searchPlaceholder="Search..."
-                placeholder="Scope"
-                preferUpward={true}
-                showSearch={false}
-              />
-            </label>
-          )}
-
-          {queryModeOptions.length > 0 && (
-            <label className="query-toolbar-field query-toolbar-field--mode">
-              <span className="query-toolbar-label">Mode</span>
-              <SearchableDropdown
-                aria-label={`${inputId}-query-mode`}
-                className="query-inline-select query-inline-select--opaque"
-                onValueChange={(value) => onChangeQueryMode?.(value)}
-                value={queryMode}
-                options={queryModeOptions}
-                placeholder="Mode"
-                preferUpward={true}
-                showSearch={false}
-              />
-            </label>
-          )}
-        </div>
-
-        <div className="query-toolbar-col">
-          {memoryScopeOptions.length > 0 && (
-            <label className="query-toolbar-field query-toolbar-field--memory">
-              <span className="query-toolbar-label">Memory</span>
-              <SearchableDropdown
-                aria-label={`${inputId}-memory-scope`}
-                className="query-inline-select query-inline-select--opaque"
-                onValueChange={(value) => onChangeMemoryScope?.(value)}
-                value={memoryScope ?? memoryScopeOptions[0]?.value}
-                options={memoryScopeOptions.map((opt) => ({
-                  label: opt.label,
-                  value: opt.value,
-                  description: opt.description,
-                }))}
-                searchPlaceholder="Search..."
-                placeholder="Memory"
-                preferUpward={true}
-                showSearch={false}
-              />
-            </label>
-          )}
-
-          {executionModeOptions.length > 0 && (
-            <label className="query-toolbar-field query-toolbar-field--tooling">
-              <span className="query-toolbar-label">Tooling</span>
-              <SearchableDropdown
-                aria-label={`${inputId}-execution-mode`}
-                className="query-inline-select query-inline-select--opaque"
-                onValueChange={(value) => onChangeExecutionMode?.(value)}
-                value={executionMode}
-                options={executionModeOptions}
-                searchPlaceholder="Search..."
-                placeholder="Tooling"
-                preferUpward={true}
-                showSearch={false}
-              />
-            </label>
-          )}
-        </div>
-
-        <div className="query-toolbar-col query-toolbar-col--stacked">
-          <label className="query-toolbar-field query-toolbar-field--thinking">
-            <span className="query-toolbar-label">Thinking</span>
-            <SearchableDropdown
-              aria-label={`${inputId}-thinking-level`}
-              className="query-inline-select query-inline-select--opaque"
-              onValueChange={(value) => onChangeThinking?.(value)}
-              value={thinkingValue}
-              options={visibleThinkingOptions.map((opt) => ({ label: opt, value: opt, disabled: thinkingDisabled }))}
-              searchPlaceholder="Search levels..."
-              placeholder="Level"
-              preferUpward={true}
-              showSearch={false}
-            />
-          </label>
-
-          <label className="query-toolbar-field query-toolbar-field--model">
-            <span className="query-toolbar-label">Model</span>
-            <SearchableDropdown
-              aria-label={`${inputId}-model`}
-              className="query-inline-select query-inline-select--opaque"
-              onValueChange={(value) => onChangeModel?.(value)}
-              value={model}
-              options={
-                modelOptions.length === 0
-                  ? []
-                  : modelOptions.map((opt) => ({ label: formatModelLabel(opt), value: opt }))
-              }
-              searchPlaceholder="Search models..."
-              placeholder="Select model"
-              preferUpward={true}
-            />
-          </label>
-        </div>
+        <label className="query-toolbar-field query-toolbar-field--thinking">
+          <SearchableDropdown
+            aria-label={`${inputId}-thinking-level`}
+            className="query-inline-select query-inline-select--opaque"
+            onValueChange={(value) => onChangeThinking?.(value)}
+            value={thinkingValue}
+            options={visibleThinkingOptions.map((opt) => ({ label: opt, value: opt, disabled: thinkingDisabled }))}
+            getOptionContextActions={
+              onSetDefaultThinking
+                ? (option) => [{
+                    label: option.value === defaultThinkingValue ? "Default thinking" : "Set as default",
+                    disabled: option.value === defaultThinkingValue,
+                    onSelect: () => onSetDefaultThinking(option.value),
+                  }]
+                : undefined
+            }
+            renderLabel={(option) => (
+              <>
+                {option.label}
+                {option.value === defaultThinkingValue ? (
+                  <span aria-hidden="true" className="sdd-option__default-badge"> (default)</span>
+                ) : null}
+              </>
+            )}
+            renderTriggerLabel={(option) => option.label}
+            searchPlaceholder="Search levels..."
+            placeholder="Level"
+            preferUpward={true}
+            showSearch={false}
+            openRequestKey={thinkingOpenRequestKey}
+          />
+        </label>
       </div>
     </div>
   );

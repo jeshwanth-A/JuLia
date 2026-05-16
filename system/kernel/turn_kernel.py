@@ -265,8 +265,15 @@ class TurnKernel:
             else {}
         )
         latest_response_interaction = (
-            dict(latest_turn_outcome.get("response_interaction", {}))
-            if isinstance(latest_turn_outcome.get("response_interaction"), Mapping)
+            dict(
+                latest_turn_outcome.get("irb")
+                or latest_turn_outcome.get("response_interaction", {})
+            )
+            if isinstance(
+                latest_turn_outcome.get("irb")
+                or latest_turn_outcome.get("response_interaction"),
+                Mapping,
+            )
             else {}
         )
         recent_observations = self.observation_store.list_for_session(

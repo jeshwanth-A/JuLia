@@ -28,6 +28,7 @@ class _ContractStub:
         runtime_binding_key: str | None = None,
         supports_streaming_flag: bool = False,
         supports_tool_calling_flag: bool = True,
+        health_payload: dict[str, Any] | None = None,
     ):
         self.name = name
         self.bind_calls = 0
@@ -36,6 +37,7 @@ class _ContractStub:
         self._runtime_binding_key = runtime_binding_key
         self._supports_streaming_flag = supports_streaming_flag
         self._supports_tool_calling_flag = supports_tool_calling_flag
+        self._health_payload = dict(health_payload or {})
 
     def respond(self, query: str, context: Any):
         return {"adapter": self.name, "query": query, "context": context}
@@ -82,6 +84,8 @@ class _ContractStub:
         return {"validated": True, "settings": dict(settings)}
 
     def get_health(self):
+        if self._health_payload:
+            return dict(self._health_payload)
         return {
             "ok": True,
             "status": "ready",
@@ -113,12 +117,14 @@ def _register_stub_provider(
     runtime_binding_key: str | None = None,
     supports_streaming_flag: bool = False,
     supports_tool_calling_flag: bool = True,
+    health_payload: dict[str, Any] | None = None,
 ) -> None:
     prototype = _ContractStub(
         name,
         runtime_binding_key=runtime_binding_key,
         supports_streaming_flag=supports_streaming_flag,
         supports_tool_calling_flag=supports_tool_calling_flag,
+        health_payload=health_payload,
     )
     description = describe_adapter(prototype)
     payload = description.to_dict() if description is not None else {}
@@ -129,6 +135,7 @@ def _register_stub_provider(
             runtime_binding_key=runtime_binding_key,
             supports_streaming_flag=supports_streaming_flag,
             supports_tool_calling_flag=supports_tool_calling_flag,
+            health_payload=health_payload,
         ),
         label=str(payload.get("label") or payload.get("display_name") or name.title()),
         mode=str(payload.get("mode") or "embedded"),
@@ -404,6 +411,46 @@ def test_load_persisted_agents_refreshes_seeded_builtin_metadata(tmp_path) -> No
         == "Transparent fallback adapter backed by ReAct"
     )
     assert reloaded.get_active_agent_id() == "agent.fallback"
+
+
+def test_load_persisted_agents_skips_unusable_active_agent(tmp_path) -> None:
+    store = AgentAttachmentStore(tmp_path)
+    registry = AdapterRegistry()
+    _register_stub_provider(
+        registry,
+        "react",
+        runtime_binding_key="shared.react",
+        supports_streaming_flag=True,
+    )
+    _register_stub_provider(
+        registry,
+        "codex",
+        health_payload={
+            "ok": False,
+            "status": "misconfigured",
+            "connection_state": "misconfigured",
+            "details": {"reason": "api_key is required"},
+        },
+    )
+    store.save(
+        definitions=[
+            _definition("agent.react", "react"),
+            _definition("agent.codex", "codex"),
+        ],
+        active_agent_id="agent.codex",
+    )
+
+    reloaded = AgentManager(
+        default_agent_id="agent.react",
+        fallback_agent_id="agent.react",
+        adapter_registry=registry,
+        attachment_store=store,
+    )
+    reloaded.load_persisted_agents(restore_active=True)
+
+    assert reloaded.get_active_agent_id() == "agent.react"
+    persisted = store.load()
+    assert persisted["active_agent_id"] == "agent.react"
 
 
 def test_load_persisted_agents_skips_unknown_adapter_types_and_prunes_store(

@@ -5,7 +5,13 @@ from __future__ import annotations
 import base64
 import binascii
 from copy import deepcopy
+from datetime import datetime, timezone
+import mimetypes
+import os
 from pathlib import Path
+import shlex
+import subprocess
+import sys
 from typing import Any, Dict
 import uuid
 
@@ -14,6 +20,7 @@ from dev.backend.services.persistence_service import PersistenceService
 from dev.backend.services.vision_source_service import (
     resolve_managed_vision_location,
 )
+from system.kernel.sandbox import local_execution_profile_status
 from system.storage.context_store import ContextStore
 from tools.runtime.tool_manager import ToolManager
 
@@ -46,6 +53,97 @@ def _is_relative_to(path: Path, root: Path) -> bool:
         return True
     except ValueError:
         return False
+
+
+TEXT_FILE_EXTENSIONS = {
+    ".csv",
+    ".ini",
+    ".log",
+    ".md",
+    ".rst",
+    ".text",
+    ".toml",
+    ".txt",
+    ".xml",
+    ".yaml",
+    ".yml",
+}
+CODE_FILE_EXTENSIONS = {
+    ".bat",
+    ".cjs",
+    ".cmd",
+    ".css",
+    ".html",
+    ".js",
+    ".json",
+    ".jsx",
+    ".mjs",
+    ".py",
+    ".sh",
+    ".sql",
+    ".ts",
+    ".tsx",
+}
+RUNNABLE_FILE_RUNNERS = {
+    ".py": "python",
+    ".js": "node",
+    ".mjs": "node",
+    ".cjs": "node",
+    ".sh": "shell",
+    ".bat": "cmd",
+    ".cmd": "cmd",
+    ".html": "html",
+    ".htm": "html",
+}
+TEXT_CONTENT_MAX_BYTES = 512_000
+TEXT_PREVIEW_MAX_BYTES = 32_000
+TEXT_PREVIEW_MAX_CHARS = 4_000
+
+
+def _utc_now() -> str:
+    return datetime.now(timezone.utc).replace(microsecond=0).isoformat()
+
+
+def _runtime_resource_error(
+    code: str,
+    message: str,
+    *,
+    recoverable: bool = True,
+    details: Dict[str, Any] | None = None,
+) -> Dict[str, Any]:
+    payload: Dict[str, Any] = {
+        "code": code,
+        "message": message,
+        "recoverable": bool(recoverable),
+    }
+    if details:
+        payload["details"] = dict(details)
+    return payload
+
+
+class RuntimeResourceServiceError(ValueError):
+    def __init__(
+        self,
+        code: str,
+        message: str,
+        *,
+        status_code: int = 400,
+        recoverable: bool = True,
+        details: Dict[str, Any] | None = None,
+    ) -> None:
+        super().__init__(message)
+        self.code = code
+        self.status_code = status_code
+        self.recoverable = recoverable
+        self.details = dict(details or {})
+
+    def to_dict(self) -> Dict[str, Any]:
+        return _runtime_resource_error(
+            self.code,
+            str(self),
+            recoverable=self.recoverable,
+            details=self.details,
+        )
 
 
 class RuntimeBackboneService:
@@ -144,6 +242,206 @@ class RuntimeBackboneService:
                 f"Path '{resolved}' is outside the active storage boundary '{boundary_root}'."
             )
         return resolved
+
+    def _resolve_existing_file_path(self, store: ContextStore, record: Any) -> Path:
+        resolved = store.resolve_file_location(record)
+        if resolved is None:
+            raise FileNotFoundError(f"File content is not local: {record.location}")
+        target = Path(resolved).resolve()
+        if not target.exists() or not target.is_file():
+            raise FileNotFoundError(f"File not found: {record.location}")
+        return target
+
+    def _file_media_type(self, record: Any, resolved_path: Path | None = None) -> str:
+        explicit = str(getattr(record, "media_type", "") or "").strip()
+        if explicit:
+            return explicit
+        candidate = resolved_path or Path(str(getattr(record, "location", "") or ""))
+        guessed, _encoding = mimetypes.guess_type(str(candidate))
+        return str(guessed or "")
+
+    def _file_preview_kind(self, record: Any, resolved_path: Path | None = None) -> str:
+        candidate = resolved_path or Path(str(getattr(record, "location", "") or ""))
+        suffix = candidate.suffix.lower() or Path(str(getattr(record, "location", "") or "")).suffix.lower()
+        media_type = self._file_media_type(record, candidate).lower()
+        if suffix in CODE_FILE_EXTENSIONS:
+            return "code"
+        if suffix in TEXT_FILE_EXTENSIONS or media_type.startswith("text/"):
+            return "text"
+        if suffix == ".pdf" or media_type == "application/pdf":
+            return "pdf"
+        if media_type.startswith("image/") or suffix in getattr(ContextStore, "IMAGE_SUFFIXES", set()):
+            return "image"
+        if not suffix and not media_type:
+            return "unknown"
+        return "binary"
+
+    def _file_is_editable(self, record: Any, resolved_path: Path | None = None) -> bool:
+        return self._file_preview_kind(record, resolved_path) in {"text", "code"}
+
+    def _read_text_content(
+        self,
+        resolved_path: Path,
+        *,
+        max_bytes: int = TEXT_CONTENT_MAX_BYTES,
+    ) -> tuple[str, bool, int, int]:
+        size_bytes = int(resolved_path.stat().st_size)
+        with resolved_path.open("rb") as handle:
+            raw = handle.read(max_bytes + 1)
+        truncated = len(raw) > max_bytes
+        if truncated:
+            raw = raw[:max_bytes]
+        content = raw.decode("utf-8", errors="replace")
+        line_count = 0 if not content else content.count("\n") + 1
+        return content, truncated, size_bytes, line_count
+
+    def _file_content_response(
+        self,
+        store: ContextStore,
+        record: Any,
+        *,
+        include_content: bool = True,
+        max_bytes: int = TEXT_CONTENT_MAX_BYTES,
+    ) -> Dict[str, Any]:
+        resolved_path = self._resolve_existing_file_path(store, record)
+        preview_kind = self._file_preview_kind(record, resolved_path)
+        editable = preview_kind in {"text", "code"}
+        size_bytes = int(resolved_path.stat().st_size)
+        if not editable:
+            return {
+                "schema": "runtime_file_content_v1",
+                "file": record.to_dict(),
+                "content": None,
+                "encoding": "none",
+                "editable": False,
+                "truncated": False,
+                "size_bytes": size_bytes,
+                "line_count": None,
+                "error": _runtime_resource_error(
+                    "unsupported_media_type",
+                    "Raw content is only available for text and code files.",
+                    recoverable=True,
+                    details={"preview_kind": preview_kind},
+                ),
+            }
+
+        content = ""
+        truncated = False
+        line_count = 0
+        if include_content:
+            content, truncated, size_bytes, line_count = self._read_text_content(
+                resolved_path,
+                max_bytes=max_bytes,
+            )
+        return {
+            "schema": "runtime_file_content_v1",
+            "file": record.to_dict(),
+            "content": content if include_content else None,
+            "encoding": "utf-8",
+            "editable": True,
+            "truncated": truncated,
+            "size_bytes": size_bytes,
+            "line_count": line_count,
+            "error": None,
+        }
+
+    def _file_preview_response(self, store: ContextStore, record: Any) -> Dict[str, Any]:
+        resolved_path = self._resolve_existing_file_path(store, record)
+        preview_kind = self._file_preview_kind(record, resolved_path)
+        editable = preview_kind in {"text", "code"}
+        warnings: list[str] = []
+        text_excerpt: str | None = None
+        if editable:
+            text_excerpt, truncated, _size, _line_count = self._read_text_content(
+                resolved_path,
+                max_bytes=TEXT_PREVIEW_MAX_BYTES,
+            )
+            if len(text_excerpt) > TEXT_PREVIEW_MAX_CHARS:
+                text_excerpt = text_excerpt[:TEXT_PREVIEW_MAX_CHARS]
+                truncated = True
+            if truncated:
+                warnings.append("text_excerpt_truncated")
+        return {
+            "schema": "runtime_file_preview_v1",
+            "file": record.to_dict(),
+            "preview_kind": preview_kind,
+            "media_type": self._file_media_type(record, resolved_path),
+            "editable": editable,
+            "text_excerpt": text_excerpt,
+            "image_url": None,
+            "pdf_page_count": None,
+            "size_bytes": int(resolved_path.stat().st_size),
+            "warnings": warnings,
+        }
+
+    def _runnable_record(
+        self,
+        record: Any,
+        *,
+        run_requires_confirmation: bool = False,
+    ) -> Dict[str, Any] | None:
+        suffix = Path(str(getattr(record, "location", "") or "")).suffix.lower()
+        runner = RUNNABLE_FILE_RUNNERS.get(suffix)
+        if not runner:
+            return None
+        return {
+            "schema": "runtime_runnable_file_v1",
+            "runnable_file_id": str(getattr(record, "file_id", "")),
+            "file_id": str(getattr(record, "file_id", "")),
+            "project_id": str(getattr(record, "project_id", "") or ""),
+            "title": str(getattr(record, "title", "") or ""),
+            "location": str(getattr(record, "location", "") or ""),
+            "extension": suffix,
+            "runner": runner,
+            "media_type": self._file_media_type(record),
+            "size_bytes": int(getattr(record, "size_bytes", 0) or 0),
+            "updated_at": str(getattr(record, "updated_at", "") or ""),
+            "source_editable": self._file_is_editable(record),
+            "run_requires_confirmation": bool(run_requires_confirmation and runner != "html"),
+        }
+
+    def _run_script_command(
+        self,
+        *,
+        runner: str,
+        script_path: Path,
+        args: list[str],
+        working_directory: Path,
+    ) -> str:
+        if runner == "python":
+            command_parts = [sys.executable, str(script_path), *args]
+        elif runner == "node":
+            command_parts = ["node", str(script_path), *args]
+        elif runner == "cmd":
+            command_parts = [str(script_path), *args]
+        else:
+            command_parts = (
+                ["sh", str(script_path), *args]
+                if os.name == "nt"
+                else ["/bin/sh", str(script_path), *args]
+            )
+
+        if os.name == "nt":
+            command = subprocess.list2cmdline(command_parts)
+            return f"cd /d {subprocess.list2cmdline([str(working_directory)])}\n{command}"
+
+        command = " ".join(shlex.quote(part) for part in command_parts)
+        return f"cd {shlex.quote(str(working_directory))}\n{command}"
+
+    def _latest_pending_action_log(
+        self,
+        store: ContextStore,
+        *,
+        before_ids: set[str],
+    ) -> Any | None:
+        for record in store.list_action_logs(
+            limit=10,
+            tool_name="run_script",
+            status="pending_confirmation",
+        ):
+            if str(record.action_id) not in before_ids:
+                return record
+        return None
 
     def _active_agent_config(self, runtime: Any) -> Any:
         try:
@@ -596,6 +894,111 @@ class RuntimeBackboneService:
                 raise KeyError(f"Unknown file '{token}'")
             return record.to_dict()
 
+    def get_file_content(
+        self,
+        file_id: str,
+        *,
+        user_id: str | None = None,
+        project_id: str | None = None,
+    ) -> Dict[str, Any]:
+        token = str(file_id).strip()
+        if not token:
+            raise ValueError("file_id is required.")
+        runtime = self._runtime(user_id=user_id, project_id=project_id)
+        with runtime.lock:
+            self._ensure_project_access(user_id=user_id, project_id=project_id)
+            store = self._context_store(
+                runtime,
+                user_id=user_id,
+                project_id=project_id,
+            )
+            record = store.get_file_record(token)
+            if record is None:
+                raise KeyError(f"Unknown file '{token}'")
+            return self._file_content_response(store, record)
+
+    def update_file_content(
+        self,
+        file_id: str,
+        payload: Dict[str, Any] | None = None,
+        *,
+        user_id: str | None = None,
+        project_id: str | None = None,
+    ) -> Dict[str, Any]:
+        token = str(file_id).strip()
+        if not token:
+            raise ValueError("file_id is required.")
+        request = payload if isinstance(payload, dict) else {}
+        if "content" not in request:
+            raise ValueError("content is required.")
+        effective_project_id = project_id or request.get("project_id")
+        runtime = self._runtime(user_id=user_id, project_id=effective_project_id)
+        with runtime.lock:
+            self._ensure_project_access(
+                user_id=user_id,
+                project_id=effective_project_id,
+            )
+            store = self._context_store(
+                runtime,
+                user_id=user_id,
+                project_id=effective_project_id,
+            )
+            record = store.get_file_record(token)
+            if record is None:
+                raise KeyError(f"Unknown file '{token}'")
+            resolved_path = self._resolve_existing_file_path(store, record)
+            preview_kind = self._file_preview_kind(record, resolved_path)
+            if preview_kind not in {"text", "code"}:
+                raise RuntimeResourceServiceError(
+                    "unsupported_media_type",
+                    "Only text and code files can be edited through this endpoint.",
+                    status_code=415,
+                    recoverable=True,
+                    details={"preview_kind": preview_kind},
+                )
+            content = str(request.get("content", ""))
+            size_bytes = len(content.encode("utf-8"))
+            if size_bytes > TEXT_CONTENT_MAX_BYTES:
+                raise RuntimeResourceServiceError(
+                    "content_too_large",
+                    f"File content exceeds {TEXT_CONTENT_MAX_BYTES} bytes.",
+                    status_code=413,
+                    recoverable=True,
+                    details={"max_bytes": TEXT_CONTENT_MAX_BYTES},
+                )
+            resolved_path.write_text(content, encoding="utf-8")
+            updated = store.update_file(
+                token,
+                audit_actor="user",
+                audit_actor_id=user_id,
+            )
+            if updated is None:
+                raise KeyError(f"Unknown file '{token}'")
+            return self._file_content_response(store, updated)
+
+    def get_file_preview(
+        self,
+        file_id: str,
+        *,
+        user_id: str | None = None,
+        project_id: str | None = None,
+    ) -> Dict[str, Any]:
+        token = str(file_id).strip()
+        if not token:
+            raise ValueError("file_id is required.")
+        runtime = self._runtime(user_id=user_id, project_id=project_id)
+        with runtime.lock:
+            self._ensure_project_access(user_id=user_id, project_id=project_id)
+            store = self._context_store(
+                runtime,
+                user_id=user_id,
+                project_id=project_id,
+            )
+            record = store.get_file_record(token)
+            if record is None:
+                raise KeyError(f"Unknown file '{token}'")
+            return self._file_preview_response(store, record)
+
     def update_file(
         self,
         file_id: str,
@@ -796,6 +1199,213 @@ class RuntimeBackboneService:
                 "source_file_id": token,
                 "source_project_id": source_store.project_id,
                 "target_project_id": target_store.project_id,
+            }
+
+    def list_runnable_files(
+        self,
+        *,
+        user_id: str | None = None,
+        project_id: str | None = None,
+    ) -> Dict[str, Any]:
+        runtime = self._runtime(user_id=user_id, project_id=project_id)
+        with runtime.lock:
+            self._ensure_project_access(user_id=user_id, project_id=project_id)
+            store = self._context_store(
+                runtime,
+                user_id=user_id,
+                project_id=project_id,
+            )
+            manager = self._tool_manager(
+                runtime,
+                user_id=user_id,
+                project_id=project_id,
+            )
+            requires_confirmation = False
+            resolver = getattr(manager, "_resolve_tool_permission_mode", None)
+            if callable(resolver):
+                try:
+                    tool = manager.get_tool_definition("run_script")
+                    requires_confirmation = resolver("run_script", tool=tool) == "ask"
+                except Exception:
+                    requires_confirmation = False
+            if local_execution_profile_status()["enabled"]:
+                requires_confirmation = False
+            rows = store.list_file_records(limit=200)
+            runnable_files = [
+                payload
+                for record in rows
+                if (
+                    payload := self._runnable_record(
+                        record,
+                        run_requires_confirmation=requires_confirmation,
+                    )
+                )
+                is not None
+            ]
+            runnable_files.sort(
+                key=lambda item: str(item.get("updated_at", "")),
+                reverse=True,
+            )
+            return {
+                "schema": "runtime_runnable_files_v1",
+                "project_id": str(store.project_id or ""),
+                "count": len(runnable_files),
+                "runnable_files": runnable_files,
+                "execution_profile": local_execution_profile_status(),
+            }
+
+    def run_runnable_file(
+        self,
+        runnable_file_id: str,
+        payload: Dict[str, Any] | None = None,
+        *,
+        user_id: str | None = None,
+        project_id: str | None = None,
+    ) -> Dict[str, Any]:
+        token = str(runnable_file_id).strip()
+        if not token:
+            raise ValueError("runnable_file_id is required.")
+        request = payload if isinstance(payload, dict) else {}
+        effective_project_id = project_id or request.get("project_id")
+        if not effective_project_id:
+            raise ValueError("project_id is required.")
+        runtime = self._runtime(user_id=user_id, project_id=effective_project_id)
+        with runtime.lock:
+            self._ensure_project_access(
+                user_id=user_id,
+                project_id=effective_project_id,
+            )
+            store = self._context_store(
+                runtime,
+                user_id=user_id,
+                project_id=effective_project_id,
+            )
+            record = store.get_file_record(token)
+            if record is None:
+                raise KeyError(f"Unknown runnable file '{token}'")
+            runnable = self._runnable_record(record)
+            if runnable is None:
+                raise RuntimeResourceServiceError(
+                    "unsupported_media_type",
+                    "This file type is not runnable.",
+                    status_code=400,
+                    recoverable=True,
+                    details={"location": str(getattr(record, "location", "") or "")},
+                )
+            script_path = self._resolve_existing_file_path(store, record)
+            raw_args = request.get("args", [])
+            args = [str(item) for item in raw_args] if isinstance(raw_args, list) else []
+            raw_working_directory = str(
+                request.get("working_directory", "") or ""
+            ).strip()
+            working_directory = (
+                self._resolve_store_path(store, raw_working_directory)
+                if raw_working_directory
+                else script_path.parent
+            )
+            if not working_directory.exists() or not working_directory.is_dir():
+                raise ValueError("working_directory must be an existing directory.")
+            timeout_seconds = int(request.get("timeout_seconds", 300) or 300)
+            started_at = _utc_now()
+            if str(runnable["runner"]) == "html":
+                completed_at = _utc_now()
+                return {
+                    "schema": "runtime_runnable_file_run_v1",
+                    "project_id": str(effective_project_id),
+                    "runnable_file_id": token,
+                    "file_id": str(record.file_id),
+                    "status": "completed",
+                    "exit_code": 0,
+                    "stdout": (
+                        f"HTML preview is ready for {str(getattr(record, 'location', '') or record.file_id)}. "
+                        "Forge opens it through the Files overview instead of executing terminal code."
+                    ),
+                    "stderr": "",
+                    "started_at": started_at,
+                    "completed_at": completed_at,
+                    "action_log_id": None,
+                    "execution_profile": local_execution_profile_status(),
+                    "irb": None,
+                    "error": None,
+                }
+            manager = self._tool_manager(
+                runtime,
+                user_id=user_id,
+                project_id=effective_project_id,
+            )
+            before_ids = {
+                str(item.action_id)
+                for item in store.list_action_logs(limit=20, tool_name="run_script")
+            }
+            command = self._run_script_command(
+                runner=str(runnable["runner"]),
+                script_path=script_path,
+                args=args,
+                working_directory=working_directory,
+            )
+            execute_payload: Dict[str, Any] = {
+                "code": command,
+                "language": "shell",
+                "timeout_seconds": max(1, min(timeout_seconds, 900)),
+                "allowed_paths": [str(working_directory)],
+            }
+            execution_profile = local_execution_profile_status()
+            if execution_profile["enabled"]:
+                execute_payload["_permission_approved"] = True
+            try:
+                result = manager.execute("run_script", execute_payload)
+            except RuntimeError as exc:
+                pending = self._latest_pending_action_log(store, before_ids=before_ids)
+                if pending is None:
+                    raise
+                return {
+                    "schema": "runtime_runnable_file_run_v1",
+                    "project_id": str(effective_project_id),
+                    "runnable_file_id": token,
+                    "file_id": str(record.file_id),
+                    "status": "blocked",
+                    "exit_code": None,
+                    "stdout": "",
+                    "stderr": "",
+                    "started_at": started_at,
+                    "completed_at": None,
+                    "action_log_id": pending.action_id,
+                    "execution_profile": local_execution_profile_status(),
+                    "irb": None,
+                    "error": _runtime_resource_error(
+                        "confirmation_required",
+                        str(exc),
+                        recoverable=True,
+                        details={"action_log_id": pending.action_id},
+                    ),
+                }
+            completed_at = _utc_now()
+            result_payload = result if isinstance(result, dict) else {}
+            exit_code = int(result_payload.get("exit_code", 1) or 0)
+            action_log = dict(result_payload.get("_action_log", {}) or {})
+            status = "completed" if exit_code == 0 else "failed"
+            return {
+                "schema": "runtime_runnable_file_run_v1",
+                "project_id": str(effective_project_id),
+                "runnable_file_id": token,
+                "file_id": str(record.file_id),
+                "status": status,
+                "exit_code": exit_code,
+                "stdout": str(result_payload.get("stdout", "") or ""),
+                "stderr": str(result_payload.get("stderr", "") or ""),
+                "started_at": started_at,
+                "completed_at": completed_at,
+                "action_log_id": str(action_log.get("action_id", "") or "") or None,
+                "execution_profile": local_execution_profile_status(),
+                "irb": None,
+                "error": None
+                if status == "completed"
+                else _runtime_resource_error(
+                    "execution_failed",
+                    "Runnable file execution failed.",
+                    recoverable=True,
+                    details={"exit_code": exit_code},
+                ),
             }
 
     def promote_file_to_vision(

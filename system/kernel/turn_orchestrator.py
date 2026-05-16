@@ -15,6 +15,16 @@ except ModuleNotFoundError:  # pragma: no cover - package import fallback
     from agents import AgentContext
 
 from system.contracts.execution_scope_v1 import ExecutionScope
+from system.contracts.forge_irb_v2 import normalize_forge_irb_payload
+from system.contracts.action_truth_v1 import normalize_action_truth_record
+from system.contracts.runtime_axes_v1 import (
+    capability_selection_to_execution_mode,
+    control_policy_to_query_mode,
+    normalize_agent_structure_mode,
+    normalize_capability_selection,
+    normalize_continuation_mode,
+    normalize_control_policy,
+)
 from system.contracts.response_interaction_v1 import (
     normalize_response_interaction_payload,
 )
@@ -25,11 +35,18 @@ from system.kernel.inventory_query_service import (
     InventoryQueryService,
 )
 from system.kernel.presentation_composer import PresentationComposer
-from system.kernel.proposal_manager import ProposalManager
+from system.kernel.proposal_manager import GovernanceRequirement, ProposalManager
 from system.kernel.task_graph_service import TaskGraphService
 from system.kernel.turn_intent_resolver import TurnClass, TurnIntent, TurnIntentResolver
 from system.kernel.turn_kernel import TurnKernel
 from system.kernel.query_scope import resolve_query_scopes
+from system.kernel.action_truth_service import ActionTruthService
+from system.kernel.capability_resolver import (
+    CapabilityAvailabilityResolver,
+    CapabilityAction,
+    RESOLUTION_SKIPPED,
+)
+from system.kernel.serious_mission import SeriousMissionDetector
 from system.storage.context_store import (
     ContextStore,
     extract_project_id_from_storage_ref,
@@ -47,8 +64,7 @@ _INTERACTION_STATE_DEFAULTS = {
     "response_detail": "balanced",
     "refinement_focus": "",
 }
-_EXECUTION_MODES = {"local_files", "ai_tool_live_creation", "dynamic_both"}
-_QUERY_MODES = {"forge_choose", "user_choose"}
+_WORK_MODES = {"build", "plan"}
 
 _FIRST_PARTY_CRUD_PREFIXES = (
     "create_",
@@ -80,7 +96,12 @@ _CONTINUATION_VERB_PATTERN = re.compile(
     re.IGNORECASE,
 )
 _NAME_MEMORY_PATTERN = re.compile(
-    r"\b(?:i am|i'm|my name is|call me)\s+([A-Za-z][A-Za-z .'-]{0,60})",
+    (
+        r"\b(?:i am|i'm|my name is|call me|"
+        r"user(?:'s)? name is|user name is|"
+        r"you told me (?:your|my) name is)\s+"
+        r"([A-Za-z][A-Za-z .'-]{0,60})"
+    ),
     re.IGNORECASE,
 )
 
@@ -164,16 +185,55 @@ def _optional_text(value: Any) -> str:
     return str(value or "").strip()
 
 
+def _first_present(*values: Any) -> Any:
+    for value in values:
+        if value is not None:
+            return value
+    return None
+
+
 def _normalize_execution_mode(value: Any) -> str:
-    token = str(value or "").strip().lower()
-    return token if token in _EXECUTION_MODES else "dynamic_both"
+    return capability_selection_to_execution_mode(
+        normalize_capability_selection(None, legacy_execution_mode=value)
+    )
+
+
+def _normalize_capability_selection(
+    value: Any,
+    *,
+    legacy_execution_mode: Any = None,
+) -> list[str]:
+    return normalize_capability_selection(
+        value,
+        legacy_execution_mode=legacy_execution_mode,
+    )
 
 
 def _normalize_query_mode(value: Any) -> str:
+    return control_policy_to_query_mode(value)
+
+
+def _normalize_control_policy(value: Any) -> str:
+    return normalize_control_policy(value)
+
+
+def _normalize_continuation_mode(value: Any) -> str:
+    return normalize_continuation_mode(value)
+
+
+def _normalize_taskation_mode(value: Any) -> str:
+    return normalize_agent_structure_mode(value)
+
+
+def _normalize_work_mode(value: Any) -> str:
     token = str(value or "").strip().lower()
-    if token == "agent_choose":
-        token = "forge_choose"
-    return token if token in _QUERY_MODES else "forge_choose"
+    return token if token in _WORK_MODES else "build"
+
+
+def _truthy_flag(value: Any) -> bool:
+    if isinstance(value, str):
+        return value.strip().lower() in {"1", "true", "yes", "on"}
+    return bool(value)
 
 
 def _looks_like_continuation_query(query: str) -> bool:
@@ -193,6 +253,21 @@ def _mapping_to_dict(value: Any) -> Dict[str, Any]:
     return {}
 
 
+def _normalize_interaction_payload(value: Any, **ids: Any) -> Dict[str, Any]:
+    payload = value.to_dict() if hasattr(value, "to_dict") else _mapping_to_dict(value)
+    if not payload:
+        return {}
+    if (
+        payload.get("schema") == "forge_irb_v2"
+        or payload.get("irb_id")
+        or payload.get("irb")
+    ):
+        if isinstance(payload.get("irb"), Mapping):
+            payload = dict(payload["irb"])
+        return normalize_forge_irb_payload(payload, **ids)
+    return normalize_response_interaction_payload(payload, **ids)
+
+
 def _normalize_task_routing_headings(value: Any) -> list[Dict[str, str]]:
     if not isinstance(value, list):
         return [dict(item) for item in _DEFAULT_TASK_ROUTING_HEADINGS]
@@ -208,12 +283,14 @@ def _normalize_task_routing_headings(value: Any) -> list[Dict[str, str]]:
         if key in seen:
             continue
         seen.add(key)
-        rows.append(
-            {
-                "name": name,
-                "default_model": str(item.get("default_model", "") or "").strip(),
-            }
-        )
+        row = {
+            "name": name,
+            "default_model": str(item.get("default_model", "") or "").strip(),
+        }
+        guidance = str(item.get("guidance", "") or "").strip()
+        if guidance:
+            row["guidance"] = guidance
+        rows.append(row)
     return rows or [dict(item) for item in _DEFAULT_TASK_ROUTING_HEADINGS]
 
 
@@ -428,6 +505,22 @@ def _remembered_name_from_session_overrides(
     return ""
 
 
+def _is_personal_knowledge_query(query: str) -> bool:
+    lowered = str(query or "").strip().lower()
+    return any(
+        token in lowered
+        for token in (
+            "what is my name",
+            "what's my name",
+            "do you know my name",
+            "do u know my name",
+            "do you know me",
+            "what do you know about me",
+            "what do you remember about me",
+        )
+    )
+
+
 def _normalize_output(value: Any) -> Dict[str, Any]:
     if isinstance(value, Mapping):
         return dict(value)
@@ -471,6 +564,12 @@ def _normalize_interaction_state(
     state["selected_tool_ids"] = _dedupe_strings(
         list(state.get("selected_tool_ids") or [])
     )
+    state["selected_file_refs"] = _dedupe_strings(
+        list(state.get("selected_file_refs") or [])
+    )
+    state["selected_program_refs"] = _dedupe_strings(
+        list(state.get("selected_program_refs") or [])
+    )
     selected_agent_ids = _dedupe_strings(list(state.get("selected_agent_ids") or []))
     if selected_agent_ids:
         state["selected_agent_ids"] = selected_agent_ids
@@ -489,6 +588,7 @@ def _normalize_interaction_state(
     state["response_detail"] = (
         _optional_text(state.get("response_detail")) or "balanced"
     )
+    state["taskation_mode"] = _normalize_taskation_mode(state.get("taskation_mode"))
     state["refinement_focus"] = str(state.get("refinement_focus", "") or "")
     state["preserve_inferred_defaults"] = bool(
         state.get("preserve_inferred_defaults", True)
@@ -688,16 +788,39 @@ class TurnActionArbiter:
         selected_agent_ids = _dedupe_strings(
             list(context_payload.get("selected_agent_ids") or [])
         )
+        selected_file_refs = _dedupe_strings(
+            list(context_payload.get("selected_file_refs") or [])
+        )
+        selected_program_refs = _dedupe_strings(
+            list(context_payload.get("selected_program_refs") or [])
+        )
         setattr(agent_context, "selected_tool_ids", list(selected_tool_ids))
         setattr(agent_context, "selected_agent_ids", list(selected_agent_ids))
+        setattr(agent_context, "selected_file_refs", list(selected_file_refs))
+        setattr(agent_context, "selected_program_refs", list(selected_program_refs))
+        session_overrides = _mapping_to_dict(context_payload.get("session_overrides"))
+        capability_selection = _normalize_capability_selection(
+            _first_present(
+                context_payload.get("capability_selection"),
+                session_overrides.get("capability_selection"),
+            ),
+            legacy_execution_mode=(
+                context_payload.get("execution_mode")
+                or session_overrides.get("execution_mode")
+            ),
+        )
+        setattr(agent_context, "capability_selection", list(capability_selection))
         setattr(
             agent_context,
             "execution_mode",
-            _normalize_execution_mode(
-                context_payload.get("execution_mode")
-                or _mapping_to_dict(context_payload.get("session_overrides")).get(
-                    "execution_mode"
-                )
+            capability_selection_to_execution_mode(capability_selection),
+        )
+        setattr(
+            agent_context,
+            "taskation_mode",
+            _normalize_taskation_mode(
+                context_payload.get("taskation_mode")
+                or session_overrides.get("taskation_mode")
             ),
         )
 
@@ -769,6 +892,15 @@ class TurnActionArbiter:
                 reason="Deterministic kernel inventory routing matched the turn.",
                 direct_output=self._single_output(inventory_result, route_candidates),
                 requires_runtime_dispatch=False,
+            )
+
+        if getattr(agent_context, "work_mode", "build") == "plan":
+            return TurnActionDecision(
+                action_class=TurnActionClass.CHAT_ONLY,
+                turn_intent=turn_intent,
+                route_candidates=route_candidates,
+                capability_snapshot=capability_snapshot,
+                reason="Plan mode keeps the turn on the non-mutating planning path.",
             )
 
         if turn_intent.primary_class in {TurnClass.DESTRUCTIVE, TurnClass.EXTERNAL}:
@@ -864,6 +996,11 @@ class TurnActionArbiter:
                     "refinement_focus",
                     "preserve_inferred_defaults",
                     "execution_mode",
+                    "work_mode",
+                    "agent_mode",
+                    "taskation_mode",
+                    "selected_file_refs",
+                    "selected_program_refs",
                 }
             }
             if remaining:
@@ -1007,6 +1144,7 @@ class TurnOrchestrator:
         presentation_composer: PresentationComposer,
         agent_context_builder: Callable[..., AgentContext],
         response_interaction_builder: Callable[..., Dict[str, Any]],
+        multi_agent_runner: Callable[..., Dict[str, Any]] | None = None,
     ) -> None:
         self.turn_kernel = turn_kernel
         self.proposal_manager = proposal_manager
@@ -1014,7 +1152,11 @@ class TurnOrchestrator:
         self.presentation_composer = presentation_composer
         self._agent_context_builder = agent_context_builder
         self._response_interaction_builder = response_interaction_builder
+        self._multi_agent_runner = multi_agent_runner
         self.action_arbiter = TurnActionArbiter()
+        self.action_truth_service = ActionTruthService()
+        self.capability_resolver = CapabilityAvailabilityResolver()
+        self.serious_mission_detector = SeriousMissionDetector()
 
     def _work_item_context_store(
         self,
@@ -1062,12 +1204,46 @@ class TurnOrchestrator:
         )
         context_payload["session_id"] = session_id
         session_overrides = _mapping_to_dict(context_payload.get("session_overrides"))
-        execution_mode = _normalize_execution_mode(
-            context_payload.get("execution_mode")
-            or session_overrides.get("execution_mode")
+        captured_turn_context = _mapping_to_dict(
+            context_payload.get("captured_turn_context")
         )
-        query_mode = _normalize_query_mode(
-            context_payload.get("query_mode") or session_overrides.get("query_mode")
+        capability_selection = _normalize_capability_selection(
+            _first_present(
+                context_payload.get("capability_selection"),
+                session_overrides.get("capability_selection"),
+                captured_turn_context.get("capability_selection"),
+            ),
+            legacy_execution_mode=(
+                context_payload.get("execution_mode")
+                or session_overrides.get("execution_mode")
+                or captured_turn_context.get("execution_mode")
+            ),
+        )
+        control_policy = _normalize_control_policy(
+            context_payload.get("control_policy")
+            or session_overrides.get("control_policy")
+            or captured_turn_context.get("control_policy")
+            or context_payload.get("query_mode")
+            or session_overrides.get("query_mode")
+            or captured_turn_context.get("query_mode")
+        )
+        query_mode = control_policy_to_query_mode(control_policy)
+        continuation_mode = _normalize_continuation_mode(
+            context_payload.get("continuation_mode")
+            or session_overrides.get("continuation_mode")
+            or captured_turn_context.get("continuation_mode")
+        )
+        taskation_mode = _normalize_taskation_mode(
+            context_payload.get("taskation_mode")
+            or session_overrides.get("taskation_mode")
+        )
+        work_mode = _normalize_work_mode(
+            context_payload.get("work_mode")
+            or context_payload.get("agent_mode")
+            or session_overrides.get("work_mode")
+            or session_overrides.get("agent_mode")
+            or captured_turn_context.get("work_mode")
+            or captured_turn_context.get("agent_mode")
         )
         memory_scope, access_scope = resolve_query_scopes(
             memory_scope=context_payload.get("memory_scope"),
@@ -1075,15 +1251,30 @@ class TurnOrchestrator:
             context=context_payload,
             session_overrides=session_overrides,
         )
-        session_overrides["execution_mode"] = execution_mode
-        session_overrides["query_mode"] = query_mode
+        session_overrides["capability_selection"] = list(capability_selection)
+        session_overrides["work_mode"] = work_mode
+        session_overrides["agent_mode"] = work_mode
+        session_overrides["control_policy"] = control_policy
+        session_overrides["continuation_mode"] = continuation_mode
+        session_overrides["taskation_mode"] = taskation_mode
         session_overrides["memory_scope"] = memory_scope
         session_overrides["access_scope"] = access_scope
-        context_payload["execution_mode"] = execution_mode
-        context_payload["query_mode"] = query_mode
+        context_payload["capability_selection"] = list(capability_selection)
+        context_payload["work_mode"] = work_mode
+        context_payload["agent_mode"] = work_mode
+        context_payload["control_policy"] = control_policy
+        context_payload["continuation_mode"] = continuation_mode
+        context_payload["taskation_mode"] = taskation_mode
         context_payload["memory_scope"] = memory_scope
         context_payload["access_scope"] = access_scope
         context_payload["session_overrides"] = session_overrides
+        captured_turn_context["work_mode"] = work_mode
+        captured_turn_context["agent_mode"] = work_mode
+        captured_turn_context["capability_selection"] = list(capability_selection)
+        captured_turn_context["control_policy"] = control_policy
+        captured_turn_context["continuation_mode"] = continuation_mode
+        captured_turn_context["taskation_mode"] = taskation_mode
+        context_payload["captured_turn_context"] = captured_turn_context
         firewall = self.presentation_composer.firewall
         continuation = _mapping_to_dict(context_payload.get("continuation"))
         bind_active_work_item = bool(
@@ -1102,7 +1293,7 @@ class TurnOrchestrator:
         raw_interaction = _mapping_to_dict(context_payload.get("response_interaction"))
         if not raw_interaction:
             raw_interaction = fallback_interaction
-        existing_interaction = normalize_response_interaction_payload(
+        existing_interaction = _normalize_interaction_payload(
             raw_interaction,
             session_id=session_id,
             turn_id=(
@@ -1131,7 +1322,11 @@ class TurnOrchestrator:
                     "context_type": str(
                         context_payload.get("context_type", "coding") or "coding"
                     ),
-                    "query_mode": query_mode,
+                    "work_mode": work_mode,
+                    "control_policy": control_policy,
+                    "continuation_mode": continuation_mode,
+                    "capability_selection": list(capability_selection),
+                    "taskation_mode": taskation_mode,
                     "memory_scope": memory_scope,
                     "access_scope": access_scope,
                 }
@@ -1162,6 +1357,20 @@ class TurnOrchestrator:
                     or []
                 )
             )
+            selected_file_refs = _dedupe_strings(
+                list(
+                    context_payload.get("selected_file_refs")
+                    or response_interaction_state.get("selected_file_refs")
+                    or []
+                )
+            )
+            selected_program_refs = _dedupe_strings(
+                list(
+                    context_payload.get("selected_program_refs")
+                    or response_interaction_state.get("selected_program_refs")
+                    or []
+                )
+            )
             if selected_tool_ids and not response_interaction_state.get(
                 "selected_tool_ids"
             ):
@@ -1174,6 +1383,21 @@ class TurnOrchestrator:
                 response_interaction_state["selected_agent_ids"] = list(
                     selected_agent_ids
                 )
+            if selected_file_refs and not response_interaction_state.get(
+                "selected_file_refs"
+            ):
+                response_interaction_state["selected_file_refs"] = list(
+                    selected_file_refs
+                )
+            if selected_program_refs and not response_interaction_state.get(
+                "selected_program_refs"
+            ):
+                response_interaction_state["selected_program_refs"] = list(
+                    selected_program_refs
+                )
+            response_interaction_state["taskation_mode"] = taskation_mode
+            response_interaction_state["work_mode"] = work_mode
+            response_interaction_state["agent_mode"] = work_mode
             selection_state = self.proposal_manager.ensure_scope_for_turn(
                 session_id=session_id,
                 turn_id=started_turn.turn_id,
@@ -1208,11 +1432,51 @@ class TurnOrchestrator:
                         "response_interaction_state": response_interaction_state,
                         "selected_tool_ids": list(selected_tool_ids),
                         "selected_agent_ids": list(selected_agent_ids),
+                        "selected_file_refs": list(selected_file_refs),
+                        "selected_program_refs": list(selected_program_refs),
                     },
                     tool_manager=runtime.tool_manager,
                     turn_kernel=self.turn_kernel,
                     current_scope=current_scope,
                     capability_snapshot=capability_snapshot,
+                )
+                serious_mission_assessment = self.serious_mission_detector.assess(
+                    cleaned,
+                    turn_intent=decision.turn_intent,
+                    context_payload={
+                        **context_payload,
+                        "selected_file_refs": list(selected_file_refs),
+                        "selected_program_refs": list(selected_program_refs),
+                    },
+                    capability_selection=capability_selection,
+                    control_policy=control_policy,
+                    continuation_mode=continuation_mode,
+                    work_mode=work_mode,
+                )
+                serious_mission = serious_mission_assessment.to_dict()
+                if serious_mission.get("is_serious"):
+                    context_payload["serious_mission"] = dict(serious_mission)
+                    captured_turn_context["serious_mission"] = dict(
+                        serious_mission
+                    )
+                    context_payload["captured_turn_context"] = captured_turn_context
+                effective_action_class = decision.action_class
+                if (
+                    serious_mission.get("is_serious")
+                    and work_mode == "build"
+                    and decision.action_class
+                    in {
+                        TurnActionClass.CHAT_ONLY,
+                        TurnActionClass.FIRST_PARTY_CRUD,
+                    }
+                    and serious_mission.get("status") != "text_only_by_request"
+                ):
+                    effective_action_class = TurnActionClass.GOVERNED_TASK_GRAPH
+                effective_route_candidates = (
+                    self.serious_mission_detector.route_candidates(
+                        serious_mission_assessment,
+                        decision.route_candidates,
+                    )
                 )
             work_item_store = self._work_item_context_store(
                 runtime=runtime,
@@ -1229,13 +1493,21 @@ class TurnOrchestrator:
                 session_id=session_id,
                 context_payload=context_payload,
                 existing_interaction=existing_interaction,
-                action_class=decision.action_class,
+                action_class=effective_action_class,
             )
             work_item = work_anchor.work_item
-            if decision.action_class == TurnActionClass.CHAT_ONLY and (
-                not decision.meaningful_turn
-                or self._is_instant_meta_chat_query(cleaned)
-                or decision.turn_intent.primary_class == TurnClass.META
+            personal_knowledge_query = _is_personal_knowledge_query(cleaned)
+            has_direct_personal_answer = bool(
+                _remembered_name_from_session_overrides(session_overrides)
+            )
+            if (
+                decision.action_class == TurnActionClass.CHAT_ONLY
+                and (not personal_knowledge_query or has_direct_personal_answer)
+                and (
+                    not decision.meaningful_turn
+                    or self._is_instant_meta_chat_query(cleaned)
+                    or decision.turn_intent.primary_class == TurnClass.META
+                )
             ):
                 response = payload_response = _optional_text(
                     _mapping_to_dict(decision.direct_output).get("response")
@@ -1298,8 +1570,12 @@ class TurnOrchestrator:
                             "work_item_ref": getattr(
                                 finalized_work_item, "storage_ref", None
                             ),
-                            "execution_mode": execution_mode,
-                            "query_mode": query_mode,
+                            "work_mode": work_mode,
+                            "agent_mode": work_mode,
+                            "capability_selection": list(capability_selection),
+                            "control_policy": control_policy,
+                            "continuation_mode": continuation_mode,
+                            "taskation_mode": taskation_mode,
                             "memory_scope": memory_scope,
                             "access_scope": access_scope,
                         },
@@ -1311,7 +1587,7 @@ class TurnOrchestrator:
             )
             governance_requirement = (
                 self.proposal_manager.evaluate_governance_requirement(
-                    action_class=decision.action_class,
+                    action_class=effective_action_class,
                     turn_intent=decision.turn_intent.to_dict(),
                     current_scope=current_scope,
                     selected_tool_ids=selected_tool_ids,
@@ -1323,8 +1599,8 @@ class TurnOrchestrator:
                     ),
                     proposed_agent_ids=selected_agent_ids,
                     branch_count=self._governance_branch_count(
-                        action_class=decision.action_class,
-                        route_candidates=decision.route_candidates,
+                        action_class=effective_action_class,
+                        route_candidates=effective_route_candidates,
                         selected_route_id=selected_route_id,
                     ),
                     mutable_target_count=self._mutable_target_count(
@@ -1334,6 +1610,13 @@ class TurnOrchestrator:
                     ),
                 )
             )
+            if (
+                work_mode == "plan"
+                and effective_action_class == TurnActionClass.CHAT_ONLY
+            ):
+                governance_requirement = GovernanceRequirement(
+                    reason="plan_mode_non_mutating"
+                )
             continuation_payload = _mapping_to_dict(continuation)
             manual_preflight_applied = bool(
                 context_payload.get("manual_preflight_applied")
@@ -1341,10 +1624,10 @@ class TurnOrchestrator:
             )
             manual_preflight_required = self._should_pause_for_manual_preflight(
                 query_mode=query_mode,
-                action_class=decision.action_class,
+                action_class=effective_action_class,
                 turn_intent=decision.turn_intent,
                 governance_requirement=governance_requirement,
-                route_candidates=decision.route_candidates,
+                route_candidates=effective_route_candidates,
                 selected_tool_ids=selected_tool_ids,
                 selected_agent_ids=selected_agent_ids,
                 manual_preflight_applied=manual_preflight_applied,
@@ -1385,7 +1668,7 @@ class TurnOrchestrator:
             }
             planned_graph = None
             if self._should_plan_governed_graph(
-                action_class=decision.action_class,
+                action_class=effective_action_class,
                 governance_requirement=governance_requirement,
                 selected_tool_ids=selected_tool_ids,
                 selected_agent_ids=selected_agent_ids,
@@ -1398,7 +1681,7 @@ class TurnOrchestrator:
                 planned_graph = self.task_graph_service.plan_execution_graph(
                     session_id=session_id,
                     turn_id=started_turn.turn_id,
-                    action_class=decision.action_class,
+                    action_class=effective_action_class,
                     selected_tool_ids=(
                         governance_requirement.proposed_tool_ids
                         if (
@@ -1441,17 +1724,39 @@ class TurnOrchestrator:
                         started_turn.turn_id,
                     )
 
+            # --------------------------------------------------------
+            # Phase 12: Capability Availability Resolver
+            # --------------------------------------------------------
+            capability_resolution = self.capability_resolver.resolve(
+                turn_intent=decision.turn_intent,
+                capability_selection=capability_selection,
+                control_policy=control_policy,
+                tool_manager=runtime.tool_manager,
+                capability_snapshot=capability_snapshot,
+                route_candidates=effective_route_candidates,
+                action_class=effective_action_class,
+            )
+            capability_action = self.capability_resolver.apply_control_policy(
+                resolution=capability_resolution,
+                control_policy=control_policy,
+            )
+
             self.turn_kernel.update_turn(
                 started_turn.turn_id,
                 session_id,
                 intent_frame_patch={
                     "selection_state": selection_state,
                     "turn_intent": decision.turn_intent.to_dict(),
-                    "action_arbitration": decision.to_dict(),
+                    "action_arbitration": {
+                        **decision.to_dict(),
+                        "effective_action_class": effective_action_class,
+                    },
                     "capability_snapshot": capability_snapshot,
+                    "capability_resolution": capability_resolution.to_dict(),
                     "route_candidates": [
-                        dict(item) for item in decision.route_candidates
+                        dict(item) for item in effective_route_candidates
                     ],
+                    "serious_mission": dict(serious_mission),
                     "governance_requirement": governance_requirement.to_dict(),
                     "work_item_anchor": {
                         "work_item_id": getattr(work_item, "work_item_id", None),
@@ -1475,6 +1780,48 @@ class TurnOrchestrator:
                         decision=decision,
                         governance_requirement=governance_requirement,
                     )
+                elif serious_mission.get("should_pause_before_dispatch"):
+                    payload = self._build_serious_mission_halted_output(
+                        decision=decision,
+                        serious_mission=serious_mission,
+                        action_class=effective_action_class,
+                        route_candidates=effective_route_candidates,
+                    )
+                elif not capability_action.proceed:
+                    # Phase 12: Capability halted — surface choices or blocked
+                    payload = self._build_capability_halted_output(
+                        decision=decision,
+                        capability_action=capability_action,
+                        action_class=effective_action_class,
+                        route_candidates=effective_route_candidates,
+                    )
+                elif taskation_mode in {
+                    "multi_agent",
+                    "super_multi_agent",
+                } and callable(self._multi_agent_runner):
+                    payload = self._multi_agent_runner(
+                        runtime=runtime,
+                        query_text=cleaned,
+                        parent_context={
+                            **context_payload,
+                            "route_candidates": [
+                                dict(item) for item in effective_route_candidates
+                            ],
+                            "selected_tool_ids": list(selected_tool_ids),
+                            "selected_agent_ids": list(selected_agent_ids),
+                            "selected_file_refs": list(selected_file_refs),
+                            "selected_program_refs": list(selected_program_refs),
+                            "serious_mission": dict(serious_mission),
+                            "capability_snapshot": dict(capability_snapshot),
+                            "turn_intent": decision.turn_intent.to_dict(),
+                            "action_class": str(effective_action_class or ""),
+                        },
+                        turn_id=started_turn.turn_id,
+                        capability_snapshot=capability_snapshot,
+                        route_candidates=effective_route_candidates,
+                        serious_mission=serious_mission,
+                        action_class=effective_action_class,
+                    )
                 elif decision.direct_output is not None:
                     payload = dict(decision.direct_output)
                 else:
@@ -1482,10 +1829,11 @@ class TurnOrchestrator:
                         {
                             **context_payload,
                             "route_candidates": [
-                                dict(item) for item in decision.route_candidates
+                                dict(item) for item in effective_route_candidates
                             ],
                             "selected_tool_ids": list(selected_tool_ids),
                             "selected_agent_ids": list(selected_agent_ids),
+                            "serious_mission": dict(serious_mission),
                         },
                         session_id=session_id,
                         turn_id=started_turn.turn_id,
@@ -1497,14 +1845,24 @@ class TurnOrchestrator:
                     setattr(
                         agent_context, "turn_intent", decision.turn_intent.to_dict()
                     )
-                    setattr(agent_context, "action_class", decision.action_class)
+                    setattr(agent_context, "action_class", effective_action_class)
+                    setattr(agent_context, "serious_mission", dict(serious_mission))
                     setattr(
                         agent_context, "capability_snapshot", dict(capability_snapshot)
+                    )
+                    # Phase 12: Inject capability resolution into agent context
+                    if capability_action.agent_context_patch:
+                        for key, val in capability_action.agent_context_patch.items():
+                            setattr(agent_context, key, val)
+                    setattr(
+                        agent_context,
+                        "capability_resolution",
+                        capability_resolution.to_dict(),
                     )
                     setattr(
                         agent_context,
                         "route_candidates",
-                        list(decision.route_candidates),
+                        list(effective_route_candidates),
                     )
 
                     scope_binding = getattr(
@@ -1533,10 +1891,11 @@ class TurnOrchestrator:
                             raw_output = responder(
                                 cleaned,
                                 agent_context,
-                                action_class=decision.action_class,
+                                action_class=effective_action_class,
                                 capability_snapshot=capability_snapshot,
                                 turn_intent=decision.turn_intent.to_dict(),
-                                route_candidates=decision.route_candidates,
+                                route_candidates=effective_route_candidates,
+                                serious_mission=serious_mission,
                             )
                         else:
                             raw_output = runtime.agent_manager.respond(
@@ -1570,12 +1929,30 @@ class TurnOrchestrator:
 
         payload["selection_state"] = dict(selection_state)
         payload["governance_requirement"] = governance_requirement.to_dict()
-        payload["action_class"] = str(decision.action_class or "")
+        payload["action_class"] = str(effective_action_class or "")
+        payload["raw_action_class"] = str(decision.action_class or "")
         payload["turn_intent"] = decision.turn_intent.to_dict()
-        payload["query_mode"] = query_mode
+        payload["serious_mission"] = dict(serious_mission)
+        payload["work_mode"] = work_mode
+        payload["agent_mode"] = work_mode
+        payload["capability_selection"] = list(capability_selection)
+        payload["control_policy"] = control_policy
+        payload["continuation_mode"] = continuation_mode
+        payload["taskation_mode"] = taskation_mode
         payload["memory_scope"] = memory_scope
         payload["access_scope"] = access_scope
+        payload["project_id"] = _optional_text(context_payload.get("project_id"))
+        payload["nonstop_run_id"] = _optional_text(
+            context_payload.get("nonstop_run_id")
+            or captured_turn_context.get("nonstop_run_id")
+        )
+        payload["captured_turn_context"] = _mapping_to_dict(
+            context_payload.get("captured_turn_context")
+        )
+        payload["selected_file_refs"] = list(selected_file_refs)
+        payload["selected_program_refs"] = list(selected_program_refs)
         payload["manual_preflight"] = bool(manual_preflight_required)
+        payload["route_candidates"] = [dict(item) for item in effective_route_candidates]
 
         raw_steps = payload.get("steps")
         public_steps = [
@@ -1585,6 +1962,17 @@ class TurnOrchestrator:
         response_text = payload.get("response", payload.get("public_text", ""))
         public_text = firewall.sanitize_text(response_text)
         status = str(payload.get("status", "complete") or "complete")
+        annotation_payload = _mapping_to_dict(payload.get("annotation"))
+        protocol_failure = _mapping_to_dict(
+            payload.get("protocol_failure")
+            or annotation_payload.get("protocol_failure")
+        )
+        if protocol_failure and status.lower() in {"", "complete", "ok", "success"}:
+            # Protocol recovery is a blocked turn, even when an adapter omitted
+            # an explicit failure status. This keeps action truth from implying
+            # a successful completion after Forge intentionally stopped.
+            status = "blocked"
+            payload["status"] = status
         vision_ids, file_ids, action_ids, tool_ids = _collect_record_ids_from_steps(
             raw_steps
         )
@@ -1632,6 +2020,65 @@ class TurnOrchestrator:
                 response_interaction=dict(response_interaction),
             )
 
+        observation_records = self.turn_kernel.record_step_observations(
+            session_id=session_id,
+            turn_id=started_turn.turn_id,
+            raw_steps=raw_steps,
+        )
+
+        # ------------------------------------------------------------------
+        # Phase 7: Build action truth from raw steps
+        # ------------------------------------------------------------------
+        action_truth_record = self.action_truth_service.build_from_steps(
+            raw_steps,
+            observation_records,
+            turn_id=started_turn.turn_id,
+            session_id=session_id,
+            project_id=str(context_payload.get("project_id", "") or ""),
+            status=status,
+        )
+        serious_truth_record = self.action_truth_service.build_serious_mission_record(
+            serious_mission,
+            turn_id=started_turn.turn_id,
+            session_id=session_id,
+            project_id=str(context_payload.get("project_id", "") or ""),
+        )
+        if serious_truth_record is not None:
+            action_truth_record = self.action_truth_service.merge(
+                serious_truth_record,
+                action_truth_record,
+            )
+        provided_truth = normalize_action_truth_record(payload.get("action_truth"))
+        if provided_truth.get("states"):
+            action_truth_record = self.action_truth_service.merge(
+                provided_truth,
+                action_truth_record,
+            )
+        action_truth_dict = action_truth_record.to_dict()
+
+        # Inject action truth into the IRB as a block + enrich actions
+        response_interaction = self._enrich_irb_with_action_truth(
+            irb=response_interaction,
+            action_truth=action_truth_record,
+            raw_steps=raw_steps,
+            status=status,
+            continuation_mode=continuation_mode,
+            control_policy=control_policy,
+            has_tools=bool(selected_tool_ids),
+            pending_tool_ids=list(
+                _mapping_to_dict(
+                    _mapping_to_dict(response_interaction).get("governance")
+                ).get("pending_tool_ids") or []
+            ),
+            capability_action=capability_action,
+            serious_mission=serious_mission,
+            nonstop_run_id=_optional_text(
+                context_payload.get("nonstop_run_id")
+                or captured_turn_context.get("nonstop_run_id")
+            ),
+        )
+
+        # Re-build the envelope with action truth included
         envelope = self.presentation_composer.compose_response_envelope(
             turn_id=started_turn.turn_id,
             response_text=response_text,
@@ -1640,12 +2087,24 @@ class TurnOrchestrator:
             work_item_id=getattr(work_item, "work_item_id", None),
             work_item_ref=getattr(work_item, "storage_ref", None),
             response_interaction=response_interaction,
+            irb=response_interaction,
+            action_truth=action_truth_dict,
         )
         public_payload = envelope.to_dict()
         public_payload["response"] = public_payload.get("public_text", public_text)
         public_payload["steps"] = compat_steps
         public_payload["tags"] = list(payload.get("tags", []) or [])
         public_payload["model_used"] = str(payload.get("model_used", "") or "")
+        annotation = _mapping_to_dict(payload.get("annotation"))
+        if serious_mission.get("is_serious"):
+            annotation = {
+                **annotation,
+                "serious_mission": dict(serious_mission),
+            }
+        if annotation:
+            public_payload["annotation"] = annotation
+        if serious_mission.get("is_serious"):
+            public_payload["serious_mission"] = dict(serious_mission)
         public_payload["clarifying_questions"] = list(
             payload.get("clarifying_questions", []) or []
         )
@@ -1653,13 +2112,24 @@ class TurnOrchestrator:
         public_payload["custom_tests"] = list(payload.get("custom_tests", []) or [])
         public_payload["work_item_id"] = getattr(work_item, "work_item_id", None)
         public_payload["work_item_ref"] = getattr(work_item, "storage_ref", None)
+        public_payload["irb"] = dict(response_interaction) or None
         public_payload["selection_state"] = selection_state
-
-        observation_records = self.turn_kernel.record_step_observations(
-            session_id=session_id,
-            turn_id=started_turn.turn_id,
-            raw_steps=raw_steps,
-        )
+        if payload.get("nonstop_run_id"):
+            public_payload["nonstop_run_id"] = payload.get("nonstop_run_id")
+        if payload.get("multi_agent_run_id"):
+            public_payload["multi_agent_run_id"] = payload.get("multi_agent_run_id")
+        if payload.get("multi_agent_run_graph"):
+            public_payload["multi_agent_run_graph"] = payload.get(
+                "multi_agent_run_graph"
+            )
+        if payload.get("super_multi_agent_run_id"):
+            public_payload["super_multi_agent_run_id"] = payload.get(
+                "super_multi_agent_run_id"
+            )
+        if payload.get("super_multi_agent_run_graph"):
+            public_payload["super_multi_agent_run_graph"] = payload.get(
+                "super_multi_agent_run_graph"
+            )
         if planned_graph is not None:
             task_graph = self.task_graph_service.reconcile_execution_graph(
                 session_id=session_id,
@@ -1687,7 +2157,7 @@ class TurnOrchestrator:
         task_payload = self._build_task_payload(
             existing_work_item=work_item,
             query=cleaned,
-            action_class=decision.action_class,
+            action_class=effective_action_class,
             context_payload=context_payload,
             existing_interaction=existing_interaction,
             status=status,
@@ -1728,18 +2198,34 @@ class TurnOrchestrator:
                 "turn_outcome": {
                     "status": status,
                     "response": public_payload.get("public_text", public_text),
-                    "execution_mode": execution_mode,
-                    "query_mode": query_mode,
+                    "work_mode": work_mode,
+                    "agent_mode": work_mode,
+                    "capability_selection": list(capability_selection),
+                    "control_policy": control_policy,
+                    "continuation_mode": continuation_mode,
+                    "taskation_mode": taskation_mode,
                     "memory_scope": memory_scope,
                     "access_scope": access_scope,
+                    "action_class": effective_action_class,
+                    "serious_mission": dict(serious_mission),
                     "work_item_id": getattr(work_item, "work_item_id", None),
                     "work_item_ref": getattr(work_item, "storage_ref", None),
+                    "irb": dict(response_interaction),
                     "response_interaction": dict(response_interaction),
                     "task_graph_id": task_graph.graph_id,
+                    "multi_agent_run_id": payload.get("multi_agent_run_id"),
+                    "multi_agent_run_graph": payload.get("multi_agent_run_graph"),
+                    "super_multi_agent_run_id": payload.get(
+                        "super_multi_agent_run_id"
+                    ),
+                    "super_multi_agent_run_graph": payload.get(
+                        "super_multi_agent_run_graph"
+                    ),
                     "legacy_turn_id": legacy_turn_id,
                     "action_ids": action_ids,
                     "action_log_refs": action_log_refs,
                     "action_truth_record_refs": truth_refs,
+                    "action_truth": action_truth_dict,
                 },
             },
         )
@@ -1751,6 +2237,187 @@ class TurnOrchestrator:
         if _output_mutates_model(payload):
             runtime.mark_model_dirty()
         return public_payload
+
+    def _enrich_irb_with_action_truth(
+        self,
+        *,
+        irb: Any,
+        action_truth: Any,
+        raw_steps: Any,
+        status: str,
+        continuation_mode: str,
+        control_policy: str,
+        has_tools: bool,
+        pending_tool_ids: list,
+        capability_action: CapabilityAction | None = None,
+        serious_mission: Mapping[str, Any] | None = None,
+        nonstop_run_id: str = "",
+    ) -> Dict[str, Any]:
+        """Enrich the IRB with action truth block and response-control actions.
+
+        Phase 7 guarantee: every meaningful turn produces an IRB with at minimum
+        an action_truth block and a continuation block.  Recovery, approval, and
+        continuation actions are added based on turn outcome.
+        """
+        enriched = dict(irb) if isinstance(irb, Mapping) else {}
+        blocks = list(enriched.get("blocks") or [])
+        actions = list(enriched.get("actions") or [])
+        resources = list(enriched.get("resources") or [])
+        existing_action_ids = {
+            str(a.get("action_id", "") or "").strip()
+            for a in actions
+            if isinstance(a, Mapping)
+        }
+        serious_payload = _mapping_to_dict(serious_mission)
+        has_existing_irb = bool(
+            enriched.get("schema")
+            or enriched.get("irb_id")
+            or enriched.get("title")
+            or blocks
+            or actions
+            or resources
+        )
+        has_truth = bool(hasattr(action_truth, "states") and action_truth.states)
+        has_capability = bool(
+            capability_action is not None
+            and capability_action.resolution.status != RESOLUTION_SKIPPED
+        )
+        has_serious = bool(serious_payload.get("is_serious"))
+        has_error = status in ("failed", "error", "blocked")
+        if not any(
+            (
+                has_existing_irb,
+                has_truth,
+                has_capability,
+                has_serious,
+                has_error,
+                bool(pending_tool_ids),
+            )
+        ):
+            return {}
+
+        # 1. Action truth block — always present
+        if has_truth:
+            truth_block = self.action_truth_service.build_action_truth_block(action_truth)
+            blocks.append(truth_block)
+
+        # 2. Continuation block — always present
+        continuation_block = self.action_truth_service.build_continuation_block(
+            continuation_mode=continuation_mode,
+            control_policy=control_policy,
+            is_nonstop_active=bool(nonstop_run_id),
+            nonstop_run_id=nonstop_run_id,
+        )
+        blocks.append(continuation_block)
+
+        # 3. Resource records from steps
+        step_resources = self.action_truth_service.build_resources_from_steps(raw_steps)
+        step_resource_ids: list[str] = []
+        existing_resource_ids = {
+            str(r.get("resource_id", "") or "").strip()
+            for r in resources
+            if isinstance(r, Mapping)
+        }
+        for resource in step_resources:
+            rid = str(resource.get("resource_id", "") or "").strip()
+            if rid and rid not in existing_resource_ids:
+                resources.append(resource)
+                existing_resource_ids.add(rid)
+            if rid:
+                step_resource_ids.append(rid)
+        if step_resource_ids:
+            merged_resource_ids = _dedupe_strings(step_resource_ids)
+            resource_block_found = False
+            for block in blocks:
+                if not isinstance(block, Mapping):
+                    continue
+                if str(block.get("block_type") or "").strip() != "resource":
+                    continue
+                existing_ids = _dedupe_strings(list(block.get("resource_ids") or []))
+                block["resource_ids"] = _dedupe_strings(existing_ids + merged_resource_ids)
+                resource_block_found = True
+                break
+            if not resource_block_found:
+                resource_block = self.action_truth_service.build_resource_block(
+                    option_keys=merged_resource_ids,
+                )
+                blocks.append(resource_block)
+
+        # 3b. Phase 12: Capability resolution block + resources + actions
+        if has_capability:
+            cap_block = self.action_truth_service.build_capability_resolution_block(
+                capability_action.resolution,
+            )
+            blocks.append(cap_block)
+            for cap_resource in capability_action.irb_resources:
+                rid = str(cap_resource.get("resource_id", "") or "").strip()
+                if rid and rid not in existing_resource_ids:
+                    resources.append(cap_resource)
+                    existing_resource_ids.add(rid)
+            for cap_action in capability_action.irb_actions:
+                aid = str(cap_action.get("action_id", "") or "").strip()
+                if aid not in existing_action_ids:
+                    actions.append(cap_action)
+                    existing_action_ids.add(aid)
+
+        # 3c. Phase 14: Serious mission state + controls.
+        if has_serious:
+            blocks.append(
+                self.action_truth_service.build_serious_mission_block(
+                    serious_payload,
+                )
+            )
+            for serious_action in self.action_truth_service.build_serious_mission_actions(
+                serious_payload
+            ):
+                aid = str(serious_action.get("action_id", "") or "").strip()
+                if aid not in existing_action_ids:
+                    actions.append(serious_action)
+                    existing_action_ids.add(aid)
+
+        # 4. Recovery actions (when turn failed)
+        recovery_actions = self.action_truth_service.build_recovery_actions(
+            has_error=has_error,
+            has_tools=has_tools,
+        )
+        for action in recovery_actions:
+            aid = str(action.get("action_id", "") or "").strip()
+            if aid not in existing_action_ids:
+                actions.append(action)
+                existing_action_ids.add(aid)
+
+        # 5. Approval actions (when tools need approval)
+        approval_actions = self.action_truth_service.build_approval_actions(
+            pending_tool_ids=pending_tool_ids,
+        )
+        for action in approval_actions:
+            aid = str(action.get("action_id", "") or "").strip()
+            if aid not in existing_action_ids:
+                actions.append(action)
+                existing_action_ids.add(aid)
+
+        # 6. Continuation actions
+        continuation_actions = self.action_truth_service.build_continuation_actions(
+            continuation_mode=continuation_mode,
+            is_nonstop_active=bool(nonstop_run_id),
+            is_complete=status == "complete" and not has_error,
+            nonstop_run_id=nonstop_run_id,
+        )
+        for action in continuation_actions:
+            aid = str(action.get("action_id", "") or "").strip()
+            if aid not in existing_action_ids:
+                actions.append(action)
+                existing_action_ids.add(aid)
+
+        # 7. Standard actions if none exist
+        if not existing_action_ids:
+            for action in self.action_truth_service.build_standard_actions():
+                actions.append(action)
+
+        enriched["blocks"] = blocks
+        enriched["actions"] = actions
+        enriched["resources"] = resources
+        return enriched
 
     def _mutable_target_count(
         self,
@@ -2008,6 +2675,7 @@ class TurnOrchestrator:
             "what is my name",
             "what's my name",
             "do you know my name",
+            "do u know my name",
             "do you know me",
             "what do you know about me",
             "what do you remember about me",
@@ -2094,6 +2762,91 @@ class TurnOrchestrator:
             "test_proposals": [],
             "custom_tests": [],
             "route_candidates": [dict(item) for item in decision.route_candidates],
+        }
+
+    def _build_capability_halted_output(
+        self,
+        *,
+        decision: TurnActionDecision,
+        capability_action: CapabilityAction,
+        action_class: str = "",
+        route_candidates: Sequence[Mapping[str, Any]] | None = None,
+    ) -> Dict[str, Any]:
+        """Build a halted response when capability is missing or awaiting user choice."""
+        halt_reason = capability_action.halt_reason or "Capability resolution requires input."
+        resolution = capability_action.resolution
+        effective_action_class = action_class or decision.action_class
+        effective_route_candidates = list(route_candidates or decision.route_candidates)
+        status_tag = (
+            "capability_blocked" if resolution.status == "blocked" else "capability_waiting"
+        )
+        return {
+            "response": halt_reason,
+            "status": "waiting",
+            "steps": [
+                {
+                    "tool_calls": [],
+                    "observations": [],
+                    "annotation": {
+                        "action_class": effective_action_class,
+                        "classification": "capability_resolution",
+                        "reason": resolution.status,
+                        "capability_needed": resolution.capability_needed,
+                        "resolution_path": resolution.resolution_path,
+                    },
+                }
+            ],
+            "tags": [status_tag, "capability_resolver"],
+            "model_used": "policy",
+            "clarifying_questions": [],
+            "test_proposals": [],
+            "custom_tests": [],
+            "route_candidates": [dict(item) for item in effective_route_candidates],
+            "capability_resolution": resolution.to_dict(),
+        }
+
+    def _build_serious_mission_halted_output(
+        self,
+        *,
+        decision: TurnActionDecision,
+        serious_mission: Mapping[str, Any],
+        action_class: str,
+        route_candidates: Sequence[Mapping[str, Any]],
+    ) -> Dict[str, Any]:
+        """Build a waiting response for serious missions that need choice/input."""
+        payload = _mapping_to_dict(serious_mission)
+        blocked_reason = _optional_text(payload.get("blocked_reason"))
+        first_safe_step = _optional_text(payload.get("first_safe_step"))
+        status = _optional_text(payload.get("status")) or "needs_user_choice"
+        if blocked_reason:
+            response = blocked_reason
+        elif first_safe_step:
+            response = first_safe_step
+        else:
+            response = "This is a broad serious task, so I paused for the first safe choice before taking action."
+        return {
+            "response": response,
+            "status": "waiting",
+            "steps": [
+                {
+                    "tool_calls": [],
+                    "observations": [],
+                    "annotation": {
+                        "action_class": action_class,
+                        "classification": "serious_mission",
+                        "reason": status,
+                        "serious_mission": payload,
+                    },
+                }
+            ],
+            "tags": ["serious_mission", status],
+            "model_used": "policy",
+            "clarifying_questions": [],
+            "test_proposals": [],
+            "custom_tests": [],
+            "route_candidates": [dict(item) for item in route_candidates],
+            "serious_mission": payload,
+            "turn_intent": decision.turn_intent.to_dict(),
         }
 
     def _build_manual_preflight_output(

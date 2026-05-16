@@ -1,6 +1,9 @@
 import { useState, useRef, useCallback, useEffect } from "react";
+import { createRuntimeFile } from "@/lib/api";
+import { toast } from "@/lib/toast";
 import type { DrawTarget } from "../WorkspaceEventContexts";
-import { QUERY_ATTACH_TOKEN_EVENT } from "../WorkspaceEventContexts";
+import { QUERY_ATTACH_TOKEN_EVENT, RUNTIME_FILES_CHANGED_EVENT } from "../WorkspaceEventContexts";
+import { dataUrlToBase64 } from "./agentChatHelpers";
 
 const FOCUSABLE_SELECTOR =
   'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
@@ -113,6 +116,34 @@ export function useDrawModal() {
     }, "image/png");
   }, []);
 
+  const saveDrawToFiles = useCallback(async (projectId?: string | null) => {
+    const targetProjectId = String(projectId ?? "").trim();
+    if (!targetProjectId) {
+      toast.error("Select a project before saving a drawing.");
+      return;
+    }
+    const canvas = drawCanvasRef.current;
+    if (!canvas) return;
+    try {
+      const fileName = `drawing-${Date.now()}.png`;
+      const encoded = dataUrlToBase64(canvas.toDataURL("image/png"));
+      await createRuntimeFile({
+        project_id: targetProjectId,
+        filename: fileName,
+        title: fileName,
+        content_base64: encoded.base64,
+        media_type: encoded.mediaType,
+        source: "draw",
+        source_tool_name: "draw_canvas",
+      });
+      window.dispatchEvent(new CustomEvent(RUNTIME_FILES_CHANGED_EVENT, { detail: { projectId: targetProjectId } }));
+      toast.success("Saved drawing to files.");
+      setShowDrawModal(false);
+    } catch (cause) {
+      toast.error(cause instanceof Error ? cause.message : "Failed to save drawing.");
+    }
+  }, []);
+
   const drawLine = useCallback((x0: number, y0: number, x1: number, y1: number) => {
     const canvas = drawCanvasRef.current;
     if (!canvas) return;
@@ -136,6 +167,7 @@ export function useDrawModal() {
     drawLastPointRef,
     clearDrawCanvas,
     attachDrawToQuery,
+    saveDrawToFiles,
     drawLine,
   };
 }

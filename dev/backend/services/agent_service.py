@@ -4,12 +4,16 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from dataclasses import asdict, is_dataclass
+from datetime import datetime, timezone
 from typing import Any, Callable, Dict
+from uuid import uuid4
 
 from dev.backend.runtime import get_runtime
+from dev.backend.services.multi_agent_service import MultiAgentRunService
 from dev.backend.services.query_attachment_service import (
     enrich_query_context_with_attachment_parts,
 )
+from dev.backend.services.super_multi_agent_service import SuperMultiAgentRunService
 
 try:
     from agents import AgentContext, AgentDefinition
@@ -23,9 +27,22 @@ from system.contracts.response_interaction_v1 import (
     InteractionBlock,
     InteractionField,
     InteractionOption,
-    ResponseBarView,
-    ResponseInteractionCanvas,
     normalize_response_interaction_payload,
+)
+from system.contracts.forge_irb_v2 import (
+    fill_forge_irb_recommendations,
+    forge_irb_envelope,
+    merge_forge_irb_state,
+    normalize_forge_irb_payload,
+    normalize_forge_irb_state,
+)
+from system.contracts.runtime_axes_v1 import (
+    capability_selection_to_execution_mode,
+    control_policy_to_query_mode,
+    normalize_agent_structure_mode,
+    normalize_capability_selection,
+    normalize_continuation_mode,
+    normalize_control_policy,
 )
 from system.contracts.turn_state_v1 import TurnStatus
 from system.kernel.presentation_composer import PresentationComposer
@@ -51,8 +68,7 @@ _INTERACTION_STATE_DEFAULTS = {
     "response_detail": "balanced",
     "refinement_focus": "",
 }
-_EXECUTION_MODES = {"local_files", "ai_tool_live_creation", "dynamic_both"}
-_QUERY_MODES = {"forge_choose", "user_choose"}
+_WORK_MODES = {"build", "plan"}
 
 
 def _normalize_session_id(value: Any) -> str:
@@ -64,16 +80,55 @@ def _optional_text(value: Any) -> str:
     return str(value or "").strip()
 
 
+def _first_present(*values: Any) -> Any:
+    for value in values:
+        if value is not None:
+            return value
+    return None
+
+
 def _normalize_execution_mode(value: Any) -> str:
-    token = str(value or "").strip().lower()
-    return token if token in _EXECUTION_MODES else "dynamic_both"
+    return capability_selection_to_execution_mode(
+        normalize_capability_selection(None, legacy_execution_mode=value)
+    )
+
+
+def _normalize_capability_selection(
+    value: Any,
+    *,
+    legacy_execution_mode: Any = None,
+) -> list[str]:
+    return normalize_capability_selection(
+        value,
+        legacy_execution_mode=legacy_execution_mode,
+    )
 
 
 def _normalize_query_mode(value: Any) -> str:
+    return control_policy_to_query_mode(value)
+
+
+def _normalize_control_policy(value: Any) -> str:
+    return normalize_control_policy(value)
+
+
+def _normalize_continuation_mode(value: Any) -> str:
+    return normalize_continuation_mode(value)
+
+
+def _normalize_taskation_mode(value: Any) -> str:
+    return normalize_agent_structure_mode(value)
+
+
+def _normalize_work_mode(value: Any) -> str:
     token = str(value or "").strip().lower()
-    if token == "agent_choose":
-        token = "forge_choose"
-    return token if token in _QUERY_MODES else "forge_choose"
+    return token if token in _WORK_MODES else "build"
+
+
+def _truthy_flag(value: Any) -> bool:
+    if isinstance(value, str):
+        return value.strip().lower() in {"1", "true", "yes", "on"}
+    return bool(value)
 
 
 def _mapping_to_dict(value: Any) -> Dict[str, Any]:
@@ -108,6 +163,21 @@ def _normalize_output(value: Any) -> Dict[str, Any]:
     return {}
 
 
+def _normalize_irb_or_response_interaction(value: Any, **ids: Any) -> Dict[str, Any]:
+    payload = value.to_dict() if hasattr(value, "to_dict") else _mapping_to_dict(value)
+    if not payload:
+        return {}
+    if (
+        payload.get("schema") == "forge_irb_v2"
+        or payload.get("irb_id")
+        or payload.get("irb")
+    ):
+        if isinstance(payload.get("irb"), Mapping):
+            payload = dict(payload["irb"])
+        return normalize_forge_irb_payload(payload, **ids)
+    return normalize_response_interaction_payload(payload, **ids)
+
+
 def _normalize_route_candidates(value: Any) -> list[Dict[str, Any]]:
     if not isinstance(value, list):
         return []
@@ -137,6 +207,12 @@ def _normalize_interaction_state(
     state["selected_tool_ids"] = _dedupe_strings(
         list(state.get("selected_tool_ids") or [])
     )
+    state["selected_file_refs"] = _dedupe_strings(
+        list(state.get("selected_file_refs") or [])
+    )
+    state["selected_program_refs"] = _dedupe_strings(
+        list(state.get("selected_program_refs") or [])
+    )
     selected_agent_ids = _dedupe_strings(list(state.get("selected_agent_ids") or []))
     if selected_agent_ids:
         state["selected_agent_ids"] = selected_agent_ids
@@ -155,6 +231,11 @@ def _normalize_interaction_state(
     state["response_detail"] = (
         _optional_text(state.get("response_detail")) or "balanced"
     )
+    state["taskation_mode"] = _normalize_taskation_mode(state.get("taskation_mode"))
+    state["work_mode"] = _normalize_work_mode(
+        state.get("work_mode") or state.get("agent_mode")
+    )
+    state["agent_mode"] = state["work_mode"]
     state["refinement_focus"] = str(state.get("refinement_focus", "") or "")
     state["preserve_inferred_defaults"] = bool(
         state.get("preserve_inferred_defaults", True)
@@ -267,12 +348,14 @@ class AgentService:
     def __init__(
         self,
         *,
-        runtime_provider: Callable[[], Any] | None = None,
+        runtime_provider: Callable[..., Any] | None = None,
         turn_kernel: TurnKernel | None = None,
         proposal_manager: ProposalManager | None = None,
         task_graph_service: TaskGraphService | None = None,
         presentation_composer: PresentationComposer | None = None,
         turn_orchestrator: TurnOrchestrator | None = None,
+        multi_agent_service: MultiAgentRunService | None = None,
+        super_multi_agent_service: SuperMultiAgentRunService | None = None,
     ) -> None:
         self._runtime_provider = runtime_provider or get_runtime
         self._turn_kernel = turn_kernel
@@ -280,12 +363,35 @@ class AgentService:
         self._task_graph_service = task_graph_service
         self._presentation_composer = presentation_composer or PresentationComposer()
         self._turn_orchestrator = turn_orchestrator
+        self._multi_agent_service = multi_agent_service or MultiAgentRunService()
+        self._super_multi_agent_service = (
+            super_multi_agent_service or SuperMultiAgentRunService()
+        )
+        self._external_turn_kernel = turn_kernel is not None
+        self._external_proposal_manager = proposal_manager is not None
+        self._external_task_graph_service = task_graph_service is not None
+        self._external_turn_orchestrator = turn_orchestrator is not None
 
-    def _runtime(self) -> Any:
+    def _runtime(
+        self,
+        *,
+        user_id: Any = None,
+        project_id: Any = None,
+    ) -> Any:
+        user_token = _optional_text(user_id) or None
+        project_token = _optional_text(project_id) or None
+        if user_token or project_token:
+            try:
+                return self._runtime_provider(
+                    user_id=user_token,
+                    project_id=project_token,
+                )
+            except TypeError:
+                pass
         return self._runtime_provider()
 
     def _turn_kernel_for_runtime(self, runtime: Any) -> TurnKernel:
-        if self._turn_kernel is not None:
+        if self._external_turn_kernel and self._turn_kernel is not None:
             return self._turn_kernel
         existing = getattr(runtime, "turn_kernel", None)
         if existing is None:
@@ -294,11 +400,10 @@ class AgentService:
                 runtime.turn_kernel = existing
             except Exception:
                 pass
-        self._turn_kernel = existing
         return existing
 
     def _proposal_manager_for_runtime(self, runtime: Any) -> ProposalManager:
-        if self._proposal_manager is not None:
+        if self._external_proposal_manager and self._proposal_manager is not None:
             return self._proposal_manager
         existing = getattr(runtime, "proposal_manager", None)
         if existing is None:
@@ -309,11 +414,10 @@ class AgentService:
                 runtime.proposal_manager = existing
             except Exception:
                 pass
-        self._proposal_manager = existing
         return existing
 
     def _task_graph_service_for_runtime(self, runtime: Any) -> TaskGraphService:
-        if self._task_graph_service is not None:
+        if self._external_task_graph_service and self._task_graph_service is not None:
             return self._task_graph_service
         existing = getattr(runtime, "task_graph_service", None)
         if existing is None:
@@ -324,7 +428,6 @@ class AgentService:
                 runtime.task_graph_service = existing
             except Exception:
                 pass
-        self._task_graph_service = existing
         return existing
 
     def _bind_runtime_spine(self, runtime: Any) -> None:
@@ -366,7 +469,7 @@ class AgentService:
 
     def _turn_orchestrator_for_runtime(self, runtime: Any) -> TurnOrchestrator:
         self._bind_runtime_spine(runtime)
-        if self._turn_orchestrator is not None:
+        if self._external_turn_orchestrator and self._turn_orchestrator is not None:
             return self._turn_orchestrator
         existing = getattr(runtime, "turn_orchestrator", None)
         if existing is None:
@@ -377,12 +480,12 @@ class AgentService:
                 presentation_composer=self._presentation_composer,
                 agent_context_builder=self._agent_context_from_payload,
                 response_interaction_builder=self._build_response_interaction,
+                multi_agent_runner=self._run_multi_agent_turn,
             )
             try:
                 runtime.turn_orchestrator = existing
             except Exception:
                 pass
-        self._turn_orchestrator = existing
         return existing
 
     def _work_item_context_store(
@@ -426,6 +529,10 @@ class AgentService:
         context_payload = dict(payload or {})
         context_payload["session_id"] = session_id
         context_payload["turn_id"] = turn_id
+        session_overrides = _mapping_to_dict(context_payload.get("session_overrides"))
+        captured_turn_context = _mapping_to_dict(
+            context_payload.get("captured_turn_context")
+        )
         agent_context = AgentContext.from_legacy(**context_payload)
         setattr(
             agent_context,
@@ -439,32 +546,61 @@ class AgentService:
         )
         setattr(
             agent_context,
-            "execution_mode",
-            _normalize_execution_mode(
-                context_payload.get("execution_mode")
-                or _mapping_to_dict(context_payload.get("session_overrides")).get(
-                    "execution_mode"
-                )
-            ),
+            "selected_file_refs",
+            _dedupe_strings(list(context_payload.get("selected_file_refs") or [])),
         )
         setattr(
             agent_context,
-            "query_mode",
-            _normalize_query_mode(
-                context_payload.get("query_mode")
-                or _mapping_to_dict(context_payload.get("session_overrides")).get(
-                    "query_mode"
-                )
+            "selected_program_refs",
+            _dedupe_strings(list(context_payload.get("selected_program_refs") or [])),
+        )
+        capability_selection = _normalize_capability_selection(
+            _first_present(
+                context_payload.get("capability_selection"),
+                session_overrides.get("capability_selection"),
+                captured_turn_context.get("capability_selection"),
+            ),
+            legacy_execution_mode=(
+                context_payload.get("execution_mode")
+                or session_overrides.get("execution_mode")
+                or captured_turn_context.get("execution_mode")
             ),
         )
+        control_policy = _normalize_control_policy(
+            context_payload.get("control_policy")
+            or session_overrides.get("control_policy")
+            or context_payload.get("query_mode")
+            or session_overrides.get("query_mode")
+        )
+        continuation_mode = _normalize_continuation_mode(
+            context_payload.get("continuation_mode")
+            or session_overrides.get("continuation_mode")
+        )
+        setattr(agent_context, "capability_selection", list(capability_selection))
+        setattr(
+            agent_context,
+            "execution_mode",
+            capability_selection_to_execution_mode(capability_selection),
+        )
+        setattr(agent_context, "control_policy", control_policy)
+        setattr(agent_context, "query_mode", control_policy_to_query_mode(control_policy))
+        setattr(agent_context, "continuation_mode", continuation_mode)
+        work_mode = _normalize_work_mode(
+            context_payload.get("work_mode")
+            or context_payload.get("agent_mode")
+            or session_overrides.get("work_mode")
+            or session_overrides.get("agent_mode")
+            or captured_turn_context.get("work_mode")
+            or captured_turn_context.get("agent_mode")
+        )
+        setattr(agent_context, "work_mode", work_mode)
+        setattr(agent_context, "agent_mode", work_mode)
         setattr(
             agent_context,
             "memory_scope",
             normalize_memory_scope(
                 context_payload.get("memory_scope")
-                or _mapping_to_dict(context_payload.get("session_overrides")).get(
-                    "memory_scope"
-                )
+                or session_overrides.get("memory_scope")
             ),
         )
         setattr(
@@ -472,10 +608,21 @@ class AgentService:
             "access_scope",
             normalize_access_scope(
                 context_payload.get("access_scope")
-                or _mapping_to_dict(context_payload.get("session_overrides")).get(
-                    "access_scope"
-                )
+                or session_overrides.get("access_scope")
             ),
+        )
+        setattr(
+            agent_context,
+            "taskation_mode",
+            _normalize_taskation_mode(
+                context_payload.get("taskation_mode")
+                or session_overrides.get("taskation_mode")
+            ),
+        )
+        setattr(
+            agent_context,
+            "captured_turn_context",
+            captured_turn_context,
         )
         setattr(
             agent_context,
@@ -628,6 +775,90 @@ class AgentService:
             )
             for agent_id in _dedupe_strings(selected_agent_ids)
         ]
+
+    def _build_taskation_options(self, *, selected_mode: str) -> list[InteractionOption]:
+        labels = {
+            "single_agent": "Single Agent",
+            "multi_agent": "Multi Agent",
+            "super_multi_agent": "Super Multi Agent",
+        }
+        descriptions = {
+            "single_agent": "One owner agent directly owns the work.",
+            "multi_agent": "One owner can dynamically allocate child agents.",
+            "super_multi_agent": "Recursive governed ownership with command-governed sub-owners.",
+        }
+        return [
+            InteractionOption(
+                option_id=mode,
+                label=labels[mode],
+                value=mode,
+                description=descriptions[mode],
+                selected=mode == selected_mode,
+                disabled=False,
+            )
+            for mode in ("single_agent", "multi_agent", "super_multi_agent")
+        ]
+
+    def _has_verification_tools(self, runtime: Any) -> bool:
+        schema_getter = getattr(getattr(runtime, "tool_manager", None), "get_tool_schemas", None)
+        if not callable(schema_getter):
+            return False
+        try:
+            rows = schema_getter() or []
+        except Exception:
+            return False
+        if not isinstance(rows, list):
+            return False
+        verification_markers = ("verify", "validate", "test", "check", "lint")
+        for item in rows:
+            if not isinstance(item, Mapping):
+                continue
+            haystack = " ".join(
+                [
+                    str(item.get("name", "") or ""),
+                    str(item.get("description", "") or ""),
+                    str(_mapping_to_dict(item.get("metadata")).get("category", "") or ""),
+                ]
+            ).lower()
+            if any(marker in haystack for marker in verification_markers):
+                return True
+        return False
+
+    def _continuation_actions(self, *, include_verify: bool) -> list[InteractionAction]:
+        actions = [
+            InteractionAction(
+                action_id="action.continue",
+                label="Continue",
+                action_type="continue_with_selection",
+                prompt="Continue current work.",
+                state_patch={"next_move": "continue"},
+            ),
+            InteractionAction(
+                action_id="action.refine",
+                label="Refine",
+                action_type="continue_with_selection",
+                prompt="Refine the current result using the captured context.",
+                state_patch={"next_move": "refine"},
+            ),
+            InteractionAction(
+                action_id="action.change_taskation",
+                label="Change Agent Type",
+                action_type="continue_with_selection",
+                prompt="Continue with the selected agent type.",
+                state_patch={"next_move": "continue"},
+            ),
+        ]
+        if include_verify:
+            actions.append(
+                InteractionAction(
+                    action_id="action.verify",
+                    label="Verify",
+                    action_type="continue_with_selection",
+                    prompt="Verify the current result with available verification tools.",
+                    state_patch={"next_move": "verify"},
+                )
+            )
+        return actions
 
     def _first_allowed_route_id(
         self,
@@ -811,7 +1042,240 @@ class AgentService:
             ],
         )
 
+    def _irb_action(
+        self,
+        action_id: str,
+        label: str,
+        action_type: str,
+        *,
+        primary: bool = False,
+        disabled: bool = False,
+        state_patch: Dict[str, Any] | None = None,
+        metadata: Dict[str, Any] | None = None,
+    ) -> Dict[str, Any]:
+        return {
+            "action_id": action_id,
+            "action_type": action_type,
+            "label": label,
+            "primary": bool(primary),
+            "disabled": bool(disabled),
+            "state_patch": normalize_forge_irb_state(state_patch or {}),
+            "metadata": dict(metadata or {}),
+        }
+
+    def _build_irb_configuration_block(
+        self,
+        state: Mapping[str, Any],
+    ) -> Dict[str, Any]:
+        configuration = _mapping_to_dict(state.get("configuration"))
+        return {
+            "block_id": "steer.configuration",
+            "block_type": "configuration",
+            "label": "Continuation Settings",
+            "description": "Choose how Forge should continue.",
+            "state_key": "configuration",
+            "fields": [
+                {
+                    "field_id": "next_move",
+                    "label": "Next move",
+                    "field_type": "choice",
+                    "value": _optional_text(configuration.get("next_move"))
+                    or "continue",
+                    "recommendation": "continue",
+                    "options": [
+                        {
+                            "option_id": "continue",
+                            "label": "Continue",
+                            "value": "continue",
+                        },
+                        {"option_id": "refine", "label": "Refine", "value": "refine"},
+                        {
+                            "option_id": "explain",
+                            "label": "Explain",
+                            "value": "explain",
+                        },
+                    ],
+                },
+                {
+                    "field_id": "response_detail",
+                    "label": "Response detail",
+                    "field_type": "choice",
+                    "value": _optional_text(configuration.get("response_detail"))
+                    or "balanced",
+                    "recommendation": "balanced",
+                    "options": [
+                        {"option_id": "brief", "label": "Brief", "value": "brief"},
+                        {
+                            "option_id": "balanced",
+                            "label": "Balanced",
+                            "value": "balanced",
+                        },
+                        {"option_id": "deep", "label": "Deep", "value": "deep"},
+                    ],
+                },
+                {
+                    "field_id": "refinement_focus",
+                    "label": "Refinement focus",
+                    "field_type": "string",
+                    "value": str(configuration.get("refinement_focus", "") or ""),
+                    "placeholder": "Optional focus",
+                },
+            ],
+        }
+
+    def _build_irb_tool_approval_block(
+        self,
+        *,
+        tool_options: Sequence[Mapping[str, Any]],
+        governance_requirement: Mapping[str, Any],
+    ) -> Dict[str, Any]:
+        reason = _optional_text(governance_requirement.get("reason")) or "policy"
+        tools = []
+        destructive = bool(governance_requirement.get("destructive", False))
+        external = bool(governance_requirement.get("external", False))
+        for item in tool_options:
+            tool_id = _optional_text(item.get("option_id") or item.get("value"))
+            if not tool_id:
+                continue
+            risk = "destructive" if destructive else "high" if external else "medium"
+            tools.append(
+                {
+                    "tool_id": tool_id,
+                    "label": str(item.get("label", "") or tool_id),
+                    "risk": risk,
+                    "reason": str(item.get("description", "") or reason),
+                    "args_preview": {},
+                    "required": True,
+                    "status": "pending",
+                }
+            )
+        return {
+            "block_id": "approval.tools",
+            "block_type": "tool_approval",
+            "label": "Tools Require Approval",
+            "description": "Approve the tools Forge can use before it continues.",
+            "approval_id": "approval.tools",
+            "tools": tools,
+            "policy": {
+                "policy_id": "confirmation_policy",
+                "mode": "required",
+                "reason": reason,
+            },
+            "allow_partial_approval": False,
+            "metadata": {"variant": "tool_approval"},
+        }
+
+    def _build_irb_resources(
+        self,
+        *,
+        project_id: str,
+        selected_file_refs: Sequence[Any],
+        selected_tool_ids: Sequence[Any],
+        selected_runnable_file_refs: Sequence[Any],
+    ) -> list[Dict[str, Any]]:
+        resources: list[Dict[str, Any]] = []
+        for file_ref in _dedupe_strings(selected_file_refs):
+            resources.append(
+                {
+                    "resource_id": f"file.{file_ref}",
+                    "kind": "file",
+                    "project_id": project_id,
+                    "label": file_ref.rsplit("/", 1)[-1] or file_ref,
+                    "subtitle": file_ref,
+                    "status": "available",
+                    "open": {
+                        "target": "panel",
+                        "panel": "files",
+                        "file_id": file_ref,
+                    },
+                    "file": {
+                        "file_id": file_ref,
+                        "title": file_ref.rsplit("/", 1)[-1] or file_ref,
+                        "location": file_ref,
+                        "media_type": "application/octet-stream",
+                        "preview_kind": "unknown",
+                        "editable": False,
+                        "content_available": True,
+                    },
+                }
+            )
+        for tool_id in _dedupe_strings(selected_tool_ids):
+            resources.append(
+                {
+                    "resource_id": f"tool.{tool_id}",
+                    "kind": "tool",
+                    "project_id": project_id,
+                    "label": tool_id,
+                    "status": "available",
+                    "open": {
+                        "target": "panel",
+                        "panel": "tools",
+                        "tool_id": tool_id,
+                    },
+                    "tool": {
+                        "tool_id": tool_id,
+                        "name": tool_id,
+                        "enabled": True,
+                        "configurable": False,
+                        "user_manageable": "details_only",
+                    },
+                }
+            )
+        for runnable_ref in _dedupe_strings(selected_runnable_file_refs):
+            resources.append(
+                {
+                    "resource_id": f"runnable_file.{runnable_ref}",
+                    "kind": "runnable_file",
+                    "project_id": project_id,
+                    "label": runnable_ref.rsplit("/", 1)[-1] or runnable_ref,
+                    "subtitle": runnable_ref,
+                    "status": "available",
+                    "open": {
+                        "target": "panel",
+                        "panel": "programs",
+                        "runnable_file_id": runnable_ref,
+                    },
+                    "runnable_file": {
+                        "runnable_file_id": runnable_ref,
+                        "file_id": runnable_ref,
+                        "title": runnable_ref.rsplit("/", 1)[-1] or runnable_ref,
+                        "location": runnable_ref,
+                        "extension": "",
+                        "runner": "python",
+                        "governed": True,
+                        "source_editable": True,
+                        "run_route": f"/api/runtime/runnable-files/{runnable_ref}/run",
+                    },
+                }
+            )
+        return resources
+
     def _build_response_interaction(
+        self,
+        *,
+        runtime: Any,
+        session_id: str,
+        turn_id: str,
+        work_item_id: str | None,
+        work_item_ref: str | None,
+        raw_output: Dict[str, Any],
+        raw_steps: Any,
+        current_state: Dict[str, Any] | None = None,
+        existing_canvas: Dict[str, Any] | None = None,
+    ) -> Dict[str, Any]:
+        return self._build_forge_irb(
+            runtime=runtime,
+            session_id=session_id,
+            turn_id=turn_id,
+            work_item_id=work_item_id,
+            work_item_ref=work_item_ref,
+            raw_output=raw_output,
+            raw_steps=raw_steps,
+            current_state=current_state,
+            existing_canvas=existing_canvas,
+        )
+
+    def _build_forge_irb(
         self,
         *,
         runtime: Any,
@@ -833,22 +1297,72 @@ class AgentService:
         governance_requirement = _mapping_to_dict(
             raw_output.get("governance_requirement")
         )
-        existing_canvas_payload = normalize_response_interaction_payload(
+        annotation = _mapping_to_dict(raw_output.get("annotation"))
+        protocol_failure = _mapping_to_dict(
+            raw_output.get("protocol_failure") or annotation.get("protocol_failure")
+        )
+        project_id = _optional_text(raw_output.get("project_id"))
+        existing_canvas_payload = _normalize_irb_or_response_interaction(
             existing_canvas,
+            project_id=project_id,
             session_id=session_id,
             turn_id=turn_id,
             work_item_id=work_item_id,
             work_item_ref=work_item_ref,
         )
         existing_metadata = _mapping_to_dict(existing_canvas_payload.get("metadata"))
-        query_mode = _normalize_query_mode(
-            raw_output.get("query_mode") or existing_metadata.get("query_mode")
+        captured_turn_context = _mapping_to_dict(
+            raw_output.get("captured_turn_context")
+            or existing_metadata.get("captured_turn_context")
+        )
+        control_policy = _normalize_control_policy(
+            raw_output.get("control_policy")
+            or captured_turn_context.get("control_policy")
+            or existing_metadata.get("control_policy")
+            or raw_output.get("query_mode")
+            or existing_metadata.get("query_mode")
+        )
+        query_mode = control_policy_to_query_mode(control_policy)
+        capability_selection = _normalize_capability_selection(
+            _first_present(
+                raw_output.get("capability_selection"),
+                captured_turn_context.get("capability_selection"),
+                existing_metadata.get("capability_selection"),
+            ),
+            legacy_execution_mode=(
+                raw_output.get("execution_mode")
+                or captured_turn_context.get("execution_mode")
+                or existing_metadata.get("execution_mode")
+            ),
+        )
+        continuation_mode = _normalize_continuation_mode(
+            raw_output.get("continuation_mode")
+            or captured_turn_context.get("continuation_mode")
+            or existing_metadata.get("continuation_mode")
         )
         memory_scope = normalize_memory_scope(
             raw_output.get("memory_scope") or existing_metadata.get("memory_scope")
         )
         access_scope = normalize_access_scope(
             raw_output.get("access_scope") or existing_metadata.get("access_scope")
+        )
+        work_mode = _normalize_work_mode(
+            raw_output.get("work_mode")
+            or raw_output.get("agent_mode")
+            or captured_turn_context.get("work_mode")
+            or captured_turn_context.get("agent_mode")
+            or existing_metadata.get("work_mode")
+            or existing_metadata.get("agent_mode")
+        )
+        selected_model_token = _optional_text(
+            raw_output.get("selected_model_token")
+            or captured_turn_context.get("selected_model_token")
+            or existing_metadata.get("selected_model_token")
+        )
+        nonstop_run_id = _optional_text(
+            raw_output.get("nonstop_run_id")
+            or captured_turn_context.get("nonstop_run_id")
+            or existing_metadata.get("nonstop_run_id")
         )
         requires_approval = bool(
             governance_requirement.get("requires_proposal", False)
@@ -857,8 +1371,26 @@ class AgentService:
         saved_view_refs, viewport_preview_refs = _extract_saved_view_refs(raw_steps)
         has_workspace_preview = bool(saved_view_refs or viewport_preview_refs)
 
-        base_state = _extract_work_item_state(existing_canvas)
-        base_state.update(_mapping_to_dict(current_state))
+        base_state = normalize_forge_irb_state(
+            _mapping_to_dict(existing_canvas_payload.get("state"))
+        )
+        base_state = merge_forge_irb_state(base_state, _mapping_to_dict(current_state))
+        if selected_model_token:
+            base_state["selected_model_token"] = selected_model_token
+        for state_key in ("selected_file_refs", "selected_program_refs"):
+            captured_values = _dedupe_strings(
+                list(
+                    raw_output.get(state_key)
+                    or captured_turn_context.get(state_key)
+                    or []
+                )
+            )
+            if captured_values and not list(base_state.get(state_key) or []):
+                base_state[state_key] = captured_values
+        if not list(base_state.get("selected_runnable_file_refs") or []):
+            base_state["selected_runnable_file_refs"] = list(
+                base_state.get("selected_program_refs") or []
+            )
         if requires_approval and not list(base_state.get("selected_tool_ids") or []):
             inferred_tool_ids = _dedupe_strings(
                 [
@@ -868,23 +1400,24 @@ class AgentService:
             )
             if inferred_tool_ids:
                 base_state["selected_tool_ids"] = inferred_tool_ids
-        if requires_approval and not list(base_state.get("selected_agent_ids") or []):
-            inferred_agent_ids = _dedupe_strings(
-                [
-                    *list(proposal_selection.get("proposed_agent_ids") or []),
-                    *list(execution_scope.get("allowed_agent_ids") or []),
-                ]
-            )
-            if inferred_agent_ids:
-                base_state["selected_agent_ids"] = inferred_agent_ids
-        base_state = _normalize_interaction_state(base_state)
-        selected_route_id = _optional_text(base_state.get("selected_route_id"))
+        base_state = normalize_forge_irb_state(base_state)
+        configuration = _mapping_to_dict(base_state.get("configuration"))
+        choices = _mapping_to_dict(base_state.get("choices"))
+        selected_route_id = _optional_text(
+            configuration.get("selected_route_id") or choices.get("selected_route_id")
+        )
         if not selected_route_id:
             selected_route_id = self._first_allowed_route_id(route_candidates)
             if selected_route_id:
-                base_state["selected_route_id"] = selected_route_id
-                base_state = _normalize_interaction_state(base_state)
-        blocks: list[InteractionBlock] = []
+                choices["selected_route_id"] = selected_route_id
+                configuration["selected_route_id"] = selected_route_id
+        configuration.setdefault("next_move", "continue")
+        configuration.setdefault("response_detail", "balanced")
+        configuration.setdefault("refinement_focus", "")
+        configuration.setdefault("preserve_inferred_defaults", True)
+        base_state["choices"] = choices
+        base_state["configuration"] = configuration
+        base_state = normalize_forge_irb_state(base_state)
         route_options = self._build_route_options(
             route_candidates,
             selected_route_id=selected_route_id,
@@ -905,49 +1438,184 @@ class AgentService:
                 ),
             ]
         )
-        relevant_agent_ids = _dedupe_strings(
-            [
-                *list(base_state.get("selected_agent_ids") or []),
-                *(
-                    list(proposal_selection.get("proposed_agent_ids") or [])
-                    if requires_approval
-                    else []
-                ),
-                *(
-                    list(execution_scope.get("allowed_agent_ids") or [])
-                    if requires_approval
-                    else []
-                ),
-            ]
-        )
         recommended_state: Dict[str, Any] = {}
-        if selected_route_id and (manual_preflight or meaningful_route_choice):
-            recommended_state["selected_route_id"] = selected_route_id
+        recommended_state["configuration"] = {
+            "next_move": "continue",
+            "response_detail": "balanced",
+            "refinement_focus": "",
+            "preserve_inferred_defaults": True,
+            **(
+                {"selected_route_id": selected_route_id}
+                if selected_route_id and (manual_preflight or meaningful_route_choice)
+                else {}
+            ),
+        }
+        recommended_state["choices"] = (
+            {"selected_route_id": selected_route_id}
+            if selected_route_id and (manual_preflight or meaningful_route_choice)
+            else {}
+        )
         if relevant_tool_ids:
             recommended_state["selected_tool_ids"] = list(relevant_tool_ids)
-        if relevant_agent_ids:
-            recommended_state["selected_agent_ids"] = list(relevant_agent_ids)
-        interaction_state = _normalize_interaction_state(
-            {
-                **base_state,
-                **recommended_state,
-            }
+        recommended_state["selected_file_refs"] = list(
+            base_state.get("selected_file_refs") or []
         )
+        recommended_state["selected_runnable_file_refs"] = list(
+            base_state.get("selected_runnable_file_refs") or []
+        )
+        if selected_model_token:
+            recommended_state["selected_model_token"] = selected_model_token
+        recommended_state = normalize_forge_irb_state(recommended_state)
+        interaction_state = (
+            fill_forge_irb_recommendations(base_state, recommended_state)
+            if query_mode == "forge_choose"
+            else normalize_forge_irb_state(base_state)
+        )
+        if protocol_failure:
+            failure_tool_ids = _dedupe_strings(
+                list(protocol_failure.get("selected_tool_ids") or [])
+                or list(interaction_state.get("selected_tool_ids") or [])
+            )
+            if failure_tool_ids:
+                interaction_state["selected_tool_ids"] = list(failure_tool_ids)
+                recommended_state["selected_tool_ids"] = list(failure_tool_ids)
+            resources = self._build_irb_resources(
+                project_id=project_id,
+                selected_file_refs=list(interaction_state.get("selected_file_refs") or []),
+                selected_tool_ids=failure_tool_ids,
+                selected_runnable_file_refs=list(
+                    interaction_state.get("selected_runnable_file_refs") or []
+                ),
+            )
+            recovery_message = (
+                _optional_text(protocol_failure.get("message"))
+                or "Forge stopped an invalid tool protocol response."
+            )
+            blocks = [
+                {
+                    "block_id": "protocol.recovery",
+                    "block_type": "text",
+                    "label": "Recovery",
+                    "description": recovery_message,
+                    "text": recovery_message,
+                    "tone": "warning",
+                    "metadata": {
+                        "variant": "protocol_recovery",
+                        "protocol_failure": dict(protocol_failure),
+                    },
+                }
+            ]
+            if resources:
+                blocks.append(
+                    {
+                        "block_id": "resources.protocol_recovery",
+                        "block_type": "resource",
+                        "label": "Resources",
+                        "description": "Tools and resources connected to this failed attempt.",
+                        "resource_ids": [item["resource_id"] for item in resources],
+                        "display": "chips",
+                        "allowed_kinds": ["file", "tool", "runnable_file"],
+                    }
+                )
+            actions = [
+                self._irb_action(
+                    "action.retry_text",
+                    "Retry as text",
+                    "retry",
+                    primary=True,
+                    state_patch={"configuration": {"next_move": "retry_as_text"}},
+                    metadata={
+                        "prompt": (
+                            "Retry the last request as a normal text answer. "
+                            "Do not use workspace tools for this retry unless the user "
+                            "explicitly asks for tool execution again."
+                        ),
+                        "selected_tool_ids": [],
+                    },
+                ),
+                self._irb_action(
+                    "action.retry_tools",
+                    "Retry with tools",
+                    "retry",
+                    disabled=not bool(failure_tool_ids),
+                    state_patch={"configuration": {"next_move": "retry_with_tools"}},
+                    metadata={
+                        "prompt": (
+                            "Retry the last request and execute the required workspace "
+                            "tools. Return valid tool calls when tools are required."
+                        ),
+                        "selected_tool_ids": list(failure_tool_ids),
+                    },
+                ),
+                self._irb_action(
+                    "action.adjust_options",
+                    "Adjust options",
+                    "configure",
+                    state_patch={
+                        "configuration": {"next_move": "change_model_or_options"}
+                    },
+                ),
+            ]
+            canvas = {
+                "schema": "forge_irb_v2",
+                "irb_id": (
+                    _optional_text(existing_canvas_payload.get("irb_id"))
+                    or f"irb.{work_item_id or turn_id}"
+                ),
+                "project_id": project_id,
+                "session_id": session_id,
+                "turn_id": turn_id,
+                "work_item_id": work_item_id,
+                "work_item_ref": _optional_text(work_item_ref) or None,
+                "mode": control_policy,
+                "status": "blocked",
+                "title": "Retry Or Recover",
+                "summary": "Forge stopped before exposing invalid tool-control output.",
+                "blocks": blocks,
+                "actions": actions,
+                "state": normalize_forge_irb_state(interaction_state),
+                "recommended_state": normalize_forge_irb_state(recommended_state),
+                "resources": resources,
+                "continuity": {
+                    "session_id": session_id,
+                    "turn_id": turn_id,
+                    "work_item_id": work_item_id,
+                    "work_item_ref": _optional_text(work_item_ref) or None,
+                },
+                "metadata": {
+                    "interaction_phase": "protocol_recovery",
+                    "query_mode": query_mode,
+                    "control_policy": control_policy,
+                    "capability_selection": list(capability_selection),
+                    "continuation_mode": continuation_mode,
+                    "work_mode": work_mode,
+                    "memory_scope": memory_scope,
+                    "access_scope": access_scope,
+                    "selected_model_token": selected_model_token or None,
+                    "captured_turn_context": captured_turn_context,
+                    "protocol_failure": dict(protocol_failure),
+                    "created_at": datetime.now(timezone.utc)
+                    .replace(microsecond=0)
+                    .isoformat(),
+                },
+            }
+            return normalize_forge_irb_payload(
+                canvas,
+                project_id=project_id,
+                session_id=session_id,
+                turn_id=turn_id,
+                work_item_id=work_item_id,
+                work_item_ref=work_item_ref,
+            )
         auto_submit_recommendations = bool(
             raw_output.get("auto_submit_recommendations", False)
         )
-        interaction_phase = "continuation"
-        if requires_approval or manual_preflight:
-            interaction_phase = "preflight"
-        elif has_workspace_preview:
-            interaction_phase = "post_execution"
         user_choose_interaction = (
             query_mode == "user_choose"
             and not existing_canvas_payload
             and (
                 meaningful_route_choice
                 or bool(relevant_tool_ids)
-                or bool(relevant_agent_ids)
             )
         )
         preview_fallback = (
@@ -955,15 +1623,24 @@ class AgentService:
             and not existing_canvas_payload
             and not route_candidates
             and not relevant_tool_ids
-            and not relevant_agent_ids
         )
         if auto_submit_recommendations and not requires_approval:
             preview_fallback = bool(has_workspace_preview)
+        forge_choose_continuation = (
+            query_mode == "forge_choose"
+            and (
+                meaningful_route_choice
+                or bool(relevant_tool_ids)
+                or bool(base_state.get("selected_file_refs") or [])
+                or bool(base_state.get("selected_runnable_file_refs") or [])
+            )
+        )
         if (
             not requires_approval
             and not manual_preflight
             and not user_choose_interaction
             and not preview_fallback
+            and not forge_choose_continuation
         ):
             return {}
 
@@ -971,164 +1648,252 @@ class AgentService:
             title = self._approval_heading(
                 governance_requirement=governance_requirement,
             )
-            subtitle = "This step needs your sign-off before Forge can continue."
             summary_text = self._approval_summary_text(
                 governance_requirement=governance_requirement,
                 tool_ids=relevant_tool_ids,
-                agent_ids=relevant_agent_ids,
+                agent_ids=[],
             )
         elif manual_preflight:
-            title = "How should Forge handle this?"
-            subtitle = "You're steering this one."
+            title = "Choose How Forge Continues"
             summary_text = self._manual_preflight_summary_text(
                 route_candidates=route_candidates,
             )
         else:
-            title = "Here's where things stand"
-            subtitle = "Take a look at the current workspace state."
+            title = (
+                "Response Resources"
+                if has_workspace_preview
+                else "Forge Continued"
+            )
             summary_text = ""
 
+        blocks: list[Dict[str, Any]] = []
         if summary_text:
             blocks.append(
-                InteractionBlock(
-                    block_id="summary.interaction",
-                    block_type="text_block",
-                    label="Forge's take",
-                    description=summary_text,
-                    metadata={"variant": "interaction_summary"},
-                )
+                {
+                    "block_id": "summary.interaction",
+                    "block_type": "text",
+                    "label": "Summary",
+                    "description": summary_text,
+                    "text": summary_text,
+                    "tone": "warning" if requires_approval else "neutral",
+                    "metadata": {"variant": "interaction_summary"},
+                }
             )
         if route_options and (
             manual_preflight
-            or (meaningful_route_choice and not auto_submit_recommendations)
+            or (meaningful_route_choice and query_mode == "user_choose")
         ):
             blocks.append(
-                InteractionBlock(
-                    block_id="steer.route",
-                    block_type="choice_group",
-                    label="Approach",
-                    description="Pick the approach that works best.",
-                    state_key="selected_route_id",
-                    mode="single",
-                    value=selected_route_id or None,
-                    options=route_options,
-                    metadata={"variant": "route_selector"},
-                )
+                {
+                    "block_id": "steer.route",
+                    "block_type": "choose",
+                    "label": "Approach",
+                    "description": "Pick the approach that works best.",
+                    "state_key": "choices.selected_route_id",
+                    "selection": "single",
+                    "options": [item.to_dict() for item in route_options],
+                    "metadata": {"variant": "route_selector"},
+                }
             )
         tool_options = self._build_tool_options(
             runtime,
             selected_tool_ids=relevant_tool_ids,
         )
-        show_tool_block = bool(tool_options) and (
-            requires_approval
-            or (manual_preflight and bool(base_state.get("selected_tool_ids")))
+        resources = self._build_irb_resources(
+            project_id=project_id,
+            selected_file_refs=list(interaction_state.get("selected_file_refs") or []),
+            selected_tool_ids=relevant_tool_ids,
+            selected_runnable_file_refs=list(
+                interaction_state.get("selected_runnable_file_refs") or []
+            ),
         )
-        if show_tool_block:
+        resource_ids = [item["resource_id"] for item in resources]
+        if resources and not requires_approval:
             blocks.append(
-                InteractionBlock(
-                    block_id="steer.tools",
-                    block_type="tool_approval" if requires_approval else "choice_group",
-                    label="Tools"
-                    if not requires_approval
-                    else "Approve tools for this step",
-                    description=(
-                        "Approve the tools Forge should use for this step."
-                        if requires_approval
-                        else "Choose the tools Forge should keep for this turn."
-                    ),
-                    state_key="selected_tool_ids",
-                    mode="multi",
-                    value=list(relevant_tool_ids),
-                    options=tool_options,
-                    metadata={
-                        "variant": "tool_approval"
-                        if requires_approval
-                        else "tool_selector"
-                    },
-                )
+                {
+                    "block_id": "resources.current",
+                    "block_type": "resource",
+                    "label": "Resources",
+                    "description": "Files, tools, and runnable files connected to this step.",
+                    "resource_ids": resource_ids,
+                    "display": "chips",
+                    "allowed_kinds": ["file", "tool", "runnable_file"],
+                }
             )
-        agent_options = self._build_agent_options(selected_agent_ids=relevant_agent_ids)
-        if agent_options:
+        if requires_approval and tool_options:
             blocks.append(
-                InteractionBlock(
-                    block_id="steer.agents",
-                    block_type="choice_group",
-                    label="Delegated agents",
-                    description="Choose which child agents may participate in this run.",
-                    state_key="selected_agent_ids",
-                    mode="multi",
-                    value=list(relevant_agent_ids),
-                    options=agent_options,
-                    metadata={"variant": "agent_selector"},
+                self._build_irb_tool_approval_block(
+                    tool_options=[item.to_dict() for item in tool_options],
+                    governance_requirement=governance_requirement,
                 )
             )
         if saved_view_refs or viewport_preview_refs:
             blocks.append(
-                InteractionBlock(
-                    block_id="preview.view",
-                    block_type="workspace_preview",
-                    label="Here's where things stand",
-                    description="Take a look at the current workspace state.",
-                    media={
+                {
+                    "block_id": "preview.view",
+                    "block_type": "text",
+                    "label": "Here's where things stand",
+                    "description": "Take a look at the current workspace state.",
+                    "text": "Workspace previews are attached to this response.",
+                    "metadata": {
                         "saved_view_refs": list(saved_view_refs),
                         "viewport_preview_refs": list(viewport_preview_refs),
                     },
-                )
+                }
             )
+        if manual_preflight or (query_mode == "user_choose" and requires_approval):
+            blocks.append(self._build_irb_configuration_block(interaction_state))
 
-        actions = [
-            InteractionAction(
-                action_id="action.proceed_with_recommendations",
-                label="Go with Forge's picks",
-                action_type="submit_with_recommendations",
-            )
-        ]
-        if requires_approval or manual_preflight:
-            actions.append(
-                InteractionAction(
-                    action_id="action.submit_changes",
-                    label="Use my selections",
-                    action_type="continue_with_selection",
+        if requires_approval:
+            actions = [
+                self._irb_action(
+                    "action.approve_tools",
+                    "Approve & continue",
+                    "approve_tools",
+                    primary=True,
+                ),
+                self._irb_action("action.deny_tools", "Deny & stop", "deny_tools"),
+            ]
+        elif manual_preflight or user_choose_interaction:
+            actions = [
+                self._irb_action(
+                    "action.fill_recommendations",
+                    "Fill with Forge recommendations",
+                    "fill_with_recommendations",
+                ),
+                self._irb_action("action.apply_state", "Apply", "apply_state"),
+                self._irb_action(
+                    "action.submit_continue",
+                    "Submit & continue",
+                    "submit_and_continue",
+                    primary=True,
+                ),
+            ]
+        else:
+            actions = [
+                self._irb_action(
+                    "action.continue",
+                    "Continue",
+                    "continue",
+                    state_patch={
+                        "configuration": {"next_move": "continue"},
+                    },
+                    primary=True,
+                ),
+                self._irb_action(
+                    "action.refine",
+                    "Refine",
+                    "submit_and_continue",
+                    state_patch={"configuration": {"next_move": "refine"}},
+                ),
+            ]
+            if self._has_verification_tools(runtime):
+                actions.append(
+                    self._irb_action(
+                        "action.verify",
+                        "Verify",
+                        "submit_and_continue",
+                        state_patch={"configuration": {"next_move": "verify"}},
+                    )
                 )
-            )
 
-        canvas = ResponseInteractionCanvas(
-            canvas_id=(
-                _optional_text(existing_canvas_payload.get("canvas_id"))
-                or f"canvas.{work_item_id or turn_id}"
+        status_token = "blocked" if requires_approval else "waiting"
+        if not requires_approval and not manual_preflight and not user_choose_interaction:
+            status_token = "continued" if query_mode == "forge_choose" else "filled"
+        canvas = {
+            "schema": "forge_irb_v2",
+            "irb_id": (
+                _optional_text(existing_canvas_payload.get("irb_id"))
+                or f"irb.{work_item_id or turn_id}"
             ),
-            session_id=session_id,
-            turn_id=turn_id,
-            work_item_id=work_item_id,
-            work_item_ref=_optional_text(work_item_ref) or None,
-            status=str(raw_output.get("status", "ready") or "ready"),
-            title=title,
-            subtitle=subtitle,
-            blocks=blocks,
-            actions=actions,
-            state=interaction_state,
-            recommended_state=recommended_state,
-            response_bar=ResponseBarView(
-                workspace_state_refs=list(saved_view_refs),
-                workspace_preview_refs=list(viewport_preview_refs),
-                saved_view_refs=list(saved_view_refs),
-                viewport_preview_refs=list(viewport_preview_refs),
+            "project_id": project_id,
+            "session_id": session_id,
+            "turn_id": turn_id,
+            "work_item_id": work_item_id,
+            "work_item_ref": _optional_text(work_item_ref) or None,
+            "mode": control_policy,
+            "status": status_token,
+            "title": title,
+            "summary": (
+                "Forge cannot continue until you approve or deny the tools below."
+                if requires_approval
+                else "Nothing continues until you submit."
+                if status_token == "waiting"
+                else "Filled from recommendations and submitted automatically."
             ),
-            interaction_phase=interaction_phase,
-            metadata={
+            "blocks": blocks,
+            "actions": actions,
+            "state": interaction_state,
+            "recommended_state": recommended_state,
+            "resources": resources,
+            "continuity": {
+                "project_id": project_id,
+                "session_id": session_id,
+                "turn_id": turn_id,
+                "work_item_id": work_item_id,
+                "work_item_ref": _optional_text(work_item_ref) or None,
+                "selected_model_token": selected_model_token or None,
+                "nonstop_run_id": nonstop_run_id or None,
+                "selected_file_refs": list(
+                    interaction_state.get("selected_file_refs") or []
+                ),
+                "selected_tool_ids": list(
+                    interaction_state.get("selected_tool_ids") or []
+                ),
+                "selected_runnable_file_refs": list(
+                    interaction_state.get("selected_runnable_file_refs") or []
+                ),
+                "source_turn_id": turn_id,
+                "source_irb_id": _optional_text(existing_canvas_payload.get("irb_id"))
+                or None,
+                "canvas_source": "turn",
+            },
+            "governance": (
+                {
+                    "requires_approval": True,
+                    "requirement": dict(governance_requirement),
+                    "pending_tool_ids": list(relevant_tool_ids),
+                }
+                if requires_approval
+                else None
+            ),
+            "source": {
+                "kind": "turn",
+                "source_id": turn_id,
+                "metadata": {
+                    "raw_status": str(raw_output.get("status", "") or ""),
+                    "workspace_preview_refs": list(viewport_preview_refs),
+                    "saved_view_refs": list(saved_view_refs),
+                },
+            },
+            "metadata": {
                 "route_candidates": [dict(item) for item in route_candidates],
-                "execution_mode": base_state.get("execution_mode"),
-                "query_mode": query_mode,
+                "capability_selection": list(capability_selection),
+                "work_mode": work_mode,
+                "agent_mode": work_mode,
+                "control_policy": control_policy,
+                "continuation_mode": continuation_mode,
                 "memory_scope": memory_scope,
                 "access_scope": access_scope,
-                "interaction_phase": interaction_phase,
+                "selected_model_token": selected_model_token,
+                "nonstop_run_id": nonstop_run_id or None,
+                "captured_turn_context": dict(captured_turn_context),
+                "interaction_phase": (
+                    "preflight"
+                    if requires_approval or manual_preflight
+                    else "post_execution"
+                    if has_workspace_preview
+                    else "continuation"
+                ),
                 "manual_preflight": manual_preflight,
                 "governance_requirement": dict(governance_requirement),
                 "selection_state": dict(selection_state),
+                "project_id": project_id,
             },
-        )
-        return normalize_response_interaction_payload(
-            canvas.to_dict(),
+        }
+        return normalize_forge_irb_payload(
+            canvas,
+            project_id=project_id,
             session_id=session_id,
             turn_id=turn_id,
             work_item_id=work_item_id,
@@ -1189,6 +1954,129 @@ class AgentService:
             work_item_id=work_item_id,
             work_item_ref=work_item_ref,
         )
+
+    def _apply_state_to_irb(
+        self,
+        irb: Dict[str, Any],
+        *,
+        project_id: str,
+        session_id: str,
+        turn_id: str,
+        work_item_id: str | None,
+        work_item_ref: str | None,
+        state: Dict[str, Any],
+        status: str | None = None,
+        action_id: str | None = None,
+    ) -> Dict[str, Any]:
+        payload = normalize_forge_irb_payload(
+            irb,
+            project_id=project_id,
+            session_id=session_id,
+            turn_id=turn_id,
+            work_item_id=work_item_id,
+            work_item_ref=work_item_ref,
+        )
+        if not payload:
+            return {}
+        payload["state"] = normalize_forge_irb_state(state)
+        if status:
+            payload["status"] = status
+        if action_id:
+            payload["continuity"] = {
+                **_mapping_to_dict(payload.get("continuity")),
+                "action_id": action_id,
+            }
+        payload["updated_at"] = ""
+        return normalize_forge_irb_payload(
+            payload,
+            project_id=project_id,
+            session_id=session_id,
+            turn_id=turn_id,
+            work_item_id=work_item_id,
+            work_item_ref=work_item_ref,
+        )
+
+    def _state_patch_for_irb_action(
+        self,
+        irb: Mapping[str, Any],
+        action_id: str | None,
+    ) -> Dict[str, Any]:
+        action_token = _optional_text(action_id)
+        if not action_token:
+            return {}
+        for action in list(irb.get("actions") or []):
+            action_payload = _mapping_to_dict(action)
+            if _optional_text(action_payload.get("action_id")) != action_token:
+                continue
+            return normalize_forge_irb_state(action_payload.get("state_patch"))
+        return {}
+
+    def _irb_action_prompt(self, irb: Mapping[str, Any], action_id: str | None) -> str:
+        action_token = _optional_text(action_id)
+        if not action_token:
+            return ""
+        for action in list(irb.get("actions") or []):
+            action_payload = _mapping_to_dict(action)
+            if _optional_text(action_payload.get("action_id")) != action_token:
+                continue
+            metadata = _mapping_to_dict(action_payload.get("metadata"))
+            prompt = _optional_text(metadata.get("prompt"))
+            if prompt:
+                return prompt
+        return ""
+
+    def _irb_action_metadata(
+        self, irb: Mapping[str, Any], action_id: str | None
+    ) -> Dict[str, Any]:
+        action_token = _optional_text(action_id)
+        if not action_token:
+            return {}
+        for action in list(irb.get("actions") or []):
+            action_payload = _mapping_to_dict(action)
+            if _optional_text(action_payload.get("action_id")) != action_token:
+                continue
+            return _mapping_to_dict(action_payload.get("metadata"))
+        return {}
+
+    def _legacy_state_from_irb_state(
+        self,
+        state: Mapping[str, Any],
+        *,
+        default_next_move: str | None = None,
+    ) -> Dict[str, Any]:
+        irb_state = normalize_forge_irb_state(state)
+        configuration = _mapping_to_dict(irb_state.get("configuration"))
+        choices = _mapping_to_dict(irb_state.get("choices"))
+        legacy = _normalize_interaction_state(
+            {
+                "selected_tool_ids": list(irb_state.get("selected_tool_ids") or []),
+                "selected_file_refs": list(irb_state.get("selected_file_refs") or []),
+                "selected_program_refs": list(
+                    irb_state.get("selected_runnable_file_refs")
+                    or irb_state.get("selected_program_refs")
+                    or []
+                ),
+                "selected_route_id": _optional_text(
+                    configuration.get("selected_route_id")
+                    or choices.get("selected_route_id")
+                ),
+                "next_move": _optional_text(configuration.get("next_move"))
+                or default_next_move,
+                "response_detail": _optional_text(
+                    configuration.get("response_detail")
+                )
+                or "balanced",
+                "refinement_focus": str(
+                    configuration.get("refinement_focus", "") or ""
+                ),
+                "preserve_inferred_defaults": bool(
+                    configuration.get("preserve_inferred_defaults", True)
+                ),
+                "taskation_mode": "agent",
+            },
+            default_next_move=default_next_move,
+        )
+        return legacy
 
     def _resolve_interaction_target(
         self,
@@ -1307,6 +2195,7 @@ class AgentService:
                 "turn_outcome": {
                     "work_item_id": work_item_id,
                     "work_item_ref": work_item_ref,
+                    "irb": dict(interaction),
                     "response_interaction": dict(interaction),
                 }
             },
@@ -1572,13 +2461,201 @@ class AgentService:
                 "adapter": str(getattr(active_agent, "adapter", definition.adapter)),
             }
 
+    def _run_multi_agent_turn(
+        self,
+        *,
+        runtime: Any,
+        query_text: str,
+        parent_context: Dict[str, Any],
+        turn_id: str,
+        capability_snapshot: Any = None,
+        route_candidates: Any = None,
+        serious_mission: Any = None,
+        action_class: Any = None,
+    ) -> Dict[str, Any]:
+        agent_manager = getattr(runtime, "agent_manager", None)
+        context = {
+            **dict(parent_context or {}),
+            "capability_snapshot": dict(capability_snapshot or {}),
+            "route_candidates": [
+                dict(item)
+                for item in list(route_candidates or [])
+                if isinstance(item, Mapping)
+            ],
+            "serious_mission": _mapping_to_dict(serious_mission),
+            "action_class": str(action_class or ""),
+        }
+
+        def child_runner(child_query: str, child_context: Dict[str, Any]) -> Dict[str, Any]:
+            return self.query(child_query, child_context)
+
+        if _normalize_taskation_mode(context.get("taskation_mode")) == "super_multi_agent":
+            planner = getattr(agent_manager, "plan_super_multi_agent_commands", None)
+            synthesizer = getattr(
+                agent_manager,
+                "synthesize_super_multi_agent_results",
+                None,
+            )
+            return self._super_multi_agent_service.run(
+                user_id=_optional_text(context.get("user_id")) or "anonymous",
+                objective=query_text,
+                parent_context=context,
+                turn_id=turn_id,
+                child_query_runner=child_runner,
+                owner_planner=planner if callable(planner) else None,
+                owner_synthesizer=synthesizer if callable(synthesizer) else None,
+            )
+
+        allocator = getattr(agent_manager, "plan_multi_agent_children", None)
+        synthesizer = getattr(agent_manager, "synthesize_multi_agent_results", None)
+        return self._multi_agent_service.run(
+            user_id=_optional_text(context.get("user_id")) or "anonymous",
+            objective=query_text,
+            parent_context=context,
+            turn_id=turn_id,
+            child_query_runner=child_runner,
+            owner_allocator=allocator if callable(allocator) else None,
+            owner_synthesizer=synthesizer if callable(synthesizer) else None,
+        )
+
     def query(self, text: str, context: Dict[str, Any] | None = None) -> Dict[str, Any]:
-        runtime = self._runtime()
-        orchestrator = self._turn_orchestrator_for_runtime(runtime)
         enriched_context = enrich_query_context_with_attachment_parts(context)
-        return orchestrator.orchestrate_query(
+        runtime = self._runtime(
+            user_id=enriched_context.get("user_id"),
+            project_id=enriched_context.get("project_id"),
+        )
+        orchestrator = self._turn_orchestrator_for_runtime(runtime)
+        payload = orchestrator.orchestrate_query(
             text, runtime=runtime, context=enriched_context
         )
+        self._persist_session_exchange_for_memory(
+            runtime=runtime,
+            text=text,
+            context=enriched_context,
+            payload=payload,
+        )
+        self._extract_turn_memory_after_query(
+            runtime=runtime,
+            text=text,
+            context=enriched_context,
+            payload=payload,
+        )
+        return payload
+
+    def _persist_session_exchange_for_memory(
+        self,
+        *,
+        runtime: Any,
+        text: str,
+        context: Dict[str, Any],
+        payload: Dict[str, Any],
+    ) -> None:
+        if not _truthy_flag(context.get("persist_session_exchange")):
+            return
+        service = getattr(runtime, "memory_service", None)
+        persistence = getattr(service, "persistence", None)
+        if persistence is None:
+            return
+        user_id = _optional_text(context.get("user_id"))
+        project_id = _optional_text(context.get("project_id"))
+        session_id = _optional_text(context.get("session_id"))
+        if not (user_id and project_id and session_id):
+            return
+        ensure_conversation = getattr(persistence, "ensure_conversation", None)
+        append_messages = getattr(persistence, "append_conversation_messages", None)
+        if not callable(ensure_conversation) or not callable(append_messages):
+            return
+        try:
+            conversation = ensure_conversation(
+                user_id,
+                project_id,
+                session_id,
+                messages=[],
+            )
+            existing_ids = {
+                _optional_text(message.get("id"))
+                for message in list(conversation.get("messages") or [])
+                if isinstance(message, dict)
+            }
+            turn_id = _optional_text(payload.get("turn_id")) or f"turn.{uuid4().hex[:12]}"
+            response_text = _optional_text(payload.get("public_text") or payload.get("response"))
+            messages = [
+                {
+                    "id": f"{turn_id}.user",
+                    "role": "user",
+                    "content": str(text),
+                    "turn_id": turn_id,
+                }
+            ]
+            if response_text:
+                messages.append(
+                    {
+                        "id": f"{turn_id}.assistant",
+                        "role": "assistant",
+                        "content": response_text,
+                        "turn_id": turn_id,
+                    }
+                )
+            missing = [
+                message
+                for message in messages
+                if _optional_text(message.get("id")) not in existing_ids
+            ]
+            if missing:
+                append_messages(user_id, session_id, missing)
+        except Exception:
+            return
+
+    def _extract_turn_memory_after_query(
+        self,
+        *,
+        runtime: Any,
+        text: str,
+        context: Dict[str, Any],
+        payload: Dict[str, Any],
+    ) -> None:
+        if _optional_text(context.get("multi_agent_child_task_id")) or _optional_text(
+            context.get("super_multi_agent_child_task_id")
+        ):
+            return
+        service = getattr(runtime, "memory_service", None)
+        extractor = getattr(service, "extract_candidates", None)
+        if not callable(extractor):
+            return
+        user_id = _optional_text(context.get("user_id"))
+        project_id = _optional_text(context.get("project_id"))
+        session_id = _optional_text(context.get("session_id"))
+        if not (user_id and project_id and session_id):
+            return
+        try:
+            turn_id = _optional_text(payload.get("turn_id"))
+            extractor(
+                user_id,
+                {
+                    "project_id": project_id,
+                    "session_id": session_id,
+                    "messages": [
+                        {
+                            "id": f"{turn_id or 'turn'}.user",
+                            "role": "user",
+                            "content": text,
+                            "turn_id": turn_id,
+                        },
+                        {
+                            "id": f"{turn_id or 'turn'}.assistant",
+                            "role": "assistant",
+                            "content": _optional_text(
+                                payload.get("public_text") or payload.get("response")
+                            ),
+                            "turn_id": turn_id,
+                        },
+                    ],
+                    "trigger": "turn_finalized",
+                    "auto_accept": True,
+                },
+            )
+        except Exception:
+            return
 
     def get_selection_state(
         self,
@@ -1646,8 +2723,31 @@ class AgentService:
         *,
         turn_id: str | None = None,
         work_item_id: str | None = None,
+        user_id: Any = None,
+        project_id: Any = None,
     ) -> Dict[str, Any]:
-        runtime = self._runtime()
+        envelope = self.get_irb(
+            session_id,
+            turn_id=turn_id,
+            work_item_id=work_item_id,
+            user_id=user_id,
+            project_id=project_id,
+        )
+        return {
+            **envelope,
+            "response_interaction": envelope.get("irb"),
+        }
+
+    def get_irb(
+        self,
+        session_id: str,
+        *,
+        turn_id: str | None = None,
+        work_item_id: str | None = None,
+        user_id: Any = None,
+        project_id: Any = None,
+    ) -> Dict[str, Any]:
+        runtime = self._runtime(user_id=user_id, project_id=project_id)
         session_token = _normalize_session_id(session_id)
         target = self._resolve_interaction_target(
             runtime=runtime,
@@ -1655,27 +2755,37 @@ class AgentService:
             turn_id=turn_id,
             work_item_id=work_item_id,
         )
-        interaction = normalize_response_interaction_payload(
+        irb = _normalize_irb_or_response_interaction(
             target.get("interaction"),
+            project_id=_optional_text(project_id),
             session_id=session_token,
             turn_id=str(target.get("turn_id", "") or ""),
             work_item_id=str(target.get("work_item_id", "") or "") or None,
             work_item_ref=str(target.get("work_item_ref", "") or "") or None,
         )
-        if not interaction:
-            raise KeyError(
-                f"No response interaction found for session '{session_token}'."
-            )
-        return {
-            "session_id": session_token,
-            "turn_id": str(target.get("turn_id", "") or "") or None,
-            "work_item_id": str(target.get("work_item_id", "") or "") or None,
-            "work_item_ref": str(target.get("work_item_ref", "") or "") or None,
-            "response_interaction": interaction,
-        }
+        if not irb:
+            raise KeyError(f"No IRB found for session '{session_token}'.")
+        return forge_irb_envelope(
+            irb=irb,
+            project_id=_optional_text(project_id) or _optional_text(irb.get("project_id")),
+            session_id=session_token,
+            turn_id=str(target.get("turn_id", "") or "") or None,
+            work_item_id=str(target.get("work_item_id", "") or "") or None,
+            work_item_ref=str(target.get("work_item_ref", "") or "") or None,
+        )
 
     def apply_response_interaction(self, payload: Dict[str, Any]) -> Dict[str, Any]:
-        runtime = self._runtime()
+        envelope = self.apply_irb_action(dict(payload or {}))
+        return {
+            **envelope,
+            "response_interaction": envelope.get("irb"),
+        }
+
+    def apply_irb_action(self, payload: Dict[str, Any]) -> Dict[str, Any]:
+        runtime = self._runtime(
+            user_id=payload.get("user_id"),
+            project_id=payload.get("project_id"),
+        )
         session_id = _normalize_session_id(payload.get("session_id"))
         target = self._resolve_interaction_target(
             runtime=runtime,
@@ -1683,29 +2793,115 @@ class AgentService:
             turn_id=_optional_text(payload.get("turn_id")) or None,
             work_item_id=_optional_text(payload.get("work_item_id")) or None,
         )
-        current_interaction = normalize_response_interaction_payload(
+        current_irb = _normalize_irb_or_response_interaction(
             target.get("interaction"),
+            project_id=_optional_text(payload.get("project_id")),
             session_id=session_id,
             turn_id=str(target.get("turn_id", "") or ""),
             work_item_id=str(target.get("work_item_id", "") or "") or None,
             work_item_ref=str(target.get("work_item_ref", "") or "") or None,
         )
-        if not current_interaction:
-            raise KeyError(f"No response interaction found for session '{session_id}'.")
-        next_state = _normalize_interaction_state(current_interaction.get("state"))
-        for key in ("state", "state_patch", "selection", "values", "context"):
-            next_state.update(_mapping_to_dict(payload.get(key)))
+        if not current_irb:
+            raise KeyError(f"No IRB found for session '{session_id}'.")
+        request_project_id = _optional_text(payload.get("project_id"))
+        irb_project_id = _optional_text(current_irb.get("project_id"))
+        if request_project_id and irb_project_id and request_project_id != irb_project_id:
+            raise ValueError("IRB project scope does not match the request.")
+        project_id = request_project_id or irb_project_id
+        action_token = _optional_text(payload.get("action_id"))
+        requested_action_type = _optional_text(payload.get("action_type"))
+        action_type = ""
+        if action_token:
+            for action in list(current_irb.get("actions") or []):
+                action_payload = _mapping_to_dict(action)
+                if _optional_text(action_payload.get("action_id")) == action_token:
+                    action_type = _optional_text(action_payload.get("action_type"))
+                    break
+        action_type = action_type or requested_action_type or "apply_state"
+        patches: list[Mapping[str, Any]] = [
+            self._state_patch_for_irb_action(current_irb, action_token),
+            _mapping_to_dict(payload.get("state_patch")),
+            _mapping_to_dict(payload.get("state")),
+            _mapping_to_dict(payload.get("selection")),
+            _mapping_to_dict(payload.get("values")),
+            _mapping_to_dict(payload.get("context")),
+        ]
         field_key = _optional_text(payload.get("state_key") or payload.get("field_id"))
         if field_key:
-            next_state[field_key] = payload.get("value")
-        next_state = _normalize_interaction_state(next_state)
-        updated_interaction = self._apply_state_to_interaction(
-            current_interaction,
+            if "." in field_key:
+                section, nested_key = field_key.split(".", 1)
+                if section in {"choices", "configuration", "toggles", "tool_approvals"}:
+                    patches.append({section: {nested_key: payload.get("value")}})
+                else:
+                    patches.append({field_key: payload.get("value")})
+            else:
+                patches.append({"configuration": {field_key: payload.get("value")}})
+        next_state = merge_forge_irb_state(current_irb.get("state"), *patches)
+        if action_type == "fill_with_recommendations":
+            next_state = fill_forge_irb_recommendations(
+                next_state,
+                current_irb.get("recommended_state"),
+            )
+        if action_type == "approve_tools":
+            approval = _mapping_to_dict(payload.get("approval"))
+            approved_tool_ids = _dedupe_strings(
+                list(approval.get("approved_tool_ids") or [])
+                or list(next_state.get("selected_tool_ids") or [])
+                or list(
+                    _mapping_to_dict(current_irb.get("governance")).get(
+                        "pending_tool_ids"
+                    )
+                    or []
+                )
+            )
+            if approved_tool_ids:
+                next_state["selected_tool_ids"] = approved_tool_ids
+                next_state["tool_approvals"] = {
+                    **_mapping_to_dict(next_state.get("tool_approvals")),
+                    **{tool_id: "approved" for tool_id in approved_tool_ids},
+                }
+                self._proposal_manager_for_runtime(runtime).lock_selection(
+                    session_id=session_id,
+                    turn_id=str(target.get("turn_id", "") or ""),
+                    approved_tool_ids=approved_tool_ids,
+                    approved_agent_ids=[],
+                    approved_by=_optional_text(payload.get("user_id")) or "user",
+                )
+        if action_type == "deny_tools":
+            approval = _mapping_to_dict(payload.get("approval"))
+            denied_tool_ids = _dedupe_strings(
+                list(approval.get("denied_tool_ids") or [])
+                or list(next_state.get("selected_tool_ids") or [])
+                or list(
+                    _mapping_to_dict(current_irb.get("governance")).get(
+                        "pending_tool_ids"
+                    )
+                    or []
+                )
+            )
+            next_state["tool_approvals"] = {
+                **_mapping_to_dict(next_state.get("tool_approvals")),
+                **{tool_id: "denied" for tool_id in denied_tool_ids},
+            }
+        status = {
+            "apply_state": "filled",
+            "fill_with_recommendations": "filled",
+            "submit_and_continue": "submitted",
+            "continue": "submitted",
+            "approve_tools": "submitted",
+            "deny_tools": "blocked",
+            "retry": "submitted",
+        }.get(action_type, _optional_text(current_irb.get("status")) or "filled")
+        updated_irb = self._apply_state_to_irb(
+            current_irb,
+            project_id=project_id,
             session_id=session_id,
             turn_id=str(target.get("turn_id", "") or ""),
             work_item_id=str(target.get("work_item_id", "") or "") or None,
             work_item_ref=str(target.get("work_item_ref", "") or "") or None,
             state=next_state,
+            status=status,
+            action_id=action_token or None,
         )
         self._persist_response_interaction(
             runtime=runtime,
@@ -1713,117 +2909,302 @@ class AgentService:
             turn_id=str(target.get("turn_id", "") or ""),
             work_item_id=str(target.get("work_item_id", "") or "") or None,
             work_item_ref=str(target.get("work_item_ref", "") or "") or None,
-            interaction=updated_interaction,
+            interaction=updated_irb,
         )
-        return {
-            "session_id": session_id,
-            "turn_id": str(target.get("turn_id", "") or "") or None,
-            "work_item_id": str(target.get("work_item_id", "") or "") or None,
-            "work_item_ref": str(target.get("work_item_ref", "") or "") or None,
-            "action_id": _optional_text(payload.get("action_id")) or None,
-            "response_interaction": updated_interaction,
-        }
+        if action_type == "open_resource":
+            return forge_irb_envelope(
+                irb=updated_irb,
+                project_id=project_id,
+                session_id=session_id,
+                turn_id=str(target.get("turn_id", "") or "") or None,
+                work_item_id=str(target.get("work_item_id", "") or "") or None,
+                work_item_ref=str(target.get("work_item_ref", "") or "") or None,
+                action_id=action_token or None,
+                continuation={
+                    "status": "navigation",
+                    "resource_id": _optional_text(payload.get("resource_id")) or None,
+                },
+            )
+        if action_type in {"submit_and_continue", "continue", "approve_tools", "retry"}:
+            return self._continue_irb(
+                payload=payload,
+                runtime=runtime,
+                irb=updated_irb,
+                state=next_state,
+                project_id=project_id,
+                session_id=session_id,
+                turn_id=str(target.get("turn_id", "") or ""),
+                work_item_id=str(target.get("work_item_id", "") or "") or None,
+                work_item_ref=str(target.get("work_item_ref", "") or "") or None,
+                action_id=action_token or None,
+            )
+        return forge_irb_envelope(
+            irb=updated_irb,
+            project_id=project_id,
+            session_id=session_id,
+            turn_id=str(target.get("turn_id", "") or "") or None,
+            work_item_id=str(target.get("work_item_id", "") or "") or None,
+            work_item_ref=str(target.get("work_item_ref", "") or "") or None,
+            action_id=action_token or None,
+            continuation=(
+                {"status": "blocked", "reason": "tool_denied"}
+                if action_type == "deny_tools"
+                else None
+            ),
+        )
 
     def continue_response_interaction(self, payload: Dict[str, Any]) -> Dict[str, Any]:
-        runtime = self._runtime()
-        applied = self.apply_response_interaction(payload)
-        interaction = _mapping_to_dict(applied.get("response_interaction"))
-        interaction_metadata = _mapping_to_dict(interaction.get("metadata"))
-        state = _normalize_interaction_state(
-            interaction.get("state"),
+        envelope = self.apply_irb_action(
+            {
+                **dict(payload or {}),
+                "action_type": _optional_text(payload.get("action_type"))
+                or "submit_and_continue",
+            }
+        )
+        continuation = _mapping_to_dict(envelope.get("continuation"))
+        query_payload = continuation.get("payload")
+        if isinstance(query_payload, Mapping):
+            return dict(query_payload)
+        return {
+            **envelope,
+            "response_interaction": envelope.get("irb"),
+        }
+
+    def _continue_irb(
+        self,
+        *,
+        payload: Dict[str, Any],
+        runtime: Any,
+        irb: Dict[str, Any],
+        state: Dict[str, Any],
+        project_id: str,
+        session_id: str,
+        turn_id: str,
+        work_item_id: str | None,
+        work_item_ref: str | None,
+        action_id: str | None,
+    ) -> Dict[str, Any]:
+        interaction_metadata = _mapping_to_dict(irb.get("metadata"))
+        legacy_state = self._legacy_state_from_irb_state(
+            state,
             default_next_move="continue",
         )
+        action_metadata = self._irb_action_metadata(irb, action_id)
+        if "selected_tool_ids" in action_metadata:
+            legacy_state["selected_tool_ids"] = _dedupe_strings(
+                list(action_metadata.get("selected_tool_ids") or [])
+            )
         prompt = str(payload.get("prompt", "") or "").strip()
         target = self._resolve_interaction_target(
             runtime=runtime,
-            session_id=str(applied.get("session_id", "") or ""),
-            turn_id=_optional_text(applied.get("turn_id")) or None,
-            work_item_id=_optional_text(applied.get("work_item_id")) or None,
+            session_id=session_id,
+            turn_id=turn_id or None,
+            work_item_id=work_item_id,
         )
         follow_up_query = (
             prompt
-            or self._interaction_action_prompt(
-                interaction,
-                _optional_text(payload.get("action_id")) or None,
-            )
+            or self._irb_action_prompt(irb, action_id)
             or self._default_continuation_query(
                 target=target,
-                interaction=interaction,
+                interaction=irb,
             )
         )
-        source_turn_id = _optional_text(applied.get("turn_id")) or None
-        source_work_item_id = _optional_text(applied.get("work_item_id")) or None
-        source_work_item_ref = _optional_text(applied.get("work_item_ref")) or None
-        follow_up_context = {
-            "session_id": applied.get("session_id"),
-            "work_item_id": source_work_item_id,
-            "query_mode": _normalize_query_mode(interaction_metadata.get("query_mode")),
+        source_turn_id = _optional_text(turn_id) or None
+        source_work_item_id = _optional_text(work_item_id) or None
+        source_work_item_ref = _optional_text(work_item_ref) or None
+        captured_turn_context = _mapping_to_dict(
+            interaction_metadata.get("captured_turn_context")
+        )
+        selected_model_token = _optional_text(
+            payload.get("selected_model_token")
+            or normalize_forge_irb_state(state).get("selected_model_token")
+            or interaction_metadata.get("selected_model_token")
+            or captured_turn_context.get("selected_model_token")
+        )
+        work_mode = _normalize_work_mode(
+            payload.get("work_mode")
+            or payload.get("agent_mode")
+            or interaction_metadata.get("work_mode")
+            or interaction_metadata.get("agent_mode")
+            or captured_turn_context.get("work_mode")
+            or captured_turn_context.get("agent_mode")
+        )
+        control_policy = _normalize_control_policy(
+            interaction_metadata.get("control_policy")
+            or interaction_metadata.get("query_mode")
+            or captured_turn_context.get("control_policy")
+            or captured_turn_context.get("query_mode")
+        )
+        capability_selection = _normalize_capability_selection(
+            _first_present(
+                action_metadata.get("capability_selection"),
+                interaction_metadata.get("capability_selection"),
+                captured_turn_context.get("capability_selection"),
+            ),
+            legacy_execution_mode=(
+                interaction_metadata.get("execution_mode")
+                or state.get("execution_mode")
+                or captured_turn_context.get("execution_mode")
+            ),
+        )
+        continuation_mode = _normalize_continuation_mode(
+            interaction_metadata.get("continuation_mode")
+            or captured_turn_context.get("continuation_mode")
+        )
+        taskation_mode = _normalize_taskation_mode(
+            interaction_metadata.get("taskation_mode")
+            or captured_turn_context.get("taskation_mode")
+        )
+        session_overrides = {
+            **(
+                {"selected_route_id": legacy_state["selected_route_id"]}
+                if _optional_text(legacy_state.get("selected_route_id"))
+                else {}
+            ),
+            **(
+                {"selected_model_token": selected_model_token}
+                if selected_model_token
+                else {}
+            ),
+            "work_mode": work_mode,
+            "agent_mode": work_mode,
+            "control_policy": control_policy,
+            "capability_selection": list(capability_selection),
+            "continuation_mode": continuation_mode,
             "memory_scope": normalize_memory_scope(
                 interaction_metadata.get("memory_scope")
             ),
             "access_scope": normalize_access_scope(
                 interaction_metadata.get("access_scope")
             ),
+            "taskation_mode": taskation_mode,
+        }
+        follow_up_context = {
+            "user_id": _optional_text(payload.get("user_id"))
+            or _optional_text(interaction_metadata.get("user_id")),
+            "project_id": _optional_text(project_id)
+            or _optional_text(interaction_metadata.get("project_id")),
+            "session_id": session_id,
+            "work_item_id": source_work_item_id,
+            "control_policy": control_policy,
+            "capability_selection": list(capability_selection),
+            "continuation_mode": continuation_mode,
+            "memory_scope": normalize_memory_scope(
+                interaction_metadata.get("memory_scope")
+            ),
+            "access_scope": normalize_access_scope(
+                interaction_metadata.get("access_scope")
+            ),
+            "taskation_mode": taskation_mode,
+            "captured_turn_context": captured_turn_context,
             "manual_preflight_applied": bool(
                 interaction_metadata.get("manual_preflight")
             ),
-            "response_interaction": interaction,
-            "response_interaction_state": state,
-            "selected_tool_ids": list(state.get("selected_tool_ids") or []),
-            "selected_agent_ids": list(state.get("selected_agent_ids") or []),
-            "session_overrides": (
-                {
-                    **(
-                        {"selected_route_id": state["selected_route_id"]}
-                        if _optional_text(state.get("selected_route_id"))
-                        else {}
-                    ),
-                    "query_mode": _normalize_query_mode(
-                        interaction_metadata.get("query_mode")
-                    ),
-                    "execution_mode": _normalize_execution_mode(
-                        interaction_metadata.get("execution_mode")
-                        or state.get("execution_mode")
-                    ),
-                    "memory_scope": normalize_memory_scope(
-                        interaction_metadata.get("memory_scope")
-                    ),
-                    "access_scope": normalize_access_scope(
-                        interaction_metadata.get("access_scope")
-                    ),
-                }
+            "irb": irb,
+            "response_interaction": irb,
+            "response_interaction_state": legacy_state,
+            "selected_tool_ids": list(legacy_state.get("selected_tool_ids") or []),
+            "selected_agent_ids": [],
+            "selected_file_refs": list(legacy_state.get("selected_file_refs") or []),
+            "selected_program_refs": list(
+                legacy_state.get("selected_program_refs") or []
             ),
+            "session_overrides": session_overrides,
             "bind_active_work_item": True,
             "continuation": {
-                "source": "response_interaction",
-                "action_id": _optional_text(payload.get("action_id")) or None,
+                "source": "forge_irb",
+                "action_id": action_id,
                 "source_turn_id": source_turn_id,
                 "source_work_item_id": source_work_item_id,
                 "source_work_item_ref": source_work_item_ref,
-                "source_canvas_id": _optional_text(interaction.get("canvas_id"))
-                or None,
-                "state_patch": dict(state),
+                "source_irb_id": _optional_text(irb.get("irb_id")) or None,
+                "source_canvas_id": _optional_text(irb.get("irb_id")) or None,
+                "state_patch": dict(legacy_state),
                 "manual_preflight_applied": bool(
                     interaction_metadata.get("manual_preflight")
                 ),
                 "prompt_supplied": bool(prompt),
             },
         }
-        return self.query(follow_up_query, follow_up_context)
+        query_payload = self.query(follow_up_query, follow_up_context)
+        next_irb = _mapping_to_dict(query_payload.get("irb")) or _mapping_to_dict(
+            query_payload.get("response_interaction")
+        )
+        if not next_irb:
+            next_irb = self._apply_state_to_irb(
+                irb,
+                project_id=project_id,
+                session_id=session_id,
+                turn_id=turn_id,
+                work_item_id=work_item_id,
+                work_item_ref=work_item_ref,
+                state=state,
+                status="continued",
+                action_id=action_id,
+            )
+            self._persist_response_interaction(
+                runtime=runtime,
+                session_id=session_id,
+                turn_id=turn_id,
+                work_item_id=work_item_id,
+                work_item_ref=work_item_ref,
+                interaction=next_irb,
+            )
+        continuation_status = (
+            "blocked"
+            if _optional_text(next_irb.get("status")) == "blocked"
+            else "continued"
+        )
+        query_payload["irb"] = dict(next_irb)
+        query_payload["response_interaction"] = dict(next_irb)
+        return forge_irb_envelope(
+            irb=next_irb,
+            project_id=project_id,
+            session_id=session_id,
+            turn_id=_optional_text(query_payload.get("turn_id")) or turn_id,
+            work_item_id=_optional_text(query_payload.get("work_item_id"))
+            or work_item_id,
+            work_item_ref=_optional_text(query_payload.get("work_item_ref"))
+            or work_item_ref,
+            action_id=action_id,
+            continuation={
+                "status": continuation_status,
+                "payload": query_payload,
+                "source_irb_id": _optional_text(irb.get("irb_id")) or None,
+            },
+        )
 
-    def run_tool(self, name: str, args: Dict[str, Any] | None = None) -> Any:
+    def run_tool(
+        self,
+        name: str,
+        args: Dict[str, Any] | None = None,
+        *,
+        user_id: Any = None,
+        project_id: Any = None,
+        access_scope: Any = None,
+    ) -> Any:
         tool_name = str(name).strip()
         if not tool_name:
             raise ValueError("Tool name is required.")
-        payload = args if isinstance(args, dict) else {}
+        payload = dict(args) if isinstance(args, dict) else {}
+        user_token = _optional_text(user_id) or None
+        project_token = _optional_text(project_id) or None
+        access_scope_token = _optional_text(access_scope) or None
+        if user_token:
+            payload.setdefault("user_id", user_token)
+        if project_token:
+            payload.setdefault("project_id", project_token)
 
-        runtime = self._runtime()
+        runtime = self._runtime(user_id=user_token, project_id=project_token)
         self._bind_runtime_spine(runtime)
         turn_kernel = self._turn_kernel_for_runtime(runtime)
         started_turn = turn_kernel.start_turn(
             session_id="session.direct_tool_api",
             intent_frame={
                 "entrypoint": "run_tool",
+                "user_id": user_token,
+                "project_id": project_token,
+                "access_scope": access_scope_token,
                 "tool_call": {
                     "name": tool_name,
                     "arguments": dict(payload),
@@ -1832,7 +3213,16 @@ class AgentService:
         )
         with runtime.agent_lock:
             try:
-                result = runtime.agent_manager.run_tool(tool_name, payload)
+                tool_manager = getattr(runtime, "tool_manager", None)
+                scope_binding = getattr(tool_manager, "access_scope_binding", None)
+                if callable(scope_binding):
+                    with scope_binding(
+                        access_scope=access_scope_token,
+                        project_id=project_token,
+                    ):
+                        result = runtime.agent_manager.run_tool(tool_name, payload)
+                else:
+                    result = runtime.agent_manager.run_tool(tool_name, payload)
             except Exception as exc:
                 turn_kernel.finish_turn(
                     started_turn.turn_id,

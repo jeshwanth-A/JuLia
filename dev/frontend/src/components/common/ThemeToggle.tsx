@@ -2,22 +2,11 @@
 
 import { useId } from "react";
 
-import { type ThemePreference, useTheme } from "@/hooks/useTheme";
-
-const OPTIONS: Array<{ value: ThemePreference; label: string }> = [
-  { value: "system", label: "System" },
-  { value: "dark", label: "Dark" },
-  { value: "light", label: "Light" },
-];
+import { useTheme } from "@/hooks/useTheme";
 
 export function ThemeToggle() {
-  const { preference, resolvedTheme, setPreference } = useTheme();
+  const { resolvedTheme } = useTheme();
   const selectId = useId();
-  const handleChange = (value: string) => {
-    if (value === "dark" || value === "light" || value === "system") {
-      setPreference(value);
-    }
-  };
 
   return (
     <div className="theme-select-wrapper">
@@ -26,16 +15,12 @@ export function ThemeToggle() {
       </label>
       <select
         className="theme-select"
+        disabled
         id={selectId}
-        onChange={(event) => handleChange(event.target.value)}
         title={`Current theme: ${resolvedTheme}`}
-        value={preference}
+        value="dark"
       >
-        {OPTIONS.map((option) => (
-          <option key={option.value} value={option.value}>
-            {option.label}
-          </option>
-        ))}
+        <option value="dark">Dark</option>
       </select>
     </div>
   );

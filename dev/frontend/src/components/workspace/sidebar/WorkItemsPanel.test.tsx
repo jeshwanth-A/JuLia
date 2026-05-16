@@ -98,6 +98,34 @@ vi.mock("../WorkspaceStateContext", () => ({
 
 import { WorkItemsPanel } from "./WorkItemsPanel";
 
+function makeWorkItem(id: string, title: string, projectId: string) {
+  return {
+    work_item_id: id,
+    kind: "analysis",
+    title,
+    summary: `${title} summary.`,
+    status: "pending",
+    created_at: "2026-03-27T04:30:00.000Z",
+    updated_at: "2026-03-27T04:30:00.000Z",
+    tags: [],
+    related_context_files: [],
+    related_files: [],
+    related_tools: [],
+    related_action_ids: [],
+    clarifying_questions: [],
+    custom_tests: [],
+    response_interaction: null,
+    schema: "work_item.v1",
+    query_text: "",
+    content: "",
+    provenance: {},
+    project_id: projectId,
+    storage_ref: `user/profiles/local/projects/${projectId}/state/artifacts/${id}.json`,
+    test_proposals: [],
+    steps: [],
+  };
+}
+
 describe("WorkItemsPanel", () => {
   beforeEach(() => {
     listWorkItemsMock.mockClear();
@@ -223,5 +251,36 @@ describe("WorkItemsPanel", () => {
     expect(await screen.findByText("Project task")).toBeInTheDocument();
     expect(screen.queryByText("Other project task")).not.toBeInTheDocument();
     expect(screen.queryByText("Workspace task")).not.toBeInTheDocument();
+  });
+
+  it("closes stale work item dialogs and selections on project switch", async () => {
+    workspaceStateMock.currentProjectId = "project-a";
+    listWorkItemsMock.mockImplementation(async ({ projectId }: { projectId?: string | null } = {}) => ({
+      count: 1,
+      work_items:
+        projectId === "project-b"
+          ? [makeWorkItem("wi-b", "Beta project task", "project-b")]
+          : [makeWorkItem("wi-a", "Alpha project task", "project-a")],
+    }));
+
+    const { rerender } = render(<WorkItemsPanel />);
+
+    const alphaCard = await screen.findByRole("button", { name: "Work item Alpha project task" });
+    fireEvent.doubleClick(alphaCard);
+    expect(screen.getByRole("dialog", { name: "Alpha project task" })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Select work items" }));
+    fireEvent.click(screen.getByRole("button", { name: "Select" }));
+    expect(screen.getByRole("button", { name: "Delete (1)" })).toBeInTheDocument();
+
+    workspaceStateMock.currentProjectId = "project-b";
+    rerender(<WorkItemsPanel />);
+
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog", { name: "Alpha project task" })).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Delete (1)" })).not.toBeInTheDocument();
+      expect(screen.queryByText("Alpha project task")).not.toBeInTheDocument();
+      expect(screen.getByText("Beta project task")).toBeInTheDocument();
+    });
   });
 });

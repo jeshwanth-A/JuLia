@@ -21,9 +21,9 @@ export const DEFAULT_SIDEBAR_WIDTH = 252;
 export const SAVED_WORKSPACE_VIEW_STORAGE_KEY = "julia-saved-workspace-view-v1";
 
 export type ContextPanelTab = "files" | "tools" | "settings" | "store" | "views";
-export type ResourceSubTab = "files" | "programs" | "project-hub" | "tools" | "agent" | "views";
-export type SidebarTab = "projects" | "sessions" | "work-items";
-export type WorkspaceThemePreference = "system" | "light" | "dark";
+export type ResourceSubTab = "files" | "programs" | "models" | "project-hub" | "tools" | "agent" | "views";
+export type SidebarTab = "projects" | "sessions";
+export type WorkspaceThemePreference = "dark";
 
 export interface SavedWorkspaceView {
   version: 1;
@@ -51,11 +51,11 @@ function isContextPanelTab(value: unknown): value is ContextPanelTab {
 }
 
 function isSidebarTab(value: unknown): value is SidebarTab {
-  return value === "projects" || value === "sessions" || value === "work-items";
+  return value === "projects" || value === "sessions";
 }
 
 function isResourceSubTab(value: unknown): value is ResourceSubTab {
-  return value === "files" || value === "programs" || value === "project-hub" || value === "tools" || value === "agent" || value === "views";
+  return value === "files" || value === "programs" || value === "models" || value === "project-hub" || value === "tools" || value === "agent" || value === "views";
 }
 
 function normalizeLegacyContextTab(value: unknown): ContextPanelTab {
@@ -64,31 +64,41 @@ function normalizeLegacyContextTab(value: unknown): ContextPanelTab {
 
 function normalizeLegacyResourceSubTab(value: unknown): ResourceSubTab {
   if (value === "agent" || value === "agents") return "agent";
-  if (value === "project-hub" || value === "projects") return "project-hub";
-  if (value === "settings" || value === "views") return "views";
+  if (value === "project-hub" || value === "projects") return "models";
+  if (value === "models") return "models";
+  if (value === "settings") return "agent";
+  if (value === "views") return "files";
   if (value === "store") return "files";
   return isResourceSubTab(value) ? value : "files";
 }
 
 function resourceSubTabToContextTab(value: ResourceSubTab): ContextPanelTab {
   if (value === "tools") return "tools";
-  if (value === "agent") return "settings";
-  if (value === "views") return "views";
+  if (value === "agent" || value === "models") return "settings";
   return "files";
 }
 
 function normalizeSidebarTab(value: unknown): SidebarTab {
+  if (value === "items" || value === "work-items") {
+    return "sessions";
+  }
   return isSidebarTab(value) ? value : "sessions";
 }
 
 function resolveInitialResourceSubTab(currentProjectId: string | null, preferred: unknown): ResourceSubTab {
+  if (preferred === "views") {
+    return currentProjectId ? "files" : "models";
+  }
+  if (preferred === "project-hub") {
+    return "models";
+  }
   if (isResourceSubTab(preferred)) {
     return preferred;
   }
   if (preferred !== undefined && preferred !== null && String(preferred).trim()) {
     return normalizeLegacyResourceSubTab(preferred);
   }
-  return currentProjectId ? "files" : "project-hub";
+  return currentProjectId ? "files" : "models";
 }
 
 function normalizeSidebarWidth(value: unknown): number {
@@ -124,11 +134,15 @@ export interface InteractionProgramRequest {
 }
 
 export interface WorkspaceState extends DurableWorkspaceState {
+  isHydrated: boolean;
   isLoading: boolean;
   error: string | null;
   aboutOverlayOpen: boolean;
   settingsOverlayOpen: boolean;
   storeOverlayOpen: boolean;
+  memoryOverlayOpen: boolean;
+  sessionsOverlayOpen: boolean;
+  viewsOverlayOpen: boolean;
   actionLogsOverlayOpen: boolean;
   interactionFileRequest: InteractionFileRequest | null;
   interactionProgramRequest: InteractionProgramRequest | null;
@@ -151,6 +165,9 @@ interface WorkspaceStateContextValue {
   setAboutOverlayOpen: Dispatch<SetStateAction<boolean>>;
   setSettingsOverlayOpen: Dispatch<SetStateAction<boolean>>;
   setStoreOverlayOpen: Dispatch<SetStateAction<boolean>>;
+  setMemoryOverlayOpen: Dispatch<SetStateAction<boolean>>;
+  setSessionsOverlayOpen: Dispatch<SetStateAction<boolean>>;
+  setViewsOverlayOpen: Dispatch<SetStateAction<boolean>>;
   setActionLogsOverlayOpen: Dispatch<SetStateAction<boolean>>;
   setInteractionFileRequest: Dispatch<SetStateAction<InteractionFileRequest | null>>;
   setInteractionProgramRequest: Dispatch<SetStateAction<InteractionProgramRequest | null>>;
@@ -160,6 +177,7 @@ interface WorkspaceStateContextValue {
 const WorkspaceStateContext = createContext<WorkspaceStateContextValue | null>(null);
 
 export function WorkspaceStateProvider({ children }: { children: React.ReactNode }) {
+  const [isHydrated, setIsHydrated] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [splitRatio, setSplitRatio] = useState(0.5);
@@ -175,6 +193,9 @@ export function WorkspaceStateProvider({ children }: { children: React.ReactNode
   const [aboutOverlayOpen, setAboutOverlayOpen] = useState(false);
   const [settingsOverlayOpen, setSettingsOverlayOpen] = useState(false);
   const [storeOverlayOpen, setStoreOverlayOpen] = useState(false);
+  const [memoryOverlayOpen, setMemoryOverlayOpen] = useState(false);
+  const [sessionsOverlayOpen, setSessionsOverlayOpen] = useState(false);
+  const [viewsOverlayOpen, setViewsOverlayOpen] = useState(false);
   const [actionLogsOverlayOpen, setActionLogsOverlayOpen] = useState(false);
   const [interactionFileRequest, setInteractionFileRequest] = useState<InteractionFileRequest | null>(null);
   const [interactionProgramRequest, setInteractionProgramRequest] = useState<InteractionProgramRequest | null>(null);
@@ -233,11 +254,14 @@ export function WorkspaceStateProvider({ children }: { children: React.ReactNode
       setContextTab(normalizeLegacyContextTab(legacyContextTab));
       setResourceSubTab(resolveInitialResourceSubTab(normalizedFallbackProjectId, legacyContextTab));
       setAutoScrollEnabled(true);
+    } finally {
+      setIsHydrated(true);
     }
   }, []);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
+    if (!isHydrated) return;
     const payload: DurableWorkspaceState = {
       splitRatio,
       chatOpen,
@@ -257,7 +281,7 @@ export function WorkspaceStateProvider({ children }: { children: React.ReactNode
       window.localStorage.removeItem(ACTIVE_PROJECT_STORAGE_KEY);
     }
     window.localStorage.setItem(LEGACY_CONTEXT_TAB_STORAGE_KEY, contextTab);
-  }, [chatOpen, contextOpen, contextTab, currentProjectId, resourceSubTab, sidebarOpen, sidebarTab, sidebarWidth, splitRatio, autoScrollEnabled]);
+  }, [chatOpen, contextOpen, contextTab, currentProjectId, isHydrated, resourceSubTab, sidebarOpen, sidebarTab, sidebarWidth, splitRatio, autoScrollEnabled]);
 
   useEffect(() => {
     const nextContextTab = resourceSubTabToContextTab(resourceSubTab);
@@ -268,7 +292,7 @@ export function WorkspaceStateProvider({ children }: { children: React.ReactNode
     if (!currentProjectId) {
       return;
     }
-    setResourceSubTab((current) => (current === "project-hub" ? "files" : current));
+    setResourceSubTab((current) => (current === "project-hub" ? "models" : current));
   }, [currentProjectId]);
 
   const applyOptimistic = useCallback(
@@ -285,6 +309,7 @@ export function WorkspaceStateProvider({ children }: { children: React.ReactNode
 
   const state = useMemo<WorkspaceState>(
     () => ({
+      isHydrated,
       isLoading,
       error,
       splitRatio,
@@ -300,11 +325,14 @@ export function WorkspaceStateProvider({ children }: { children: React.ReactNode
       aboutOverlayOpen,
       settingsOverlayOpen,
       storeOverlayOpen,
+      memoryOverlayOpen,
+      sessionsOverlayOpen,
+      viewsOverlayOpen,
       actionLogsOverlayOpen,
       interactionFileRequest,
       interactionProgramRequest,
     }),
-    [aboutOverlayOpen, actionLogsOverlayOpen, autoScrollEnabled, chatOpen, contextOpen, contextTab, currentProjectId, error, interactionFileRequest, interactionProgramRequest, isLoading, resourceSubTab, settingsOverlayOpen, sidebarOpen, sidebarTab, sidebarWidth, splitRatio, storeOverlayOpen],
+    [aboutOverlayOpen, actionLogsOverlayOpen, autoScrollEnabled, chatOpen, contextOpen, contextTab, currentProjectId, error, interactionFileRequest, interactionProgramRequest, isHydrated, isLoading, memoryOverlayOpen, resourceSubTab, sessionsOverlayOpen, settingsOverlayOpen, sidebarOpen, sidebarTab, sidebarWidth, splitRatio, storeOverlayOpen, viewsOverlayOpen],
   );
 
   const value = useMemo<WorkspaceStateContextValue>(
@@ -325,6 +353,9 @@ export function WorkspaceStateProvider({ children }: { children: React.ReactNode
       setAboutOverlayOpen,
       setSettingsOverlayOpen,
       setStoreOverlayOpen,
+      setMemoryOverlayOpen,
+      setSessionsOverlayOpen,
+      setViewsOverlayOpen,
       setActionLogsOverlayOpen,
       setInteractionFileRequest,
       setInteractionProgramRequest,

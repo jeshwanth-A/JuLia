@@ -7,6 +7,20 @@ interface MockState {
   counters: Record<string, number>;
   project_loads: Array<{ project_id: string; loaded_at: string }>;
   opencode_sessions: Array<{ id: string; title: string; project_id: string | null }>;
+  agent_queries: Array<{
+    text: string;
+    project_id: string | null;
+    session_id: string | null;
+    memory_scope: string | null;
+    access_scope: string | null;
+    taskation_mode: string | null;
+    continuation_mode: string | null;
+    received_at: string;
+  }>;
+  project_sensitive_requests: {
+    tools: Array<{ project_id: string | null; path: string }>;
+    work_items: Array<{ project_id: string | null; path: string }>;
+  };
   users: Record<
     string,
     {
@@ -86,7 +100,7 @@ export const test = base.extend<Fixtures>({
     await use(async (targetPage = page) => {
       await expect(targetPage.getByRole("tab", { name: "Projects" })).toBeVisible();
       await expect(targetPage.getByRole("tab", { name: "Sessions" })).toBeVisible();
-      await expect(targetPage.getByRole("tab", { name: "Items" })).toBeVisible();
+      await expect(targetPage.getByRole("tab", { name: "Items" })).toHaveCount(0);
     });
   },
 });

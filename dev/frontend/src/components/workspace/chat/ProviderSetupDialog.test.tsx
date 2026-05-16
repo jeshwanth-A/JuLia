@@ -103,7 +103,14 @@ describe("ProviderSetupDialog — Forge-first contract", () => {
   });
 
   it("auto-completes browser OAuth methods without a second manual confirmation", async () => {
-    const openSpy = vi.spyOn(window, "open").mockImplementation(() => null);
+    const popup = {
+      closed: false,
+      close: vi.fn(),
+      document: { title: "" },
+      location: { href: "" },
+      opener: null,
+    } as unknown as Window;
+    const openSpy = vi.spyOn(window, "open").mockImplementation(() => popup);
     openCodeContextMock.listProviderAuthMethods.mockResolvedValueOnce({
       nvidia: [{ type: "api", label: "API key" }],
       openai: [{ type: "oauth", label: "ChatGPT Pro/Plus (browser)" }],
@@ -121,7 +128,8 @@ describe("ProviderSetupDialog — Forge-first contract", () => {
     await waitFor(() => {
       expect(openCodeContextMock.authorizeProviderOAuth).toHaveBeenCalledWith("openai", 0);
     });
-    expect(openSpy).toHaveBeenCalledWith("https://auth.example/openai", "_blank", "noopener,noreferrer");
+    expect(openSpy).toHaveBeenCalledWith("about:blank", "_blank");
+    expect(popup.location.href).toBe("https://auth.example/openai");
     await waitFor(() => {
       expect(openCodeContextMock.completeProviderOAuth).toHaveBeenCalledWith("openai", 0, undefined);
       expect(onDismiss).toHaveBeenCalled();

@@ -110,6 +110,7 @@ export function normalizeTaskRoutingHeadings(value: unknown): TaskRoutingHeading
     rows.push({
       name,
       default_model: String(item.default_model ?? "").trim(),
+      guidance: String(item.guidance ?? "").trim(),
     });
   }
   return rows;

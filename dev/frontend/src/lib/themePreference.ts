@@ -3,33 +3,18 @@
 export const THEME_PREFERENCE_STORAGE_KEY = "julia-theme-preference";
 export const THEME_PREFERENCE_CHANGED_EVENT = "julia:theme-preference-changed";
 
-export type ThemePreference = "system" | "light" | "dark";
-export type ResolvedTheme = "light" | "dark";
+export type ThemePreference = "dark";
+export type ResolvedTheme = "dark";
 
-const SYSTEM_THEME_QUERY = "(prefers-color-scheme: dark)";
-
-export function normalizeThemePreference(value: unknown): ThemePreference {
-  return value === "light" || value === "dark" || value === "system" ? value : "system";
-}
-
-export function getThemeMediaQuery(): MediaQueryList | null {
-  if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
-    return null;
-  }
-  return window.matchMedia(SYSTEM_THEME_QUERY);
+export function normalizeThemePreference(_value: unknown): ThemePreference {
+  return "dark";
 }
 
 export function resolveThemePreference(
-  preference: ThemePreference,
-  prefersDark = Boolean(getThemeMediaQuery()?.matches),
+  _preference: unknown,
+  _prefersDark = true,
 ): ResolvedTheme {
-  if (preference === "dark") {
-    return "dark";
-  }
-  if (preference === "light") {
-    return "light";
-  }
-  return prefersDark ? "dark" : "light";
+  return "dark";
 }
 
 export function applyResolvedTheme(theme: ResolvedTheme): void {
@@ -41,23 +26,15 @@ export function applyResolvedTheme(theme: ResolvedTheme): void {
 }
 
 export function applyThemePreference(
-  preference: ThemePreference,
-  mediaQuery: MediaQueryList | null = getThemeMediaQuery(),
+  preference: unknown,
 ): ResolvedTheme {
-  const resolved = resolveThemePreference(preference, Boolean(mediaQuery?.matches));
+  const resolved = resolveThemePreference(preference);
   applyResolvedTheme(resolved);
   return resolved;
 }
 
 export function getStoredThemePreference(): ThemePreference {
-  if (typeof window === "undefined") {
-    return "system";
-  }
-  try {
-    return normalizeThemePreference(window.localStorage.getItem(THEME_PREFERENCE_STORAGE_KEY));
-  } catch {
-    return "system";
-  }
+  return "dark";
 }
 
 export function persistThemePreference(preference: ThemePreference): void {

@@ -12,7 +12,7 @@ Read `GLANCE.md`. It is the canonical project context file. It contains:
 - What this project is (an AI workspace platform, not just a chatbot)
 - How the full request lifecycle works (turn kernel → orchestrator → agent → tools → persistence → response envelope)
 - Where every subsystem lives (with file sizes so you know complexity)
-- What every core concept means (response interaction, work items, capability envelopes, confirmation policy, etc.)
+- What every core concept means (response controls, action truth, work items, capability envelopes, confirmation policy, etc.)
 - The complete API surface, frontend routes, and deployment topology
 - Current working-tree state (what's changed, what's deleted, what's new)
 
@@ -113,7 +113,7 @@ These are the highest-complexity modules in the repo. Changes to any of them des
 | `dev/backend/services/auth_service.py` | 106KB | All auth flows |
 | `system/kernel/turn_orchestrator.py` | 100KB | The central nervous system of the runtime |
 | `dev/backend/services/personalization_service.py` | 82KB | Preference learning and policy evaluation |
-| `system/contracts.py` | 78KB | All system-level contracts and schemas |
+| `system/contracts/` | split package | All system-level contracts and schemas |
 | `dev/frontend/src/lib/api.ts` | 78KB | All frontend API calls |
 | `dev/backend/services/agent_service.py` | 77KB | Agent orchestration bridge |
 | `agents/runtime/agent_manager.py` | 66KB | Agent adapter lifecycle |
@@ -142,7 +142,7 @@ If you are an AI model working on this project through a chat interface (e.g., C
 3. If `GLANCE.md` says something conflicts with the user's description of current state, say so — the user may be ahead of the last audit
 4. Use the "Quick Reference" table at the bottom for common questions
 5. Use the "Where To Find Specific Things" table to direct users to the right files
-6. Remember: Forge is NOT a stateless chatbot — it's a governed workspace with turn continuity, task graphs, response interactions, and durable records
+6. Remember: Forge is NOT a stateless chatbot — it's a governed workspace with turn continuity, task graphs, response controls, action truth, and durable records
 
 ---
 

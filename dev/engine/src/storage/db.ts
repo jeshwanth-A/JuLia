@@ -4,7 +4,6 @@ import { migrate } from "drizzle-orm/bun-sqlite/migrator"
 import { type SQLiteTransaction } from "drizzle-orm/sqlite-core"
 export * from "drizzle-orm"
 import { Context } from "../util/context"
-import { lazy } from "../util/lazy"
 import { Global } from "../global"
 import { Log } from "../util/log"
 import { NamedError } from "@opencode-ai/util/error"
@@ -33,9 +32,7 @@ export namespace Database {
 
   type Journal = { sql: string; timestamp: number }[]
 
-  const state = {
-    sqlite: undefined as BunSqliteDatabase | undefined,
-  }
+  const clients = new Map<string, { sqlite: BunSqliteDatabase; db: Client }>()
 
   function time(tag: string) {
     const match = /^(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})/.exec(tag)
@@ -70,11 +67,115 @@ export namespace Database {
     return sql.sort((a, b) => a.timestamp - b.timestamp)
   }
 
-  export const Client = lazy(() => {
-    log.info("opening database", { path: path.join(Global.Path.data, "opencode.db") })
+  function ensureBaseSchema(sqlite: BunSqliteDatabase) {
+    sqlite.exec(`
+      CREATE TABLE IF NOT EXISTS project (
+        id text PRIMARY KEY NOT NULL,
+        worktree text NOT NULL,
+        vcs text,
+        name text,
+        icon_url text,
+        icon_color text,
+        time_created integer NOT NULL DEFAULT (cast(strftime('%s','now') as integer) * 1000),
+        time_updated integer NOT NULL DEFAULT (cast(strftime('%s','now') as integer) * 1000),
+        time_initialized integer,
+        sandboxes text NOT NULL DEFAULT '[]',
+        commands text
+      );
 
-    const sqlite = new BunSqliteDatabase(path.join(Global.Path.data, "opencode.db"))
-    state.sqlite = sqlite
+      CREATE TABLE IF NOT EXISTS control_account (
+        email text NOT NULL,
+        url text NOT NULL,
+        access_token text NOT NULL,
+        refresh_token text NOT NULL,
+        token_expiry integer,
+        active integer NOT NULL DEFAULT 0,
+        time_created integer NOT NULL DEFAULT (cast(strftime('%s','now') as integer) * 1000),
+        time_updated integer NOT NULL DEFAULT (cast(strftime('%s','now') as integer) * 1000),
+        PRIMARY KEY (email, url)
+      );
+
+      CREATE TABLE IF NOT EXISTS session (
+        id text PRIMARY KEY NOT NULL,
+        project_id text NOT NULL REFERENCES project(id) ON DELETE cascade,
+        parent_id text,
+        slug text NOT NULL,
+        directory text NOT NULL,
+        title text NOT NULL,
+        version text NOT NULL,
+        share_url text,
+        summary_additions integer,
+        summary_deletions integer,
+        summary_files integer,
+        summary_diffs text,
+        revert text,
+        permission text,
+        time_created integer NOT NULL DEFAULT (cast(strftime('%s','now') as integer) * 1000),
+        time_updated integer NOT NULL DEFAULT (cast(strftime('%s','now') as integer) * 1000),
+        time_compacting integer,
+        time_archived integer
+      );
+
+      CREATE INDEX IF NOT EXISTS session_project_idx ON session(project_id);
+      CREATE INDEX IF NOT EXISTS session_parent_idx ON session(parent_id);
+
+      CREATE TABLE IF NOT EXISTS message (
+        id text PRIMARY KEY NOT NULL,
+        session_id text NOT NULL REFERENCES session(id) ON DELETE cascade,
+        time_created integer NOT NULL DEFAULT (cast(strftime('%s','now') as integer) * 1000),
+        time_updated integer NOT NULL DEFAULT (cast(strftime('%s','now') as integer) * 1000),
+        data text NOT NULL
+      );
+
+      CREATE INDEX IF NOT EXISTS message_session_idx ON message(session_id);
+
+      CREATE TABLE IF NOT EXISTS part (
+        id text PRIMARY KEY NOT NULL,
+        message_id text NOT NULL REFERENCES message(id) ON DELETE cascade,
+        session_id text NOT NULL,
+        time_created integer NOT NULL DEFAULT (cast(strftime('%s','now') as integer) * 1000),
+        time_updated integer NOT NULL DEFAULT (cast(strftime('%s','now') as integer) * 1000),
+        data text NOT NULL
+      );
+
+      CREATE INDEX IF NOT EXISTS part_message_idx ON part(message_id);
+      CREATE INDEX IF NOT EXISTS part_session_idx ON part(session_id);
+
+      CREATE TABLE IF NOT EXISTS todo (
+        session_id text NOT NULL REFERENCES session(id) ON DELETE cascade,
+        content text NOT NULL,
+        status text NOT NULL,
+        priority text NOT NULL,
+        position integer NOT NULL,
+        time_created integer NOT NULL DEFAULT (cast(strftime('%s','now') as integer) * 1000),
+        time_updated integer NOT NULL DEFAULT (cast(strftime('%s','now') as integer) * 1000),
+        PRIMARY KEY (session_id, position)
+      );
+
+      CREATE INDEX IF NOT EXISTS todo_session_idx ON todo(session_id);
+
+      CREATE TABLE IF NOT EXISTS permission (
+        project_id text PRIMARY KEY NOT NULL REFERENCES project(id) ON DELETE cascade,
+        time_created integer NOT NULL DEFAULT (cast(strftime('%s','now') as integer) * 1000),
+        time_updated integer NOT NULL DEFAULT (cast(strftime('%s','now') as integer) * 1000),
+        data text NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS session_share (
+        session_id text PRIMARY KEY NOT NULL REFERENCES session(id) ON DELETE cascade,
+        id text NOT NULL,
+        secret text NOT NULL,
+        url text NOT NULL,
+        time_created integer NOT NULL DEFAULT (cast(strftime('%s','now') as integer) * 1000),
+        time_updated integer NOT NULL DEFAULT (cast(strftime('%s','now') as integer) * 1000)
+      );
+    `)
+  }
+
+  function openClient(dbPath: string) {
+    log.info("opening database", { path: dbPath })
+
+    const sqlite = new BunSqliteDatabase(dbPath)
 
     sqlite.exec("PRAGMA journal_mode = WAL")
     sqlite.exec("PRAGMA synchronous = NORMAL")
@@ -97,15 +198,32 @@ export namespace Database {
       })
       migrate(db, entries)
     }
+    ensureBaseSchema(sqlite)
 
-    return db
-  })
+    return { sqlite, db }
+  }
+
+  export const Client = Object.assign(
+    () => {
+      const dbPath = path.join(Global.Path.data, "opencode.db")
+      let entry = clients.get(dbPath)
+      if (!entry) {
+        entry = openClient(dbPath)
+        clients.set(dbPath, entry)
+      }
+      return entry.db
+    },
+    {
+      reset() {
+        for (const entry of clients.values()) {
+          entry.sqlite.close()
+        }
+        clients.clear()
+      },
+    },
+  )
 
   export function close() {
-    const sqlite = state.sqlite
-    if (!sqlite) return
-    sqlite.close()
-    state.sqlite = undefined
     Client.reset()
   }
 

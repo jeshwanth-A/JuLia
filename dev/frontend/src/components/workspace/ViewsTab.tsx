@@ -33,6 +33,7 @@ import {
   SAVED_WORKSPACE_VIEW_STORAGE_KEY,
   type ResourceSubTab,
   type SavedWorkspaceView,
+  type SidebarTab,
 } from "./WorkspaceStateContext";
 import {
   SETTINGS_CHANGED_EVENT,
@@ -48,10 +49,9 @@ const SETTINGS_SAVE_DEBOUNCE_MS = 500;
 const RESOURCE_TAB_OPTIONS: Array<{ value: ResourceSubTab; label: string }> = [
   { value: "files", label: "Files" },
   { value: "programs", label: "Programs" },
-  { value: "project-hub", label: "Project Hub" },
+  { value: "models", label: "Models" },
   { value: "tools", label: "Tools" },
   { value: "agent", label: "Forge" },
-  { value: "views", label: "Views" },
 ];
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -94,6 +94,20 @@ function readLoopBoolean(settings: unknown, path: string, defaultValue: boolean)
 
 function normalizeSidebarWidth(value: number): number {
   return Math.max(MIN_SIDEBAR_WIDTH, Math.min(MAX_SIDEBAR_WIDTH, Math.round(value)));
+}
+
+function normalizeLayoutResourceSubTab(value: ResourceSubTab, currentProjectId: string | null): ResourceSubTab {
+  if (value === "views") {
+    return currentProjectId ? "files" : "models";
+  }
+  if (value === "project-hub") {
+    return "models";
+  }
+  return value;
+}
+
+function normalizeLayoutSidebarTab(value: unknown): SidebarTab {
+  return value === "projects" ? "projects" : "sessions";
 }
 
 function formatSavedAt(value: string | null | undefined): string {
@@ -169,7 +183,21 @@ function MetricCard({ label, value, note }: { label: string; value: string; note
   );
 }
 
-export function ViewsTab() {
+interface ViewsTabProps {
+  showView?: boolean;
+  showAppearance?: boolean;
+  showViewActions?: boolean;
+  showLayout?: boolean;
+  viewTitle?: string;
+}
+
+export function ViewsTab({
+  showView = true,
+  showAppearance = true,
+  showViewActions = false,
+  showLayout = false,
+  viewTitle = "View",
+}: ViewsTabProps = {}) {
   const initialSettings = loadCachedWorkspaceAppearance<SettingsPayload>();
   const { preference, setPreference } = useTheme();
   const {
@@ -179,6 +207,7 @@ export function ViewsTab() {
       contextOpen,
       sidebarOpen,
       sidebarTab,
+      currentProjectId,
       resourceSubTab,
       sidebarWidth,
       autoScrollEnabled,
@@ -376,9 +405,13 @@ export function ViewsTab() {
   const showToolDetails = readLoopBoolean(settings, "plugin.loop.show_tool_details", false);
   const showGovernedProgress = readLoopBoolean(settings, "plugin.loop.show_governed_progress", false);
   const showFollowUpPrompt = readLoopBoolean(settings, "plugin.loop.show_followup_prompt", true);
-  const queryMode = String(getPathValue(settings, "plugin.loop.query_mode") ?? "forge_choose").trim().toLowerCase() === "user_choose"
-    ? "user_choose"
-    : "forge_choose";
+  const controlPolicy = String(
+    getPathValue(settings, "plugin.loop.control_policy") ??
+      getPathValue(settings, "plugin.loop.query_mode") ??
+      "forge_chooses",
+  ).trim().toLowerCase() === "i_choose"
+    ? "i_choose"
+    : "forge_chooses";
   const thinkingDisplay = String(getPathValue(settings, "plugin.loop.thinking_display") ?? "collapsible").trim().toLowerCase();
 
   const applyLayoutSnapshot = useCallback(
@@ -387,11 +420,11 @@ export function ViewsTab() {
       setSidebarOpen(layout.sidebar_open);
       setChatOpen(layout.chat_open);
       setContextOpen(layout.context_open);
-      setSidebarTab(layout.sidebar_tab);
-      setResourceSubTab(layout.resource_sub_tab);
+      setSidebarTab(normalizeLayoutSidebarTab(layout.sidebar_tab));
+      setResourceSubTab(normalizeLayoutResourceSubTab(layout.resource_sub_tab, currentProjectId));
       setSidebarWidth(normalizeSidebarWidth(layout.sidebar_width));
     },
-    [setChatOpen, setContextOpen, setResourceSubTab, setSidebarOpen, setSidebarTab, setSidebarWidth, setSplitRatio],
+    [currentProjectId, setChatOpen, setContextOpen, setResourceSubTab, setSidebarOpen, setSidebarTab, setSidebarWidth, setSplitRatio],
   );
 
   const saveCurrentView = useCallback(() => {
@@ -411,7 +444,7 @@ export function ViewsTab() {
         chat_open: chatOpen,
         context_open: contextOpen,
         sidebar_tab: sidebarTab,
-        resource_sub_tab: resourceSubTab,
+        resource_sub_tab: normalizeLayoutResourceSubTab(resourceSubTab, currentProjectId),
         sidebar_width: normalizeSidebarWidth(sidebarWidth),
       },
     };
@@ -421,7 +454,7 @@ export function ViewsTab() {
     }
     setSavedView(snapshot);
     toast.success("Current view saved.");
-  }, [accentColor, chatOpen, contextOpen, fontFamily, fontSize, preference, resourceSubTab, sidebarOpen, sidebarTab, sidebarWidth, splitRatio, theme]);
+  }, [accentColor, chatOpen, contextOpen, currentProjectId, fontFamily, fontSize, preference, resourceSubTab, sidebarOpen, sidebarTab, sidebarWidth, splitRatio, theme]);
 
   const applySavedView = useCallback(async () => {
     const snapshot = savedView ?? readSavedWorkspaceView();
@@ -448,7 +481,7 @@ export function ViewsTab() {
   }, [applyLayoutSnapshot, persistAppearancePatch, savedView, setPreference]);
 
   const resetView = useCallback(async () => {
-    setPreference("system");
+    setPreference("dark");
 
     try {
       await persistAppearancePatch({
@@ -475,10 +508,12 @@ export function ViewsTab() {
   return (
     <div className="route-stack">
       {/* ── 1. Chat View ── */}
+      {showView ? (
+      <>
       <section className="route-card">
         <div className="route-inline" style={{ justifyContent: "space-between", alignItems: "flex-start", gap: 16, flexWrap: "wrap" }}>
           <div className="route-stack" style={{ gap: 6 }}>
-            <h3 className="route-card-title" style={{ marginBottom: 0 }}>Chat View</h3>
+            <h3 className="route-card-title" style={{ marginBottom: 0 }}>{viewTitle}</h3>
             <p className="route-copy" style={{ margin: 0 }}>Live chat display controls that update the transcript and composer immediately.</p>
           </div>
           <SaveIndicator state={settingsSaveState} />
@@ -487,14 +522,14 @@ export function ViewsTab() {
           {settingsError ? <p className="route-error">{settingsError}</p> : null}
           <div className="route-grid-2">
             <label className="route-field">
-              <span className="route-label">Default query mode</span>
+              <span className="route-label">Decision policy</span>
               <select
                 className="route-select"
-                onChange={(event) => queuePathPatch("plugin.loop.query_mode", event.target.value)}
-                value={queryMode}
+                onChange={(event) => queuePathPatch("plugin.loop.control_policy", event.target.value)}
+                value={controlPolicy}
               >
-                <option value="forge_choose">Forge chooses</option>
-                <option value="user_choose">I choose</option>
+                <option value="forge_chooses">Forge Chooses</option>
+                <option value="i_choose">I Choose</option>
               </select>
             </label>
             <label className="route-field">
@@ -555,7 +590,7 @@ export function ViewsTab() {
         </div>
       </section>
 
-      {/* ── 2. View Actions ── */}
+      {showViewActions ? (
       <section className="route-card">
         <div className="route-inline" style={{ justifyContent: "space-between", alignItems: "flex-start", gap: 16, flexWrap: "wrap" }}>
           <div className="route-stack" style={{ gap: 6 }}>
@@ -593,29 +628,44 @@ export function ViewsTab() {
           </div>
         </div>
       </section>
+      ) : null}
+      </>
+      ) : null}
 
       {/* ── 3. Appearance ── */}
+      {showAppearance ? (
       <section className="route-card">
-        <div className="route-inline" style={{ justifyContent: "space-between", alignItems: "flex-start", gap: 16, flexWrap: "wrap" }}>
-          <div className="route-stack" style={{ gap: 6 }}>
-            <h3 className="route-card-title" style={{ marginBottom: 0 }}>Appearance</h3>
-            <p className="route-copy" style={{ margin: 0 }}>Workspace presentation and typography defaults for this account.</p>
-          </div>
+        <div className="route-inline" style={{ justifyContent: "flex-end", alignItems: "flex-start", gap: 16, flexWrap: "wrap" }}>
           <SaveIndicator state={settingsSaveState} />
         </div>
-        <div className="route-stack" style={{ marginTop: 16 }}>
+        <div className="route-stack" style={{ marginTop: 0 }}>
           {settingsError ? <p className="route-error">{settingsError}</p> : null}
           <div className="route-stack">
             {settingsLoading ? (
               <p className="route-empty">Loading workspace appearance...</p>
             ) : (
               <div className="route-grid-2">
+                <label className="route-field">
+                  <span className="route-label">Font family</span>
+                  <select className="route-select" onChange={(event) => queuePathPatch("core.font_family", normalizeFontFamily(event.target.value))} value={fontFamily}>
+                    {FONT_FAMILY_OPTIONS.map((option) => (
+                      <option key={option.value} value={option.value}>
+                        {option.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="route-field">
+                  <span className="route-label">Font size</span>
+                  <input className="route-input" max={FONT_SIZE_MAX} min={FONT_SIZE_MIN} onChange={(event) => queuePathPatch("core.font_size", normalizeFontSize(event.target.value || USER_PREFERENCE_DEFAULTS.fontSize))} type="number" value={String(fontSize)} />
+                </label>
+                <label className="route-field" style={{ gridColumn: "1 / -1" }}>
+                  <span className="route-label">Accent color</span>
+                  <input className="route-input" onChange={(event) => queuePathPatch("core.accent_color", normalizeAccentColor(event.target.value))} type="color" value={accentColor} />
+                </label>
                 <div className="route-field" style={{ gridColumn: "1 / -1" }}>
                   <span className="route-label">Interface mode</span>
                   <WorkspaceThemeControl />
-                  <p className="route-empty" style={{ margin: "0.45rem 0 0" }}>
-                    Follow your system appearance or lock this browser to light or dark.
-                  </p>
                 </div>
                 <div className="route-field" style={{ gridColumn: "1 / -1" }}>
                   <span className="route-label">Core theme</span>
@@ -654,31 +704,14 @@ export function ViewsTab() {
                     })}
                   </div>
                 </div>
-                <label className="route-field">
-                  <span className="route-label">Font family</span>
-                  <select className="route-select" onChange={(event) => queuePathPatch("core.font_family", normalizeFontFamily(event.target.value))} value={fontFamily}>
-                    {FONT_FAMILY_OPTIONS.map((option) => (
-                      <option key={option.value} value={option.value}>
-                        {option.label}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <label className="route-field">
-                  <span className="route-label">Font size</span>
-                  <input className="route-input" max={FONT_SIZE_MAX} min={FONT_SIZE_MIN} onChange={(event) => queuePathPatch("core.font_size", normalizeFontSize(event.target.value || USER_PREFERENCE_DEFAULTS.fontSize))} type="number" value={String(fontSize)} />
-                </label>
-                <label className="route-field">
-                  <span className="route-label">Accent color</span>
-                  <input className="route-input" onChange={(event) => queuePathPatch("core.accent_color", normalizeAccentColor(event.target.value))} type="color" value={accentColor} />
-                </label>
               </div>
             )}
           </div>
         </div>
       </section>
+      ) : null}
 
-      {/* ── 4. Layout ── */}
+      {showLayout ? (
       <section className="route-card">
         <div className="route-inline" style={{ justifyContent: "space-between", alignItems: "flex-start", gap: 16, flexWrap: "wrap" }}>
           <div className="route-stack" style={{ gap: 6 }}>
@@ -733,6 +766,7 @@ export function ViewsTab() {
           </div>
         </div>
       </section>
+      ) : null}
 
     </div>
   );

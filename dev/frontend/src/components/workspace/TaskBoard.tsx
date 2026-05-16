@@ -3,21 +3,18 @@
 import { sanitizeVisibleText } from "@/lib/publicText";
 import { formatModelLabel } from "@/lib/juliaRuntime";
 import type { WorkItemRecord, WorkItemTaskPayload } from "@/lib/api";
-import { ResponseInteractionView } from "./ResponseInteractionView";
-import type { InteractionAction, ResponseInteractionCanvas } from "@/types/interaction";
+import { ForgeIrb } from "./irb/ForgeIrb";
+import type { ForgeIrbActionHandler, ForgeIrbCanvas } from "@/types/forgeIrb";
 
 interface TaskBoardProps {
   tasks: WorkItemRecord[];
   selectedTaskId: string | null;
-  activeInteraction: ResponseInteractionCanvas | null;
+  activeIrb: ForgeIrbCanvas | null;
+  showInteractionControls?: boolean;
   modelOptions: string[];
   onSelectTask: (taskId: string) => void;
   onChangeTaskModel: (taskId: string, modelToken: string) => void;
-  onInteractionSubmit: (
-    canvas: ResponseInteractionCanvas,
-    action: InteractionAction,
-    state: Record<string, unknown>,
-  ) => void;
+  onIrbAction: ForgeIrbActionHandler;
 }
 
 function formatTaskTime(value: string): string {
@@ -59,11 +56,12 @@ function countDelegatedSteps(task: WorkItemTaskPayload | null | undefined): numb
 export function TaskBoard({
   tasks,
   selectedTaskId,
-  activeInteraction,
+  activeIrb,
+  showInteractionControls = true,
   modelOptions,
   onSelectTask,
   onChangeTaskModel,
-  onInteractionSubmit,
+  onIrbAction,
 }: TaskBoardProps) {
   if (tasks.length === 0) {
     return null;
@@ -177,19 +175,18 @@ export function TaskBoard({
             )}
           </div>
 
-          <div className="workspace-task-detail__panel">
-            <div className="workspace-task-detail__panel-title">Task controls</div>
-            {activeInteraction ? (
-              <ResponseInteractionView
-                canvas={activeInteraction}
-                onSubmit={(action, state) => onInteractionSubmit(activeInteraction, action, state)}
-              />
-            ) : (
-              <p className="workspace-task-detail__empty">
-                No active response controls are attached to this task right now. The composer below will continue this task directly.
-              </p>
-            )}
-          </div>
+          {showInteractionControls ? (
+            <div className="workspace-task-detail__panel">
+              <div className="workspace-task-detail__panel-title">Task controls</div>
+              {activeIrb ? (
+                <ForgeIrb canvas={activeIrb} onAction={onIrbAction} />
+              ) : (
+                <p className="workspace-task-detail__empty">
+                  No active response controls are attached to this task right now. The composer below will continue this task directly.
+                </p>
+              )}
+            </div>
+          ) : null}
         </div>
       </div>
     </section>

@@ -1,0 +1,30 @@
+﻿{
+    "pptx":  "C:\\Users\\jeshw\\Downloads\\dev\\JuLia\\output\\forgefora-pitch\\output\\output.pptx",
+    "slide_count":  10,
+    "media_count":  2,
+    "media":  [
+                  {
+                      "name":  "ppt/media/image.png",
+                      "length":  13057
+                  },
+                  {
+                      "name":  "ppt/media/image2.png",
+                      "length":  132075
+                  }
+              ],
+    "zero_byte_media":  [
+
+                        ],
+    "invalid_png_media":  [
+
+                          ],
+    "placeholder_slides":  [
+
+                           ],
+    "slide_number_slides":  [
+
+                            ],
+    "failures":  [
+
+                 ]
+}

@@ -49,36 +49,56 @@ function formatModelLabel(modelToken: string): string {
 
 function formatQueryModeLabel(queryMode: string): string {
   switch (queryMode) {
+    case "i_choose":
     case "user_choose":
-      return "I choose";
+      return "I Choose";
+    case "forge_chooses":
     case "forge_choose":
     default:
-      return "Forge chooses";
+      return "Forge Chooses";
   }
 }
 
-function formatExecutionModeLabel(executionMode: string): string {
-  switch (executionMode) {
-    case "local_files":
-      return "Local Tools";
-    case "ai_tool_live_creation":
-      return "AI Live Tool Gen";
-    case "dynamic_both":
-    default:
-      return "Both";
+function formatCapabilitySelectionLabel(value: unknown): string {
+  if (Array.isArray(value)) {
+    const labels = value
+      .map((item) => String(item ?? "").trim().toLowerCase())
+      .filter(Boolean)
+      .map((token) => {
+        if (token === "create_tools") return "Create Tools";
+        if (token === "use_store") return "Use Store";
+        return token === "use_existing_tools" ? "Use Existing Tools" : "";
+      })
+      .filter(Boolean);
+    return labels.length > 0 ? labels.join(", ") : "No tool capabilities";
   }
+  const executionMode = String(value ?? "").trim().toLowerCase();
+  if (!executionMode) {
+    return "No tool capabilities";
+  }
+  if (executionMode === "local_files") {
+    return "Use Existing Tools";
+  }
+  return "Use Existing Tools, Create Tools";
 }
 
 function toWorkspaceHelpDetails(settings: unknown, model: string): WorkspaceHelpDetails {
-  const queryMode = String(getAtPath(settings, "plugin.loop.query_mode") ?? "forge_choose").trim().toLowerCase();
-  const executionMode = String(getAtPath(settings, "plugin.tools.execution_mode") ?? "dynamic_both").trim().toLowerCase();
+  const queryMode = String(
+    getAtPath(settings, "plugin.loop.control_policy") ??
+      getAtPath(settings, "plugin.loop.query_mode") ??
+      "forge_chooses",
+  ).trim().toLowerCase();
+  const capabilitySelection =
+    getAtPath(settings, "plugin.tools.capability_selection") ??
+    getAtPath(settings, "plugin.tools.execution_mode") ??
+    ["use_existing_tools", "create_tools"];
   const thinkingDisplay = String(getAtPath(settings, "plugin.loop.thinking_display") ?? "collapsible").trim().toLowerCase();
 
   return {
     model,
     modelLabel: formatModelLabel(model),
     queryMode: formatQueryModeLabel(queryMode),
-    executionMode: formatExecutionModeLabel(executionMode),
+    executionMode: formatCapabilitySelectionLabel(capabilitySelection),
     thinkingDisplay,
     showThinking: getAtPath(settings, "plugin.loop.show_thinking") === true,
     showToolDetails: getAtPath(settings, "plugin.loop.show_tool_details") === true,

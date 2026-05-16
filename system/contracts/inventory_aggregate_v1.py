@@ -10,7 +10,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any, Dict, Optional
 
-from system.contracts.observation_record_v1 import Completeness
+from .observation_record_v1 import Completeness
 
 
 SCHEMA_NAME = "inventory_aggregate_v1"

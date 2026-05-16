@@ -43,6 +43,9 @@ class _InteractiveAgentManager:
             {
                 "query": query,
                 "response_interaction_state": interaction_state,
+                "session_overrides": dict(
+                    getattr(context, "session_overrides", {}) or {}
+                ),
                 "selected_tool_ids": selected_tool_ids,
                 "continuation": dict(getattr(context, "continuation", {}) or {}),
             }
@@ -132,25 +135,31 @@ def test_phase4_agent_service_query_persists_response_interaction(
     work_item = runtime.tool_manager.context_store.get_work_item(
         payload["work_item_id"]
     )
-    interaction = payload["response_interaction"]
+    interaction = payload["irb"]
     continuity = runtime.turn_kernel.build_turn_continuity("session.phase4.response")
 
     assert payload["schema"] == "response_envelope_v1"
-    assert interaction["schema"] == "response_interaction_v1"
+    assert payload["response_interaction"] == interaction
+    assert interaction["schema"] == "forge_irb_v2"
+    assert interaction["mode"] == "i_choose"
+    assert interaction["status"] == "waiting"
     assert interaction["turn_id"] == payload["turn_id"]
     assert interaction["work_item_id"] == payload["work_item_id"]
     assert interaction["work_item_ref"] == payload["work_item_ref"]
     assert interaction["state"]["selected_tool_ids"] == ["alpha"]
-    assert interaction["title"] == "How should Forge handle this?"
-    assert interaction["interaction_phase"] == "preflight"
-    assert interaction["rehydrate"]["work_item_ref"] == payload["work_item_ref"]
-    assert any(block["block_id"] == "steer.tools" for block in interaction["blocks"])
+    assert interaction["title"] == "Choose How Forge Continues"
+    assert interaction["metadata"]["interaction_phase"] == "preflight"
+    assert interaction["continuity"]["work_item_ref"] == payload["work_item_ref"]
+    assert any(block["block_type"] == "resource" for block in interaction["blocks"])
+    assert not any(block.get("label") == "Agent Type" for block in interaction["blocks"])
+    assert "Change Agent Type" not in {item["label"] for item in interaction["actions"]}
     assert work_item is not None
     assert work_item.response_interaction["work_item_id"] == payload["work_item_id"]
+    assert work_item.response_interaction["schema"] == "forge_irb_v2"
     assert latest_turn is not None
     assert latest_turn.status == TurnStatus.COMPLETE
     assert (
-        latest_turn.intent_frame["turn_outcome"]["response_interaction"]["work_item_id"]
+        latest_turn.intent_frame["turn_outcome"]["irb"]["work_item_id"]
         == payload["work_item_id"]
     )
     assert (
@@ -204,8 +213,9 @@ def test_phase4_project_scoped_work_items_survive_interaction_continuation(
         {
             "session_id": "session.phase4.project-scope",
             "turn_id": payload["turn_id"],
-            "action_id": "action.proceed_with_recommendations",
-            "state": payload["response_interaction"]["recommended_state"],
+            "action_id": "action.submit_continue",
+            "action_type": "submit_and_continue",
+            "state": payload["irb"]["recommended_state"],
         }
     )
 
@@ -222,7 +232,241 @@ def test_phase4_project_scoped_work_items_survive_interaction_continuation(
         "projects/alpha/state/artifacts/"
     )
     assert refreshed_project_work_item is not None
-    assert refreshed_project_work_item.response_interaction == {}
+    assert (
+        refreshed_project_work_item.response_interaction["schema"]
+        == "forge_irb_v2"
+    )
+    assert refreshed_project_work_item.response_interaction["project_id"] == "alpha"
+
+
+def test_phase4_forge_choose_auto_continues_without_old_controls(
+    monkeypatch,
+    tmp_path: Path,
+) -> None:
+    runtime = _RuntimeStub(tmp_path, tool_ids=["alpha"])
+    monkeypatch.setattr(agent_service_module, "get_runtime", lambda: runtime)
+    service = AgentService(
+        turn_kernel=runtime.turn_kernel,
+        proposal_manager=runtime.proposal_manager,
+        task_graph_service=runtime.task_graph_service,
+    )
+
+    payload = service.query(
+        "Draft the next step.",
+        {
+            "session_id": "session.phase4.forge-choose",
+            "selected_tool_ids": ["alpha"],
+            "query_mode": "forge_choose",
+        },
+    )
+
+    irb = payload["irb"]
+
+    assert irb["schema"] == "forge_irb_v2"
+    assert irb["mode"] == "forge_chooses"
+    assert irb["status"] == "continued"
+    assert irb["state"]["selected_tool_ids"] == ["alpha"]
+    assert irb["recommended_state"]["selected_tool_ids"] == ["alpha"]
+    assert "Agent Type" not in {block.get("label") for block in irb["blocks"]}
+    assert "Change Agent Type" not in {action["label"] for action in irb["actions"]}
+    assert runtime.agent_manager.calls
+
+
+def test_legacy_simple_message_mode_no_longer_suppresses_response_controls(
+    monkeypatch,
+    tmp_path: Path,
+) -> None:
+    runtime = _RuntimeStub(tmp_path, tool_ids=["alpha"])
+    monkeypatch.setattr(agent_service_module, "get_runtime", lambda: runtime)
+    service = AgentService(
+        turn_kernel=runtime.turn_kernel,
+        proposal_manager=runtime.proposal_manager,
+        task_graph_service=runtime.task_graph_service,
+    )
+
+    payload = service.query(
+        "Draft the next step.",
+        {
+            "session_id": "session.phase4.simple-message",
+            "selected_tool_ids": ["alpha"],
+            "control_policy": "i_choose",
+            "simple_message_mode": True,
+        },
+    )
+
+    work_item = runtime.tool_manager.context_store.get_work_item(
+        payload["work_item_id"]
+    )
+    latest_turn = runtime.turn_kernel.get_latest_turn("session.phase4.simple-message")
+
+    assert payload["irb"] is not None
+    assert payload["response_interaction"] is not None
+    assert payload["irb"]["mode"] == "i_choose"
+    assert payload["irb"]["metadata"]["control_policy"] == "i_choose"
+    assert "simple_message_mode" not in payload["irb"]["metadata"]
+    assert not runtime.agent_manager.calls
+    assert work_item is not None
+    assert work_item.response_interaction["schema"] == "forge_irb_v2"
+    assert latest_turn is not None
+    assert "simple_message_mode" not in latest_turn.intent_frame["turn_outcome"]
+    assert latest_turn.intent_frame["turn_outcome"]["irb"]["schema"] == "forge_irb_v2"
+
+
+def test_phase6_protocol_failure_irb_exposes_retry_controls(
+    monkeypatch,
+    tmp_path: Path,
+) -> None:
+    runtime = _RuntimeStub(tmp_path, tool_ids=["list_files_v2"])
+    monkeypatch.setattr(agent_service_module, "get_runtime", lambda: runtime)
+    service = AgentService(
+        turn_kernel=runtime.turn_kernel,
+        proposal_manager=runtime.proposal_manager,
+        task_graph_service=runtime.task_graph_service,
+    )
+    session_id = "session.phase6.protocol"
+    turn_id = runtime.turn_kernel.start_turn(session_id=session_id).turn_id
+    work_item = runtime.tool_manager.context_store.create_work_item(
+        title="Protocol recovery",
+        kind="assistant_response",
+        query_text="List files.",
+        content="",
+    )
+
+    irb = service._build_forge_irb(
+        runtime=runtime,
+        session_id=session_id,
+        turn_id=turn_id,
+        work_item_id=work_item.work_item_id,
+        work_item_ref=work_item.storage_ref,
+        raw_output={
+            "response": "Protocol failure.",
+            "status": "complete",
+            "control_policy": "forge_chooses",
+            "annotation": {
+                "protocol_failure": {
+                    "kind": "missing_tool_calls",
+                    "message": "The model returned normal text.",
+                    "tool_protocol": "text_tool_protocol",
+                    "provider_id": "openai",
+                    "model": "gpt-5.5",
+                    "selected_tool_ids": ["list_files_v2"],
+                }
+            },
+        },
+        raw_steps=[],
+        current_state={},
+    )
+    service._persist_response_interaction(
+        runtime=runtime,
+        session_id=session_id,
+        turn_id=turn_id,
+        work_item_id=work_item.work_item_id,
+        work_item_ref=work_item.storage_ref,
+        interaction=irb,
+    )
+
+    action_labels = {item["label"] for item in irb["actions"]}
+    retry_text = next(
+        item for item in irb["actions"] if item["action_id"] == "action.retry_text"
+    )
+
+    assert irb["status"] == "blocked"
+    assert irb["metadata"]["interaction_phase"] == "protocol_recovery"
+    assert action_labels == {"Retry as text", "Retry with tools", "Adjust options"}
+    assert retry_text["action_type"] == "retry"
+    assert retry_text["metadata"]["selected_tool_ids"] == []
+    assert any(block["block_type"] == "resource" for block in irb["blocks"])
+
+    continued = service.apply_irb_action(
+        {
+            "session_id": session_id,
+            "turn_id": turn_id,
+            "work_item_id": work_item.work_item_id,
+            "action_id": "action.retry_text",
+            "action_type": "retry",
+        }
+    )
+
+    assert continued["continuation"]["status"] == "continued"
+    assert runtime.agent_manager.calls[-1]["selected_tool_ids"] == []
+    assert (
+        runtime.agent_manager.calls[-1]["continuation"]["action_id"]
+        == "action.retry_text"
+    )
+    assert "normal text answer" in runtime.agent_manager.calls[-1]["query"]
+
+
+def test_phase4_blocked_irb_approval_resumes_inside_irb(
+    monkeypatch,
+    tmp_path: Path,
+) -> None:
+    runtime = _RuntimeStub(tmp_path, tool_ids=["alpha"])
+    monkeypatch.setattr(agent_service_module, "get_runtime", lambda: runtime)
+    service = AgentService(
+        turn_kernel=runtime.turn_kernel,
+        proposal_manager=runtime.proposal_manager,
+        task_graph_service=runtime.task_graph_service,
+    )
+    session_id = "session.phase4.approval"
+    turn_id = runtime.turn_kernel.start_turn(session_id=session_id).turn_id
+    work_item = runtime.tool_manager.context_store.create_work_item(
+        title="Approval",
+        kind="assistant_response",
+        query_text="Run the tool.",
+        content="",
+    )
+    blocked_irb = service._build_forge_irb(
+        runtime=runtime,
+        session_id=session_id,
+        turn_id=turn_id,
+        work_item_id=work_item.work_item_id,
+        work_item_ref=work_item.storage_ref,
+        raw_output={
+            "response": "Approval required.",
+            "status": "waiting",
+            "query_mode": "forge_choose",
+            "governance_requirement": {
+                "requires_proposal": True,
+                "scope_satisfied": False,
+                "reason": "external_boundary",
+                "external": True,
+                "proposed_tool_ids": ["alpha"],
+            },
+            "selection_state": {
+                "proposal_selection": {"proposed_tool_ids": ["alpha"]},
+            },
+        },
+        raw_steps=[],
+        current_state={},
+    )
+    service._persist_response_interaction(
+        runtime=runtime,
+        session_id=session_id,
+        turn_id=turn_id,
+        work_item_id=work_item.work_item_id,
+        work_item_ref=work_item.storage_ref,
+        interaction=blocked_irb,
+    )
+
+    approved = service.apply_irb_action(
+        {
+            "session_id": session_id,
+            "turn_id": turn_id,
+            "work_item_id": work_item.work_item_id,
+            "action_id": "action.approve_tools",
+            "action_type": "approve_tools",
+            "approval": {"approved_tool_ids": ["alpha"]},
+        }
+    )
+
+    assert blocked_irb["status"] == "blocked"
+    assert any(block["block_type"] == "tool_approval" for block in blocked_irb["blocks"])
+    assert approved["continuation"]["status"] == "continued"
+    assert runtime.agent_manager.calls[-1]["selected_tool_ids"] == ["alpha"]
+    assert (
+        runtime.agent_manager.calls[-1]["continuation"]["source"]
+        == "forge_irb"
+    )
 
 
 def test_phase4_api_routes_apply_and_continue_response_interaction(
@@ -254,77 +498,129 @@ def test_phase4_api_routes_apply_and_continue_response_interaction(
     turn_id = query_payload["turn_id"]
 
     current_response = client.get(
-        "/api/agent/interactions/current",
+        "/api/agent/irb/current",
         headers=headers,
         params={"session_id": session_id, "turn_id": turn_id},
     )
     assert current_response.status_code == 200, current_response.text
     current_payload = current_response.json()
+    assert current_payload["schema"] == "forge_irb_envelope_v1"
+    assert current_payload["irb"]["schema"] == "forge_irb_v2"
+    assert current_payload["irb"]["mode"] == "i_choose"
+
+    legacy_current_response = client.get(
+        "/api/agent/interactions/current",
+        headers=headers,
+        params={"session_id": session_id, "turn_id": turn_id},
+    )
+    assert legacy_current_response.status_code == 200, legacy_current_response.text
     assert (
-        current_payload["response_interaction"]["schema"] == "response_interaction_v1"
+        legacy_current_response.json()["response_interaction"]["schema"]
+        == "forge_irb_v2"
     )
 
-    apply_response = client.post(
-        "/api/agent/interactions/apply",
+    fill_response = client.post(
+        "/api/agent/irb/actions",
         headers=headers,
         json={
             "session_id": session_id,
             "turn_id": turn_id,
-            "action_id": "action.submit_changes",
+            "action_id": "action.fill_recommendations",
+        },
+    )
+    assert fill_response.status_code == 200, fill_response.text
+    fill_payload = fill_response.json()
+    assert fill_payload["schema"] == "forge_irb_envelope_v1"
+    assert fill_payload["irb"]["status"] == "filled"
+    assert fill_payload["irb"]["state"]["selected_tool_ids"] == ["alpha"]
+    assert runtime.agent_manager.calls == []
+
+    apply_response = client.post(
+        "/api/agent/irb/actions",
+        headers=headers,
+        json={
+            "session_id": session_id,
+            "turn_id": turn_id,
+            "action_id": "action.apply_state",
             "state": {
-                "response_detail": "deep",
-                "refinement_focus": "shorter",
+                "configuration": {
+                    "response_detail": "deep",
+                },
                 "selected_tool_ids": ["alpha"],
             },
+            "state_key": "configuration.refinement_focus",
+            "value": "shorter",
         },
     )
     assert apply_response.status_code == 200, apply_response.text
     apply_payload = apply_response.json()
-    assert apply_payload["response_interaction"]["state"]["response_detail"] == "deep"
     assert (
-        apply_payload["response_interaction"]["state"]["refinement_focus"] == "shorter"
+        apply_payload["irb"]["state"]["configuration"]["response_detail"] == "deep"
+    )
+    assert (
+        apply_payload["irb"]["state"]["configuration"]["refinement_focus"] == "shorter"
     )
 
     continue_response = client.post(
-        "/api/agent/interactions/continue",
+        "/api/agent/irb/actions",
         headers=headers,
         json={
             "session_id": session_id,
             "turn_id": turn_id,
-            "action_id": "action.submit_changes",
+            "action_id": "action.submit_continue",
+            "action_type": "submit_and_continue",
             "state": {
-                "response_detail": "deep",
-                "refinement_focus": "shorter",
+                "configuration": {
+                    "response_detail": "deep",
+                    "refinement_focus": "shorter",
+                },
                 "selected_tool_ids": ["alpha"],
             },
         },
     )
     assert continue_response.status_code == 200, continue_response.text
     continue_payload = continue_response.json()
-    assert continue_payload["response_interaction"] is None
+    assert continue_payload["schema"] == "forge_irb_envelope_v1"
+    assert continue_payload["irb"]["schema"] == "forge_irb_v2"
+    assert continue_payload["continuation"]["status"] == "continued"
+    action_labels = {
+        item["label"] for item in continue_payload["irb"]["actions"]
+    }
+    assert "Change Agent Type" not in action_labels
     assert runtime.agent_manager.calls[-1]["response_interaction_state"] == {
         "next_move": "continue",
         "preserve_inferred_defaults": True,
         "refinement_focus": "shorter",
         "response_detail": "deep",
         "selected_tool_ids": ["alpha"],
+        "selected_file_refs": [],
+        "selected_program_refs": [],
+        "taskation_mode": "single_agent",
+        "work_mode": "build",
+        "agent_mode": "build",
     }
     assert runtime.agent_manager.calls[-1]["selected_tool_ids"] == ["alpha"]
     assert runtime.agent_manager.calls[-1]["query"] == "Draft the next step."
     assert runtime.agent_manager.calls[-1]["continuation"] == {
-        "source": "response_interaction",
-        "action_id": "action.submit_changes",
+        "source": "forge_irb",
+        "action_id": "action.submit_continue",
         "source_turn_id": turn_id,
         "source_work_item_id": query_payload["work_item_id"],
         "source_work_item_ref": query_payload["work_item_ref"],
-        "source_canvas_id": query_payload["response_interaction"]["canvas_id"],
-        "state_patch": {
-            "next_move": "continue",
-            "preserve_inferred_defaults": True,
-            "refinement_focus": "shorter",
-            "response_detail": "deep",
-            "selected_tool_ids": ["alpha"],
-        },
+        "source_irb_id": query_payload["irb"]["irb_id"],
+        "source_canvas_id": query_payload["irb"]["irb_id"],
+            "state_patch": {
+                "next_move": "continue",
+                "preserve_inferred_defaults": True,
+                "refinement_focus": "shorter",
+                "response_detail": "deep",
+                "selected_tool_ids": ["alpha"],
+                "selected_file_refs": [],
+                "selected_program_refs": [],
+                "taskation_mode": "single_agent",
+                "work_mode": "build",
+                "agent_mode": "build",
+            },
         "manual_preflight_applied": True,
         "prompt_supplied": False,
     }
@@ -348,19 +644,32 @@ def test_phase4_continue_with_recommendations_resumes_execution(
             "session_id": "session.phase4.recommend",
             "selected_tool_ids": ["alpha"],
             "query_mode": "user_choose",
+            "session_overrides": {
+                "selected_model_token": "google/gemma-4-31b-it",
+            },
+            "captured_turn_context": {
+                "schema": "forge_captured_turn_context_v1",
+                "selected_model_token": "google/gemma-4-31b-it",
+            },
         },
     )
 
-    continue_payload = service.continue_response_interaction(
+    continue_payload = service.apply_irb_action(
         {
             "session_id": "session.phase4.recommend",
             "turn_id": payload["turn_id"],
-            "action_id": "action.proceed_with_recommendations",
-            "state": payload["response_interaction"]["recommended_state"],
+            "action_id": "action.submit_continue",
+            "action_type": "submit_and_continue",
+            "state": payload["irb"]["recommended_state"],
         }
     )
 
-    assert continue_payload["response_interaction"] is None
+    assert continue_payload["irb"]["schema"] == "forge_irb_v2"
+    assert continue_payload["continuation"]["status"] == "continued"
     assert runtime.agent_manager.calls[-1]["query"] == "Draft the next step."
+    assert (
+        runtime.agent_manager.calls[-1]["session_overrides"]["selected_model_token"]
+        == "google/gemma-4-31b-it"
+    )
 
     clear_service_container()

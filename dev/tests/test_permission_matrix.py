@@ -491,6 +491,21 @@ def test_phase10_runtime_permission_deny_blocks_even_enabled_tools(tmp_path) -> 
     assert action_log.approval_request["required"] is False
 
 
+def test_phase10_missing_permission_policy_defaults_to_ask(tmp_path) -> None:
+    store = ContextStore(root=tmp_path)
+    manager = ToolManager(working_dir=tmp_path, context_store=store)
+
+    with pytest.raises(RuntimeError, match="Permission confirmation required"):
+        manager.execute("install_package", {"name": "requests"})
+
+    action_log = manager.context_store.list_action_logs(
+        limit=1,
+        tool_name="install_package",
+    )[0]
+    assert action_log.status == "pending_confirmation"
+    assert action_log.approval_request["required"] is True
+
+
 def test_phase10_runtime_permission_ask_requires_confirmation_for_package_tools(
     tmp_path,
 ) -> None:

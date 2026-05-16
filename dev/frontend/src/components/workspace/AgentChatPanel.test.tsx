@@ -1,16 +1,20 @@
 import React from "react";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type {
-  ResponseInteractionAction,
-  ResponseInteractionCanvas,
-  ScopedMemoryRecord,
+  NonstopRunResponse,
+  SavedContextNoteRecord,
   WorkItemRecord,
 } from "@/lib/api";
 import type { AgentMessage } from "@/hooks/useAgent";
+import type {
+  ForgeIrbAction,
+  ForgeIrbCanvas,
+  ForgeIrbState,
+} from "@/types/forgeIrb";
 import type { Message } from "@/types/opencode";
 
-type MockRoutingHeading = { name?: string; default_model?: string };
+type MockRoutingHeading = { name?: string; default_model?: string; guidance?: string };
 
 type MockSettingsResponse = {
   plugin: {
@@ -19,12 +23,18 @@ type MockSettingsResponse = {
       show_tool_details: boolean;
       show_governed_progress: boolean;
       show_followup_prompt: boolean;
+      show_irb?: boolean;
+      show_response_interaction_bar?: boolean;
+      simple_message_mode?: boolean;
       thinking_display: string;
-      query_mode: string;
+      control_policy?: string;
+      continuation_mode?: string;
+      query_mode?: string;
       routing_headings?: MockRoutingHeading[];
     };
     tools: {
-      execution_mode: string;
+      capability_selection?: string[];
+      execution_mode?: string;
     };
   };
 };
@@ -34,12 +44,20 @@ const setContextOpenMock = vi.hoisted(() => vi.fn());
 const setResourceSubTabMock = vi.hoisted(() => vi.fn());
 const setSidebarOpenMock = vi.hoisted(() => vi.fn());
 const setSidebarTabMock = vi.hoisted(() => vi.fn());
+const setMemoryOverlayOpenMock = vi.hoisted(() => vi.fn());
+const setSessionsOverlayOpenMock = vi.hoisted(() => vi.fn());
 const setStoreOverlayOpenMock = vi.hoisted(() => vi.fn());
+const setViewsOverlayOpenMock = vi.hoisted(() => vi.fn());
 const setInteractionFileRequestMock = vi.hoisted(() => vi.fn());
 const setInteractionProgramRequestMock = vi.hoisted(() => vi.fn());
 const bindSessionToProjectMock = vi.hoisted(() => vi.fn());
+const getProjectForSessionMock = vi.hoisted(() => vi.fn(() => null as string | null));
+const getSessionIdsForProjectMock = vi.hoisted(() => vi.fn(() => [] as string[]));
+const setLastSessionForProjectMock = vi.hoisted(() => vi.fn());
+const openDrawModalMock = vi.hoisted(() => vi.fn());
 const workspaceStateMock = vi.hoisted(() => ({
   currentProjectId: null as string | null,
+  isHydrated: true,
 }));
 const getSettingsMock = vi.hoisted(() =>
   vi.fn(async (): Promise<MockSettingsResponse> => ({
@@ -50,71 +68,181 @@ const getSettingsMock = vi.hoisted(() =>
         show_governed_progress: false,
         show_followup_prompt: true,
         thinking_display: "expanded",
-        query_mode: "forge_choose",
+        control_policy: "forge_chooses",
+        continuation_mode: "reply_once",
         routing_headings: [],
       },
       tools: {
-        execution_mode: "dynamic_both",
+        capability_selection: ["use_existing_tools", "create_tools"],
       },
     },
   })),
 );
-const listScopedMemoryRecordsMock = vi.hoisted(() =>
-  vi.fn(async (): Promise<{ count: number; records: ScopedMemoryRecord[] }> => ({
+const listSavedContextNotesMock = vi.hoisted(() =>
+  vi.fn(async (): Promise<{ count: number; records: SavedContextNoteRecord[] }> => ({
     count: 0,
     records: [],
   })),
 );
-const createScopedMemoryRecordMock = vi.hoisted(() =>
+const createSavedContextNoteMock = vi.hoisted(() =>
   vi.fn(
     async (payload: {
-      scope: string;
-      project_id?: string | null;
-      session_id?: string | null;
-      text: string;
-      source: string;
-      anchor_message_id?: string | null;
-      metadata?: Record<string, unknown>;
-    }): Promise<{ record: ScopedMemoryRecord }> => ({
+      project_id: string;
+      session_id: string;
+      assistant_message_id: string;
+      content: string;
+      order_index?: number;
+      source?: Record<string, unknown> | null;
+    }): Promise<{ record: SavedContextNoteRecord }> => ({
       record: {
-        id: `${payload.anchor_message_id ?? "memory"}:${payload.text}`,
+        id: `${payload.assistant_message_id}:note-${payload.order_index ?? 0}`,
+        schema_version: "forge.memory.v1.saved_context_note",
         user_id: "user-test",
-        scope: payload.scope,
-        project_id: payload.project_id ?? null,
-        session_id: payload.session_id ?? null,
-        text: payload.text,
-        source: payload.source,
-        anchor_message_id: payload.anchor_message_id ?? null,
-        metadata: payload.metadata ?? {},
+        project_id: payload.project_id,
+        session_id: payload.session_id,
+        assistant_message_id: payload.assistant_message_id,
+        content: payload.content,
+        order_index: payload.order_index ?? 0,
+        status: "active",
+        source: payload.source ?? null,
         created_at: "2026-04-11T00:00:00.000Z",
         updated_at: "2026-04-11T00:00:00.000Z",
       },
     }),
   ),
 );
-const deleteScopedMemoryRecordMock = vi.hoisted(() => vi.fn(async () => undefined));
-const applyResponseInteractionMock = vi.hoisted(() =>
-  vi.fn(async () => ({
+const updateSavedContextNoteMock = vi.hoisted(() =>
+  vi.fn(
+    async (noteId: string, payload: { content?: string | null }): Promise<{ record: SavedContextNoteRecord }> => ({
+      record: {
+        id: noteId,
+        schema_version: "forge.memory.v1.saved_context_note",
+        user_id: "user-test",
+        project_id: "project-test",
+        session_id: "session-test",
+        assistant_message_id: "msg-1",
+        content: String(payload.content ?? ""),
+        order_index: 0,
+        status: "active",
+        source: null,
+        created_at: "2026-04-11T00:00:00.000Z",
+        updated_at: "2026-04-11T00:00:01.000Z",
+      },
+    }),
+  ),
+);
+const deleteSavedContextNoteMock = vi.hoisted(() => vi.fn(async () => undefined));
+const applyIrbActionMock = vi.hoisted(() =>
+  vi.fn(async (): Promise<Record<string, unknown>> => ({
     session_id: "session-interaction",
     turn_id: "turn-interaction",
     work_item_id: "work-item-interaction",
-    response_interaction: {
-      schema: "response_interaction_v1",
-      canvas_id: "canvas-interaction",
+    irb: null,
+    continuation: {
+      payload: {
+        response: "Steered follow-up.",
+        steps: [],
+        irb: null,
+      },
     },
   })),
 );
-const continueResponseInteractionMock = vi.hoisted(() =>
-  vi.fn(async (): Promise<Record<string, unknown>> => ({
-    response: "Steered follow-up.",
-    steps: [],
-    response_interaction: {
-      schema: "response_interaction_v1",
-      canvas_id: "canvas-interaction",
-      session_id: "session-interaction",
-      turn_id: "turn-interaction",
-      work_item_id: "work-item-interaction",
+const createNonstopRunResponse = vi.hoisted(() => (overrides: Record<string, unknown> = {}): NonstopRunResponse => ({
+  run: {
+    schema: "nonstop_run_state_v1",
+    run_id: "nsr-test",
+    project_id: "project-test",
+    session_id: "session-test",
+    status: "active",
+    objective: "Build this",
+    iteration: 1,
+    budget: {
+      max_iterations: 3,
+      iterations_used: 1,
+      max_consecutive_failures: 2,
+      max_no_progress_iterations: 2,
     },
+    last_action_truth: {
+      schema: "action_truth_v1",
+      summary: "Iteration one complete.",
+      states: [
+        { state: "planned", description: "Run Nonstop iteration 1." },
+        { state: "attempted", description: "Dispatched one governed Forge turn." },
+        { state: "next", description: "Continue from the latest checkpoint." },
+      ],
+    },
+    next_intent: {
+      intent_id: "intent-next",
+      kind: "inspect",
+      summary: "Continue from the latest checkpoint.",
+    },
+    checkpoints: [
+      {
+        checkpoint_id: "cp-1",
+        run_id: "nsr-test",
+        iteration: 1,
+        summary: "Iteration one complete.",
+        action_truth: {
+          schema: "action_truth_v1",
+          summary: "Iteration one complete.",
+          states: [{ state: "attempted", description: "Dispatched one governed Forge turn." }],
+        },
+      },
+    ],
+    started_at: "2026-05-12T00:00:00+00:00",
+    updated_at: "2026-05-12T00:00:01+00:00",
+    ...(overrides.run as Record<string, unknown> | undefined),
+  },
+  controls: [
+    { action_id: "nonstop.pause", action_type: "pause", label: "Pause" },
+    { action_id: "nonstop.stop", action_type: "stop", label: "Stop" },
+    { action_id: "nonstop.recover", action_type: "recover", label: "Recover" },
+  ],
+  iterations: [
+    {
+      iteration: 1,
+      public_text: "Iteration one complete.",
+      action_truth: {
+        schema: "action_truth_v1",
+        summary: "Iteration one complete.",
+        states: [{ state: "attempted", description: "Dispatched one governed Forge turn." }],
+      },
+    },
+  ],
+  ...(overrides as Partial<NonstopRunResponse>),
+}));
+const listNonstopRunsMock = vi.hoisted(() =>
+  vi.fn(async (): Promise<{ count: number; runs: unknown[] }> => ({ count: 0, runs: [] })),
+);
+const getNonstopRunMock = vi.hoisted(() =>
+  vi.fn(async (): Promise<NonstopRunResponse> => createNonstopRunResponse()),
+);
+const startNonstopRunMock = vi.hoisted(() =>
+  vi.fn(async (): Promise<NonstopRunResponse> => createNonstopRunResponse()),
+);
+const pauseNonstopRunMock = vi.hoisted(() =>
+  vi.fn(async (): Promise<NonstopRunResponse> => createNonstopRunResponse({
+    run: { status: "paused", paused: true, stop_reason: "user_paused" },
+    controls: [
+      { action_id: "nonstop.resume", action_type: "resume", label: "Resume" },
+      { action_id: "nonstop.stop", action_type: "stop", label: "Stop" },
+      { action_id: "nonstop.recover", action_type: "recover", label: "Recover" },
+    ],
+  })),
+);
+const recoverNonstopRunMock = vi.hoisted(() =>
+  vi.fn(async (): Promise<NonstopRunResponse> => createNonstopRunResponse()),
+);
+const resumeNonstopRunMock = vi.hoisted(() =>
+  vi.fn(async (): Promise<NonstopRunResponse> => createNonstopRunResponse()),
+);
+const retryNonstopRunMock = vi.hoisted(() =>
+  vi.fn(async (): Promise<NonstopRunResponse> => createNonstopRunResponse()),
+);
+const stopNonstopRunMock = vi.hoisted(() =>
+  vi.fn(async (): Promise<NonstopRunResponse> => createNonstopRunResponse({
+    run: { status: "stopped", stopped: true, stop_reason: "user_stopped" },
+    controls: [],
   })),
 );
 const listWorkItemsMock = vi.hoisted(() =>
@@ -163,11 +291,12 @@ const updateSettingsMock = vi.hoisted(() =>
         show_tool_details?: boolean;
         show_governed_progress?: boolean;
         show_followup_prompt?: boolean;
-        query_mode?: string;
-        routing_headings?: Array<{ name?: string; default_model?: string }>;
+        control_policy?: string;
+        continuation_mode?: string;
+        routing_headings?: MockRoutingHeading[];
       };
       tools?: {
-        execution_mode?: string;
+        capability_selection?: string[];
       };
     };
   }): Promise<MockSettingsResponse> => ({
@@ -178,11 +307,12 @@ const updateSettingsMock = vi.hoisted(() =>
         show_governed_progress: patch.plugin?.loop?.show_governed_progress ?? false,
         show_followup_prompt: patch.plugin?.loop?.show_followup_prompt ?? true,
         thinking_display: "expanded",
-        query_mode: patch.plugin?.loop?.query_mode ?? "forge_choose",
+        control_policy: patch.plugin?.loop?.control_policy ?? "forge_chooses",
+        continuation_mode: patch.plugin?.loop?.continuation_mode ?? "reply_once",
         routing_headings: patch.plugin?.loop?.routing_headings ?? [],
       },
       tools: {
-        execution_mode: patch.plugin?.tools?.execution_mode ?? "dynamic_both",
+        capability_selection: patch.plugin?.tools?.capability_selection ?? ["use_existing_tools", "create_tools"],
       },
     },
   })),
@@ -191,7 +321,7 @@ const messageRendererPropsMock = vi.hoisted(() => vi.fn());
 const openCodeContextMock = vi.hoisted(() => ({
   state: {
     connected: true,
-    error: null,
+    error: null as string | null,
     messages: [{ id: "msg-1", role: "assistant" }] as Message[],
     parts: new Map([["msg-1", []]]),
     streaming: false,
@@ -201,13 +331,17 @@ const openCodeContextMock = vi.hoisted(() => ({
     agents: [{ name: "build" }, { name: "plan" }],
     models: [{ id: "gpt-5", providerID: "openai" }],
     supportedModels: [{ id: "gpt-5", providerID: "openai" }],
-    sessions: [],
-    session: { id: "session-test" },
+    sessions: [] as Array<{ id: string; title?: string }>,
+    sessionStatuses: {} as Record<string, { type: string }>,
+    session: { id: "session-test", title: "" },
   },
   sendCommand: vi.fn(),
   sendShell: vi.fn(),
   searchFiles: vi.fn(async () => []),
   createSession: vi.fn(async () => ({ id: "session-new" })),
+  forkSession: vi.fn(async () => ({ id: "session-fork" })),
+  refreshSessionStatuses: vi.fn(async () => ({})),
+  updateSessionTitle: vi.fn(async () => {}),
   shareSession: vi.fn(async () => {}),
   unshareSession: vi.fn(async () => {}),
   summarizeSession: vi.fn(async () => {}),
@@ -231,14 +365,22 @@ const juliaAgentMock = vi.hoisted(() => ({
 }));
 
 vi.mock("@/lib/api", () => ({
-  applyResponseInteraction: applyResponseInteractionMock,
-  createScopedMemoryRecord: createScopedMemoryRecordMock,
+  applyIrbAction: applyIrbActionMock,
+  createSavedContextNote: createSavedContextNoteMock,
   createRuntimeFile: createRuntimeFileMock,
-  deleteScopedMemoryRecord: deleteScopedMemoryRecordMock,
-  continueResponseInteraction: continueResponseInteractionMock,
+  deleteSavedContextNote: deleteSavedContextNoteMock,
+  getNonstopRun: getNonstopRunMock,
   getSettings: getSettingsMock,
-  listScopedMemoryRecords: listScopedMemoryRecordsMock,
+  listNonstopRuns: listNonstopRunsMock,
+  listSavedContextNotes: listSavedContextNotesMock,
   listWorkItems: listWorkItemsMock,
+  pauseNonstopRun: pauseNonstopRunMock,
+  recoverNonstopRun: recoverNonstopRunMock,
+  resumeNonstopRun: resumeNonstopRunMock,
+  retryNonstopRun: retryNonstopRunMock,
+  startNonstopRun: startNonstopRunMock,
+  stopNonstopRun: stopNonstopRunMock,
+  updateSavedContextNote: updateSavedContextNoteMock,
   updateWorkItem: updateWorkItemMock,
   updateSettings: updateSettingsMock,
 }));
@@ -256,6 +398,7 @@ vi.mock("./WorkspaceEventContexts", () => ({
   RIC_RUN_PROGRAM_EVENT: "ric:run-program",
   RUNTIME_FILES_CHANGED_EVENT: "julia:runtime-files-changed",
   SETTINGS_CHANGED_EVENT: "julia:settings-changed",
+  WORK_ITEMS_CHANGED_EVENT: "julia:work-items-changed",
   useAgentContext: () => ({ registerDrawHandler: () => () => {} }),
   useWorkspaceContext: () => ({ registerSubmitHandler: () => () => {} }),
 }));
@@ -267,7 +410,10 @@ vi.mock("./WorkspaceStateContext", () => ({
     setResourceSubTab: setResourceSubTabMock,
     setSidebarOpen: setSidebarOpenMock,
     setSidebarTab: setSidebarTabMock,
+    setMemoryOverlayOpen: setMemoryOverlayOpenMock,
+    setSessionsOverlayOpen: setSessionsOverlayOpenMock,
     setStoreOverlayOpen: setStoreOverlayOpenMock,
+    setViewsOverlayOpen: setViewsOverlayOpenMock,
     setInteractionFileRequest: setInteractionFileRequestMock,
     setInteractionProgramRequest: setInteractionProgramRequestMock,
   }),
@@ -275,52 +421,65 @@ vi.mock("./WorkspaceStateContext", () => ({
 
 vi.mock("@/lib/projectSessionBindings", () => ({
   bindSessionToProject: bindSessionToProjectMock,
+  getProjectForSession: getProjectForSessionMock,
+  getSessionIdsForProject: getSessionIdsForProjectMock,
+  setLastSessionForProject: setLastSessionForProjectMock,
 }));
 
 vi.mock("./QueryBar", () => ({
   QueryBar: ({
     inputId,
+    mode,
     onSubmit,
-    onChangeQueryMode,
+    onChangeMode,
+    onCycleAgent,
+    onChangeControlPolicy,
+    onChangeContinuationMode,
+    onChangeAccessScope,
+    onChangeMemoryScope,
+    onChangeCapabilitySelection,
+    onChangeTaskationMode,
+    continuationMode,
+    taskationMode,
+    submitLabel,
     submitDisabled,
-    activeInteraction,
-    onInteractionSubmit,
+    activeIrb,
+    onIrbAction,
   }: {
     inputId: string;
+    mode?: string;
     onSubmit: (value: string) => void;
-    onChangeQueryMode?: (mode: string) => void;
+    onChangeMode?: (mode: string) => void;
+    onCycleAgent?: (direction: "next" | "prev") => void;
+    onChangeControlPolicy?: (mode: string) => void;
+    onChangeContinuationMode?: (mode: string) => void;
+    onChangeAccessScope?: (scope: string) => void;
+    onChangeMemoryScope?: (scope: string) => void;
+    onChangeCapabilitySelection?: (selection: string[]) => void;
+    onChangeTaskationMode?: (mode: string) => void;
+    continuationMode?: string;
+    taskationMode?: string;
+    submitLabel?: string;
     submitDisabled?: boolean;
-    activeInteraction?: {
-      title?: string;
-      state?: Record<string, unknown>;
-      recommended_state?: Record<string, unknown>;
-      actions?: Array<{ action_id: string; action_type?: string; label?: string }>;
-    } | null;
-    onInteractionSubmit?: (
-      canvas: {
-        title?: string;
-        state?: Record<string, unknown>;
-        recommended_state?: Record<string, unknown>;
-        actions?: Array<{ action_id: string; action_type?: string; label?: string }>;
-      },
-      action: { action_id: string; action_type?: string; label?: string },
-      state: Record<string, unknown>,
-    ) => void;
-  }) => (
+    activeIrb?: ForgeIrbCanvas | null;
+    onIrbAction?: (canvas: ForgeIrbCanvas, action: ForgeIrbAction, state: ForgeIrbState) => void;
+  }) => {
+    const canvas = activeIrb ?? null;
+    return (
     <div data-testid={inputId}>
-      {activeInteraction?.title ? <div>{activeInteraction.title}</div> : null}
-      {Array.isArray(activeInteraction?.actions)
-        ? activeInteraction.actions.map((action) => (
+      {canvas?.title ? <div>{canvas.title}</div> : null}
+      {Array.isArray(canvas?.actions)
+        ? canvas.actions.map((action) => (
             <button
               key={`dock-${action.action_id}`}
               type="button"
               onClick={() =>
-                onInteractionSubmit?.(
-                  activeInteraction,
+                onIrbAction?.(
+                  canvas,
                   action,
                   action.action_type === "submit_with_recommendations"
-                    ? { ...(activeInteraction.recommended_state || {}) }
-                    : { selected_route_id: "recovery" },
+                    ? { ...(canvas.recommended_state || {}) }
+                    : { ...canvas.state, choices: { ...canvas.state.choices, selected_route_id: "recovery" } },
                 )
               }
             >
@@ -328,11 +487,43 @@ vi.mock("./QueryBar", () => ({
             </button>
           ))
         : null}
-      <button onClick={() => onChangeQueryMode?.("forge_choose")} type="button">
+      <div aria-label={`${inputId}-mode-state`}>{mode ?? "build"}</div>
+      <div aria-label={`${inputId}-taskation-state`}>{taskationMode ?? "single_agent"}</div>
+      <div aria-label={`${inputId}-continuation-state`}>{continuationMode ?? "reply_once"}</div>
+      <div aria-label={`${inputId}-submit-label`}>{submitLabel ?? "Send query"}</div>
+      <button aria-label={`${inputId}-mode-plan`} onClick={() => onChangeMode?.("plan")} type="button">
+        Plan Mode
+      </button>
+      <button aria-label={`${inputId}-nonstop-mode`} onClick={() => onChangeContinuationMode?.("nonstop")} type="button">
+        Nonstop
+      </button>
+      <button aria-label={`${inputId}-mode-multi-agent`} onClick={() => onChangeTaskationMode?.("multi_agent")} type="button">
+        Multi Agent
+      </button>
+      <button
+        aria-label={`${inputId}-mode-super-multi-agent`}
+        onClick={() => onChangeTaskationMode?.("super_multi_agent")}
+        type="button"
+      >
+        Super Multi Agent
+      </button>
+      <button aria-label={`${inputId}-mode-cycle-prev`} onClick={() => onCycleAgent?.("prev")} type="button">
+        Previous Mode
+      </button>
+      <button onClick={() => onChangeControlPolicy?.("forge_chooses")} type="button">
         Forge chooses
       </button>
-      <button onClick={() => onChangeQueryMode?.("user_choose")} type="button">
+      <button onClick={() => onChangeControlPolicy?.("i_choose")} type="button">
         I choose
+      </button>
+      <button aria-label={`${inputId}-access-workspace`} onClick={() => onChangeAccessScope?.("workspace")} type="button">
+        All Projects Access
+      </button>
+      <button aria-label={`${inputId}-memory-project`} onClick={() => onChangeMemoryScope?.("project")} type="button">
+        Project Memory
+      </button>
+      <button aria-label={`${inputId}-capability-existing`} onClick={() => onChangeCapabilitySelection?.(["use_existing_tools"])} type="button">
+        Use Existing Tools
       </button>
       <button
         aria-label={`${inputId}-submit`}
@@ -343,11 +534,11 @@ vi.mock("./QueryBar", () => ({
         Submit
       </button>
       <button
-        aria-label={`${inputId}-thinking`}
-        onClick={() => onSubmit("/thinking")}
+        aria-label={`${inputId}-toggle-thinking`}
+        onClick={() => onSubmit("/toggle-thinking")}
         type="button"
       >
-        Thinking
+        Toggle Thinking
       </button>
       <button
         aria-label={`${inputId}-details`}
@@ -378,6 +569,27 @@ vi.mock("./QueryBar", () => ({
         Models
       </button>
       <button
+        aria-label={`${inputId}-provider`}
+        onClick={() => onSubmit("/provider")}
+        type="button"
+      >
+        Provider
+      </button>
+      <button
+        aria-label={`${inputId}-memory`}
+        onClick={() => onSubmit("/memory")}
+        type="button"
+      >
+        Memory
+      </button>
+      <button
+        aria-label={`${inputId}-agents`}
+        onClick={() => onSubmit("/agents")}
+        type="button"
+      >
+        Agents
+      </button>
+      <button
         aria-label={`${inputId}-sessions`}
         onClick={() => onSubmit("/sessions")}
         type="button"
@@ -399,11 +611,18 @@ vi.mock("./QueryBar", () => ({
         Themes
       </button>
       <button
+        aria-label={`${inputId}-draw`}
+        onClick={() => onSubmit("/draw")}
+        type="button"
+      >
+        Draw
+      </button>
+      <button
         aria-label={`${inputId}-slash-structured`}
         onClick={() =>
           onSubmit(
             JSON.stringify({
-              text: "/review src/components\npreserve the newline",
+              text: "/explain src/components\npreserve the newline",
               parts: [
                 {
                   type: "file",
@@ -441,7 +660,8 @@ vi.mock("./QueryBar", () => ({
         Structured chat
       </button>
     </div>
-  ),
+    );
+  },
 }));
 
 vi.mock("./MessageRenderer", () => ({
@@ -451,32 +671,51 @@ vi.mock("./MessageRenderer", () => ({
     thinkingDisplay,
     showToolDetails,
     showGovernedProgress,
-    onInteractionSubmit,
+    onIrbAction,
   }: {
     annotations?: Record<string, unknown>[];
     showReasoning: boolean;
     thinkingDisplay: string;
     showToolDetails?: boolean;
     showGovernedProgress?: boolean;
-    onInteractionSubmit?: (
-      canvas: {
-        canvas_id: string;
-        session_id: string;
-        turn_id: string;
-        work_item_id: string;
-      },
-      action: { action_id: string; action_type?: string },
-        state: Record<string, unknown>,
-      ) => void;
-    }) => {
+    onIrbAction?: (canvas: ForgeIrbCanvas, action: ForgeIrbAction, state: ForgeIrbState) => void;
+  }) => {
     messageRendererPropsMock({
       annotations,
       showReasoning,
       thinkingDisplay,
       showToolDetails,
       showGovernedProgress,
-      onInteractionSubmit,
+      onIrbAction,
     });
+    const localState = {
+      selected_file_refs: [],
+      selected_tool_ids: [],
+      selected_runnable_file_refs: [],
+      selected_program_refs: [],
+      selected_resource_ids: [],
+      selected_model_token: null,
+      choices: { selected_route_id: "local_artifact" },
+      toggles: {},
+      configuration: {},
+      tool_approvals: {},
+    } as ForgeIrbState;
+    const canvas = {
+      schema: "forge_irb_v2",
+      irb_id: "irb-interaction",
+      project_id: "project-test",
+      session_id: "session-interaction",
+      turn_id: "turn-interaction",
+      work_item_id: "work-item-interaction",
+      mode: "i_choose",
+      status: "waiting",
+      title: "Renderer response controls",
+      blocks: [],
+      actions: [],
+      state: localState,
+      recommended_state: localState,
+      resources: [],
+    } as ForgeIrbCanvas;
     return (
       <div>
         <div>{`${showReasoning ? "shown" : "hidden"}:${thinkingDisplay}`}</div>
@@ -485,15 +724,10 @@ vi.mock("./MessageRenderer", () => ({
         <button
           aria-label="apply-interaction"
           onClick={() =>
-            onInteractionSubmit?.(
-              {
-                canvas_id: "canvas-interaction",
-                session_id: "session-interaction",
-                turn_id: "turn-interaction",
-                work_item_id: "work-item-interaction",
-              },
-              { action_id: "action.apply_selection", action_type: "apply_selection" },
-              { selected_route_id: "local_artifact" },
+            onIrbAction?.(
+              canvas,
+              { action_id: "action.apply_selection", action_type: "apply_selection", label: "Apply interaction" },
+              localState,
             )
           }
           type="button"
@@ -503,15 +737,10 @@ vi.mock("./MessageRenderer", () => ({
         <button
           aria-label="continue-interaction"
           onClick={() =>
-            onInteractionSubmit?.(
-              {
-                canvas_id: "canvas-interaction",
-                session_id: "session-interaction",
-                turn_id: "turn-interaction",
-                work_item_id: "work-item-interaction",
-              },
-              { action_id: "action.continue", action_type: "continue_with_selection" },
-              { selected_route_id: "recovery" },
+            onIrbAction?.(
+              canvas,
+              { action_id: "action.continue", action_type: "continue_with_selection", label: "Continue interaction" },
+              { ...localState, choices: { selected_route_id: "recovery" } },
             )
           }
           type="button"
@@ -521,46 +750,6 @@ vi.mock("./MessageRenderer", () => ({
       </div>
     );
   },
-}));
-
-vi.mock("./ResponseInteractionView", () => ({
-  ResponseInteractionView: ({
-    canvas,
-    onSubmit,
-  }: {
-    canvas: {
-      title?: string;
-      session_id?: string;
-      turn_id?: string;
-      work_item_id?: string;
-      state?: Record<string, unknown>;
-      recommended_state?: Record<string, unknown>;
-      actions?: Array<{ action_id: string; action_type?: string; label?: string }>;
-    };
-    onSubmit?: (action: { action_id: string; action_type?: string }, state: Record<string, unknown>) => void;
-  }) => (
-    <div>
-      {canvas.title ? <div>{canvas.title}</div> : null}
-      {Array.isArray(canvas.actions)
-        ? canvas.actions.map((action) => (
-            <button
-              key={action.action_id}
-              type="button"
-              onClick={() =>
-                onSubmit?.(
-                  action,
-                  action.action_type === "submit_with_recommendations"
-                    ? { ...(canvas.recommended_state || {}) }
-                    : { selected_route_id: "recovery" },
-                )
-              }
-            >
-              {action.label || action.action_id}
-            </button>
-          ))
-        : null}
-    </div>
-  ),
 }));
 
 vi.mock("./PermissionDialog", () => ({
@@ -583,7 +772,7 @@ vi.mock("./chat/useDrawModal", () => ({
   useDrawModal: () => ({
     showDrawModal: false,
     drawTarget: "query",
-    openDrawModal: vi.fn(),
+    openDrawModal: openDrawModalMock,
     closeDrawModal: vi.fn(),
     drawCanvasRef: { current: null },
     drawModalRef: { current: null },
@@ -592,6 +781,7 @@ vi.mock("./chat/useDrawModal", () => ({
     drawLastPointRef: { current: null },
     clearDrawCanvas: vi.fn(),
     attachDrawToQuery: vi.fn(),
+    saveDrawToFiles: vi.fn(),
     drawLine: vi.fn(),
   }),
 }));
@@ -608,53 +798,40 @@ vi.mock("./chat/useChatKeyboardNav", () => ({
 
 import { AgentChatPanel } from "./AgentChatPanel";
 
-function createResponseInteractionAction(
-  overrides: Partial<ResponseInteractionAction> & Pick<ResponseInteractionAction, "action_id" | "label">,
-): ResponseInteractionAction {
+function createForgeIrbState(overrides: Partial<ForgeIrbState> = {}): ForgeIrbState {
   return {
-    action_id: overrides.action_id,
-    label: overrides.label,
-    action_type: overrides.action_type ?? "continue_with_selection",
-    prompt: overrides.prompt ?? "",
-    state_patch: overrides.state_patch ?? {},
-    metadata: overrides.metadata ?? {},
+    selected_file_refs: [],
+    selected_tool_ids: [],
+    selected_runnable_file_refs: [],
+    selected_program_refs: [],
+    selected_resource_ids: [],
+    selected_model_token: null,
+    choices: {},
+    toggles: {},
+    configuration: {},
+    tool_approvals: {},
+    ...overrides,
   };
 }
 
-function createResponseInteractionCanvas(
-  overrides: Partial<ResponseInteractionCanvas> &
-    Pick<ResponseInteractionCanvas, "canvas_id" | "session_id" | "turn_id">,
-): ResponseInteractionCanvas {
+function createForgeIrbCanvas(overrides: Partial<ForgeIrbCanvas> = {}): ForgeIrbCanvas {
   return {
-    schema: overrides.schema ?? "response_interaction_v1",
-    canvas_id: overrides.canvas_id,
-    session_id: overrides.session_id,
-    turn_id: overrides.turn_id,
-    work_item_id: overrides.work_item_id ?? null,
-    work_item_ref: overrides.work_item_ref ?? null,
-    status: overrides.status ?? "",
-    title: overrides.title ?? "",
-    subtitle: overrides.subtitle ?? "",
-    blocks: overrides.blocks ?? [],
-    actions: overrides.actions ?? [],
-    state: overrides.state ?? {},
-    recommended_state: overrides.recommended_state ?? {},
-    response_bar: overrides.response_bar ?? {
-      schema: "response_bar_v1",
-      region: "",
-      layout: [],
-      workspace_state_refs: [],
-      workspace_preview_refs: [],
-      saved_view_refs: [],
-      viewport_preview_refs: [],
-      reload_behavior: "",
-      relaunch_behavior: "",
-      metadata: {},
-    },
-    rehydrate: overrides.rehydrate ?? {},
-    metadata: overrides.metadata ?? {},
-    interaction_phase: overrides.interaction_phase,
-    updated_at: overrides.updated_at ?? "",
+    schema: "forge_irb_v2",
+    irb_id: "irb-test",
+    project_id: "project-test",
+    session_id: "session-interaction",
+    turn_id: "turn-interaction",
+    work_item_id: "work-item-interaction",
+    mode: "i_choose",
+    status: "waiting",
+    title: "Quick check before continuing",
+    summary: "",
+    blocks: [],
+    actions: [],
+    state: createForgeIrbState(),
+    recommended_state: createForgeIrbState(),
+    resources: [],
+    ...overrides,
   };
 }
 
@@ -667,7 +844,7 @@ function createTaskWorkItem(
     query_text: string;
     created_at: string;
     updated_at: string;
-    response_interaction: ResponseInteractionCanvas | null;
+    irb: ForgeIrbCanvas | null;
     task: Record<string, unknown>;
   }> = {},
 ): WorkItemRecord {
@@ -691,23 +868,24 @@ function createTaskWorkItem(
     related_files: [],
     related_tools: [],
     related_action_ids: [],
-    response_interaction:
-      overrides.response_interaction ??
-      createResponseInteractionCanvas({
-        canvas_id: `canvas-${workItemId}`,
+    irb:
+      overrides.irb ??
+      createForgeIrbCanvas({
+        irb_id: `irb-${workItemId}`,
         session_id: "session-task",
         turn_id: `turn-${workItemId}`,
         work_item_id: workItemId,
         title: `Controls for ${workItemId}`,
         actions: [
-          createResponseInteractionAction({
+          {
             action_id: `action-${workItemId}`,
             label: `Continue ${workItemId}`,
             action_type: "continue_with_selection",
-          }),
+          },
         ],
-        state: { selected_route_id: "local_artifact" },
+        state: createForgeIrbState({ choices: { selected_route_id: "local_artifact" } }),
       }),
+    response_interaction: null,
     created_at: overrides.created_at ?? "2026-04-11T00:00:00.000Z",
     updated_at: overrides.updated_at ?? "2026-04-11T00:05:00.000Z",
     provenance: {},
@@ -736,10 +914,30 @@ function createTaskWorkItem(
 
 describe("AgentChatPanel", () => {
   beforeEach(() => {
-    applyResponseInteractionMock.mockClear();
+    applyIrbActionMock.mockClear();
+    applyIrbActionMock.mockResolvedValue({
+      session_id: "session-interaction",
+      turn_id: "turn-interaction",
+      work_item_id: "work-item-interaction",
+      irb: null,
+      continuation: {
+        payload: {
+          response: "Steered follow-up.",
+          steps: [],
+          irb: null,
+        },
+      },
+    });
     createRuntimeFileMock.mockClear();
-    continueResponseInteractionMock.mockClear();
     getSettingsMock.mockClear();
+    getNonstopRunMock.mockClear();
+    listNonstopRunsMock.mockClear();
+    pauseNonstopRunMock.mockClear();
+    recoverNonstopRunMock.mockClear();
+    resumeNonstopRunMock.mockClear();
+    retryNonstopRunMock.mockClear();
+    startNonstopRunMock.mockClear();
+    stopNonstopRunMock.mockClear();
     listWorkItemsMock.mockClear();
     messageRendererPropsMock.mockClear();
     updateWorkItemMock.mockClear();
@@ -749,36 +947,80 @@ describe("AgentChatPanel", () => {
     juliaAgentMock.error = null;
     juliaAgentMock.isStreaming = false;
     juliaAgentMock.sendQuery.mockClear();
-    createScopedMemoryRecordMock.mockClear();
-    deleteScopedMemoryRecordMock.mockClear();
-    listScopedMemoryRecordsMock.mockClear();
+    createSavedContextNoteMock.mockClear();
+    updateSavedContextNoteMock.mockClear();
+    deleteSavedContextNoteMock.mockClear();
+    listSavedContextNotesMock.mockClear();
     openCodeContextMock.createSession.mockClear();
+    openCodeContextMock.forkSession.mockClear();
+    openCodeContextMock.refreshSessionStatuses.mockClear();
+    openCodeContextMock.updateSessionTitle.mockClear();
     openCodeContextMock.sendCommand.mockClear();
     openCodeContextMock.sendShell.mockClear();
-    openCodeContextMock.state.messages = [{ id: "msg-1", role: "assistant", agent: "build", time: { created: 1 } }];
+    openCodeContextMock.setCurrentAgent.mockClear();
+    openCodeContextMock.setCurrentModel.mockClear();
+    openCodeContextMock.setCurrentVariant.mockClear();
+    openCodeContextMock.state.messages = [
+      { id: "msg-1", sessionID: "session-test", role: "assistant", agent: "build", time: { created: 1 } } as Message,
+    ];
     openCodeContextMock.state.parts = new Map([["msg-1", []]]);
     openCodeContextMock.state.currentAgent = "build";
     openCodeContextMock.state.currentModel = "openai/gpt-5";
+    openCodeContextMock.state.error = null;
+    openCodeContextMock.state.connected = true;
+    openCodeContextMock.state.needsProviderSetup = false;
+    openCodeContextMock.state.agents = [{ name: "build" }, { name: "plan" }];
     openCodeContextMock.state.supportedModels = [
       { id: "gpt-5", providerID: "openai" },
       { id: "gpt-5-mini", providerID: "openai" },
     ];
-    openCodeContextMock.state.session = { id: "session-test" };
+    openCodeContextMock.state.session = { id: "session-test", title: "" };
+    openCodeContextMock.state.sessions = [];
+    openCodeContextMock.state.sessionStatuses = {};
     updateSettingsMock.mockClear();
     setContextOpenMock.mockClear();
     setResourceSubTabMock.mockClear();
     setSidebarOpenMock.mockClear();
     setSidebarTabMock.mockClear();
+    setMemoryOverlayOpenMock.mockClear();
+    setSessionsOverlayOpenMock.mockClear();
     setStoreOverlayOpenMock.mockClear();
+    setViewsOverlayOpenMock.mockClear();
     setInteractionFileRequestMock.mockClear();
     setInteractionProgramRequestMock.mockClear();
     bindSessionToProjectMock.mockClear();
+    getProjectForSessionMock.mockClear();
+    getProjectForSessionMock.mockReturnValue(null);
+    getSessionIdsForProjectMock.mockClear();
+    getSessionIdsForProjectMock.mockReturnValue([]);
+    setLastSessionForProjectMock.mockClear();
+    openDrawModalMock.mockClear();
     workspaceStateMock.currentProjectId = null;
+    workspaceStateMock.isHydrated = true;
     listWorkItemsMock.mockResolvedValue({
       count: 0,
       work_items: [],
     });
-    listScopedMemoryRecordsMock.mockResolvedValue({
+    listNonstopRunsMock.mockResolvedValue({ count: 0, runs: [] });
+    getNonstopRunMock.mockResolvedValue(createNonstopRunResponse());
+    startNonstopRunMock.mockResolvedValue(createNonstopRunResponse());
+    pauseNonstopRunMock.mockResolvedValue(createNonstopRunResponse({
+      run: { status: "paused", paused: true, stop_reason: "user_paused" },
+      controls: [
+        { action_id: "nonstop.resume", action_type: "resume", label: "Resume" },
+        { action_id: "nonstop.stop", action_type: "stop", label: "Stop" },
+        { action_id: "nonstop.recover", action_type: "recover", label: "Recover" },
+      ],
+    }));
+    recoverNonstopRunMock.mockResolvedValue(createNonstopRunResponse());
+    resumeNonstopRunMock.mockResolvedValue(createNonstopRunResponse());
+    retryNonstopRunMock.mockResolvedValue(createNonstopRunResponse());
+    stopNonstopRunMock.mockResolvedValue(createNonstopRunResponse({
+      run: { status: "stopped", stopped: true, stop_reason: "user_stopped" },
+      controls: [],
+    }));
+    window.localStorage.removeItem("forge.workspace.memoryReadScope");
+    listSavedContextNotesMock.mockResolvedValue({
       count: 0,
       records: [],
     });
@@ -790,6 +1032,44 @@ describe("AgentChatPanel", () => {
     await waitFor(() => {
       expect(getSettingsMock).toHaveBeenCalledTimes(1);
       expect(screen.getByText("hidden:expanded")).toBeInTheDocument();
+    });
+  });
+
+  it("waits for workspace hydration before loading task work items", async () => {
+    workspaceStateMock.isHydrated = false;
+    workspaceStateMock.currentProjectId = "project-hydrated";
+    const { rerender } = render(<AgentChatPanel />);
+
+    await screen.findByText("Workspace ready");
+    expect(listWorkItemsMock).not.toHaveBeenCalled();
+
+    workspaceStateMock.isHydrated = true;
+    rerender(<AgentChatPanel />);
+
+    await waitFor(() => {
+      expect(listWorkItemsMock).toHaveBeenCalledWith(
+        { limit: 200, projectId: "project-hydrated" },
+        expect.any(AbortSignal),
+      );
+    });
+  });
+
+  it("does not load unscoped task work items while the active project is unsettled", async () => {
+    workspaceStateMock.isHydrated = true;
+    workspaceStateMock.currentProjectId = null;
+    const { rerender } = render(<AgentChatPanel />);
+
+    await screen.findByText("hidden:expanded");
+    expect(listWorkItemsMock).not.toHaveBeenCalled();
+
+    workspaceStateMock.currentProjectId = "project-ready";
+    rerender(<AgentChatPanel />);
+
+    await waitFor(() => {
+      expect(listWorkItemsMock).toHaveBeenCalledWith(
+        { limit: 200, projectId: "project-ready" },
+        expect.any(AbortSignal),
+      );
     });
   });
 
@@ -808,12 +1088,271 @@ describe("AgentChatPanel", () => {
     expect(authors).not.toContain("Forge");
   });
 
-  it("updates reasoning visibility through settings and opens the shared agent tab", async () => {
+  it("forks a new thread from a transcript message", async () => {
+    workspaceStateMock.currentProjectId = "project-123";
+    openCodeContextMock.state.session = { id: "session-test", title: "" };
+    openCodeContextMock.state.messages = [
+      { id: "msg-1", sessionID: "session-test", role: "assistant", agent: "build", time: { created: 1 } } as Message,
+    ];
+    getSessionIdsForProjectMock.mockReturnValue(["session-test"]);
+
     render(<AgentChatPanel />);
+
+    fireEvent.click(await screen.findByLabelText("Continue from this message in a new session"));
+
+    await waitFor(() => {
+      expect(openCodeContextMock.forkSession).toHaveBeenCalledWith("session-test", undefined);
+      expect(bindSessionToProjectMock).toHaveBeenCalledWith("project-123", "session-fork");
+      expect(setLastSessionForProjectMock).toHaveBeenCalledWith("project-123", "session-fork");
+    });
+  });
+
+  it("does not render an unbound runtime session inside the selected project", async () => {
+    workspaceStateMock.currentProjectId = "project-empty";
+    openCodeContextMock.state.messages = [
+      { id: "msg-random", role: "assistant", agent: "build", time: { created: 1 } },
+    ];
+    openCodeContextMock.state.session = { id: "session-random", title: "" };
+    getSessionIdsForProjectMock.mockReturnValue([]);
+    getProjectForSessionMock.mockReturnValue(null);
+
+    render(<AgentChatPanel />);
+
+    await waitFor(() => expect(getSettingsMock).toHaveBeenCalledTimes(1));
+    expect(messageRendererPropsMock).not.toHaveBeenCalled();
+    expect(screen.getByText("No response in this project yet")).toBeInTheDocument();
+    expect(screen.getByText(/files, and follow-ups tied to this project/i)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Open Files" })).toBeInTheDocument();
+  });
+
+  it("filters OpenCode transcript messages to the active project session", async () => {
+    workspaceStateMock.currentProjectId = "project-active";
+    openCodeContextMock.state.session = { id: "session-active", title: "" };
+    openCodeContextMock.state.messages = [
+      { id: "msg-active", sessionID: "session-active", role: "assistant", agent: "build", time: { created: 1 } } as Message,
+      { id: "msg-stale", sessionID: "session-stale", role: "assistant", agent: "plan", time: { created: 2 } } as Message,
+      { id: "msg-unscoped", role: "assistant", agent: "plan", time: { created: 3 } } as Message,
+    ];
+    openCodeContextMock.state.parts = new Map([
+      ["msg-active", []],
+      ["msg-stale", []],
+      ["msg-unscoped", []],
+    ]);
+    getSessionIdsForProjectMock.mockReturnValue(["session-active"]);
+    getProjectForSessionMock.mockImplementation((sessionId?: string | null) =>
+      sessionId === "session-active" ? "project-active" : null,
+    );
+
+    const { container } = render(<AgentChatPanel />);
 
     await screen.findByText("hidden:expanded");
 
-    fireEvent.click(screen.getByLabelText("workspace-query-input-thinking"));
+    const authors = Array.from(container.querySelectorAll(".workspace-message-card__author")).map((node) =>
+      node.textContent?.trim(),
+    );
+    expect(authors).toEqual(["Build"]);
+    expect(container.querySelectorAll(".workspace-message-card")).toHaveLength(1);
+  });
+
+  it("opens the projects panel from the no-project empty state", async () => {
+    openCodeContextMock.state.messages = [];
+    openCodeContextMock.state.parts = new Map();
+    openCodeContextMock.state.session = { id: "session-empty", title: "" };
+
+    render(<AgentChatPanel />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Open Projects" }));
+
+    expect(setSidebarOpenMock).toHaveBeenCalledWith(true);
+    expect(setSidebarTabMock).toHaveBeenCalledWith("projects");
+  });
+
+  it("opens the models rail from the missing-provider empty state", async () => {
+    const openContext = vi.fn();
+    openCodeContextMock.state.messages = [];
+    openCodeContextMock.state.parts = new Map();
+    openCodeContextMock.state.currentModel = "";
+    openCodeContextMock.state.needsProviderSetup = true;
+
+    render(<AgentChatPanel isContextVisible={false} onToggleContext={openContext} />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Open Models" }));
+
+    expect(setContextOpenMock).toHaveBeenCalledWith(true);
+    expect(setResourceSubTabMock).toHaveBeenCalledWith("models");
+    expect(openContext).toHaveBeenCalledTimes(1);
+  });
+
+  it("renders raw runtime fetch failures as an actionable workspace alert", async () => {
+    openCodeContextMock.state.error = "Failed to fetch";
+
+    render(<AgentChatPanel />);
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Forge runtime connection is retrying. Check that the local API is running, then refresh the workspace or open Models to reconnect a provider.",
+    );
+    expect(screen.queryByText("Failed to fetch")).not.toBeInTheDocument();
+  });
+
+  it("creates and binds a project session before sending from an empty project", async () => {
+    workspaceStateMock.currentProjectId = "project-empty";
+    openCodeContextMock.state.session = { id: "session-random", title: "" };
+    getSessionIdsForProjectMock.mockReturnValue([]);
+    getProjectForSessionMock.mockReturnValue(null);
+
+    render(<AgentChatPanel />);
+
+    fireEvent.click(screen.getByLabelText("workspace-query-input-submit"));
+
+    await waitFor(() => {
+      expect(openCodeContextMock.createSession).toHaveBeenCalledTimes(1);
+      expect(openCodeContextMock.createSession).toHaveBeenCalledWith("Build this");
+      expect(bindSessionToProjectMock).toHaveBeenCalledWith("project-empty", "session-new");
+      expect(setLastSessionForProjectMock).toHaveBeenCalledWith("project-empty", "session-new");
+      expect(juliaAgentMock.sendQuery).toHaveBeenCalledWith(
+        "Build this",
+        expect.objectContaining({ session_id: "session-new" }),
+      );
+    });
+  });
+
+  it("starts and controls a scoped Nonstop run from the workspace composer", async () => {
+    workspaceStateMock.currentProjectId = "project-test";
+    openCodeContextMock.state.session = { id: "session-test", title: "" };
+    getSessionIdsForProjectMock.mockReturnValue(["session-test"]);
+    listNonstopRunsMock.mockResolvedValue({ count: 0, runs: [] });
+    startNonstopRunMock.mockResolvedValueOnce(createNonstopRunResponse({
+      iterations: [
+        {
+          iteration: 1,
+          public_text: "Iteration one complete.",
+          action_truth: {
+            schema: "action_truth_v1",
+            summary: "Iteration one complete.",
+            states: [{ state: "attempted", description: "Dispatched one governed Forge turn." }],
+          },
+          super_multi_agent_run_graph: {
+            schema: "super_multi_agent_run_graph_v1",
+            run_id: "smar-test",
+          },
+        },
+      ],
+    }));
+
+    render(<AgentChatPanel />);
+
+    fireEvent.click(await screen.findByLabelText("workspace-query-input-nonstop-mode"));
+    await waitFor(() => expect(updateSettingsMock).toHaveBeenCalledWith({
+      plugin: { loop: { continuation_mode: "nonstop" } },
+    }));
+
+    expect(await screen.findByLabelText("Nonstop run controls")).toHaveTextContent("Ready for the next prompt");
+    expect(screen.getByLabelText("workspace-query-input-submit-label")).toHaveTextContent("Start Nonstop");
+
+    fireEvent.click(screen.getByLabelText("workspace-query-input-submit"));
+
+    await waitFor(() => {
+      expect(startNonstopRunMock).toHaveBeenCalledWith(expect.objectContaining({
+        project_id: "project-test",
+        session_id: "session-test",
+        objective: "Build this",
+        selected_model_token: "openai/gpt-5",
+        agent_structure: "single_agent",
+        capability_selection: ["use_existing_tools", "create_tools"],
+        control_policy: "forge_chooses",
+        memory_scope: "conversation",
+        access_scope: "project",
+        run_immediately: true,
+        max_auto_iterations: 1,
+      }));
+    });
+    expect(juliaAgentMock.sendQuery).not.toHaveBeenCalled();
+    expect(juliaAgentMock.ingestResponseEnvelope).toHaveBeenCalledWith(expect.objectContaining({
+      public_text: "Iteration one complete.",
+      super_multi_agent_run_graph: expect.objectContaining({ run_id: "smar-test" }),
+    }));
+    expect(screen.getByLabelText("Nonstop run controls")).toHaveTextContent("Iteration 1 / 3");
+    expect(screen.getByRole("button", { name: "Pause" })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Pause" }));
+    await waitFor(() => expect(pauseNonstopRunMock).toHaveBeenCalledWith("nsr-test", { maxIterations: 1 }));
+    expect(screen.getByLabelText("Nonstop run controls")).toHaveTextContent("user paused");
+
+    fireEvent.click(screen.getByRole("button", { name: "Tools" }));
+    expect(setContextOpenMock).toHaveBeenCalledWith(true);
+    expect(setResourceSubTabMock).toHaveBeenCalledWith("tools");
+  });
+
+  it("does not send the first prompt into a project after the user switches away during session creation", async () => {
+    workspaceStateMock.currentProjectId = "project-empty";
+    openCodeContextMock.state.session = { id: "session-random", title: "" };
+    getSessionIdsForProjectMock.mockReturnValue([]);
+    getProjectForSessionMock.mockReturnValue(null);
+    let resolveCreatedSession: (value: { id: string }) => void = () => {};
+    openCodeContextMock.createSession.mockReturnValueOnce(
+      new Promise((resolve) => {
+        resolveCreatedSession = resolve;
+      }),
+    );
+
+    const { rerender } = render(<AgentChatPanel />);
+
+    fireEvent.click(screen.getByLabelText("workspace-query-input-submit"));
+
+    await waitFor(() => {
+      expect(openCodeContextMock.createSession).toHaveBeenCalledWith("Build this");
+    });
+
+    workspaceStateMock.currentProjectId = "project-other";
+    rerender(<AgentChatPanel />);
+
+    await act(async () => {
+      resolveCreatedSession({ id: "session-created-after-switch" });
+      await Promise.resolve();
+    });
+
+    expect(bindSessionToProjectMock).toHaveBeenCalledWith(
+      "project-empty",
+      "session-created-after-switch",
+    );
+    expect(juliaAgentMock.sendQuery).not.toHaveBeenCalled();
+  });
+
+  it("renames a generic active project session from the first prompt before sending", async () => {
+    workspaceStateMock.currentProjectId = "project-active";
+    openCodeContextMock.state.session = {
+      id: "session-existing",
+      title: "New session - 2026-04-24T12:00:00.000Z",
+    };
+    openCodeContextMock.state.sessions = [
+      {
+        id: "session-existing",
+        title: "New session - 2026-04-24T12:00:00.000Z",
+      },
+    ];
+    getSessionIdsForProjectMock.mockReturnValue(["session-existing"]);
+    getProjectForSessionMock.mockReturnValue("project-active");
+
+    render(<AgentChatPanel />);
+
+    fireEvent.click(screen.getByLabelText("workspace-query-input-submit"));
+
+    await waitFor(() => {
+      expect(openCodeContextMock.updateSessionTitle).toHaveBeenCalledWith("session-existing", "Build this");
+      expect(openCodeContextMock.createSession).not.toHaveBeenCalled();
+      expect(juliaAgentMock.sendQuery).toHaveBeenCalledWith(
+        "Build this",
+        expect.objectContaining({ session_id: "session-existing" }),
+      );
+    });
+  });
+
+  it("updates reasoning visibility through /toggle-thinking and opens the Models rail for /models", async () => {
+    render(<AgentChatPanel />);
+
+    await screen.findAllByText("hidden:expanded");
+
+    fireEvent.click(screen.getByLabelText("workspace-query-input-toggle-thinking"));
 
     await waitFor(() => {
       expect(updateSettingsMock).toHaveBeenCalledWith({
@@ -829,43 +1368,50 @@ describe("AgentChatPanel", () => {
     fireEvent.click(screen.getByLabelText("workspace-query-input-models"));
 
     expect(setContextOpenMock).toHaveBeenCalledWith(true);
-    expect(setResourceSubTabMock).toHaveBeenCalledWith("agent");
+    expect(setResourceSubTabMock).toHaveBeenCalledWith("models");
   });
 
-  it("toggles tool detail cards through settings-backed slash command", async () => {
+  it("does not execute removed slash commands", async () => {
+    render(<AgentChatPanel />);
+
+    await screen.findAllByText("hidden:expanded");
+
+    fireEvent.click(screen.getByLabelText("workspace-query-input-provider"));
+    fireEvent.click(screen.getByLabelText("workspace-query-input-agents"));
+
+    expect(setContextOpenMock).not.toHaveBeenCalled();
+    expect(setResourceSubTabMock).not.toHaveBeenCalled();
+  });
+
+  it("keeps /toggle-thinking as the settings-backed reasoning command", async () => {
+    render(<AgentChatPanel />);
+
+    await screen.findAllByText("hidden:expanded");
+    fireEvent.click(screen.getByLabelText("workspace-query-input-toggle-thinking"));
+
+    await waitFor(() => {
+      expect(updateSettingsMock).toHaveBeenCalledWith({
+        plugin: {
+          loop: {
+            show_thinking: true,
+          },
+        },
+      });
+      expect(screen.getByText("shown:expanded")).toBeInTheDocument();
+    });
+  });
+
+  it("does not toggle removed visibility commands", async () => {
     render(<AgentChatPanel />);
 
     await screen.findByText("no-tools");
-    fireEvent.click(screen.getByLabelText("workspace-query-input-details"));
-
-    await waitFor(() => {
-      expect(updateSettingsMock).toHaveBeenCalledWith({
-        plugin: {
-          loop: {
-            show_tool_details: true,
-          },
-        },
-      });
-      expect(screen.getByText("tools")).toBeInTheDocument();
-    });
-  });
-
-  it("keeps governed progress hidden by default and toggles it with slash command", async () => {
-    render(<AgentChatPanel />);
-
     await screen.findByText("no-governed");
+    fireEvent.click(screen.getByLabelText("workspace-query-input-details"));
     fireEvent.click(screen.getByLabelText("workspace-query-input-governed"));
 
-    await waitFor(() => {
-      expect(updateSettingsMock).toHaveBeenCalledWith({
-        plugin: {
-          loop: {
-            show_governed_progress: true,
-          },
-        },
-      });
-      expect(screen.getByText("governed")).toBeInTheDocument();
-    });
+    expect(updateSettingsMock).not.toHaveBeenCalled();
+    expect(screen.getByText("no-tools")).toBeInTheDocument();
+    expect(screen.getByText("no-governed")).toBeInTheDocument();
   });
 
   it("hides the inline follow-up prompt when the display setting is off", async () => {
@@ -877,10 +1423,11 @@ describe("AgentChatPanel", () => {
           show_governed_progress: false,
           show_followup_prompt: false,
           thinking_display: "expanded",
-          query_mode: "forge_choose",
+          control_policy: "forge_chooses",
+          continuation_mode: "reply_once",
         },
         tools: {
-          execution_mode: "dynamic_both",
+          capability_selection: ["use_existing_tools", "create_tools"],
         },
       },
     });
@@ -911,9 +1458,12 @@ describe("AgentChatPanel", () => {
   });
 
   it("keeps saved follow-ups scoped to the assistant message they were added from", async () => {
+    workspaceStateMock.currentProjectId = "project-test";
+    getSessionIdsForProjectMock.mockReturnValue(["session-test"]);
+    getProjectForSessionMock.mockReturnValue("project-test");
     openCodeContextMock.state.messages = [
-      { id: "msg-1", role: "assistant", agent: "build", time: { created: 1 } },
-      { id: "msg-2", role: "assistant", agent: "build", time: { created: 2 } },
+      { id: "msg-1", sessionID: "session-test", role: "assistant", agent: "build", time: { created: 1 } } as Message,
+      { id: "msg-2", sessionID: "session-test", role: "assistant", agent: "build", time: { created: 2 } } as Message,
     ];
     openCodeContextMock.state.parts = new Map([
       ["msg-1", []],
@@ -929,26 +1479,125 @@ describe("AgentChatPanel", () => {
     fireEvent.change(screen.getByPlaceholderText("Add context, ask a follow-up, or refine..."), {
       target: { value: "Remember I prefer short summaries." },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save to project context" }));
 
     await waitFor(() => {
-      expect(screen.getByText("Saved in this chat")).toBeInTheDocument();
+      expect(screen.getByText("1 saved context note")).toBeInTheDocument();
     });
 
     const messageBars = Array.from(document.querySelectorAll("[data-followup-message-id]"));
     expect(messageBars).toHaveLength(2);
-    expect(messageBars[0]?.textContent).toContain("Saved in this chat");
-    expect(messageBars[1]?.textContent).not.toContain("Saved in this chat");
+    expect(messageBars[0]?.textContent).toContain("1 saved context note");
+    expect(messageBars[1]?.textContent).not.toContain("1 saved context note");
   });
 
-  it("opens the sessions sidebar for /sessions", async () => {
+  it("lets the user edit saved context under an assistant response", async () => {
+    workspaceStateMock.currentProjectId = "project-test";
+    getSessionIdsForProjectMock.mockReturnValue(["session-test"]);
+    getProjectForSessionMock.mockReturnValue("project-test");
+
     render(<AgentChatPanel />);
 
     await screen.findByText("hidden:expanded");
-    fireEvent.click(screen.getByLabelText("workspace-query-input-sessions"));
 
-    expect(setSidebarOpenMock).toHaveBeenCalledWith(true);
-    expect(setSidebarTabMock).toHaveBeenCalledWith("sessions");
+    fireEvent.click(screen.getByRole("button", { name: /Add a follow-up/i }));
+    fireEvent.change(screen.getByPlaceholderText("Add context, ask a follow-up, or refine..."), {
+      target: { value: "Remember I prefer short summaries." },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save to project context" }));
+
+    await screen.findByText("Saved context");
+
+    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+    fireEvent.change(screen.getByLabelText("Edit saved context 1"), {
+      target: { value: "Keep summaries short and direct." },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+
+    await waitFor(() => {
+      expect(updateSavedContextNoteMock).toHaveBeenCalledWith("msg-1:note-0", {
+        content: "Keep summaries short and direct.",
+      });
+      expect(screen.getByText("Keep summaries short and direct.")).toBeInTheDocument();
+    });
+  });
+
+  it("renders memory context only from backend memory trace annotations", async () => {
+    openCodeContextMock.state.messages = [];
+    openCodeContextMock.state.parts = new Map();
+    juliaAgentMock.messages = [
+      {
+        id: "assistant-memory",
+        queryId: 1,
+        role: "assistant",
+        text: "Done.",
+        createdAt: "2026-04-11T00:00:00.000Z",
+        annotations: [
+          {
+            memory_trace: {
+              schema: "forge_memory_trace_v1",
+              selected_memory_scope: "current_project",
+              included_durable_memory_ids: ["memory-1"],
+              included_summary_ids: ["summary-1"],
+              included_note_ids: ["note-1"],
+              included_instruction_blocks: ["workspace_instructions", "project_instructions"],
+              excluded_candidates: [{ id: "memory-2", reason: "conflict" }],
+              token_budget: {
+                memory_tokens_used: 12,
+                summary_tokens_used: 20,
+              },
+            },
+          },
+        ],
+      },
+    ];
+
+    render(<AgentChatPanel />);
+
+    fireEvent.click(await screen.findByText("Memory context"));
+
+    expect(screen.getByText("Context trace")).toBeInTheDocument();
+    expect(screen.getByText("Records included: 1 memories, 1 summaries, 1 saved notes, 0 recent messages.")).toBeInTheDocument();
+    expect(screen.getByText("Instructions included: workspace yes, project yes.")).toBeInTheDocument();
+  });
+
+  it("labels failed memory resolution as a context warning", async () => {
+    openCodeContextMock.state.messages = [];
+    openCodeContextMock.state.parts = new Map();
+    juliaAgentMock.messages = [
+      {
+        id: "assistant-memory-error",
+        queryId: 1,
+        role: "assistant",
+        text: "Done.",
+        createdAt: "2026-04-11T00:00:00.000Z",
+        annotations: [
+          {
+            memory_trace: {
+              schema: "forge_memory_trace_v1",
+              selected_memory_scope: "current_session",
+              included_durable_memory_ids: [],
+              included_summary_ids: [],
+              included_note_ids: [],
+              included_recent_message_ids: [],
+              included_instruction_blocks: ["workspace_instructions"],
+              memory_context_error: { type: "KeyError", message: "missing runtime session" },
+              token_budget: {
+                memory_tokens_used: 0,
+                summary_tokens_used: 0,
+              },
+            },
+          },
+        ],
+      },
+    ];
+
+    render(<AgentChatPanel />);
+
+    fireEvent.click(await screen.findByText("Context warning"));
+
+    expect(screen.getByText("Memory resolver: KeyError missing runtime session")).toBeInTheDocument();
+    expect(screen.getByText("Instructions included: workspace yes, project no.")).toBeInTheDocument();
   });
 
   it("binds slash-created sessions to the active project for /new", async () => {
@@ -956,23 +1605,41 @@ describe("AgentChatPanel", () => {
 
     render(<AgentChatPanel />);
 
-    await screen.findByText("hidden:expanded");
     fireEvent.click(screen.getByLabelText("workspace-query-input-new"));
 
     await waitFor(() => {
       expect(openCodeContextMock.createSession).toHaveBeenCalledTimes(1);
       expect(bindSessionToProjectMock).toHaveBeenCalledWith("project-123", "session-new");
+      expect(setLastSessionForProjectMock).toHaveBeenCalledWith("project-123", "session-new");
     });
   });
 
-  it("opens the views panel for /themes", async () => {
+  it("opens the draw modal for /draw", async () => {
     render(<AgentChatPanel />);
 
     await screen.findByText("hidden:expanded");
-    fireEvent.click(screen.getByLabelText("workspace-query-input-themes"));
+    fireEvent.click(screen.getByLabelText("workspace-query-input-draw"));
 
-    expect(setContextOpenMock).toHaveBeenCalledWith(true);
-    expect(setResourceSubTabMock).toHaveBeenCalledWith("views");
+    expect(openDrawModalMock).toHaveBeenCalledWith("query");
+  });
+
+  it("opens the Memory Manager for /memory", async () => {
+    render(<AgentChatPanel />);
+
+    await screen.findByText("hidden:expanded");
+    fireEvent.click(screen.getByLabelText("workspace-query-input-memory"));
+
+    expect(setMemoryOverlayOpenMock).toHaveBeenCalledWith(true);
+  });
+
+  it("opens the centered session overview for /sessions", async () => {
+    render(<AgentChatPanel />);
+
+    await screen.findByText("hidden:expanded");
+    fireEvent.click(screen.getByLabelText("workspace-query-input-sessions"));
+
+    expect(setSessionsOverlayOpenMock).toHaveBeenCalledWith(true);
+    expect(setSidebarTabMock).not.toHaveBeenCalledWith("sessions");
   });
 
   it("preserves multiline slash arguments and forwards file parts to OpenCode commands", async () => {
@@ -983,7 +1650,7 @@ describe("AgentChatPanel", () => {
 
     await waitFor(() => {
       expect(openCodeContextMock.sendCommand).toHaveBeenCalledWith({
-        command: "review",
+        command: "explain",
         arguments: "src/components\npreserve the newline",
         agent: "build",
         model: "openai/gpt-5",
@@ -999,7 +1666,8 @@ describe("AgentChatPanel", () => {
     });
   });
 
-  it("renders task cards and switches the selected task controls", async () => {
+  it("keeps project task records out of the single-agent chat surface", async () => {
+    workspaceStateMock.currentProjectId = "project-task-surface";
     listWorkItemsMock.mockResolvedValue({
       count: 2,
       work_items: [
@@ -1007,20 +1675,20 @@ describe("AgentChatPanel", () => {
           work_item_id: "task-frontend",
           title: "Frontend polish",
           updated_at: "2026-04-11T00:10:00.000Z",
-          response_interaction: createResponseInteractionCanvas({
-            canvas_id: "canvas-task-frontend",
+          irb: createForgeIrbCanvas({
+            irb_id: "irb-task-frontend",
             session_id: "session-task",
             turn_id: "turn-task-frontend",
             work_item_id: "task-frontend",
             title: "Frontend controls",
             actions: [
-              createResponseInteractionAction({
+              {
                 action_id: "action-task-frontend",
                 label: "Continue frontend",
                 action_type: "continue_with_selection",
-              }),
+              },
             ],
-            state: { selected_route_id: "local_artifact" },
+            state: createForgeIrbState({ choices: { selected_route_id: "local_artifact" } }),
           }),
           task: {
             task_heading: "Frontend",
@@ -1031,20 +1699,20 @@ describe("AgentChatPanel", () => {
           work_item_id: "task-backend",
           title: "Backend delegation",
           updated_at: "2026-04-11T00:04:00.000Z",
-          response_interaction: createResponseInteractionCanvas({
-            canvas_id: "canvas-task-backend",
+          irb: createForgeIrbCanvas({
+            irb_id: "irb-task-backend",
             session_id: "session-task",
             turn_id: "turn-task-backend",
             work_item_id: "task-backend",
             title: "Backend controls",
             actions: [
-              createResponseInteractionAction({
+              {
                 action_id: "action-task-backend",
                 label: "Continue backend",
                 action_type: "continue_with_selection",
-              }),
+              },
             ],
-            state: { selected_route_id: "delegate" },
+            state: createForgeIrbState({ choices: { selected_route_id: "delegate" } }),
           }),
           task: {
             task_heading: "Backend",
@@ -1056,17 +1724,123 @@ describe("AgentChatPanel", () => {
 
     render(<AgentChatPanel />);
 
-    await screen.findByText("Live task board");
-    expect(screen.getAllByText("Frontend controls")).toHaveLength(2);
-
-    fireEvent.click(screen.getByRole("button", { name: /Backend delegation/i }));
-
     await waitFor(() => {
-      expect(screen.getAllByText("Backend controls")).toHaveLength(2);
+      expect(listWorkItemsMock).toHaveBeenCalled();
     });
+    expect(screen.queryByText("Live task board")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Task model")).not.toBeInTheDocument();
+    expect(screen.queryByText("Frontend controls")).not.toBeInTheDocument();
+    expect(screen.queryByText("Backend controls")).not.toBeInTheDocument();
+    expect(screen.getByLabelText("workspace-query-input-submit")).toBeInTheDocument();
   });
 
-  it("binds free-text submits to the selected task work item and routing headings", async () => {
+  it("keeps composer response controls visible when legacy hidden-control settings are loaded", async () => {
+    getSettingsMock.mockResolvedValueOnce({
+      plugin: {
+        loop: {
+          show_thinking: false,
+          show_tool_details: false,
+          show_governed_progress: false,
+          show_followup_prompt: true,
+          show_irb: false,
+          show_response_interaction_bar: false,
+          thinking_display: "expanded",
+          query_mode: "forge_choose",
+          routing_headings: [],
+        },
+        tools: {
+          execution_mode: "dynamic_both",
+        },
+      },
+    });
+    juliaAgentMock.messages = [
+      {
+        id: "assistant-hidden-controls",
+        queryId: 1,
+        role: "assistant",
+        text: "Review this.",
+        createdAt: "2026-04-11T00:00:00.000Z",
+        annotations: [
+          createForgeIrbCanvas({
+            irb_id: "irb-hidden-controls",
+            session_id: "session-task",
+            turn_id: "turn-task-hidden",
+            work_item_id: "task-hidden-controls",
+            title: "Hidden response controls",
+            actions: [
+              {
+                action_id: "action-hidden-controls",
+                label: "Continue hidden",
+                action_type: "continue_with_selection",
+              },
+            ],
+          }) as unknown as Record<string, unknown>,
+        ],
+      },
+    ];
+
+    render(<AgentChatPanel />);
+
+    await screen.findAllByText("hidden:expanded");
+
+    expect(screen.getByText("Hidden response controls")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Continue hidden" })).toBeInTheDocument();
+    expect(screen.getByLabelText("workspace-query-input-submit")).toBeInTheDocument();
+  });
+
+  it("migrates legacy simple-message settings into final control axes", async () => {
+    getSettingsMock.mockResolvedValueOnce({
+      plugin: {
+        loop: {
+          show_thinking: false,
+          show_tool_details: false,
+          show_governed_progress: false,
+          show_followup_prompt: true,
+          show_irb: true,
+          show_response_interaction_bar: true,
+          simple_message_mode: true,
+          thinking_display: "expanded",
+          query_mode: "user_choose",
+          routing_headings: [],
+        },
+        tools: {
+          execution_mode: "dynamic_both",
+        },
+      },
+    });
+
+    render(<AgentChatPanel />);
+
+    await screen.findAllByText("hidden:expanded");
+    fireEvent.click(screen.getByLabelText("workspace-query-input-submit"));
+
+    await waitFor(() => {
+      expect(juliaAgentMock.sendQuery).toHaveBeenCalledWith(
+        "Build this",
+        expect.objectContaining({
+          control_policy: "i_choose",
+          continuation_mode: "reply_once",
+          capability_selection: ["use_existing_tools", "create_tools"],
+          session_overrides: expect.objectContaining({
+            control_policy: "i_choose",
+            continuation_mode: "reply_once",
+            capability_selection: ["use_existing_tools", "create_tools"],
+          }),
+          captured_turn_context: expect.objectContaining({
+            control_policy: "i_choose",
+            continuation_mode: "reply_once",
+            capability_selection: ["use_existing_tools", "create_tools"],
+          }),
+        }),
+      );
+    });
+    const context = juliaAgentMock.sendQuery.mock.calls.at(-1)?.[1] as Record<string, unknown>;
+    expect(context).not.toHaveProperty("query_mode");
+    expect(context).not.toHaveProperty("simple_message_mode");
+  });
+
+  it("does not bind free-text submits to stale selected task work items", async () => {
+    workspaceStateMock.currentProjectId = "project-task-submit";
     getSettingsMock.mockResolvedValueOnce({
       plugin: {
         loop: {
@@ -1075,14 +1849,15 @@ describe("AgentChatPanel", () => {
           show_governed_progress: false,
           show_followup_prompt: true,
           thinking_display: "expanded",
-          query_mode: "forge_choose",
+          control_policy: "forge_chooses",
+          continuation_mode: "reply_once",
           routing_headings: [
-            { name: "Frontend", default_model: "openai/gpt-5" },
+            { name: "Frontend", default_model: "openai/gpt-5", guidance: "Focus on workspace UX." },
             { name: "Backend", default_model: "openai/gpt-5-mini" },
           ],
         },
         tools: {
-          execution_mode: "dynamic_both",
+          capability_selection: ["use_existing_tools", "create_tools"],
         },
       },
     });
@@ -1102,61 +1877,119 @@ describe("AgentChatPanel", () => {
 
     render(<AgentChatPanel />);
 
-    await screen.findByText("Live task board");
+    await waitFor(() => {
+      expect(listWorkItemsMock).toHaveBeenCalled();
+    });
+    fireEvent.click(screen.getByLabelText("workspace-query-input-mode-multi-agent"));
     fireEvent.click(screen.getByLabelText("workspace-query-input-submit"));
 
     await waitFor(() => {
       expect(juliaAgentMock.sendQuery).toHaveBeenCalledWith(
         "Build this",
         expect.objectContaining({
-          work_item_id: "task-alpha",
-          work_item_ref: "state/work_items/task-alpha.record.json",
+          taskation_mode: "multi_agent",
+          multi_agent_guild_presets: [
+            {
+              preset_id: "guild.frontend.1",
+              heading: "Frontend",
+              model_token: "openai/gpt-5",
+              guidance: "Focus on workspace UX.",
+              enabled: true,
+              priority: 1,
+            },
+            {
+              preset_id: "guild.backend.2",
+              heading: "Backend",
+              model_token: "openai/gpt-5-mini",
+              guidance: null,
+              enabled: true,
+              priority: 2,
+            },
+          ],
           session_overrides: expect.objectContaining({
-            selected_model_token: "openai/gpt-5-mini",
+            selected_model_token: "openai/gpt-5",
+            taskation_mode: "multi_agent",
             task_routing_headings: [
-              { name: "Frontend", default_model: "openai/gpt-5" },
-              { name: "Backend", default_model: "openai/gpt-5-mini" },
+              { name: "Frontend", default_model: "openai/gpt-5", guidance: "Focus on workspace UX." },
+              { name: "Backend", default_model: "openai/gpt-5-mini", guidance: "" },
+            ],
+            multi_agent_guild_presets: [
+              {
+                preset_id: "guild.frontend.1",
+                heading: "Frontend",
+                model_token: "openai/gpt-5",
+                guidance: "Focus on workspace UX.",
+                enabled: true,
+                priority: 1,
+              },
+              {
+                preset_id: "guild.backend.2",
+                heading: "Backend",
+                model_token: "openai/gpt-5-mini",
+                guidance: null,
+                enabled: true,
+                priority: 2,
+              },
+            ],
+          }),
+          captured_turn_context: expect.objectContaining({
+            taskation_mode: "multi_agent",
+            multi_agent_guild_presets: [
+              {
+                preset_id: "guild.frontend.1",
+                heading: "Frontend",
+                model_token: "openai/gpt-5",
+                guidance: "Focus on workspace UX.",
+                enabled: true,
+                priority: 1,
+              },
+              {
+                preset_id: "guild.backend.2",
+                heading: "Backend",
+                model_token: "openai/gpt-5-mini",
+                guidance: null,
+                enabled: true,
+                priority: 2,
+              },
             ],
           }),
         }),
       );
     });
+
+    const context = juliaAgentMock.sendQuery.mock.calls[0]?.[1] as Record<string, unknown>;
+    expect(context.work_item_id).toBeUndefined();
+    expect(context.work_item_ref).toBeUndefined();
+    expect(context.active_work_item_id).toBeUndefined();
   });
 
-  it("updates the selected task model from the task detail panel", async () => {
-    listWorkItemsMock.mockResolvedValue({
-      count: 1,
-      work_items: [
-        createTaskWorkItem({
-          work_item_id: "task-model",
-          task: {
-            selected_model_token: "openai/gpt-5",
-          },
-        }),
-      ],
-    });
-
+  it("sends the selected Super Multi Agent mode in Forge chat context", async () => {
     render(<AgentChatPanel />);
 
-    await screen.findByText("Live task board");
-    fireEvent.change(screen.getByLabelText("Task model"), {
-      target: { value: "openai/gpt-5-mini" },
-    });
+    await screen.findByText("hidden:expanded");
+
+    fireEvent.click(screen.getByLabelText("workspace-query-input-mode-super-multi-agent"));
+    fireEvent.click(screen.getByLabelText("workspace-query-input-submit"));
 
     await waitFor(() => {
-      expect(updateWorkItemMock).toHaveBeenCalledWith(
-        "task-model",
+      expect(juliaAgentMock.sendQuery).toHaveBeenCalledWith(
+        "Build this",
         expect.objectContaining({
-          task: expect.objectContaining({
-            is_task: true,
-            selected_model_token: "openai/gpt-5-mini",
+          taskation_mode: "super_multi_agent",
+          session_overrides: expect.objectContaining({
+            taskation_mode: "super_multi_agent",
+          }),
+          captured_turn_context: expect.objectContaining({
+            taskation_mode: "super_multi_agent",
           }),
         }),
       );
     });
   });
 
-  it("routes response-interaction actions through the dedicated apply and continue endpoints", async () => {
+  it("routes IRB actions through the dedicated action endpoint", async () => {
+    openCodeContextMock.state.session = { id: "session-interaction", title: "" };
+
     render(<AgentChatPanel />);
 
     await screen.findByText("hidden:expanded");
@@ -1164,40 +1997,175 @@ describe("AgentChatPanel", () => {
     fireEvent.click(screen.getByLabelText("apply-interaction"));
 
     await waitFor(() => {
-      expect(applyResponseInteractionMock).toHaveBeenCalledWith({
+      expect(applyIrbActionMock).toHaveBeenCalledWith(expect.objectContaining({
+        irb_id: "irb-interaction",
         session_id: "session-interaction",
         turn_id: "turn-interaction",
         work_item_id: "work-item-interaction",
+        project_id: null,
         action_id: "action.apply_selection",
-        state: { selected_route_id: "local_artifact" },
-      });
+        action_type: "apply_selection",
+        state: expect.objectContaining({
+          choices: { selected_route_id: "local_artifact" },
+        }),
+      }));
     });
 
     fireEvent.click(screen.getByLabelText("continue-interaction"));
 
     await waitFor(() => {
-      expect(continueResponseInteractionMock).toHaveBeenCalledWith({
+      expect(applyIrbActionMock).toHaveBeenCalledWith(expect.objectContaining({
+        irb_id: "irb-interaction",
         session_id: "session-interaction",
         turn_id: "turn-interaction",
         work_item_id: "work-item-interaction",
+        project_id: null,
         action_id: "action.continue",
-        state: { selected_route_id: "recovery" },
-      });
-    expect(juliaAgentMock.ingestResponseEnvelope).toHaveBeenCalledWith({
+        action_type: "continue_with_selection",
+        state: expect.objectContaining({
+          choices: { selected_route_id: "recovery" },
+        }),
+      }));
+      expect(juliaAgentMock.ingestResponseEnvelope).toHaveBeenCalledWith({
         response: "Steered follow-up.",
         steps: [],
-        response_interaction: {
-          schema: "response_interaction_v1",
-          canvas_id: "canvas-interaction",
-          session_id: "session-interaction",
-          turn_id: "turn-interaction",
-          work_item_id: "work-item-interaction",
-        },
+        irb: null,
       });
     });
   });
 
-  it("refreshes task cards after interaction submits and reselects the owning task", async () => {
+  it("ignores stale IRB continuations after switching project sessions", async () => {
+    workspaceStateMock.currentProjectId = "project-a";
+    openCodeContextMock.state.session = { id: "session-a", title: "" };
+    openCodeContextMock.state.messages = [
+      { id: "msg-1", sessionID: "session-a", role: "assistant", agent: "build", time: { created: 1 } } as Message,
+    ];
+    getSessionIdsForProjectMock.mockImplementation((projectId?: string | null) => {
+      if (projectId === "project-a") return ["session-a"];
+      if (projectId === "project-b") return ["session-b"];
+      return [];
+    });
+    getProjectForSessionMock.mockImplementation((sessionId?: string | null) => {
+      if (sessionId === "session-a") return "project-a";
+      if (sessionId === "session-b") return "project-b";
+      return null;
+    });
+    let resolveIrbAction: (value: Record<string, unknown>) => void = () => {};
+    applyIrbActionMock.mockReturnValueOnce(
+      new Promise((resolve) => {
+        resolveIrbAction = resolve;
+      }),
+    );
+
+    const { rerender } = render(<AgentChatPanel />);
+
+    await screen.findByText("hidden:expanded");
+    fireEvent.click(screen.getByLabelText("continue-interaction"));
+
+    await waitFor(() => {
+      expect(applyIrbActionMock).toHaveBeenCalledTimes(1);
+    });
+
+    workspaceStateMock.currentProjectId = "project-b";
+    openCodeContextMock.state.session = { id: "session-b", title: "" };
+    rerender(<AgentChatPanel />);
+
+    await act(async () => {
+      resolveIrbAction({
+        irb: null,
+        continuation: {
+          payload: {
+            response: "Stale follow-up.",
+            steps: [],
+            irb: null,
+          },
+        },
+      });
+      await Promise.resolve();
+    });
+
+    expect(juliaAgentMock.ingestResponseEnvelope).not.toHaveBeenCalled();
+  });
+
+  it("ignores stale IRB continuations when the canvas session no longer matches the active session", async () => {
+    workspaceStateMock.currentProjectId = "project-a";
+    openCodeContextMock.state.session = { id: "session-b", title: "" };
+    getSessionIdsForProjectMock.mockImplementation((projectId?: string | null) => {
+      if (projectId === "project-a") return ["session-a", "session-b"];
+      return [];
+    });
+    getProjectForSessionMock.mockImplementation((sessionId?: string | null) => {
+      if (sessionId === "session-a" || sessionId === "session-b") return "project-a";
+      return null;
+    });
+    juliaAgentMock.messages = [
+      {
+        id: "assistant-stale-session-canvas",
+        queryId: 1,
+        role: "assistant",
+        text: "Stale controls.",
+        createdAt: "2026-03-31T00:00:00.000Z",
+        annotations: [
+          createForgeIrbCanvas({
+            irb_id: "irb-stale-session",
+            session_id: "session-a",
+            turn_id: "turn-session-a",
+            work_item_id: "work-item-stale-session",
+            title: "Stale session controls",
+            actions: [
+              {
+                action_id: "action.continue",
+                action_type: "continue_with_selection",
+                label: "Use stale controls",
+              },
+            ],
+          }) as unknown as Record<string, unknown>,
+        ],
+      },
+    ];
+    let resolveIrbAction: (value: Record<string, unknown>) => void = () => {};
+    applyIrbActionMock.mockReturnValueOnce(
+      new Promise((resolve) => {
+        resolveIrbAction = resolve;
+      }),
+    );
+
+    render(<AgentChatPanel />);
+
+    await screen.findByText("Stale session controls");
+    fireEvent.click(screen.getByRole("button", { name: "Use stale controls" }));
+
+    await waitFor(() => {
+      expect(applyIrbActionMock).toHaveBeenCalledWith(expect.objectContaining({
+        session_id: "session-a",
+      }));
+    });
+
+    await act(async () => {
+      resolveIrbAction({
+        irb: null,
+        continuation: {
+          payload: {
+            response: "Wrong session follow-up.",
+            steps: [],
+            irb: null,
+          },
+        },
+      });
+      await Promise.resolve();
+    });
+
+    expect(juliaAgentMock.ingestResponseEnvelope).not.toHaveBeenCalled();
+  });
+
+  it("refreshes work-item records after interaction submits without rendering the task board", async () => {
+    workspaceStateMock.currentProjectId = "project-interaction";
+    getProjectForSessionMock.mockReturnValue("project-interaction");
+    openCodeContextMock.state.session = { id: "session-interaction", title: "" };
+    openCodeContextMock.state.messages = [
+      { id: "msg-1", sessionID: "session-interaction", role: "assistant", agent: "build", time: { created: 1 } } as Message,
+    ];
+
     listWorkItemsMock
       .mockResolvedValueOnce({
         count: 0,
@@ -1209,21 +2177,21 @@ describe("AgentChatPanel", () => {
           createTaskWorkItem({
             work_item_id: "work-item-interaction",
             title: "Recovered task",
-            response_interaction: createResponseInteractionCanvas({
-              canvas_id: "canvas-recovered",
+            irb: createForgeIrbCanvas({
+              irb_id: "irb-recovered",
               session_id: "session-interaction",
               turn_id: "turn-interaction",
               work_item_id: "work-item-interaction",
               title: "Recovered task controls",
               actions: [
-                createResponseInteractionAction({
+                {
                   action_id: "action.recommend",
                   label: "Use recovered controls",
                   action_type: "submit_with_recommendations",
-                }),
+                },
               ],
-              recommended_state: { selected_route_id: "local_artifact" },
-              state: { selected_route_id: "local_artifact" },
+              recommended_state: createForgeIrbState({ choices: { selected_route_id: "local_artifact" } }),
+              state: createForgeIrbState({ choices: { selected_route_id: "local_artifact" } }),
             }),
           }),
         ],
@@ -1236,9 +2204,10 @@ describe("AgentChatPanel", () => {
 
     await waitFor(() => {
       expect(listWorkItemsMock).toHaveBeenCalledTimes(2);
-      expect(screen.getAllByText("Recovered task")).toHaveLength(2);
-      expect(screen.getByLabelText("Task model")).toBeInTheDocument();
     });
+    expect(screen.queryByText("Live task board")).not.toBeInTheDocument();
+    expect(screen.queryByText("Recovered task")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Task model")).not.toBeInTheDocument();
   });
 
   it("continues with recommended interaction state when proceeding with agent recommendations", async () => {
@@ -1251,30 +2220,39 @@ describe("AgentChatPanel", () => {
         createdAt: "2026-03-31T00:00:00.000Z",
         annotations: [
           {
-            schema: "response_interaction_v1",
-            canvas_id: "canvas-approval",
-            session_id: "session-interaction",
-            turn_id: "turn-interaction",
-            work_item_id: "work-item-interaction",
-            title: "Quick check before continuing",
-            blocks: [],
-            actions: [
-              {
-                action_id: "action.proceed_with_recommendations",
-                label: "Go with Forge's picks",
-                action_type: "submit_with_recommendations",
-              },
-            ],
-            state: { selected_route_id: "local_artifact" },
-            recommended_state: { selected_route_id: "local_artifact" },
+            ...createForgeIrbCanvas({
+              irb_id: "irb-approval",
+              session_id: "session-interaction",
+              turn_id: "turn-interaction",
+              work_item_id: "work-item-interaction",
+              title: "Quick check before continuing",
+              actions: [
+                {
+                  action_id: "action.proceed_with_recommendations",
+                  label: "Go with Forge's picks",
+                  action_type: "submit_with_recommendations",
+                },
+              ],
+              state: createForgeIrbState({
+                choices: { selected_route_id: "manual" },
+              }),
+              recommended_state: createForgeIrbState({
+                choices: { selected_route_id: "local_artifact" },
+              }),
+            }),
           },
         ],
       },
     ];
-    continueResponseInteractionMock.mockResolvedValueOnce({
-      response: "Recommended follow-up.",
-      steps: [],
-      response_interaction: null,
+    applyIrbActionMock.mockResolvedValueOnce({
+      irb: null,
+      continuation: {
+        payload: {
+          response: "Recommended follow-up.",
+          steps: [],
+          irb: null,
+        },
+      },
     });
 
     render(<AgentChatPanel />);
@@ -1284,18 +2262,22 @@ describe("AgentChatPanel", () => {
     fireEvent.click(screen.getByRole("button", { name: "Go with Forge's picks" }));
 
     await waitFor(() => {
-      expect(continueResponseInteractionMock).toHaveBeenCalledWith({
+      expect(applyIrbActionMock).toHaveBeenCalledWith(expect.objectContaining({
+        irb_id: "irb-approval",
         session_id: "session-interaction",
         turn_id: "turn-interaction",
         work_item_id: "work-item-interaction",
+        project_id: null,
         action_id: "action.proceed_with_recommendations",
-        state: { selected_route_id: "local_artifact" },
-      });
-      expect(applyResponseInteractionMock).not.toHaveBeenCalled();
+        action_type: "submit_with_recommendations",
+        state: expect.objectContaining({
+          choices: { selected_route_id: "local_artifact" },
+        }),
+      }));
     });
   });
 
-  it("sends the selected query mode in Forge chat context", async () => {
+  it("sends the selected decision policy in Forge chat context", async () => {
     render(<AgentChatPanel />);
 
     await screen.findByText("hidden:expanded");
@@ -1303,18 +2285,170 @@ describe("AgentChatPanel", () => {
     fireEvent.click(screen.getByRole("button", { name: "I choose" }));
     fireEvent.click(screen.getByLabelText("workspace-query-input-submit"));
 
-    expect(juliaAgentMock.sendQuery).toHaveBeenCalledWith(
-      "Build this",
-      expect.objectContaining({
-        query_mode: "user_choose",
-        session_overrides: expect.objectContaining({
-          query_mode: "user_choose",
+    await waitFor(() => {
+      expect(juliaAgentMock.sendQuery).toHaveBeenCalledWith(
+        "Build this",
+        expect.objectContaining({
+          control_policy: "i_choose",
+          session_overrides: expect.objectContaining({
+            control_policy: "i_choose",
+          }),
         }),
-      }),
-    );
+      );
+    });
+    const context = juliaAgentMock.sendQuery.mock.calls.at(-1)?.[1] as Record<string, unknown>;
+    expect(context).not.toHaveProperty("query_mode");
+  });
+
+  it("sends the selected Build or Plan work mode in Forge chat context", async () => {
+    openCodeContextMock.state.agents = [{ name: "build" }];
+    render(<AgentChatPanel />);
+
+    await screen.findByText("hidden:expanded");
+
+    expect(screen.getByLabelText("workspace-query-input-mode-state")).toHaveTextContent("build");
+    fireEvent.click(screen.getByLabelText("workspace-query-input-mode-plan"));
+    expect(screen.getByLabelText("workspace-query-input-mode-state")).toHaveTextContent("plan");
+    expect(openCodeContextMock.setCurrentAgent).not.toHaveBeenCalledWith("plan");
+
+    fireEvent.click(screen.getByLabelText("workspace-query-input-submit"));
+
+    await waitFor(() => {
+      expect(juliaAgentMock.sendQuery).toHaveBeenCalledWith(
+        "Build this",
+        expect.objectContaining({
+          work_mode: "plan",
+          agent_mode: "plan",
+          captured_turn_context: expect.objectContaining({
+            work_mode: "plan",
+            agent_mode: "plan",
+          }),
+          session_overrides: expect.objectContaining({
+            work_mode: "plan",
+            agent_mode: "plan",
+          }),
+        }),
+      );
+    });
+  });
+
+  it("sends selected access, memory, and capability options in Forge chat context", async () => {
+    render(<AgentChatPanel />);
+
+    await screen.findByText("hidden:expanded");
+
+    fireEvent.click(screen.getByLabelText("workspace-query-input-access-workspace"));
+    fireEvent.click(screen.getByLabelText("workspace-query-input-memory-project"));
+    fireEvent.click(screen.getByLabelText("workspace-query-input-capability-existing"));
+
+    await waitFor(() => {
+      expect(updateSettingsMock).toHaveBeenCalledWith({
+        plugin: {
+          tools: {
+            capability_selection: ["use_existing_tools"],
+          },
+        },
+      });
+    });
+
+    fireEvent.click(screen.getByLabelText("workspace-query-input-submit"));
+
+    await waitFor(() => {
+      expect(juliaAgentMock.sendQuery).toHaveBeenCalledWith(
+        "Build this",
+        expect.objectContaining({
+          access_scope: "workspace",
+          memory_scope: "project",
+          capability_selection: ["use_existing_tools"],
+          taskation_mode: "single_agent",
+          captured_turn_context: expect.objectContaining({
+            schema: "forge_captured_turn_context_v1",
+            taskation_mode: "single_agent",
+            access_scope: "workspace",
+            memory_scope: "project",
+            capability_selection: ["use_existing_tools"],
+            selected_file_refs: [],
+            selected_tool_ids: [],
+            selected_program_refs: [],
+          }),
+          session_overrides: expect.objectContaining({
+            access_scope: "workspace",
+            memory_scope: "project",
+            capability_selection: ["use_existing_tools"],
+            taskation_mode: "single_agent",
+          }),
+        }),
+      );
+      expect(window.localStorage.getItem("forge.workspace.memoryReadScope")).toBe("project");
+    });
+  });
+
+  it("sends recent visible transcript context for Forge memory rehydration", async () => {
+    juliaAgentMock.messages = [
+      {
+        id: "julia-user-name",
+        queryId: 1,
+        role: "user",
+        text: "I am Jeshwanth",
+        createdAt: "2026-04-11T00:00:00.000Z",
+      },
+      {
+        id: "julia-assistant-name",
+        queryId: 1,
+        role: "assistant",
+        text: "Hi Jeshwanth.",
+        createdAt: "2026-04-11T00:00:01.000Z",
+      },
+    ];
+
+    render(<AgentChatPanel />);
+
+    await screen.findAllByText("hidden:expanded");
+    fireEvent.click(screen.getByLabelText("workspace-query-input-submit"));
+
+    await waitFor(() => {
+      const context = juliaAgentMock.sendQuery.mock.calls[0]?.[1] as Record<string, unknown>;
+      expect(context.persist_session_exchange).toBe(true);
+      expect(context.recent_session_messages).toEqual([
+        expect.objectContaining({
+          id: "julia-user-name",
+          role: "user",
+          content: "I am Jeshwanth",
+        }),
+        expect.objectContaining({
+          id: "julia-assistant-name",
+          role: "assistant",
+          content: "Hi Jeshwanth.",
+        }),
+      ]);
+    });
+  });
+
+  it("restores the remembered composer memory read scope on reload", async () => {
+    window.localStorage.setItem("forge.workspace.memoryReadScope", "project");
+
+    render(<AgentChatPanel />);
+
+    await screen.findByText("hidden:expanded");
+    fireEvent.click(screen.getByLabelText("workspace-query-input-submit"));
+
+    await waitFor(() => {
+      expect(juliaAgentMock.sendQuery).toHaveBeenCalledWith(
+        "Build this",
+        expect.objectContaining({
+          memory_scope: "project",
+          session_overrides: expect.objectContaining({
+            memory_scope: "project",
+          }),
+        }),
+      );
+    });
   });
 
   it("applies saved follow-ups only when sending from that message bar", async () => {
+    workspaceStateMock.currentProjectId = "project-test";
+    getSessionIdsForProjectMock.mockReturnValue(["session-test"]);
+    getProjectForSessionMock.mockReturnValue("project-test");
     render(<AgentChatPanel />);
 
     await screen.findByText("hidden:expanded");
@@ -1323,10 +2457,10 @@ describe("AgentChatPanel", () => {
     fireEvent.change(screen.getByPlaceholderText("Add context, ask a follow-up, or refine..."), {
       target: { value: "Remember I prefer short summaries." },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save to project context" }));
 
     await waitFor(() => {
-      expect(screen.getByText("Saved in this chat")).toBeInTheDocument();
+      expect(screen.getByText("1 saved context note")).toBeInTheDocument();
     });
 
     fireEvent.change(screen.getByPlaceholderText("Add context, ask a follow-up, or refine..."), {
@@ -1355,9 +2489,9 @@ describe("AgentChatPanel", () => {
       expect(juliaAgentMock.sendQuery).toHaveBeenNthCalledWith(
         2,
         "Build this",
-        expect.objectContaining({
+        expect.not.objectContaining({
           session_overrides: expect.objectContaining({
-            chat_memory_notes: ["Remember I prefer short summaries."],
+            chat_memory_notes: expect.any(Array),
           }),
         }),
       );
@@ -1365,6 +2499,9 @@ describe("AgentChatPanel", () => {
   });
 
   it("lets the user clear saved follow-up notes for one message", async () => {
+    workspaceStateMock.currentProjectId = "project-test";
+    getSessionIdsForProjectMock.mockReturnValue(["session-test"]);
+    getProjectForSessionMock.mockReturnValue("project-test");
     render(<AgentChatPanel />);
 
     await screen.findByText("hidden:expanded");
@@ -1373,16 +2510,17 @@ describe("AgentChatPanel", () => {
     fireEvent.change(screen.getByPlaceholderText("Add context, ask a follow-up, or refine..."), {
       target: { value: "Remember I prefer short summaries." },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save to project context" }));
 
     await waitFor(() => {
-      expect(screen.getByText("Saved in this chat")).toBeInTheDocument();
+      expect(screen.getByText("1 saved context note")).toBeInTheDocument();
     });
 
-    fireEvent.click(screen.getByRole("button", { name: "Clear saved" }));
+    fireEvent.click(screen.getByRole("button", { name: "Clear saved context" }));
+    fireEvent.click(screen.getByRole("button", { name: "Delete" }));
 
     await waitFor(() => {
-      expect(screen.queryByText("Saved in this chat")).not.toBeInTheDocument();
+      expect(screen.queryByText("1 saved context note")).not.toBeInTheDocument();
     });
 
     fireEvent.click(screen.getByLabelText("workspace-query-input-submit"));
@@ -1398,6 +2536,9 @@ describe("AgentChatPanel", () => {
   });
 
   it("shows saved follow-up items in append order and sends them together", async () => {
+    workspaceStateMock.currentProjectId = "project-test";
+    getSessionIdsForProjectMock.mockReturnValue(["session-test"]);
+    getProjectForSessionMock.mockReturnValue("project-test");
     render(<AgentChatPanel />);
 
     await screen.findByText("hidden:expanded");
@@ -1406,19 +2547,19 @@ describe("AgentChatPanel", () => {
     fireEvent.change(screen.getByPlaceholderText("Add context, ask a follow-up, or refine..."), {
       target: { value: "Remember I prefer short summaries." },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save to project context" }));
 
     await waitFor(() => {
-      expect(screen.getByText("Saved in this chat")).toBeInTheDocument();
+      expect(screen.getByText("1 saved context note")).toBeInTheDocument();
     });
 
     fireEvent.change(screen.getByPlaceholderText("Add context, ask a follow-up, or refine..."), {
       target: { value: "Keep the tone direct." },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save to project context" }));
 
     await waitFor(() => {
-      expect(screen.getByText("2 saved in this chat")).toBeInTheDocument();
+      expect(screen.getByText("2 saved context notes")).toBeInTheDocument();
     });
 
     expect(screen.getByText("1.")).toBeInTheDocument();
@@ -1450,6 +2591,9 @@ describe("AgentChatPanel", () => {
   });
 
   it("lets the user delete a single saved follow-up item", async () => {
+    workspaceStateMock.currentProjectId = "project-test";
+    getSessionIdsForProjectMock.mockReturnValue(["session-test"]);
+    getProjectForSessionMock.mockReturnValue("project-test");
     render(<AgentChatPanel />);
 
     await screen.findByText("hidden:expanded");
@@ -1458,26 +2602,27 @@ describe("AgentChatPanel", () => {
     fireEvent.change(screen.getByPlaceholderText("Add context, ask a follow-up, or refine..."), {
       target: { value: "Remember I prefer short summaries." },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save to project context" }));
 
     await waitFor(() => {
-      expect(screen.getByText("Saved in this chat")).toBeInTheDocument();
-      expect(screen.getByRole("button", { name: "Save" })).toBeInTheDocument();
+      expect(screen.getByText("1 saved context note")).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Save to project context" })).toBeInTheDocument();
     });
 
     fireEvent.change(screen.getByPlaceholderText("Add context, ask a follow-up, or refine..."), {
       target: { value: "Keep the tone direct." },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save to project context" }));
 
     await waitFor(() => {
-      expect(screen.getByText("2 saved in this chat")).toBeInTheDocument();
+      expect(screen.getByText("2 saved context notes")).toBeInTheDocument();
     });
 
-    fireEvent.click(screen.getByLabelText("Delete saved follow-up 1"));
+    fireEvent.click(screen.getByLabelText("Delete saved context 1"));
+    fireEvent.click(screen.getByRole("button", { name: "Delete" }));
 
     await waitFor(() => {
-      expect(screen.getByText("Saved in this chat")).toBeInTheDocument();
+      expect(screen.getByText("1 saved context note")).toBeInTheDocument();
     });
 
     expect(screen.queryByText("Remember I prefer short summaries.")).not.toBeInTheDocument();
@@ -1503,7 +2648,9 @@ describe("AgentChatPanel", () => {
     expect(authors).toContain("Build");
   });
 
-  it("keeps one active interaction panel and strips duplicate history annotations", async () => {
+  it("keeps one active IRB panel and strips duplicate history annotations", async () => {
+    openCodeContextMock.state.session = { id: "session-interaction", title: "" };
+
     juliaAgentMock.messages = [
       {
         id: "assistant-approval",
@@ -1519,55 +2666,51 @@ describe("AgentChatPanel", () => {
             },
           },
           {
-            schema: "response_interaction_v1",
-            canvas_id: "canvas-approval",
-            session_id: "session-interaction",
-            turn_id: "turn-interaction",
-            work_item_id: "work-item-interaction",
-            title: "Quick check before continuing",
-            blocks: [
-              {
-                block_id: "route",
-                block_type: "choice_group",
-                label: "Approach",
-                state_key: "selected_route_id",
-                value: "local_artifact",
-                options: [
-                  { option_id: "local_artifact", label: "Local" },
-                  { option_id: "delegate", label: "Delegate" },
-                ],
-              },
-            ],
-            actions: [
-              {
-                action_id: "action.proceed_with_recommendations",
-                label: "Go with Forge's picks",
-                action_type: "submit_with_recommendations",
-              },
-              {
-                action_id: "action.continue",
-                label: "Use my selections",
-                action_type: "continue_with_selection",
-              },
-            ],
-            state: {
-              selected_route_id: "local_artifact",
-            },
+            ...createForgeIrbCanvas({
+              irb_id: "irb-approval",
+              session_id: "session-interaction",
+              turn_id: "turn-interaction",
+              work_item_id: "work-item-interaction",
+              title: "Quick check before continuing",
+              blocks: [
+                {
+                  block_id: "route",
+                  block_type: "choose",
+                  label: "Approach",
+                  state_key: "selected_route_id",
+                  options: [
+                    { option_id: "local_artifact", label: "Local", value: "local_artifact" },
+                    { option_id: "delegate", label: "Delegate", value: "delegate" },
+                  ],
+                },
+              ],
+              actions: [
+                {
+                  action_id: "action.proceed_with_recommendations",
+                  label: "Go with Forge's picks",
+                  action_type: "submit_with_recommendations",
+                },
+                {
+                  action_id: "action.continue",
+                  label: "Use my selections",
+                  action_type: "continue_with_selection",
+                },
+              ],
+              state: createForgeIrbState({
+                choices: { selected_route_id: "local_artifact" },
+              }),
+            }),
           },
         ],
       },
     ];
-    continueResponseInteractionMock.mockResolvedValueOnce({
-      response: "Steered follow-up.",
-      steps: [],
-      response_interaction: {
-        schema: "response_interaction_v1",
-        canvas_id: "canvas-approval",
+    applyIrbActionMock.mockResolvedValueOnce({
+      irb: createForgeIrbCanvas({
+        irb_id: "irb-approval-next",
         session_id: "session-interaction",
         turn_id: "turn-interaction",
         work_item_id: "work-item-interaction",
         title: "Forge wants to delegate this",
-        blocks: [],
         actions: [
           {
             action_id: "action.recommend",
@@ -1575,8 +2718,8 @@ describe("AgentChatPanel", () => {
             action_type: "submit_with_recommendations",
           },
         ],
-        state: {},
-      },
+      }),
+      continuation: null,
     });
 
     render(<AgentChatPanel />);
@@ -1589,13 +2732,17 @@ describe("AgentChatPanel", () => {
     fireEvent.click(screen.getByRole("button", { name: "Use my selections" }));
 
     await waitFor(() => {
-      expect(continueResponseInteractionMock).toHaveBeenCalledWith({
+      expect(applyIrbActionMock).toHaveBeenCalledWith(expect.objectContaining({
+        irb_id: "irb-approval",
         session_id: "session-interaction",
         turn_id: "turn-interaction",
         work_item_id: "work-item-interaction",
+        project_id: null,
         action_id: "action.continue",
-        state: { selected_route_id: "recovery" },
-      });
+        state: expect.objectContaining({
+          choices: { selected_route_id: "recovery" },
+        }),
+      }));
       expect(screen.getByRole("button", { name: "Go with Forge's picks" })).toBeInTheDocument();
     });
 
@@ -1652,7 +2799,7 @@ describe("AgentChatPanel", () => {
     });
   });
 
-  it("renders the integrated interaction dock inside the composer region", async () => {
+  it("renders the integrated IRB dock inside the composer region", async () => {
     juliaAgentMock.messages = [
       {
         id: "assistant-interaction-dock",
@@ -1661,26 +2808,23 @@ describe("AgentChatPanel", () => {
         text: "Review this.",
         createdAt: "2026-03-31T00:00:00.000Z",
         annotations: [
-          {
-            schema: "response_interaction_v1",
-            canvas_id: "canvas-dock",
+          createForgeIrbCanvas({
+            irb_id: "irb-dock",
             session_id: "session-dock",
             turn_id: "turn-dock",
             work_item_id: "work-item-dock",
-            interaction_phase: "post_execution",
-            title: "Here's where things stand",
+            title: "Choices are ready",
             blocks: [],
             actions: [],
-            state: {},
-          },
+          }) as unknown as Record<string, unknown>,
         ],
       },
     ];
 
     render(<AgentChatPanel />);
 
-    await screen.findByText("Here's where things stand");
-    expect(screen.getByText("Here's where things stand")).toBeInTheDocument();
+    await screen.findByText("Choices are ready");
+    expect(screen.getByText("Choices are ready")).toBeInTheDocument();
   });
 
   it("surfaces project-loading and workspace errors in the command deck", async () => {
@@ -1704,15 +2848,17 @@ describe("AgentChatPanel", () => {
     await screen.findByText("hidden:expanded");
     fireEvent.click(screen.getByLabelText("workspace-query-input-submit"));
 
-    expect(juliaAgentMock.sendQuery).toHaveBeenCalledWith(
-      "Build this",
-      expect.objectContaining({
-        agent_active_model: "gpt-5",
-        session_overrides: expect.objectContaining({
-          selected_model_token: "openai/gpt-5",
+    await waitFor(() => {
+      expect(juliaAgentMock.sendQuery).toHaveBeenCalledWith(
+        "Build this",
+        expect.objectContaining({
+          agent_active_model: "gpt-5",
+          session_overrides: expect.objectContaining({
+            selected_model_token: "openai/gpt-5",
+          }),
         }),
-      }),
-    );
+      );
+    });
   });
 
   it("forwards regular chat file parts into Forge attachment context", async () => {
@@ -1721,23 +2867,25 @@ describe("AgentChatPanel", () => {
     await screen.findByText("hidden:expanded");
     fireEvent.click(screen.getByLabelText("workspace-query-input-chat-structured"));
 
-    expect(juliaAgentMock.sendQuery).toHaveBeenCalledWith(
-      "Review the attachment",
-      expect.objectContaining({
-        agent_active_model: "gpt-5",
-        attachment_paths: ["notes.md"],
-        attachment_parts: [
-          {
-            mime: "text/markdown",
-            filename: "notes.md",
-            url: "data:text/markdown;base64,IyBub3Rlcwo=",
-          },
-        ],
-        attached_context_items: 1,
-        attached_files_count: 1,
-        has_images: false,
-      }),
-    );
+    await waitFor(() => {
+      expect(juliaAgentMock.sendQuery).toHaveBeenCalledWith(
+        "Review the attachment",
+        expect.objectContaining({
+          agent_active_model: "gpt-5",
+          attachment_paths: ["notes.md"],
+          attachment_parts: [
+            {
+              mime: "text/markdown",
+              filename: "notes.md",
+              url: "data:text/markdown;base64,IyBub3Rlcwo=",
+            },
+          ],
+          attached_context_items: 1,
+          attached_files_count: 1,
+          has_images: false,
+        }),
+      );
+    });
   });
 
   it("passes normalized NVIDIA models into Forge chat submits", async () => {
@@ -1748,19 +2896,21 @@ describe("AgentChatPanel", () => {
     await screen.findByText("hidden:expanded");
     fireEvent.click(screen.getByLabelText("workspace-query-input-submit"));
 
-    expect(juliaAgentMock.sendQuery).toHaveBeenCalledWith(
-      "Build this",
-      expect.objectContaining({
-        agent_active_model: "openai/gpt-oss-120b",
-        session_overrides: expect.objectContaining({
-          selected_model_token: "nvidia/openai/gpt-oss-120b",
+    await waitFor(() => {
+      expect(juliaAgentMock.sendQuery).toHaveBeenCalledWith(
+        "Build this",
+        expect.objectContaining({
+          agent_active_model: "openai/gpt-oss-120b",
+          session_overrides: expect.objectContaining({
+            selected_model_token: "nvidia/openai/gpt-oss-120b",
+          }),
         }),
-      }),
-    );
+      );
+    });
   });
 
-  it("blocks unsupported provider selections from Forge chat", async () => {
-    openCodeContextMock.state.currentModel = "google/gemini-3-pro-preview";
+  it("blocks deprecated model selections from Forge chat", async () => {
+    openCodeContextMock.state.currentModel = "nvidia/minimaxai/minimax-m2";
 
     render(<AgentChatPanel />);
 
@@ -1768,11 +2918,11 @@ describe("AgentChatPanel", () => {
     fireEvent.click(screen.getByLabelText("workspace-query-input-submit"));
 
     expect(juliaAgentMock.sendQuery).not.toHaveBeenCalled();
-      expect(
-        screen.getByText(
-        "Forge chat currently supports NVIDIA and OpenAI models. The selected model connection (google/gemini-3-pro-preview) will not be used in Forge chat.",
-        ),
-      ).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "Forge chat can use provider/model connections advertised by the embedded runtime. The selected model connection (nvidia/minimaxai/minimax-m2) is not available for Forge chat.",
+      ),
+    ).toBeInTheDocument();
   });
 
   it("keeps the composer enabled for typing while generation is in progress", async () => {

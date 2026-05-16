@@ -1,0 +1,53 @@
+- generic [ref=e1]:
+  - navigation "Skip links":
+    - link "Skip to main content" [ref=e2] [cursor=pointer]:
+      - /url: "#main-content"
+    - link "Skip to chat" [ref=e3] [cursor=pointer]:
+      - /url: "#workspace-chat"
+  - generic [ref=e9]:
+    - tablist "Workspace panels" [ref=e10]:
+      - tab "Workspace" [ref=e11] [cursor=pointer]:
+        - img [ref=e12]
+      - tab "Chat" [selected] [ref=e14] [cursor=pointer]:
+        - img [ref=e15]
+      - tab "Context" [ref=e17] [cursor=pointer]:
+        - img [ref=e18]
+    - region "chat panel" [ref=e156]:
+      - generic [ref=e158]:
+        - status [ref=e160]:
+          - paragraph [ref=e161]: Workspace ready
+          - heading "No response in this project yet" [level=2] [ref=e162]
+          - paragraph [ref=e163]: Send the first request to start a session. Forge will keep the response, files, and follow-ups tied to this project.
+          - generic "What this project keeps" [ref=e164]:
+            - generic [ref=e165]: Project session
+            - generic [ref=e166]: Files
+            - generic [ref=e167]: Follow-ups
+          - button "Open Files" [ref=e168] [cursor=pointer]:
+            - img [ref=e169]
+            - generic [ref=e173]: Open Files
+        - generic [ref=e176]:
+          - generic [ref=e178]:
+            - button [ref=e180] [cursor=pointer]: Build
+            - generic [ref=e181]:
+              - generic [ref=e182]: Model
+              - generic "workspace-query-input-model" [ref=e183]:
+                - button "workspace-query-input-model" [ref=e184] [cursor=pointer]:
+                  - generic [ref=e185]: gpt-5 · OpenAI · Tools (default)
+                  - img [ref=e187]
+            - generic "workspace-query-input-thinking-level" [ref=e190]:
+              - button "workspace-query-input-thinking-level" [ref=e191] [cursor=pointer]:
+                - generic [ref=e192]: medium (default)
+                - img [ref=e194]
+          - generic [ref=e196]:
+            - generic [ref=e197]:
+              - button "Attach file" [ref=e198] [cursor=pointer]:
+                - img [ref=e199]
+              - button "Open drawing tool" [ref=e200] [cursor=pointer]:
+                - img [ref=e201]
+            - textbox "Agent query input" [ref=e204]:
+              - /placeholder: "Tab mode - / commands - @ files - # tools"
+            - generic [ref=e205]:
+              - button "Options" [active] [ref=e206] [cursor=pointer]
+              - button "Send query" [disabled] [ref=e207]:
+                - generic [ref=e208]: "->"
+  - alert [ref=e71]: Workspace | Forge

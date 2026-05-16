@@ -1,0 +1,1902 @@
+{
+  "schema": "openai.presentation.layout/v4",
+  "unit": "px",
+  "slide": {
+    "aid": "sl/9u634f",
+    "id": "9u634f",
+    "slide": 4,
+    "layoutId": "3af280ce-2df9-422d-80a8-cc03cf9576f8",
+    "layoutName": "Title Slide",
+    "layoutType": "title",
+    "masterLayoutId": "a7f317b8-d202-4518-bdb9-44066ff49fae",
+    "masterLayoutName": "Master",
+    "frame": {
+      "left": 0,
+      "top": 0,
+      "width": 1920,
+      "height": 1080
+    }
+  },
+  "theme": {
+    "colorSchemeName": "ChatGPT",
+    "colors": {
+      "accent1": "#156082",
+      "accent2": "#E97132",
+      "accent3": "#196B24",
+      "accent4": "#0F9ED5",
+      "accent5": "#A02B93",
+      "accent6": "#4EA72E",
+      "bg1": "#FFFFFF",
+      "bg2": "#000000",
+      "tx1": "#1F1F1F",
+      "tx2": "#FFFFFF",
+      "dk1": "#000000",
+      "lt1": "#FFFFFF",
+      "dk2": "#0E2841",
+      "lt2": "#E8E8E8",
+      "hlink": "#467886",
+      "folHlink": "#96607D"
+    },
+    "typefaces": [
+      "+mn-lt"
+    ]
+  },
+  "inheritedLayers": [
+    {
+      "scope": "layout",
+      "id": "3af280ce-2df9-422d-80a8-cc03cf9576f8",
+      "name": "Title Slide",
+      "type": "title",
+      "parentLayoutId": "a7f317b8-d202-4518-bdb9-44066ff49fae",
+      "elements": []
+    },
+    {
+      "scope": "master",
+      "id": "a7f317b8-d202-4518-bdb9-44066ff49fae",
+      "name": "Master",
+      "type": "master",
+      "elements": []
+    }
+  ],
+  "elements": [
+    {
+      "order": 1,
+      "kind": "shape",
+      "scope": "slide",
+      "aid": "sh/7adsji5s",
+      "id": "1",
+      "name": "background",
+      "bbox": [
+        0,
+        0,
+        1920,
+        1080
+      ],
+      "composeSource": {
+        "run": 1,
+        "path": "0.0"
+      },
+      "geometry": "rect",
+      "fillColor": "#141821"
+    },
+    {
+      "order": 2,
+      "kind": "shape",
+      "scope": "slide",
+      "aid": "sh/wval87ed",
+      "id": "2",
+      "name": "north-eyebrow",
+      "bbox": [
+        90,
+        142,
+        768,
+        26
+      ],
+      "composeSource": {
+        "run": 1,
+        "path": "0.1.0.0"
+      },
+      "geometry": "rect",
+      "text": "The product loop",
+      "textPreview": "The product loop",
+      "resolvedFontSize": 21,
+      "resolvedTextStyle": {
+        "fontSize": 21,
+        "typeface": "+mn-lt",
+        "bold": true,
+        "alignment": "left"
+      },
+      "textLayout": {
+        "lineCount": 1,
+        "lines": [
+          {
+            "index": 1,
+            "text": "The product loop"
+          }
+        ]
+      },
+      "paragraphs": [
+        {
+          "index": 1,
+          "text": "The product loop",
+          "runs": [
+            {
+              "index": 1,
+              "text": "The product loop",
+              "fontSize": 21,
+              "color": "#E8B84A",
+              "bold": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "order": 3,
+      "kind": "shape",
+      "scope": "slide",
+      "aid": "sh/pg3ex0nu",
+      "id": "3",
+      "name": "north-title-line",
+      "bbox": [
+        90,
+        194,
+        580,
+        174
+      ],
+      "composeSource": {
+        "run": 1,
+        "path": "0.1.0.1"
+      },
+      "geometry": "rect",
+      "text": "capture -> create -> cultivate",
+      "textPreview": "capture -> create -> cultivate",
+      "resolvedFontSize": 72,
+      "resolvedTextStyle": {
+        "fontSize": 72,
+        "typeface": "+mn-lt",
+        "bold": true,
+        "alignment": "left"
+      },
+      "textLayout": {
+        "lineCount": 2,
+        "lines": [
+          {
+            "index": 1,
+            "text": "capture -> create ->"
+          },
+          {
+            "index": 2,
+            "text": "cultivate"
+          }
+        ]
+      },
+      "paragraphs": [
+        {
+          "index": 1,
+          "text": "capture -> create -> cultivate",
+          "runs": [
+            {
+              "index": 1,
+              "text": "capture -> create -> cultivate",
+              "fontSize": 72,
+              "color": "#FFFFFF",
+              "bold": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "order": 4,
+      "kind": "shape",
+      "scope": "slide",
+      "aid": "sh/e1w7mp0b",
+      "id": "4",
+      "name": "north-subtitle",
+      "bbox": [
+        90,
+        392,
+        724,
+        72
+      ],
+      "composeSource": {
+        "run": 1,
+        "path": "0.1.0.2"
+      },
+      "geometry": "rect",
+      "text": "Forge is not chasing blind autonomy. It turns repeated work into governed, inspectable capability.",
+      "textPreview": "Forge is not chasing blind autonomy. It turns repeated work into governed, inspectable capability.",
+      "resolvedFontSize": 30,
+      "resolvedTextStyle": {
+        "fontSize": 30,
+        "typeface": "+mn-lt",
+        "alignment": "left"
+      },
+      "textLayout": {
+        "lineCount": 2,
+        "lines": [
+          {
+            "index": 1,
+            "text": "Forge is not chasing blind autonomy. It turns repeated"
+          },
+          {
+            "index": 2,
+            "text": "work into governed, inspectable capability."
+          }
+        ]
+      },
+      "paragraphs": [
+        {
+          "index": 1,
+          "text": "Forge is not chasing blind autonomy. It turns repeated work into governed, inspectable capability.",
+          "runs": [
+            {
+              "index": 1,
+              "text": "Forge is not chasing blind autonomy. It turns repeated work into governed, inspectable capability.",
+              "fontSize": 30,
+              "color": "#C9D3DB"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "order": 5,
+      "kind": "shape",
+      "scope": "slide",
+      "aid": "sh/7mp0bi9s",
+      "id": "5",
+      "name": "dot",
+      "bbox": [
+        928,
+        188,
+        17,
+        17
+      ],
+      "composeSource": {
+        "run": 1,
+        "path": "0.1.1.0.0"
+      },
+      "geometry": "ellipse",
+      "fillColor": "#8FD1E8"
+    },
+    {
+      "order": 6,
+      "kind": "shape",
+      "scope": "slide",
+      "aid": "sh/w7mp0bi9",
+      "id": "6",
+      "name": "idea-label",
+      "bbox": [
+        964,
+        168,
+        866,
+        24
+      ],
+      "composeSource": {
+        "run": 1,
+        "path": "0.1.1.0.1.0"
+      },
+      "geometry": "rect",
+      "text": "Capture",
+      "textPreview": "Capture",
+      "resolvedFontSize": 20,
+      "resolvedTextStyle": {
+        "fontSize": 20,
+        "typeface": "+mn-lt",
+        "bold": true,
+        "alignment": "left"
+      },
+      "textLayout": {
+        "lineCount": 1,
+        "lines": [
+          {
+            "index": 1,
+            "text": "Capture"
+          }
+        ]
+      },
+      "paragraphs": [
+        {
+          "index": 1,
+          "text": "Capture",
+          "runs": [
+            {
+              "index": 1,
+              "text": "Capture",
+              "fontSize": 20,
+              "color": "#FFFFFF",
+              "bold": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "order": 7,
+      "kind": "shape",
+      "scope": "slide",
+      "aid": "sh/psfil0rq",
+      "id": "7",
+      "name": "idea-body",
+      "bbox": [
+        964,
+        194,
+        642,
+        26
+      ],
+      "composeSource": {
+        "run": 1,
+        "path": "0.1.1.0.1.1"
+      },
+      "geometry": "rect",
+      "text": "Preserve intent, project state, files, tool outputs, work items, and decisions.",
+      "textPreview": "Preserve intent, project state, files, tool outputs, work items, and decisions.",
+      "resolvedFontSize": 21,
+      "resolvedTextStyle": {
+        "fontSize": 21,
+        "typeface": "+mn-lt",
+        "alignment": "left"
+      },
+      "textLayout": {
+        "lineCount": 1,
+        "lines": [
+          {
+            "index": 1,
+            "text": "Preserve intent, project state, files, tool outputs, work items, and decisions."
+          }
+        ]
+      },
+      "paragraphs": [
+        {
+          "index": 1,
+          "text": "Preserve intent, project state, files, tool outputs, work items, and decisions.",
+          "runs": [
+            {
+              "index": 1,
+              "text": "Preserve intent, project state, files, tool outputs, work items, and decisions.",
+              "fontSize": 21,
+              "color": "#C9D3DB"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "order": 8,
+      "kind": "shape",
+      "scope": "slide",
+      "aid": "sh/ed8bat47",
+      "id": "8",
+      "name": "dot",
+      "bbox": [
+        928,
+        284,
+        17,
+        17
+      ],
+      "composeSource": {
+        "run": 1,
+        "path": "0.1.1.1.0"
+      },
+      "geometry": "ellipse",
+      "fillColor": "#F06449"
+    },
+    {
+      "order": 9,
+      "kind": "shape",
+      "scope": "slide",
+      "aid": "sh/7u54zido",
+      "id": "9",
+      "name": "idea-label",
+      "bbox": [
+        964,
+        252,
+        866,
+        24
+      ],
+      "composeSource": {
+        "run": 1,
+        "path": "0.1.1.1.1.0"
+      },
+      "geometry": "rect",
+      "text": "Create",
+      "textPreview": "Create",
+      "resolvedFontSize": 20,
+      "resolvedTextStyle": {
+        "fontSize": 20,
+        "typeface": "+mn-lt",
+        "bold": true,
+        "alignment": "left"
+      },
+      "textLayout": {
+        "lineCount": 1,
+        "lines": [
+          {
+            "index": 1,
+            "text": "Create"
+          }
+        ]
+      },
+      "paragraphs": [
+        {
+          "index": 1,
+          "text": "Create",
+          "runs": [
+            {
+              "index": 1,
+              "text": "Create",
+              "fontSize": 20,
+              "color": "#FFFFFF",
+              "bold": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "order": 10,
+      "kind": "shape",
+      "scope": "slide",
+      "aid": "sh/3q5o7qpg",
+      "id": "10",
+      "name": "idea-body",
+      "bbox": [
+        964,
+        278,
+        628,
+        52
+      ],
+      "composeSource": {
+        "run": 1,
+        "path": "0.1.1.1.1.1"
+      },
+      "geometry": "rect",
+      "text": "Produce useful artifacts through agents, tools, files, and verification gates.",
+      "textPreview": "Produce useful artifacts through agents, tools, files, and verification gates.",
+      "resolvedFontSize": 21,
+      "resolvedTextStyle": {
+        "fontSize": 21,
+        "typeface": "+mn-lt",
+        "alignment": "left"
+      },
+      "textLayout": {
+        "lineCount": 2,
+        "lines": [
+          {
+            "index": 1,
+            "text": "Produce useful artifacts through agents, tools, files, and verification"
+          },
+          {
+            "index": 2,
+            "text": "gates."
+          }
+        ]
+      },
+      "paragraphs": [
+        {
+          "index": 1,
+          "text": "Produce useful artifacts through agents, tools, files, and verification gates.",
+          "runs": [
+            {
+              "index": 1,
+              "text": "Produce useful artifacts through agents, tools, files, and verification gates.",
+              "fontSize": 21,
+              "color": "#C9D3DB"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "order": 11,
+      "kind": "shape",
+      "scope": "slide",
+      "aid": "sh/e9cvixcz",
+      "id": "11",
+      "name": "dot",
+      "bbox": [
+        928,
+        392,
+        17,
+        17
+      ],
+      "composeSource": {
+        "run": 1,
+        "path": "0.1.1.2.0"
+      },
+      "geometry": "ellipse",
+      "fillColor": "#37A987"
+    },
+    {
+      "order": 12,
+      "kind": "shape",
+      "scope": "slide",
+      "aid": "sh/lwval87e",
+      "id": "12",
+      "name": "idea-label",
+      "bbox": [
+        964,
+        362,
+        866,
+        24
+      ],
+      "composeSource": {
+        "run": 1,
+        "path": "0.1.1.2.1.0"
+      },
+      "geometry": "rect",
+      "text": "Cultivate",
+      "textPreview": "Cultivate",
+      "resolvedFontSize": 20,
+      "resolvedTextStyle": {
+        "fontSize": 20,
+        "typeface": "+mn-lt",
+        "bold": true,
+        "alignment": "left"
+      },
+      "textLayout": {
+        "lineCount": 1,
+        "lines": [
+          {
+            "index": 1,
+            "text": "Cultivate"
+          }
+        ]
+      },
+      "paragraphs": [
+        {
+          "index": 1,
+          "text": "Cultivate",
+          "runs": [
+            {
+              "index": 1,
+              "text": "Cultivate",
+              "fontSize": 20,
+              "color": "#FFFFFF",
+              "bold": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "order": 13,
+      "kind": "shape",
+      "scope": "slide",
+      "aid": "sh/wb2hwfyx",
+      "id": "13",
+      "name": "idea-body",
+      "bbox": [
+        964,
+        388,
+        666,
+        52
+      ],
+      "composeSource": {
+        "run": 1,
+        "path": "0.1.1.2.1.1"
+      },
+      "geometry": "rect",
+      "text": "Promote successful workflows into reusable tools, packages, and remembered context.",
+      "textPreview": "Promote successful workflows into reusable tools, packages, and remembered context.",
+      "resolvedFontSize": 21,
+      "resolvedTextStyle": {
+        "fontSize": 21,
+        "typeface": "+mn-lt",
+        "alignment": "left"
+      },
+      "textLayout": {
+        "lineCount": 2,
+        "lines": [
+          {
+            "index": 1,
+            "text": "Promote successful workflows into reusable tools, packages, and"
+          },
+          {
+            "index": 2,
+            "text": "remembered context."
+          }
+        ]
+      },
+      "paragraphs": [
+        {
+          "index": 1,
+          "text": "Promote successful workflows into reusable tools, packages, and remembered context.",
+          "runs": [
+            {
+              "index": 1,
+              "text": "Promote successful workflows into reusable tools, packages, and remembered context.",
+              "fontSize": 21,
+              "color": "#C9D3DB"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "order": 14,
+      "kind": "shape",
+      "scope": "slide",
+      "aid": "sh/3itgfmlk",
+      "id": "14",
+      "name": "source-rail",
+      "bbox": [
+        90,
+        532,
+        768,
+        474
+      ],
+      "composeSource": {
+        "run": 1,
+        "path": "0.1.2"
+      },
+      "geometry": "rect",
+      "text": "Source: hopeofjulia.md north-star product direction.",
+      "textPreview": "Source: hopeofjulia.md north-star product direction.",
+      "resolvedFontSize": 13,
+      "resolvedTextStyle": {
+        "fontSize": 13,
+        "typeface": "+mn-lt",
+        "alignment": "left"
+      },
+      "textLayout": {
+        "lineCount": 1,
+        "lines": [
+          {
+            "index": 1,
+            "text": "Source: hopeofjulia.md north-star product direction."
+          }
+        ]
+      },
+      "paragraphs": [
+        {
+          "index": 1,
+          "text": "Source: hopeofjulia.md north-star product direction.",
+          "runs": [
+            {
+              "index": 1,
+              "text": "Source: hopeofjulia.md north-star product direction.",
+              "fontSize": 13,
+              "color": "#9EAAB5"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "composeRuns": [
+    {
+      "index": 1,
+      "frame": {
+        "left": 0,
+        "top": 0,
+        "width": 1920,
+        "height": 1080
+      },
+      "baseUnit": 8,
+      "root": {
+        "path": "0",
+        "kind": "layers",
+        "name": "slide-layers",
+        "requestedSize": {
+          "width": {
+            "mode": "fill",
+            "value": 1
+          },
+          "height": {
+            "mode": "fill",
+            "value": 1
+          }
+        },
+        "intrinsicSize": {
+          "width": 0,
+          "height": 0
+        },
+        "frame": {
+          "left": 0,
+          "top": 0,
+          "width": 1920,
+          "height": 1080
+        },
+        "children": [
+          {
+            "path": "0.0",
+            "kind": "shape",
+            "name": "background",
+            "requestedSize": {
+              "width": {
+                "mode": "fill",
+                "value": 1
+              },
+              "height": {
+                "mode": "fill",
+                "value": 1
+              }
+            },
+            "intrinsicSize": {
+              "width": 0,
+              "height": 0
+            },
+            "frame": {
+              "left": 0,
+              "top": 0,
+              "width": 1920,
+              "height": 1080
+            },
+            "snappedFrame": {
+              "left": 0,
+              "top": 0,
+              "width": 1920,
+              "height": 1080
+            },
+            "children": [],
+            "geometry": "rect",
+            "element": {
+              "aid": "sh/7adsji5s",
+              "id": "1",
+              "kind": "shape"
+            }
+          },
+          {
+            "path": "0.1",
+            "kind": "grid",
+            "name": "north-star-root",
+            "requestedSize": {
+              "width": {
+                "mode": "fill",
+                "value": 1
+              },
+              "height": {
+                "mode": "fill",
+                "value": 1
+              }
+            },
+            "intrinsicSize": {
+              "width": 250,
+              "height": 163.6
+            },
+            "frame": {
+              "left": 0,
+              "top": 0,
+              "width": 1920,
+              "height": 1080
+            },
+            "children": [
+              {
+                "path": "0.1.0",
+                "kind": "column",
+                "name": "north-title",
+                "requestedSize": {
+                  "width": {
+                    "mode": "fill",
+                    "value": 1
+                  },
+                  "height": {
+                    "mode": "fill",
+                    "value": 1
+                  }
+                },
+                "intrinsicSize": {
+                  "width": 724.21,
+                  "height": 322
+                },
+                "frame": {
+                  "left": 90,
+                  "top": 74,
+                  "width": 768.2,
+                  "height": 458.2
+                },
+                "children": [
+                  {
+                    "path": "0.1.0.0",
+                    "kind": "text",
+                    "name": "north-eyebrow",
+                    "requestedSize": {
+                      "width": {
+                        "mode": "fill",
+                        "value": 1
+                      },
+                      "height": {
+                        "mode": "hug"
+                      }
+                    },
+                    "intrinsicSize": {
+                      "width": 0,
+                      "height": 25.2
+                    },
+                    "frame": {
+                      "left": 90,
+                      "top": 142.1,
+                      "width": 768.2,
+                      "height": 25.2
+                    },
+                    "snappedFrame": {
+                      "left": 90,
+                      "top": 142,
+                      "width": 768,
+                      "height": 26
+                    },
+                    "children": [],
+                    "text": "The product loop",
+                    "transform": "none",
+                    "element": {
+                      "aid": "sh/wval87ed",
+                      "id": "2",
+                      "kind": "shape"
+                    }
+                  },
+                  {
+                    "path": "0.1.0.1",
+                    "kind": "text",
+                    "name": "north-title-line",
+                    "requestedSize": {
+                      "width": {
+                        "mode": "wrap",
+                        "max": 760
+                      },
+                      "height": {
+                        "mode": "hug"
+                      }
+                    },
+                    "intrinsicSize": {
+                      "width": 579.25,
+                      "height": 172.8
+                    },
+                    "frame": {
+                      "left": 90,
+                      "top": 193.3,
+                      "width": 579.25,
+                      "height": 172.8
+                    },
+                    "snappedFrame": {
+                      "left": 90,
+                      "top": 194,
+                      "width": 580,
+                      "height": 174
+                    },
+                    "children": [],
+                    "text": "capture -> create -> cultivate",
+                    "transform": "none",
+                    "element": {
+                      "aid": "sh/pg3ex0nu",
+                      "id": "3",
+                      "kind": "shape"
+                    }
+                  },
+                  {
+                    "path": "0.1.0.2",
+                    "kind": "text",
+                    "name": "north-subtitle",
+                    "requestedSize": {
+                      "width": {
+                        "mode": "wrap",
+                        "max": 760
+                      },
+                      "height": {
+                        "mode": "hug"
+                      }
+                    },
+                    "intrinsicSize": {
+                      "width": 724.21,
+                      "height": 72
+                    },
+                    "frame": {
+                      "left": 90,
+                      "top": 392.1,
+                      "width": 724.21,
+                      "height": 72
+                    },
+                    "snappedFrame": {
+                      "left": 90,
+                      "top": 392,
+                      "width": 724,
+                      "height": 72
+                    },
+                    "children": [],
+                    "text": "Forge is not chasing blind autonomy. It turns repeated work into governed, inspectable capability.",
+                    "transform": "none",
+                    "element": {
+                      "aid": "sh/e1w7mp0b",
+                      "id": "4",
+                      "kind": "shape"
+                    }
+                  }
+                ],
+                "padding": {
+                  "top": 0,
+                  "right": 0,
+                  "bottom": 0,
+                  "left": 0
+                },
+                "gap": 26,
+                "effectiveGap": 26,
+                "justifyOffset": 68.1,
+                "align": "start",
+                "justify": "center",
+                "contentFrame": {
+                  "left": 90,
+                  "top": 74,
+                  "width": 768.2,
+                  "height": 458.2
+                },
+                "items": [
+                  {
+                    "path": "0.1.0.0",
+                    "frame": {
+                      "left": 90,
+                      "top": 142.1,
+                      "width": 768.2,
+                      "height": 25.2
+                    }
+                  },
+                  {
+                    "path": "0.1.0.1",
+                    "frame": {
+                      "left": 90,
+                      "top": 193.3,
+                      "width": 579.25,
+                      "height": 172.8
+                    }
+                  },
+                  {
+                    "path": "0.1.0.2",
+                    "frame": {
+                      "left": 90,
+                      "top": 392.1,
+                      "width": 724.21,
+                      "height": 72
+                    }
+                  }
+                ]
+              },
+              {
+                "path": "0.1.1",
+                "kind": "column",
+                "name": "north-proof",
+                "requestedSize": {
+                  "width": {
+                    "mode": "fill",
+                    "value": 1
+                  },
+                  "height": {
+                    "mode": "fill",
+                    "value": 1
+                  }
+                },
+                "intrinsicSize": {
+                  "width": 0,
+                  "height": 243.8
+                },
+                "frame": {
+                  "left": 928.2,
+                  "top": 74,
+                  "width": 901.8,
+                  "height": 458.2
+                },
+                "children": [
+                  {
+                    "path": "0.1.1.0",
+                    "kind": "row",
+                    "name": "idea-Capture",
+                    "requestedSize": {
+                      "width": {
+                        "mode": "fill",
+                        "value": 1
+                      },
+                      "height": {
+                        "mode": "hug"
+                      }
+                    },
+                    "intrinsicSize": {
+                      "width": 35,
+                      "height": 50.2
+                    },
+                    "frame": {
+                      "left": 928.2,
+                      "top": 168.6,
+                      "width": 901.8,
+                      "height": 50.2
+                    },
+                    "children": [
+                      {
+                        "path": "0.1.1.0.0",
+                        "kind": "shape",
+                        "name": "dot",
+                        "requestedSize": {
+                          "width": {
+                            "mode": "fixed",
+                            "value": 17
+                          },
+                          "height": {
+                            "mode": "fixed",
+                            "value": 17
+                          }
+                        },
+                        "intrinsicSize": {
+                          "width": 17,
+                          "height": 17
+                        },
+                        "frame": {
+                          "left": 928.2,
+                          "top": 186,
+                          "width": 17,
+                          "height": 17
+                        },
+                        "snappedFrame": {
+                          "left": 928,
+                          "top": 188,
+                          "width": 17,
+                          "height": 17
+                        },
+                        "children": [],
+                        "geometry": "ellipse",
+                        "element": {
+                          "aid": "sh/7mp0bi9s",
+                          "id": "5",
+                          "kind": "shape"
+                        }
+                      },
+                      {
+                        "path": "0.1.1.0.1",
+                        "kind": "column",
+                        "requestedSize": {
+                          "width": {
+                            "mode": "fill",
+                            "value": 1
+                          },
+                          "height": {
+                            "mode": "hug"
+                          }
+                        },
+                        "intrinsicSize": {
+                          "width": 641.75,
+                          "height": 50.2
+                        },
+                        "frame": {
+                          "left": 963.2,
+                          "top": 168,
+                          "width": 866.8,
+                          "height": 52
+                        },
+                        "children": [
+                          {
+                            "path": "0.1.1.0.1.0",
+                            "kind": "text",
+                            "name": "idea-label",
+                            "requestedSize": {
+                              "width": {
+                                "mode": "fill",
+                                "value": 1
+                              },
+                              "height": {
+                                "mode": "hug"
+                              }
+                            },
+                            "intrinsicSize": {
+                              "width": 0,
+                              "height": 24
+                            },
+                            "frame": {
+                              "left": 963.2,
+                              "top": 168,
+                              "width": 866.8,
+                              "height": 24
+                            },
+                            "snappedFrame": {
+                              "left": 964,
+                              "top": 168,
+                              "width": 866,
+                              "height": 24
+                            },
+                            "children": [],
+                            "text": "Capture",
+                            "transform": "none",
+                            "element": {
+                              "aid": "sh/w7mp0bi9",
+                              "id": "6",
+                              "kind": "shape"
+                            }
+                          },
+                          {
+                            "path": "0.1.1.0.1.1",
+                            "kind": "text",
+                            "name": "idea-body",
+                            "requestedSize": {
+                              "width": {
+                                "mode": "wrap",
+                                "max": 700
+                              },
+                              "height": {
+                                "mode": "hug"
+                              }
+                            },
+                            "intrinsicSize": {
+                              "width": 641.75,
+                              "height": 25.2
+                            },
+                            "frame": {
+                              "left": 963.2,
+                              "top": 193,
+                              "width": 641.75,
+                              "height": 25.2
+                            },
+                            "snappedFrame": {
+                              "left": 964,
+                              "top": 194,
+                              "width": 642,
+                              "height": 26
+                            },
+                            "children": [],
+                            "text": "Preserve intent, project state, files, tool outputs, work items, and decisions.",
+                            "transform": "none",
+                            "element": {
+                              "aid": "sh/psfil0rq",
+                              "id": "7",
+                              "kind": "shape"
+                            }
+                          }
+                        ],
+                        "padding": {
+                          "top": 0,
+                          "right": 0,
+                          "bottom": 0,
+                          "left": 0
+                        },
+                        "gap": 1,
+                        "effectiveGap": 1,
+                        "justifyOffset": 0,
+                        "align": "start",
+                        "justify": "start",
+                        "contentFrame": {
+                          "left": 963.2,
+                          "top": 168,
+                          "width": 866.8,
+                          "height": 52
+                        },
+                        "items": [
+                          {
+                            "path": "0.1.1.0.1.0",
+                            "frame": {
+                              "left": 963.2,
+                              "top": 168,
+                              "width": 866.8,
+                              "height": 24
+                            }
+                          },
+                          {
+                            "path": "0.1.1.0.1.1",
+                            "frame": {
+                              "left": 963.2,
+                              "top": 193,
+                              "width": 641.75,
+                              "height": 25.2
+                            }
+                          }
+                        ]
+                      }
+                    ],
+                    "padding": {
+                      "top": 0,
+                      "right": 0,
+                      "bottom": 0,
+                      "left": 0
+                    },
+                    "gap": 18,
+                    "effectiveGap": 18,
+                    "justifyOffset": 0,
+                    "align": "center",
+                    "justify": "start",
+                    "contentFrame": {
+                      "left": 928.2,
+                      "top": 168.6,
+                      "width": 901.8,
+                      "height": 50.2
+                    },
+                    "items": [
+                      {
+                        "path": "0.1.1.0.0",
+                        "frame": {
+                          "left": 928.2,
+                          "top": 186,
+                          "width": 17,
+                          "height": 17
+                        }
+                      },
+                      {
+                        "path": "0.1.1.0.1",
+                        "frame": {
+                          "left": 963.2,
+                          "top": 168,
+                          "width": 866.8,
+                          "height": 52
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "path": "0.1.1.1",
+                    "kind": "row",
+                    "name": "idea-Create",
+                    "requestedSize": {
+                      "width": {
+                        "mode": "fill",
+                        "value": 1
+                      },
+                      "height": {
+                        "mode": "hug"
+                      }
+                    },
+                    "intrinsicSize": {
+                      "width": 35,
+                      "height": 50.2
+                    },
+                    "frame": {
+                      "left": 928.2,
+                      "top": 252.8,
+                      "width": 901.8,
+                      "height": 75.4
+                    },
+                    "children": [
+                      {
+                        "path": "0.1.1.1.0",
+                        "kind": "shape",
+                        "name": "dot",
+                        "requestedSize": {
+                          "width": {
+                            "mode": "fixed",
+                            "value": 17
+                          },
+                          "height": {
+                            "mode": "fixed",
+                            "value": 17
+                          }
+                        },
+                        "intrinsicSize": {
+                          "width": 17,
+                          "height": 17
+                        },
+                        "frame": {
+                          "left": 928.2,
+                          "top": 282,
+                          "width": 17,
+                          "height": 17
+                        },
+                        "snappedFrame": {
+                          "left": 928,
+                          "top": 284,
+                          "width": 17,
+                          "height": 17
+                        },
+                        "children": [],
+                        "geometry": "ellipse",
+                        "element": {
+                          "aid": "sh/ed8bat47",
+                          "id": "8",
+                          "kind": "shape"
+                        }
+                      },
+                      {
+                        "path": "0.1.1.1.1",
+                        "kind": "column",
+                        "requestedSize": {
+                          "width": {
+                            "mode": "fill",
+                            "value": 1
+                          },
+                          "height": {
+                            "mode": "hug"
+                          }
+                        },
+                        "intrinsicSize": {
+                          "width": 628.45,
+                          "height": 50.2
+                        },
+                        "frame": {
+                          "left": 963.2,
+                          "top": 252,
+                          "width": 866.8,
+                          "height": 76
+                        },
+                        "children": [
+                          {
+                            "path": "0.1.1.1.1.0",
+                            "kind": "text",
+                            "name": "idea-label",
+                            "requestedSize": {
+                              "width": {
+                                "mode": "fill",
+                                "value": 1
+                              },
+                              "height": {
+                                "mode": "hug"
+                              }
+                            },
+                            "intrinsicSize": {
+                              "width": 0,
+                              "height": 24
+                            },
+                            "frame": {
+                              "left": 963.2,
+                              "top": 252,
+                              "width": 866.8,
+                              "height": 24
+                            },
+                            "snappedFrame": {
+                              "left": 964,
+                              "top": 252,
+                              "width": 866,
+                              "height": 24
+                            },
+                            "children": [],
+                            "text": "Create",
+                            "transform": "none",
+                            "element": {
+                              "aid": "sh/7u54zido",
+                              "id": "9",
+                              "kind": "shape"
+                            }
+                          },
+                          {
+                            "path": "0.1.1.1.1.1",
+                            "kind": "text",
+                            "name": "idea-body",
+                            "requestedSize": {
+                              "width": {
+                                "mode": "wrap",
+                                "max": 700
+                              },
+                              "height": {
+                                "mode": "hug"
+                              }
+                            },
+                            "intrinsicSize": {
+                              "width": 628.45,
+                              "height": 25.2
+                            },
+                            "frame": {
+                              "left": 963.2,
+                              "top": 277,
+                              "width": 628.45,
+                              "height": 50.4
+                            },
+                            "snappedFrame": {
+                              "left": 964,
+                              "top": 278,
+                              "width": 628,
+                              "height": 52
+                            },
+                            "children": [],
+                            "text": "Produce useful artifacts through agents, tools, files, and verification gates.",
+                            "transform": "none",
+                            "element": {
+                              "aid": "sh/3q5o7qpg",
+                              "id": "10",
+                              "kind": "shape"
+                            }
+                          }
+                        ],
+                        "padding": {
+                          "top": 0,
+                          "right": 0,
+                          "bottom": 0,
+                          "left": 0
+                        },
+                        "gap": 1,
+                        "effectiveGap": 1,
+                        "justifyOffset": 0,
+                        "align": "start",
+                        "justify": "start",
+                        "contentFrame": {
+                          "left": 963.2,
+                          "top": 252,
+                          "width": 866.8,
+                          "height": 76
+                        },
+                        "items": [
+                          {
+                            "path": "0.1.1.1.1.0",
+                            "frame": {
+                              "left": 963.2,
+                              "top": 252,
+                              "width": 866.8,
+                              "height": 24
+                            }
+                          },
+                          {
+                            "path": "0.1.1.1.1.1",
+                            "frame": {
+                              "left": 963.2,
+                              "top": 277,
+                              "width": 628.45,
+                              "height": 50.4
+                            }
+                          }
+                        ]
+                      }
+                    ],
+                    "padding": {
+                      "top": 0,
+                      "right": 0,
+                      "bottom": 0,
+                      "left": 0
+                    },
+                    "gap": 18,
+                    "effectiveGap": 18,
+                    "justifyOffset": 0,
+                    "align": "center",
+                    "justify": "start",
+                    "contentFrame": {
+                      "left": 928.2,
+                      "top": 252.8,
+                      "width": 901.8,
+                      "height": 75.4
+                    },
+                    "items": [
+                      {
+                        "path": "0.1.1.1.0",
+                        "frame": {
+                          "left": 928.2,
+                          "top": 282,
+                          "width": 17,
+                          "height": 17
+                        }
+                      },
+                      {
+                        "path": "0.1.1.1.1",
+                        "frame": {
+                          "left": 963.2,
+                          "top": 252,
+                          "width": 866.8,
+                          "height": 76
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "path": "0.1.1.2",
+                    "kind": "row",
+                    "name": "idea-Cultivate",
+                    "requestedSize": {
+                      "width": {
+                        "mode": "fill",
+                        "value": 1
+                      },
+                      "height": {
+                        "mode": "hug"
+                      }
+                    },
+                    "intrinsicSize": {
+                      "width": 35,
+                      "height": 75.4
+                    },
+                    "frame": {
+                      "left": 928.2,
+                      "top": 362.2,
+                      "width": 901.8,
+                      "height": 75.4
+                    },
+                    "children": [
+                      {
+                        "path": "0.1.1.2.0",
+                        "kind": "shape",
+                        "name": "dot",
+                        "requestedSize": {
+                          "width": {
+                            "mode": "fixed",
+                            "value": 17
+                          },
+                          "height": {
+                            "mode": "fixed",
+                            "value": 17
+                          }
+                        },
+                        "intrinsicSize": {
+                          "width": 17,
+                          "height": 17
+                        },
+                        "frame": {
+                          "left": 928.2,
+                          "top": 392,
+                          "width": 17,
+                          "height": 17
+                        },
+                        "snappedFrame": {
+                          "left": 928,
+                          "top": 392,
+                          "width": 17,
+                          "height": 17
+                        },
+                        "children": [],
+                        "geometry": "ellipse",
+                        "element": {
+                          "aid": "sh/e9cvixcz",
+                          "id": "11",
+                          "kind": "shape"
+                        }
+                      },
+                      {
+                        "path": "0.1.1.2.1",
+                        "kind": "column",
+                        "requestedSize": {
+                          "width": {
+                            "mode": "fill",
+                            "value": 1
+                          },
+                          "height": {
+                            "mode": "hug"
+                          }
+                        },
+                        "intrinsicSize": {
+                          "width": 666.24,
+                          "height": 75.4
+                        },
+                        "frame": {
+                          "left": 963.2,
+                          "top": 362,
+                          "width": 866.8,
+                          "height": 76
+                        },
+                        "children": [
+                          {
+                            "path": "0.1.1.2.1.0",
+                            "kind": "text",
+                            "name": "idea-label",
+                            "requestedSize": {
+                              "width": {
+                                "mode": "fill",
+                                "value": 1
+                              },
+                              "height": {
+                                "mode": "hug"
+                              }
+                            },
+                            "intrinsicSize": {
+                              "width": 0,
+                              "height": 24
+                            },
+                            "frame": {
+                              "left": 963.2,
+                              "top": 362,
+                              "width": 866.8,
+                              "height": 24
+                            },
+                            "snappedFrame": {
+                              "left": 964,
+                              "top": 362,
+                              "width": 866,
+                              "height": 24
+                            },
+                            "children": [],
+                            "text": "Cultivate",
+                            "transform": "none",
+                            "element": {
+                              "aid": "sh/lwval87e",
+                              "id": "12",
+                              "kind": "shape"
+                            }
+                          },
+                          {
+                            "path": "0.1.1.2.1.1",
+                            "kind": "text",
+                            "name": "idea-body",
+                            "requestedSize": {
+                              "width": {
+                                "mode": "wrap",
+                                "max": 700
+                              },
+                              "height": {
+                                "mode": "hug"
+                              }
+                            },
+                            "intrinsicSize": {
+                              "width": 666.24,
+                              "height": 50.4
+                            },
+                            "frame": {
+                              "left": 963.2,
+                              "top": 387,
+                              "width": 666.24,
+                              "height": 50.4
+                            },
+                            "snappedFrame": {
+                              "left": 964,
+                              "top": 388,
+                              "width": 666,
+                              "height": 52
+                            },
+                            "children": [],
+                            "text": "Promote successful workflows into reusable tools, packages, and remembered context.",
+                            "transform": "none",
+                            "element": {
+                              "aid": "sh/wb2hwfyx",
+                              "id": "13",
+                              "kind": "shape"
+                            }
+                          }
+                        ],
+                        "padding": {
+                          "top": 0,
+                          "right": 0,
+                          "bottom": 0,
+                          "left": 0
+                        },
+                        "gap": 1,
+                        "effectiveGap": 1,
+                        "justifyOffset": 0,
+                        "align": "start",
+                        "justify": "start",
+                        "contentFrame": {
+                          "left": 963.2,
+                          "top": 362,
+                          "width": 866.8,
+                          "height": 76
+                        },
+                        "items": [
+                          {
+                            "path": "0.1.1.2.1.0",
+                            "frame": {
+                              "left": 963.2,
+                              "top": 362,
+                              "width": 866.8,
+                              "height": 24
+                            }
+                          },
+                          {
+                            "path": "0.1.1.2.1.1",
+                            "frame": {
+                              "left": 963.2,
+                              "top": 387,
+                              "width": 666.24,
+                              "height": 50.4
+                            }
+                          }
+                        ]
+                      }
+                    ],
+                    "padding": {
+                      "top": 0,
+                      "right": 0,
+                      "bottom": 0,
+                      "left": 0
+                    },
+                    "gap": 18,
+                    "effectiveGap": 18,
+                    "justifyOffset": 0,
+                    "align": "center",
+                    "justify": "start",
+                    "contentFrame": {
+                      "left": 928.2,
+                      "top": 362.2,
+                      "width": 901.8,
+                      "height": 75.4
+                    },
+                    "items": [
+                      {
+                        "path": "0.1.1.2.0",
+                        "frame": {
+                          "left": 928.2,
+                          "top": 392,
+                          "width": 17,
+                          "height": 17
+                        }
+                      },
+                      {
+                        "path": "0.1.1.2.1",
+                        "frame": {
+                          "left": 963.2,
+                          "top": 362,
+                          "width": 866.8,
+                          "height": 76
+                        }
+                      }
+                    ]
+                  }
+                ],
+                "padding": {
+                  "top": 0,
+                  "right": 0,
+                  "bottom": 0,
+                  "left": 0
+                },
+                "gap": 34,
+                "effectiveGap": 34,
+                "justifyOffset": 94.6,
+                "align": "start",
+                "justify": "center",
+                "contentFrame": {
+                  "left": 928.2,
+                  "top": 74,
+                  "width": 901.8,
+                  "height": 458.2
+                },
+                "items": [
+                  {
+                    "path": "0.1.1.0",
+                    "frame": {
+                      "left": 928.2,
+                      "top": 168.6,
+                      "width": 901.8,
+                      "height": 50.2
+                    }
+                  },
+                  {
+                    "path": "0.1.1.1",
+                    "frame": {
+                      "left": 928.2,
+                      "top": 252.8,
+                      "width": 901.8,
+                      "height": 75.4
+                    }
+                  },
+                  {
+                    "path": "0.1.1.2",
+                    "frame": {
+                      "left": 928.2,
+                      "top": 362.2,
+                      "width": 901.8,
+                      "height": 75.4
+                    }
+                  }
+                ]
+              },
+              {
+                "path": "0.1.2",
+                "kind": "text",
+                "name": "source-rail",
+                "requestedSize": {
+                  "width": {
+                    "mode": "fill",
+                    "value": 1
+                  },
+                  "height": {
+                    "mode": "hug"
+                  }
+                },
+                "intrinsicSize": {
+                  "width": 0,
+                  "height": 15.6
+                },
+                "frame": {
+                  "left": 90,
+                  "top": 532.2,
+                  "width": 768.2,
+                  "height": 473.8
+                },
+                "snappedFrame": {
+                  "left": 90,
+                  "top": 532,
+                  "width": 768,
+                  "height": 474
+                },
+                "children": [],
+                "text": "Source: hopeofjulia.md north-star product direction.",
+                "transform": "none",
+                "element": {
+                  "aid": "sh/3itgfmlk",
+                  "id": "14",
+                  "kind": "shape"
+                }
+              }
+            ],
+            "padding": {
+              "top": 74,
+              "right": 90,
+              "bottom": 74,
+              "left": 90
+            },
+            "columnGap": 70,
+            "rowGap": 0,
+            "alignItems": "stretch",
+            "justifyItems": "stretch",
+            "contentFrame": {
+              "left": 90,
+              "top": 74,
+              "width": 1740,
+              "height": 932
+            },
+            "columns": [
+              {
+                "mode": "fr",
+                "value": 0.92
+              },
+              {
+                "mode": "fr",
+                "value": 1.08
+              }
+            ],
+            "autoRows": "auto",
+            "resolvedRows": [
+              "auto",
+              "auto"
+            ],
+            "columnSizes": [
+              768.2,
+              901.8
+            ],
+            "rowSizes": [
+              458.2,
+              473.8
+            ],
+            "cells": [
+              {
+                "path": "0.1.0",
+                "column": 0,
+                "row": 0,
+                "columnSpan": 1,
+                "rowSpan": 1,
+                "cellFrame": {
+                  "left": 90,
+                  "top": 74,
+                  "width": 768.2,
+                  "height": 458.2
+                }
+              },
+              {
+                "path": "0.1.1",
+                "column": 1,
+                "row": 0,
+                "columnSpan": 1,
+                "rowSpan": 1,
+                "cellFrame": {
+                  "left": 928.2,
+                  "top": 74,
+                  "width": 901.8,
+                  "height": 458.2
+                }
+              },
+              {
+                "path": "0.1.2",
+                "column": 0,
+                "row": 1,
+                "columnSpan": 1,
+                "rowSpan": 1,
+                "cellFrame": {
+                  "left": 90,
+                  "top": 532.2,
+                  "width": 768.2,
+                  "height": 473.8
+                }
+              }
+            ]
+          }
+        ],
+        "padding": {
+          "top": 0,
+          "right": 0,
+          "bottom": 0,
+          "left": 0
+        },
+        "alignItems": "stretch",
+        "justifyItems": "stretch",
+        "contentFrame": {
+          "left": 0,
+          "top": 0,
+          "width": 1920,
+          "height": 1080
+        },
+        "items": [
+          {
+            "path": "0.0",
+            "frame": {
+              "left": 0,
+              "top": 0,
+              "width": 1920,
+              "height": 1080
+            }
+          },
+          {
+            "path": "0.1",
+            "frame": {
+              "left": 0,
+              "top": 0,
+              "width": 1920,
+              "height": 1080
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

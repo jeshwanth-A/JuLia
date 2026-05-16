@@ -122,6 +122,7 @@ def test_list_tools_includes_metadata_and_defaults(tmp_path) -> None:
 
 def test_register_vision_tool_registers_dynamic_tool(tmp_path) -> None:
     manager = ToolManager(working_dir=tmp_path)
+    manager.settings_registry.set("plugin.tools.permissions", {"*": "allow"})
     result = manager.execute(
         "register_vision_tool",
         {

@@ -6,6 +6,14 @@ import copy
 import os
 from typing import Any, Dict, List, Optional
 
+from system.contracts.runtime_axes_v1 import (
+    DEFAULT_CAPABILITY_SELECTION,
+    DEFAULT_CONTROL_POLICY,
+    normalize_capability_selection,
+    normalize_continuation_mode,
+    normalize_control_policy,
+)
+
 
 class SettingsRegistryTransformMixin:
     def to_legacy(self, payload: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
@@ -126,6 +134,21 @@ class SettingsRegistryTransformMixin:
                 "plugin.providers.anthropic.base_url",
                 str(legacy.get("anthropic_base_url", "")).strip(),
             )
+        for provider_id in self.GENERIC_OPENAI_COMPATIBLE_PROVIDER_SETTINGS:
+            api_key_legacy_key = f"{provider_id}_api_key"
+            base_url_legacy_key = f"{provider_id}_base_url"
+            if api_key_legacy_key in legacy:
+                self.set_payload_value(
+                    target,
+                    f"plugin.providers.{provider_id}.api_key",
+                    str(legacy.get(api_key_legacy_key, "")).strip(),
+                )
+            if base_url_legacy_key in legacy:
+                self.set_payload_value(
+                    target,
+                    f"plugin.providers.{provider_id}.base_url",
+                    str(legacy.get(base_url_legacy_key, "")).strip(),
+                )
 
         # Tool/runtime behavior
         tool_map = {
@@ -214,9 +237,13 @@ class SettingsRegistryTransformMixin:
                     normalized_overrides,
                 )
 
+        compaction_auto = bool(
+            self.get_payload_value(target, "plugin.tools.compaction.auto", True)
+        )
         summarize = bool(
             self.get_payload_value(target, "plugin.tools.summarize_memory", True)
-        )
+        ) and compaction_auto
+        self.set_payload_value(target, "plugin.tools.summarize_memory", summarize)
         self.set_payload_value(
             target,
             "plugin.memory.strategy",
@@ -413,7 +440,7 @@ class SettingsRegistryTransformMixin:
             target, "plugin.tools.enabled_tools", enabled_tools or ["all"]
         )
         permissions_payload = self.get_payload_value(
-            target, "plugin.tools.permissions", {}
+            target, "plugin.tools.permissions", {"*": "ask"}
         )
         normalized_permissions: Dict[str, str] = {}
         if isinstance(permissions_payload, dict):
@@ -425,6 +452,7 @@ class SettingsRegistryTransformMixin:
                 normalized_permissions[tool_id] = (
                     mode if mode in {"allow", "ask", "deny"} else "ask"
                 )
+        normalized_permissions.setdefault("*", "ask")
         self.set_payload_value(
             target, "plugin.tools.permissions", normalized_permissions
         )
@@ -433,6 +461,15 @@ class SettingsRegistryTransformMixin:
             target,
             "plugin.tools.compaction.auto",
             bool(self.get_payload_value(target, "plugin.tools.compaction.auto", True)),
+        )
+        summarize = bool(
+            self.get_payload_value(target, "plugin.tools.summarize_memory", True)
+        ) and bool(self.get_payload_value(target, "plugin.tools.compaction.auto", True))
+        self.set_payload_value(target, "plugin.tools.summarize_memory", summarize)
+        self.set_payload_value(
+            target,
+            "plugin.memory.strategy",
+            "summarized" if summarize else "sliding_window",
         )
         self.set_payload_value(
             target,
@@ -469,6 +506,55 @@ class SettingsRegistryTransformMixin:
             "plugin.tools.agent_model_overrides",
             normalized_overrides,
         )
+
+        capability_selection_value = self.get_payload_value(
+            target, "plugin.tools.capability_selection", None
+        )
+        legacy_execution_mode = self.get_payload_value(
+            target, "plugin.tools.execution_mode", None
+        )
+        if (
+            legacy_execution_mode is not None
+            and capability_selection_value == list(DEFAULT_CAPABILITY_SELECTION)
+        ):
+            capability_selection_value = None
+        capability_selection = normalize_capability_selection(
+            capability_selection_value,
+            legacy_execution_mode=legacy_execution_mode,
+        )
+        self.set_payload_value(
+            target,
+            "plugin.tools.capability_selection",
+            capability_selection,
+        )
+        tools_payload = target.get("plugin", {}).get("tools")
+        if isinstance(tools_payload, dict):
+            tools_payload.pop("execution_mode", None)
+
+        control_policy_value = self.get_payload_value(
+            target, "plugin.loop.control_policy", None
+        )
+        legacy_query_mode = self.get_payload_value(target, "plugin.loop.query_mode", None)
+        if legacy_query_mode is not None and control_policy_value == DEFAULT_CONTROL_POLICY:
+            control_policy_value = None
+        self.set_payload_value(
+            target,
+            "plugin.loop.control_policy",
+            normalize_control_policy(control_policy_value or legacy_query_mode),
+        )
+        self.set_payload_value(
+            target,
+            "plugin.loop.continuation_mode",
+            normalize_continuation_mode(
+                self.get_payload_value(target, "plugin.loop.continuation_mode", None)
+            ),
+        )
+        loop_payload = target.get("plugin", {}).get("loop")
+        if isinstance(loop_payload, dict):
+            loop_payload.pop("query_mode", None)
+            loop_payload.pop("simple_message_mode", None)
+            loop_payload.pop("show_irb", None)
+            loop_payload.pop("show_response_interaction_bar", None)
 
         routing_headings_payload = self.get_payload_value(
             target,
@@ -516,16 +602,28 @@ class SettingsRegistryTransformMixin:
                             if normalized_model
                             else self.DEFAULT_ROUTING_MODEL_TOKEN
                         )
-                normalized_routing_headings.append(
-                    {
-                        "name": name,
-                        "default_model": default_model,
-                    }
-                )
+                normalized_heading = {
+                    "name": name,
+                    "default_model": default_model,
+                }
+                guidance = str(item.get("guidance", "") or "").strip()
+                if guidance:
+                    normalized_heading["guidance"] = guidance
+                normalized_routing_headings.append(normalized_heading)
         if not normalized_routing_headings:
             normalized_routing_headings = copy.deepcopy(
                 self.DEFAULT_TASK_ROUTING_HEADINGS
             )
+        elif {"frontend", "backend", "architecture"}.issubset(
+            seen_heading_names
+        ):
+            for default_heading in self.DEFAULT_TASK_ROUTING_HEADINGS:
+                default_name = str(default_heading.get("name", "")).strip()
+                default_key = default_name.lower()
+                if not default_name or default_key in seen_heading_names:
+                    continue
+                seen_heading_names.add(default_key)
+                normalized_routing_headings.append(copy.deepcopy(default_heading))
         self.set_payload_value(
             target,
             "plugin.loop.routing_headings",
@@ -611,6 +709,23 @@ class SettingsRegistryTransformMixin:
         self.set_payload_value(
             target, "plugin.providers.anthropic.base_url", anthropic_base_url
         )
+        for provider_id in self.GENERIC_OPENAI_COMPATIBLE_PROVIDER_SETTINGS:
+            api_key = str(
+                self.get_payload_value(
+                    target, f"plugin.providers.{provider_id}.api_key", ""
+                )
+            ).strip()
+            self.set_payload_value(
+                target, f"plugin.providers.{provider_id}.api_key", api_key
+            )
+            base_url = str(
+                self.get_payload_value(
+                    target, f"plugin.providers.{provider_id}.base_url", ""
+                )
+            ).strip()
+            self.set_payload_value(
+                target, f"plugin.providers.{provider_id}.base_url", base_url
+            )
 
         providers_payload = self.get_payload_value(target, "plugin.providers", {})
         if isinstance(providers_payload, dict):
@@ -709,6 +824,10 @@ class SettingsRegistryTransformMixin:
             ),
             "agent_summarize_memory": bool(
                 get(payload, "plugin.tools.summarize_memory", True)
+            )
+            and bool(get(payload, "plugin.tools.compaction.auto", True)),
+            "max_history_messages": int(
+                cls._to_int(get(payload, "plugin.memory.window_size", 20), 20)
             ),
             "agent_budget_limit": float(
                 cls._to_float(
@@ -746,7 +865,7 @@ class SettingsRegistryTransformMixin:
                 get(payload, "plugin.router.active_model", cls.DEFAULT_ACTIVE_MODEL)
             ),
             "permission": copy.deepcopy(
-                get(payload, "plugin.tools.permissions", {})
+                get(payload, "plugin.tools.permissions", {"*": "ask"})
             ),
             "compaction": copy.deepcopy(
                 get(
@@ -763,6 +882,13 @@ class SettingsRegistryTransformMixin:
                 if str(agent_id).strip() and str(model_id).strip()
             },
         }
+        for provider_id in cls.GENERIC_OPENAI_COMPATIBLE_PROVIDER_SETTINGS:
+            legacy[f"{provider_id}_api_key"] = str(
+                get(payload, f"plugin.providers.{provider_id}.api_key", "")
+            )
+            legacy[f"{provider_id}_base_url"] = str(
+                get(payload, f"plugin.providers.{provider_id}.base_url", "")
+            )
         return legacy
 
     @classmethod

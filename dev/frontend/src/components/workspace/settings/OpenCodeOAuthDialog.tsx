@@ -1,6 +1,10 @@
 "use client";
 
 import type { OpenCodeOAuthDialogState } from "./settingsTypes";
+import {
+  openProviderAuthorizationInCurrentTab,
+  openProviderAuthorizationUrl,
+} from "./providerAuthorizationWindow";
 
 interface OpenCodeOAuthDialogProps {
   dialog: OpenCodeOAuthDialogState | null;
@@ -54,14 +58,22 @@ export function OpenCodeOAuthDialog({
             </div>
           )}
           {dialog.url && (
-            <a
-              className="text-sm text-[var(--app-accent)] underline underline-offset-2 break-all"
-              href={dialog.url}
-              rel="noopener noreferrer"
-              target="_blank"
-            >
-              Open authorization link
-            </a>
+            <div className="route-inline" style={{ gap: 8, flexWrap: "wrap" }}>
+              <button
+                className="route-btn route-btn--secondary route-btn--small"
+                onClick={() => openProviderAuthorizationInCurrentTab(dialog.url)}
+                type="button"
+              >
+                Open in this browser
+              </button>
+              <button
+                className="route-chip"
+                onClick={() => openProviderAuthorizationUrl(dialog.url)}
+                type="button"
+              >
+                Open new tab
+              </button>
+            </div>
           )}
           {dialog.mode === "code" ? (
             <label className="route-field">

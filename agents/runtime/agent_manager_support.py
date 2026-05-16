@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+# ruff: noqa: F405 - split mixin intentionally imports shared helper surface.
+
 from .agent_manager_helpers import *  # noqa: F401,F403
 
 
@@ -722,10 +724,21 @@ class AgentManagerSupportMixin:
                 continue
             self.register_agent(definition, persist=False)
 
+        restored_active_id: Optional[str] = None
         if restore_active and stored_active_id and self._is_enabled(stored_active_id):
-            self._active_agent_id = stored_active_id
-        else:
-            self._active_agent_id = self._resolve_preferred_active_id()
+            stored_definition = self._definitions.get(stored_active_id)
+            if stored_definition is not None:
+                health = self._refresh_definition_health(stored_definition).health
+                connection_state = (
+                    str(health.get("connection_state", "")).strip().lower()
+                )
+                if connection_state not in {
+                    "disconnected",
+                    "misconfigured",
+                    "unauthorized",
+                }:
+                    restored_active_id = stored_active_id
+        self._active_agent_id = restored_active_id or self._resolve_preferred_active_id()
 
         if self._definitions or pruned_persisted_agents:
             self._persist_state()

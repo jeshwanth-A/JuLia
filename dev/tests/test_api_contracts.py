@@ -13,7 +13,6 @@ from dev.backend.runtime import get_runtime
 from dev.backend.services.container import get_agent_service
 from dev.backend.services.marketplace_account_service import get_scoped_context_store
 from system import RUNTIME_SCHEMA_NAMES_V1
-from system.storage.context_store import ContextStore
 
 
 client = TestClient(app)
@@ -51,6 +50,14 @@ def _auth_context(prefix: str = "contract") -> tuple[dict[str, str], str]:
     assert token
     assert user_id
     return {"Authorization": f"Bearer {token}"}, user_id
+
+
+def _create_project(headers: dict[str, str], name: str) -> str:
+    response = client.post("/api/projects", headers=headers, json={"name": name})
+    assert response.status_code == 200
+    project_id = str((response.json().get("project") or {}).get("id", "")).strip()
+    assert project_id
+    return project_id
 
 
 def _assert_error_schema(payload: dict, *, code: str) -> None:
@@ -150,6 +157,35 @@ def test_agent_query_scope_defaults_and_overrides(
     fallback_context = captured_contexts[-1]
     assert fallback_context["memory_scope"] == "conversation"
     assert fallback_context["access_scope"] == "project"
+
+
+def test_agent_query_verifies_project_before_runtime(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    headers = _auth_headers("agent-query-project-preflight")
+    service = get_agent_service()
+    called = False
+
+    def _fake_query(_text: str, _context: dict[str, Any]) -> dict[str, Any]:
+        nonlocal called
+        called = True
+        return {"response": "unexpected", "public_text": "unexpected", "steps": []}
+
+    monkeypatch.setattr(service, "query", _fake_query)
+
+    response = client.post(
+        "/api/agent/query",
+        headers=headers,
+        json={
+            "text": "run in the wrong project",
+            "project_id": "missing-project",
+            "persist": False,
+        },
+    )
+
+    assert response.status_code == 404
+    assert not called
+    assert "project" in response.text.lower()
 
 
 def test_agent_tool_validation_error_contract() -> None:
@@ -330,6 +366,142 @@ def test_ws_agent_query_scope_defaults_and_overrides(
     )
     assert override_session_overrides["memory_scope"] == "workspace"
     assert override_session_overrides["access_scope"] == "workspace"
+
+
+def test_ws_agent_echoes_request_id_on_query_events(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    headers = _auth_headers("ws-request-id")
+    token = headers["Authorization"].split(" ", 1)[1]
+    service = get_agent_service()
+
+    def _fake_query(text: str, _context: dict[str, Any]) -> dict[str, Any]:
+        return {
+            "response": f"echo:{text}",
+            "public_text": f"echo:{text}",
+            "public_steps": [
+                {
+                    "schema": "public_step_summary_v1",
+                    "step_id": "step-request-id",
+                    "tool_name": "noop",
+                    "status": "completed",
+                    "description": "checked correlation",
+                }
+            ],
+        }
+
+    monkeypatch.setattr(service, "query", _fake_query)
+
+    with client.websocket_connect(
+        "/ws/agent?protocol=1.1",
+        headers={"Authorization": f"Bearer {token}"},
+    ) as websocket:
+        websocket.send_json(
+            {
+                "type": "query",
+                "request_id": "request-project-b",
+                "text": "correlate this turn",
+            }
+        )
+        seen: dict[str, dict[str, Any]] = {}
+        for _ in range(8):
+            event = websocket.receive_json()
+            event_type = str(event.get("type", "")).strip().lower()
+            if event_type in {"status", "step", "response"}:
+                seen[event_type] = event
+            if event_type == "response":
+                break
+
+    assert seen["status"]["request_id"] == "request-project-b"
+    assert seen["step"]["request_id"] == "request-project-b"
+    assert seen["response"]["request_id"] == "request-project-b"
+
+
+def test_ws_agent_query_verifies_project_before_runtime(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    headers = _auth_headers("ws-project-preflight")
+    token = headers["Authorization"].split(" ", 1)[1]
+    service = get_agent_service()
+    called = False
+
+    def _fake_query(_text: str, _context: dict[str, Any]) -> dict[str, Any]:
+        nonlocal called
+        called = True
+        return {"response": "unexpected", "public_text": "unexpected", "steps": []}
+
+    monkeypatch.setattr(service, "query", _fake_query)
+
+    with client.websocket_connect(
+        "/ws/agent?protocol=1.1",
+        headers={"Authorization": f"Bearer {token}"},
+    ) as websocket:
+        websocket.send_json(
+            {
+                "type": "query",
+                "text": "ws wrong project",
+                "project_id": "missing-project",
+                "session_id": "session-missing",
+            }
+        )
+        event = _receive_ws_response_event(websocket)
+
+    assert event["type"] == "error"
+    assert "project scope" in str(event.get("message", "")).lower()
+    assert not called
+
+
+def test_ws_agent_preserves_multiline_query_and_attachment_parts(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    headers = _auth_headers("ws-multiline")
+    token = headers["Authorization"].split(" ", 1)[1]
+    project_id = _create_project(headers, "Multiline Attachments")
+    service = get_agent_service()
+    captured: dict[str, Any] = {}
+
+    def _fake_query(text: str, context: dict[str, Any]) -> dict[str, Any]:
+        captured["text"] = text
+        captured["context"] = dict(context)
+        return {
+            "response": "ok",
+            "public_text": "ok",
+            "steps": [],
+        }
+
+    monkeypatch.setattr(service, "query", _fake_query)
+
+    raw_text = "  Review this code:\n\n```ts\nconst answer = 42;\n```\nUse @notes.md too.  "
+    parts = [
+        {
+            "type": "file",
+            "mime": "text/markdown",
+            "filename": "notes.md",
+            "url": "data:text/markdown;base64,IyBOb3Rlcw==",
+        }
+    ]
+
+    with client.websocket_connect(
+        "/ws/agent?protocol=1.1",
+        headers={"Authorization": f"Bearer {token}"},
+    ) as websocket:
+        websocket.send_json(
+            {
+                "type": "query",
+                "text": raw_text,
+                "project_id": project_id,
+                "session_id": "session-multiline",
+                "parts": parts,
+            }
+        )
+        event = _receive_ws_response_event(websocket)
+        assert event["type"] == "response"
+
+    assert captured["text"] == raw_text.strip()
+    context = cast(dict[str, Any], captured["context"])
+    assert context["project_id"] == project_id
+    assert context["session_id"] == "session-multiline"
+    assert context["attachment_parts"] == parts
 
 
 def test_ws_agent_rejects_dev_bypass_when_dev_mode_disabled(

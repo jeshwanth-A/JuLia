@@ -311,6 +311,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/agent/irb/current": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Current Irb */
+        get: operations["get_current_irb_api_agent_irb_current_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/agent/irb/actions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Apply Irb Action */
+        post: operations["apply_irb_action_api_agent_irb_actions_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/agent/response-interaction": {
         parameters: {
             query?: never;
@@ -2211,6 +2245,41 @@ export interface paths {
         patch: operations["update_file_api_runtime_files__file_id__patch"];
         trace?: never;
     };
+    "/api/runtime/files/{file_id}/content": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get File Content */
+        get: operations["get_file_content_api_runtime_files__file_id__content_get"];
+        /** Update File Content */
+        put: operations["update_file_content_api_runtime_files__file_id__content_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/runtime/files/{file_id}/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get File Preview */
+        get: operations["get_file_preview_api_runtime_files__file_id__preview_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/runtime/files/{file_id}/transfer": {
         parameters: {
             query?: never;
@@ -2222,6 +2291,40 @@ export interface paths {
         put?: never;
         /** Transfer File */
         post: operations["transfer_file_api_runtime_files__file_id__transfer_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/runtime/runnable-files": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Runnable Files */
+        get: operations["list_runnable_files_api_runtime_runnable_files_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/runtime/runnable-files/{runnable_file_id}/run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Run Runnable File */
+        post: operations["run_runnable_file_api_runtime_runnable_files__runnable_file_id__run_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2401,6 +2504,215 @@ export interface paths {
         head?: never;
         /** Update Vision */
         patch: operations["update_vision_api_runtime_visions__vision_id__patch"];
+        trace?: never;
+    };
+    "/api/runtime/opencode/scope": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Runtime Scope */
+        get: operations["get_runtime_scope_api_runtime_opencode_scope_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/runtime/opencode/health": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Runtime Health */
+        get: operations["get_runtime_health_api_runtime_opencode_health_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/runtime/opencode/provider": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Providers */
+        get: operations["list_providers_api_runtime_opencode_provider_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/runtime/opencode/provider/auth": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Provider Auth Methods */
+        get: operations["list_provider_auth_methods_api_runtime_opencode_provider_auth_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/runtime/opencode/provider/{provider_id}/connect": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Connect Provider */
+        post: operations["connect_provider_api_runtime_opencode_provider__provider_id__connect_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/runtime/opencode/provider/{provider_id}/reconnect": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Reconnect Provider */
+        post: operations["reconnect_provider_api_runtime_opencode_provider__provider_id__reconnect_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/runtime/opencode/provider/{provider_id}/oauth/authorize": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Authorize Provider Oauth */
+        post: operations["authorize_provider_oauth_api_runtime_opencode_provider__provider_id__oauth_authorize_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/runtime/opencode/provider/{provider_id}/oauth/callback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Complete Provider Oauth */
+        post: operations["complete_provider_oauth_api_runtime_opencode_provider__provider_id__oauth_callback_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/runtime/opencode/auth/{provider_id}/disconnect": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Disconnect Provider */
+        post: operations["disconnect_provider_api_runtime_opencode_auth__provider_id__disconnect_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/runtime/opencode/auth/{provider_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Remove Provider Credentials */
+        delete: operations["remove_provider_credentials_api_runtime_opencode_auth__provider_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/runtime/opencode/instance/dispose": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Dispose Instance */
+        post: operations["dispose_instance_api_runtime_opencode_instance_dispose_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/runtime/opencode/{engine_path}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Proxy Engine Route */
+        get: operations["proxy_engine_route_api_runtime_opencode__engine_path__get"];
+        /** Proxy Engine Route */
+        put: operations["proxy_engine_route_api_runtime_opencode__engine_path__get"];
+        /** Proxy Engine Route */
+        post: operations["proxy_engine_route_api_runtime_opencode__engine_path__get"];
+        /** Proxy Engine Route */
+        delete: operations["proxy_engine_route_api_runtime_opencode__engine_path__get"];
+        /** Proxy Engine Route */
+        options: operations["proxy_engine_route_api_runtime_opencode__engine_path__get"];
+        head?: never;
+        /** Proxy Engine Route */
+        patch: operations["proxy_engine_route_api_runtime_opencode__engine_path__get"];
         trace?: never;
     };
     "/api/seller/profile": {
@@ -3162,6 +3474,302 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/memory/saved-context-notes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Saved Context Notes */
+        get: operations["list_saved_context_notes_api_memory_saved_context_notes_get"];
+        put?: never;
+        /** Create Saved Context Note */
+        post: operations["create_saved_context_note_api_memory_saved_context_notes_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/memory/saved-context-notes/{note_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete Saved Context Note */
+        delete: operations["delete_saved_context_note_api_memory_saved_context_notes__note_id__delete"];
+        options?: never;
+        head?: never;
+        /** Update Saved Context Note */
+        patch: operations["update_saved_context_note_api_memory_saved_context_notes__note_id__patch"];
+        trace?: never;
+    };
+    "/api/memory/remember": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Remember Explicit Memory */
+        post: operations["remember_explicit_memory_api_memory_remember_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/memory/forget": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Forget Explicit Memory */
+        post: operations["forget_explicit_memory_api_memory_forget_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/memory/durable-memories": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Durable Memories */
+        get: operations["list_durable_memories_api_memory_durable_memories_get"];
+        put?: never;
+        /** Create Durable Memory */
+        post: operations["create_durable_memory_api_memory_durable_memories_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/memory/durable-memories/{memory_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete Durable Memory */
+        delete: operations["delete_durable_memory_api_memory_durable_memories__memory_id__delete"];
+        options?: never;
+        head?: never;
+        /** Update Durable Memory */
+        patch: operations["update_durable_memory_api_memory_durable_memories__memory_id__patch"];
+        trace?: never;
+    };
+    "/api/memory/summaries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Summaries */
+        get: operations["list_summaries_api_memory_summaries_get"];
+        put?: never;
+        /** Create Summary */
+        post: operations["create_summary_api_memory_summaries_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/memory/compact": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Compact Memory */
+        post: operations["compact_memory_api_memory_compact_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/memory/summaries/{summary_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete Summary */
+        delete: operations["delete_summary_api_memory_summaries__summary_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/memory/assembly-traces": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Assembly Traces */
+        get: operations["list_assembly_traces_api_memory_assembly_traces_get"];
+        put?: never;
+        /** Create Assembly Trace */
+        post: operations["create_assembly_trace_api_memory_assembly_traces_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/memory/assembly-traces/{turn_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Assembly Traces For Turn */
+        get: operations["list_assembly_traces_for_turn_api_memory_assembly_traces__turn_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/memory/tombstones": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Tombstones */
+        get: operations["list_tombstones_api_memory_tombstones_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/memory/candidates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Candidates */
+        get: operations["list_candidates_api_memory_candidates_get"];
+        put?: never;
+        /** Create Candidate */
+        post: operations["create_candidate_api_memory_candidates_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/memory/candidates/extract": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Extract Candidates */
+        post: operations["extract_candidates_api_memory_candidates_extract_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/memory/candidates/{candidate_id}/accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Accept Candidate */
+        post: operations["accept_candidate_api_memory_candidates__candidate_id__accept_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/memory/candidates/{candidate_id}/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Reject Candidate */
+        post: operations["reject_candidate_api_memory_candidates__candidate_id__reject_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/memory/resolve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Resolve Memory */
+        post: operations["resolve_memory_api_memory_resolve_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/connectors/external/manifest": {
         parameters: {
             query?: never;
@@ -3915,6 +4523,42 @@ export interface components {
             /** Summary */
             summary?: string | null;
         };
+        /** AssemblyTraceCreateRequest */
+        AssemblyTraceCreateRequest: {
+            /** Project Id */
+            project_id: string;
+            /** Session Id */
+            session_id: string;
+            /** Turn Id */
+            turn_id: string;
+            /**
+             * Selected Memory Scope
+             * @default current_session
+             */
+            selected_memory_scope: string;
+            /** Included Recent Message Ids */
+            included_recent_message_ids?: string[];
+            /** Included Summary Ids */
+            included_summary_ids?: string[];
+            /** Included Note Ids */
+            included_note_ids?: string[];
+            /** Included Durable Memory Ids */
+            included_durable_memory_ids?: string[];
+            /** Excluded Candidates */
+            excluded_candidates?: {
+                [key: string]: unknown;
+            }[];
+            /** Conflicts */
+            conflicts?: {
+                [key: string]: unknown;
+            }[];
+            /** Token Budget */
+            token_budget?: {
+                [key: string]: unknown;
+            };
+            /** Prompt Block Order */
+            prompt_block_order?: string[];
+        };
         /** AvatarUploadRequest */
         AvatarUploadRequest: {
             /** File Name */
@@ -3934,6 +4578,108 @@ export interface components {
             notification_email?: boolean | null;
             /** Notification In App */
             notification_in_app?: boolean | null;
+        };
+        /** CandidateCreateRequest */
+        CandidateCreateRequest: {
+            /** Project Id */
+            project_id: string;
+            /** Content */
+            content: string;
+            /**
+             * Kind
+             * @default project_fact
+             */
+            kind: string;
+            /**
+             * Proposed Scope
+             * @default project
+             */
+            proposed_scope: string;
+            /** Normalized Subject */
+            normalized_subject?: string | null;
+            /** Tags */
+            tags?: string[];
+            /**
+             * Confidence
+             * @default 0.5
+             */
+            confidence: number;
+            /**
+             * Importance
+             * @default 0.5
+             */
+            importance: number;
+            /**
+             * Reason
+             * @default
+             */
+            reason: string;
+            /** Source */
+            source?: {
+                [key: string]: unknown;
+            } | null;
+            /** Source Refs */
+            source_refs?: {
+                [key: string]: unknown;
+            }[];
+            /**
+             * Should Auto Save
+             * @default false
+             */
+            should_auto_save: boolean;
+            /**
+             * Needs User Review
+             * @default true
+             */
+            needs_user_review: boolean;
+            /** Privacy */
+            privacy?: {
+                [key: string]: unknown;
+            } | null;
+            /**
+             * Status
+             * @default needs_review
+             */
+            status: string;
+            /** Metadata */
+            metadata?: {
+                [key: string]: unknown;
+            };
+        };
+        /** CandidateRejectRequest */
+        CandidateRejectRequest: {
+            /**
+             * Reason
+             * @default
+             */
+            reason: string;
+        };
+        /** CompactRequest */
+        CompactRequest: {
+            /** Project Id */
+            project_id: string;
+            /** Session Id */
+            session_id: string;
+            /**
+             * Recent Turns To Keep
+             * @default 4
+             */
+            recent_turns_to_keep: number;
+            /**
+             * Include Project Summary
+             * @default true
+             */
+            include_project_summary: boolean;
+            /**
+             * Regenerate
+             * @default false
+             */
+            regenerate: boolean;
+            /**
+             * Trigger
+             * @default manual
+             */
+            trigger: string;
         };
         /** ConnectorInvokeRequest */
         ConnectorInvokeRequest: {
@@ -4061,6 +4807,117 @@ export interface components {
                 [key: string]: unknown;
             };
         };
+        /** DurableMemoryCreateRequest */
+        DurableMemoryCreateRequest: {
+            /** Project Id */
+            project_id?: string | null;
+            /**
+             * Scope
+             * @default project
+             */
+            scope: string;
+            /**
+             * Kind
+             * @default project_fact
+             */
+            kind: string;
+            /** Content */
+            content: string;
+            /** Normalized Subject */
+            normalized_subject?: string | null;
+            /** Tags */
+            tags?: string[];
+            /**
+             * Confidence
+             * @default 1
+             */
+            confidence: number;
+            /**
+             * Importance
+             * @default 0.5
+             */
+            importance: number;
+            /**
+             * Status
+             * @default active
+             */
+            status: string;
+            /**
+             * Pinned
+             * @default false
+             */
+            pinned: boolean;
+            /**
+             * Deprioritized
+             * @default false
+             */
+            deprioritized: boolean;
+            /**
+             * Injection Disabled
+             * @default false
+             */
+            injection_disabled: boolean;
+            /** Source */
+            source?: {
+                [key: string]: unknown;
+            } | null;
+            /** Source Refs */
+            source_refs?: {
+                [key: string]: unknown;
+            }[];
+            /** Privacy */
+            privacy?: {
+                [key: string]: unknown;
+            } | null;
+            /** Metadata */
+            metadata?: {
+                [key: string]: unknown;
+            };
+            /** Valid From */
+            valid_from?: string | null;
+            /** Valid Until */
+            valid_until?: string | null;
+            /**
+             * Allow Tombstone Restore
+             * @default false
+             */
+            allow_tombstone_restore: boolean;
+        };
+        /** DurableMemoryUpdateRequest */
+        DurableMemoryUpdateRequest: {
+            /** Kind */
+            kind?: string | null;
+            /** Content */
+            content?: string | null;
+            /** Normalized Subject */
+            normalized_subject?: string | null;
+            /** Tags */
+            tags?: string[] | null;
+            /** Confidence */
+            confidence?: number | null;
+            /** Importance */
+            importance?: number | null;
+            /** Status */
+            status?: string | null;
+            /** Pinned */
+            pinned?: boolean | null;
+            /** Deprioritized */
+            deprioritized?: boolean | null;
+            /** Injection Disabled */
+            injection_disabled?: boolean | null;
+            /** Privacy */
+            privacy?: {
+                [key: string]: unknown;
+            } | null;
+            /** Metadata */
+            metadata?: {
+                [key: string]: unknown;
+            } | null;
+            /** Valid From */
+            valid_from?: string | null;
+            /** Valid Until */
+            valid_until?: string | null;
+        };
         /** EmergencyListingActionRequest */
         EmergencyListingActionRequest: {
             /** Action */
@@ -4085,6 +4942,95 @@ export interface components {
              */
             reason: string;
         };
+        /** ExplicitForgetRequest */
+        ExplicitForgetRequest: {
+            /** Memory Id */
+            memory_id?: string | null;
+            /** Note Id */
+            note_id?: string | null;
+            /** Project Id */
+            project_id?: string | null;
+            /** Content */
+            content?: string | null;
+            /**
+             * Reason
+             * @default user_forget
+             */
+            reason: string;
+            /**
+             * Incorrect
+             * @default false
+             */
+            incorrect: boolean;
+        };
+        /** ExplicitRememberRequest */
+        ExplicitRememberRequest: {
+            /** Project Id */
+            project_id: string;
+            /** Session Id */
+            session_id?: string | null;
+            /** Message Id */
+            message_id?: string | null;
+            /** Assistant Message Id */
+            assistant_message_id?: string | null;
+            /**
+             * Scope
+             * @default project
+             */
+            scope: string;
+            /**
+             * Kind
+             * @default project_fact
+             */
+            kind: string;
+            /** Content */
+            content: string;
+            /** Normalized Subject */
+            normalized_subject?: string | null;
+            /** Tags */
+            tags?: string[];
+            /**
+             * Confidence
+             * @default 1
+             */
+            confidence: number;
+            /**
+             * Importance
+             * @default 0.8
+             */
+            importance: number;
+            /**
+             * Pinned
+             * @default false
+             */
+            pinned: boolean;
+            /**
+             * Injection Disabled
+             * @default false
+             */
+            injection_disabled: boolean;
+            /** Source */
+            source?: {
+                [key: string]: unknown;
+            } | null;
+            /** Source Refs */
+            source_refs?: {
+                [key: string]: unknown;
+            }[];
+            /** Privacy */
+            privacy?: {
+                [key: string]: unknown;
+            } | null;
+            /** Valid From */
+            valid_from?: string | null;
+            /** Valid Until */
+            valid_until?: string | null;
+            /**
+             * Allow Tombstone Restore
+             * @default false
+             */
+            allow_tombstone_restore: boolean;
+        };
         /** ExportRequest */
         ExportRequest: {
             /**
@@ -4094,6 +5040,48 @@ export interface components {
             format: "step" | "stl" | "obj" | "gltf";
             /** Filename */
             filename?: string | null;
+        };
+        /** ExtractCandidatesRequest */
+        ExtractCandidatesRequest: {
+            /** Project Id */
+            project_id: string;
+            /** Session Id */
+            session_id?: string | null;
+            /** Turn Id */
+            turn_id?: string | null;
+            /** Messages */
+            messages?: {
+                [key: string]: unknown;
+            }[];
+            /** Current User Message */
+            current_user_message?: string | null;
+            /** Current User Message Id */
+            current_user_message_id?: string | null;
+            /** Assistant Message */
+            assistant_message?: string | null;
+            /** Assistant Message Id */
+            assistant_message_id?: string | null;
+            /** Tool Results */
+            tool_results?: {
+                [key: string]: unknown;
+            }[];
+            /**
+             * Trigger
+             * @default turn_finalized
+             */
+            trigger: string;
+            /**
+             * Auto Accept
+             * @default true
+             */
+            auto_accept: boolean;
+        };
+        /** FileContentUpdateRequest */
+        FileContentUpdateRequest: {
+            /** Project Id */
+            project_id?: string | null;
+            /** Content */
+            content: string;
         };
         /** FileCreateRequest */
         FileCreateRequest: {
@@ -4184,6 +5172,57 @@ export interface components {
         HTTPValidationError: {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
+        };
+        /** IrbActionRequest */
+        IrbActionRequest: {
+            /** Irb Id */
+            irb_id?: string | null;
+            /** Project Id */
+            project_id?: string | null;
+            /** Session Id */
+            session_id: string;
+            /** Turn Id */
+            turn_id?: string | null;
+            /** Work Item Id */
+            work_item_id?: string | null;
+            /** Action Id */
+            action_id?: string | null;
+            /** Action Type */
+            action_type?: string | null;
+            /** State */
+            state?: {
+                [key: string]: unknown;
+            };
+            /** State Patch */
+            state_patch?: {
+                [key: string]: unknown;
+            };
+            /** Values */
+            values?: {
+                [key: string]: unknown;
+            };
+            /** Selection */
+            selection?: {
+                [key: string]: unknown;
+            };
+            /** Resource Id */
+            resource_id?: string | null;
+            /** Approval */
+            approval?: {
+                [key: string]: unknown;
+            };
+            /** Client Context */
+            client_context?: {
+                [key: string]: unknown;
+            };
+            /** Prompt */
+            prompt?: string | null;
+            /** Field Id */
+            field_id?: string | null;
+            /** State Key */
+            state_key?: string | null;
+            /** Value */
+            value?: unknown | null;
         };
         /** ItemCreateRequest */
         ItemCreateRequest: {
@@ -4507,8 +5546,65 @@ export interface components {
             /** Password */
             password: string;
         };
+        /** ResolveRequest */
+        ResolveRequest: {
+            /** Project Id */
+            project_id: string;
+            /** Session Id */
+            session_id: string;
+            /** Turn Id */
+            turn_id?: string | null;
+            /** Current User Message */
+            current_user_message?: string | null;
+            /**
+             * Selected Memory Scope
+             * @default current_session
+             */
+            selected_memory_scope: string;
+            /**
+             * Max Context Tokens
+             * @default 0
+             */
+            max_context_tokens: number;
+            /** Token Budget */
+            token_budget?: {
+                [key: string]: unknown;
+            };
+            /** Response Policy */
+            response_policy?: {
+                [key: string]: unknown;
+            };
+            /** Workspace Instructions */
+            workspace_instructions?: string | null;
+            /** Project Instructions */
+            project_instructions?: string | null;
+            /** Continuation State */
+            continuation_state?: {
+                [key: string]: unknown;
+            };
+            /** Response Interaction */
+            response_interaction?: {
+                [key: string]: unknown;
+            };
+            /** Response Interaction State */
+            response_interaction_state?: {
+                [key: string]: unknown;
+            };
+            /** Retrieval Options */
+            retrieval_options?: {
+                [key: string]: unknown;
+            };
+            /** Memory Retrieval */
+            memory_retrieval?: {
+                [key: string]: unknown;
+            };
+        };
         /** ResponseInteractionEnvelopeResponse */
         ResponseInteractionEnvelopeResponse: {
+            /** Schema */
+            schema?: string | null;
+            /** Project Id */
+            project_id?: string | null;
             /** Session Id */
             session_id: string;
             /** Turn Id */
@@ -4519,6 +5615,18 @@ export interface components {
             work_item_ref?: string | null;
             /** Action Id */
             action_id?: string | null;
+            /** Irb */
+            irb?: {
+                [key: string]: unknown;
+            } | null;
+            /** Continuation */
+            continuation?: {
+                [key: string]: unknown;
+            } | null;
+            /** Error */
+            error?: {
+                [key: string]: unknown;
+            } | null;
             /** Response Interaction */
             response_interaction?: {
                 [key: string]: unknown;
@@ -4532,6 +5640,8 @@ export interface components {
             turn_id?: string | null;
             /** Work Item Id */
             work_item_id?: string | null;
+            /** Project Id */
+            project_id?: string | null;
             /** Action Id */
             action_id?: string | null;
             /** State */
@@ -4631,6 +5741,19 @@ export interface components {
             /** Model Id */
             model_id?: string | null;
         };
+        /** RunnableFileRunRequest */
+        RunnableFileRunRequest: {
+            /** Project Id */
+            project_id: string;
+            /** Args */
+            args?: string[] | null;
+            /** Stdin */
+            stdin?: string | null;
+            /** Timeout Seconds */
+            timeout_seconds?: number | null;
+            /** Working Directory */
+            working_directory?: string | null;
+        };
         /** SaveProjectRequest */
         SaveProjectRequest: {
             /** Name */
@@ -4653,6 +5776,46 @@ export interface components {
             view_type?: string | null;
             /** State */
             state?: {
+                [key: string]: unknown;
+            } | null;
+        };
+        /** SavedContextNoteCreateRequest */
+        SavedContextNoteCreateRequest: {
+            /** Project Id */
+            project_id: string;
+            /** Session Id */
+            session_id: string;
+            /** Assistant Message Id */
+            assistant_message_id: string;
+            /**
+             * Scope
+             * @default project
+             */
+            scope: string;
+            /** Content */
+            content: string;
+            /**
+             * Order Index
+             * @default 0
+             */
+            order_index: number;
+            /** Source */
+            source?: {
+                [key: string]: unknown;
+            } | null;
+            /** Privacy */
+            privacy?: {
+                [key: string]: unknown;
+            } | null;
+        };
+        /** SavedContextNoteUpdateRequest */
+        SavedContextNoteUpdateRequest: {
+            /** Content */
+            content?: string | null;
+            /** Order Index */
+            order_index?: number | null;
+            /** Privacy */
+            privacy?: {
                 [key: string]: unknown;
             } | null;
         };
@@ -4927,6 +6090,55 @@ export interface components {
              * @default
              */
             reason: string;
+        };
+        /** SummaryCreateRequest */
+        SummaryCreateRequest: {
+            /** Project Id */
+            project_id: string;
+            /** Session Id */
+            session_id?: string | null;
+            /**
+             * Scope
+             * @default session
+             */
+            scope: string;
+            /**
+             * Summary Kind
+             * @default compaction
+             */
+            summary_kind: string;
+            /** Covered Turn Ids */
+            covered_turn_ids?: string[];
+            /** Covered Message Ids */
+            covered_message_ids?: string[];
+            /** Covered Note Ids */
+            covered_note_ids?: string[];
+            /** Content */
+            content?: {
+                [key: string]: unknown;
+            };
+            /**
+             * Token Count Estimate
+             * @default 0
+             */
+            token_count_estimate: number;
+            /** Source */
+            source?: {
+                [key: string]: unknown;
+            } | null;
+            /** Privacy */
+            privacy?: {
+                [key: string]: unknown;
+            } | null;
+            /**
+             * Status
+             * @default active
+             */
+            status: string;
+            /** Supersedes Summary Id */
+            supersedes_summary_id?: string | null;
+            /** Superseded By Summary Id */
+            superseded_by_summary_id?: string | null;
         };
         /** ToolCreateRequest */
         ToolCreateRequest: {
@@ -6114,12 +7326,88 @@ export interface operations {
             };
         };
     };
+    get_current_irb_api_agent_irb_current_get: {
+        parameters: {
+            query: {
+                session_id: string;
+                turn_id?: string | null;
+                work_item_id?: string | null;
+                project_id?: string | null;
+            };
+            header?: {
+                Authorization?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                julia_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResponseInteractionEnvelopeResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    apply_irb_action_api_agent_irb_actions_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                julia_access_token?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IrbActionRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResponseInteractionEnvelopeResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_response_interaction_api_agent_response_interaction_get: {
         parameters: {
             query: {
                 session_id: string;
                 turn_id?: string | null;
                 work_item_id?: string | null;
+                project_id?: string | null;
             };
             header?: {
                 Authorization?: string | null;
@@ -6157,6 +7445,7 @@ export interface operations {
                 session_id: string;
                 turn_id?: string | null;
                 work_item_id?: string | null;
+                project_id?: string | null;
             };
             header?: {
                 Authorization?: string | null;
@@ -10875,6 +12164,125 @@ export interface operations {
             };
         };
     };
+    get_file_content_api_runtime_files__file_id__content_get: {
+        parameters: {
+            query?: {
+                project_id?: string | null;
+            };
+            header?: {
+                Authorization?: string | null;
+            };
+            path: {
+                file_id: string;
+            };
+            cookie?: {
+                julia_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_file_content_api_runtime_files__file_id__content_put: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path: {
+                file_id: string;
+            };
+            cookie?: {
+                julia_access_token?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FileContentUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_file_preview_api_runtime_files__file_id__preview_get: {
+        parameters: {
+            query?: {
+                project_id?: string | null;
+            };
+            header?: {
+                Authorization?: string | null;
+            };
+            path: {
+                file_id: string;
+            };
+            cookie?: {
+                julia_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     transfer_file_api_runtime_files__file_id__transfer_post: {
         parameters: {
             query?: never;
@@ -10891,6 +12299,84 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["FileTransferRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_runnable_files_api_runtime_runnable_files_get: {
+        parameters: {
+            query?: {
+                project_id?: string | null;
+            };
+            header?: {
+                Authorization?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                julia_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    run_runnable_file_api_runtime_runnable_files__runnable_file_id__run_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path: {
+                runnable_file_id: string;
+            };
+            cookie?: {
+                julia_access_token?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RunnableFileRunRequest"];
             };
         };
         responses: {
@@ -11501,6 +12987,613 @@ export interface operations {
                     "application/json": {
                         [key: string]: unknown;
                     };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_runtime_scope_api_runtime_opencode_scope_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                julia_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_runtime_health_api_runtime_opencode_health_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                julia_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: boolean;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_providers_api_runtime_opencode_provider_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                julia_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_provider_auth_methods_api_runtime_opencode_provider_auth_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                julia_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    connect_provider_api_runtime_opencode_provider__provider_id__connect_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path: {
+                provider_id: string;
+            };
+            cookie?: {
+                julia_access_token?: string | null;
+            };
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    [key: string]: unknown;
+                } | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    reconnect_provider_api_runtime_opencode_provider__provider_id__reconnect_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path: {
+                provider_id: string;
+            };
+            cookie?: {
+                julia_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    authorize_provider_oauth_api_runtime_opencode_provider__provider_id__oauth_authorize_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path: {
+                provider_id: string;
+            };
+            cookie?: {
+                julia_access_token?: string | null;
+            };
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    [key: string]: unknown;
+                } | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    complete_provider_oauth_api_runtime_opencode_provider__provider_id__oauth_callback_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path: {
+                provider_id: string;
+            };
+            cookie?: {
+                julia_access_token?: string | null;
+            };
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    [key: string]: unknown;
+                } | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    disconnect_provider_api_runtime_opencode_auth__provider_id__disconnect_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path: {
+                provider_id: string;
+            };
+            cookie?: {
+                julia_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remove_provider_credentials_api_runtime_opencode_auth__provider_id__delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path: {
+                provider_id: string;
+            };
+            cookie?: {
+                julia_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    dispose_instance_api_runtime_opencode_instance_dispose_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                julia_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    proxy_engine_route_api_runtime_opencode__engine_path__get: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path: {
+                engine_path: string;
+            };
+            cookie?: {
+                julia_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    proxy_engine_route_api_runtime_opencode__engine_path__get: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path: {
+                engine_path: string;
+            };
+            cookie?: {
+                julia_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    proxy_engine_route_api_runtime_opencode__engine_path__get: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path: {
+                engine_path: string;
+            };
+            cookie?: {
+                julia_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    proxy_engine_route_api_runtime_opencode__engine_path__get: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path: {
+                engine_path: string;
+            };
+            cookie?: {
+                julia_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    proxy_engine_route_api_runtime_opencode__engine_path__get: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path: {
+                engine_path: string;
+            };
+            cookie?: {
+                julia_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    proxy_engine_route_api_runtime_opencode__engine_path__get: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path: {
+                engine_path: string;
+            };
+            cookie?: {
+                julia_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
                 };
             };
             /** @description Validation Error */
@@ -13591,6 +15684,945 @@ export interface operations {
             };
         };
         requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_saved_context_notes_api_memory_saved_context_notes_get: {
+        parameters: {
+            query?: {
+                project_id?: string | null;
+                session_id?: string | null;
+                status?: string;
+            };
+            header?: {
+                Authorization?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                julia_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_saved_context_note_api_memory_saved_context_notes_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                julia_access_token?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SavedContextNoteCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_saved_context_note_api_memory_saved_context_notes__note_id__delete: {
+        parameters: {
+            query?: {
+                reason?: string;
+            };
+            header?: {
+                Authorization?: string | null;
+            };
+            path: {
+                note_id: string;
+            };
+            cookie?: {
+                julia_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_saved_context_note_api_memory_saved_context_notes__note_id__patch: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path: {
+                note_id: string;
+            };
+            cookie?: {
+                julia_access_token?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SavedContextNoteUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remember_explicit_memory_api_memory_remember_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                julia_access_token?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExplicitRememberRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    forget_explicit_memory_api_memory_forget_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                julia_access_token?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExplicitForgetRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_durable_memories_api_memory_durable_memories_get: {
+        parameters: {
+            query?: {
+                project_id?: string | null;
+                scope?: string | null;
+                status?: string;
+            };
+            header?: {
+                Authorization?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                julia_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_durable_memory_api_memory_durable_memories_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                julia_access_token?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DurableMemoryCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_durable_memory_api_memory_durable_memories__memory_id__delete: {
+        parameters: {
+            query?: {
+                reason?: string;
+            };
+            header?: {
+                Authorization?: string | null;
+            };
+            path: {
+                memory_id: string;
+            };
+            cookie?: {
+                julia_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_durable_memory_api_memory_durable_memories__memory_id__patch: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path: {
+                memory_id: string;
+            };
+            cookie?: {
+                julia_access_token?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DurableMemoryUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_summaries_api_memory_summaries_get: {
+        parameters: {
+            query?: {
+                project_id?: string | null;
+                session_id?: string | null;
+                scope?: string | null;
+                status?: string;
+            };
+            header?: {
+                Authorization?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                julia_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_summary_api_memory_summaries_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                julia_access_token?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SummaryCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    compact_memory_api_memory_compact_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                julia_access_token?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CompactRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_summary_api_memory_summaries__summary_id__delete: {
+        parameters: {
+            query?: {
+                reason?: string;
+            };
+            header?: {
+                Authorization?: string | null;
+            };
+            path: {
+                summary_id: string;
+            };
+            cookie?: {
+                julia_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_assembly_traces_api_memory_assembly_traces_get: {
+        parameters: {
+            query?: {
+                project_id?: string | null;
+                session_id?: string | null;
+                turn_id?: string | null;
+            };
+            header?: {
+                Authorization?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                julia_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_assembly_trace_api_memory_assembly_traces_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                julia_access_token?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AssemblyTraceCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_assembly_traces_for_turn_api_memory_assembly_traces__turn_id__get: {
+        parameters: {
+            query?: {
+                project_id?: string | null;
+                session_id?: string | null;
+            };
+            header?: {
+                Authorization?: string | null;
+            };
+            path: {
+                turn_id: string;
+            };
+            cookie?: {
+                julia_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_tombstones_api_memory_tombstones_get: {
+        parameters: {
+            query?: {
+                project_id?: string | null;
+            };
+            header?: {
+                Authorization?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                julia_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_candidates_api_memory_candidates_get: {
+        parameters: {
+            query?: {
+                project_id?: string | null;
+                status?: string | null;
+            };
+            header?: {
+                Authorization?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                julia_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_candidate_api_memory_candidates_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                julia_access_token?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CandidateCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    extract_candidates_api_memory_candidates_extract_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                julia_access_token?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExtractCandidatesRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    accept_candidate_api_memory_candidates__candidate_id__accept_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path: {
+                candidate_id: string;
+            };
+            cookie?: {
+                julia_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    reject_candidate_api_memory_candidates__candidate_id__reject_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path: {
+                candidate_id: string;
+            };
+            cookie?: {
+                julia_access_token?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CandidateRejectRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    resolve_memory_api_memory_resolve_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                julia_access_token?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ResolveRequest"];
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {

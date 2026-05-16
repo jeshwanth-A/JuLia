@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 import re
-from typing import Any, Dict, Iterable, List, Optional
+from typing import Any, Dict, Iterable, List
 
 from system.contracts import RouteCandidateRecord
 from system.kernel.intent_normalizer import IntentNormalizer
@@ -442,17 +442,23 @@ class TurnIntentResolver:
         if callable(getter):
             try:
                 selected_tool_ids = getattr(context, "selected_tool_ids", None)
+                capability_selection = getattr(context, "capability_selection", None)
                 execution_mode = getattr(context, "execution_mode", None)
                 if not execution_mode:
                     session_overrides = getattr(context, "session_overrides", None)
                     if isinstance(session_overrides, dict):
                         execution_mode = session_overrides.get("execution_mode")
+                        if capability_selection is None:
+                            capability_selection = session_overrides.get(
+                                "capability_selection"
+                            )
                 return list(
                     getter(
                         turn_class=primary_class,
                         query=query,
                         selected_tool_ids=selected_tool_ids,
                         execution_mode=execution_mode,
+                        capability_selection=capability_selection,
                     )
                 )
             except TypeError:

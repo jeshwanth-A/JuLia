@@ -5,6 +5,7 @@ import { useCallback, useMemo } from "react";
 import { createOpencodeClient, type OpencodeClient } from "@opencode/sdk/client";
 
 import { JULIA_RUNTIME_COPY } from "@/lib/juliaRuntime";
+import { fetchApi, getApiBaseUrl } from "@/lib/api";
 import { getErrorMessage } from "@/lib/utils";
 import type {
   Agent,
@@ -32,7 +33,7 @@ type QueryShape = {
   directory?: string;
 };
 
-const DEFAULT_OPENCODE_URL = "http://localhost:4096";
+const OPENCODE_PROXY_PATH = "/api/runtime/opencode";
 const SSE_RETRY_DELAY_MS = 1_000;
 
 export type OpenCodePartInput = TextPartInput | FilePartInput | AgentPartInput | SubtaskPartInput;
@@ -47,6 +48,15 @@ export interface SessionCreateInput {
   parentID?: string;
   title?: string;
 }
+
+export interface SessionForkInput {
+  messageID?: string;
+}
+
+export type SessionStatusInfo =
+  | { type: "idle" }
+  | { type: "busy" }
+  | { type: "retry"; attempt: number; message: string; next: number };
 
 export interface SessionUpdateInput {
   title?: string;
@@ -106,13 +116,33 @@ function resolveDirectory(directory?: string): string | undefined {
   return value ? value : undefined;
 }
 
+function normalizeBaseUrl(value: string): string {
+  return value.trim().replace(/\/$/, "");
+}
+
+function defaultProxyBaseUrl(): string {
+  return `${getApiBaseUrl()}${OPENCODE_PROXY_PATH}`;
+}
+
+function isBackendProxyBaseUrl(value: string): boolean {
+  try {
+    return new URL(value).pathname.replace(/\/$/, "").endsWith(OPENCODE_PROXY_PATH);
+  } catch {
+    return value.replace(/\/$/, "").endsWith(OPENCODE_PROXY_PATH);
+  }
+}
+
 function resolveBaseUrl(baseUrl?: string): string {
   const fromArgument = baseUrl?.trim();
   if (fromArgument) {
-    return fromArgument;
+    return normalizeBaseUrl(fromArgument);
   }
   const fromEnv = process.env.NEXT_PUBLIC_OPENCODE_URL?.trim();
-  return fromEnv || DEFAULT_OPENCODE_URL;
+  if (fromEnv && isBackendProxyBaseUrl(fromEnv)) {
+    // Keep backend-proxy traffic on the same API origin as the rest of Forge.
+    return defaultProxyBaseUrl();
+  }
+  return defaultProxyBaseUrl();
 }
 
 function buildQuery(directory?: string): QueryShape | undefined {
@@ -138,10 +168,56 @@ function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+function buildRuntimeUrl(baseUrl: string, path: string, directory?: string): string {
+  const query = buildQuery(directory);
+  const queryString = query ? new URLSearchParams(query as Record<string, string>).toString() : "";
+  return `${baseUrl.replace(/\/$/, "")}${path}${queryString ? `?${queryString}` : ""}`;
+}
+
+async function consumeEventStream(response: Response, onEvent: (event: Event) => void, signal?: AbortSignal): Promise<void> {
+  if (!response.body) {
+    throw new Error("Forge runtime event stream did not return a body.");
+  }
+  const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+  let buffer = "";
+  try {
+    while (!signal?.aborted) {
+      const { done, value } = await reader.read();
+      if (done) {
+        return;
+      }
+      buffer += value;
+      const chunks = buffer.split("\n\n");
+      buffer = chunks.pop() ?? "";
+      for (const chunk of chunks) {
+        const data = chunk
+          .split("\n")
+          .filter((line) => line.startsWith("data:"))
+          .map((line) => line.replace(/^data:\s*/, ""))
+          .join("\n")
+          .trim();
+        if (!data) {
+          continue;
+        }
+        onEvent(JSON.parse(data) as Event);
+      }
+    }
+  } finally {
+    try {
+      await reader.cancel();
+    } catch {
+      // The stream may already be closed.
+    }
+  }
+}
+
 export function createClient(options: OpenCodeClientOptions = {}): OpencodeClient {
+  const resolvedBaseUrl = resolveBaseUrl(options.baseUrl);
+  const usesBackendProxy = isBackendProxyBaseUrl(resolvedBaseUrl);
   return createOpencodeClient({
-    baseUrl: resolveBaseUrl(options.baseUrl),
-    directory: resolveDirectory(options.directory),
+    baseUrl: resolvedBaseUrl,
+    directory: usesBackendProxy ? undefined : resolveDirectory(options.directory),
+    ...(usesBackendProxy ? { fetch: fetchApi } : {}),
   });
 }
 
@@ -161,6 +237,25 @@ export function useSession(client: OpencodeClient, directory?: string) {
     },
     [client, directory],
   );
+
+  const fork = useCallback(
+    async (sessionID: string, input: SessionForkInput = {}): Promise<Session> => {
+      const result = (await client.session.fork({
+        query: buildQuery(directory),
+        path: { id: sessionID },
+        body: input,
+      })) as ApiResult<Session>;
+      return unwrap(result, JULIA_RUNTIME_COPY.sessionForkFailed);
+    },
+    [client, directory],
+  );
+
+  const status = useCallback(async (): Promise<Record<string, SessionStatusInfo>> => {
+    const result = (await client.session.status({
+      query: buildQuery(directory),
+    })) as ApiResult<Record<string, SessionStatusInfo>>;
+    return unwrap(result, JULIA_RUNTIME_COPY.sessionStatusFailed);
+  }, [client, directory]);
 
   const get = useCallback(
     async (sessionID: string): Promise<Session> => {
@@ -242,13 +337,15 @@ export function useSession(client: OpencodeClient, directory?: string) {
       create,
       get,
       update,
+      fork,
+      status,
       revert,
       unrevert,
       abort,
       remove,
       select,
     }),
-    [create, get, update, revert, unrevert, abort, list, remove, select],
+    [create, fork, get, status, update, revert, unrevert, abort, list, remove, select],
   );
 }
 
@@ -496,20 +593,33 @@ export function usePermission(client: OpencodeClient, directory?: string) {
   );
 }
 
-export function useSSE(client: OpencodeClient, directory?: string) {
+export function useSSE(client: OpencodeClient, directory: string | undefined, baseUrl: string, useApiFetch: boolean) {
   const connect = useCallback(
     async ({ onEvent, onError, signal }: OpenCodeSseInput): Promise<void> => {
       while (!signal?.aborted) {
         try {
-          const events = await client.event.subscribe({
-            query: buildQuery(directory),
-            signal,
-          });
-          for await (const event of events.stream) {
-            if (signal?.aborted) {
-              return;
+          if (useApiFetch) {
+            const response = await fetchApi(
+              new Request(buildRuntimeUrl(baseUrl, "/event", directory), {
+                headers: { Accept: "text/event-stream" },
+                signal,
+              }),
+            );
+            if (!response.ok) {
+              throw new Error(`SSE failed: ${response.status} ${response.statusText}`);
             }
-            onEvent(event as Event);
+            await consumeEventStream(response, onEvent, signal);
+          } else {
+            const events = await client.event.subscribe({
+              query: buildQuery(directory),
+              signal,
+            });
+            for await (const event of events.stream) {
+              if (signal?.aborted) {
+                return;
+              }
+              onEvent(event as Event);
+            }
           }
         } catch (cause) {
           if (signal?.aborted) {
@@ -520,7 +630,7 @@ export function useSSE(client: OpencodeClient, directory?: string) {
         }
       }
     },
-    [client, directory],
+    [baseUrl, client, directory, useApiFetch],
   );
 
   return useMemo(
@@ -533,23 +643,26 @@ export function useSSE(client: OpencodeClient, directory?: string) {
 
 export function useOpenCode(options: UseOpenCodeOptions = {}) {
   const { baseUrl, directory } = options;
-  const client = useMemo(() => createClient({ baseUrl, directory }), [baseUrl, directory]);
+  const resolvedBaseUrl = resolveBaseUrl(baseUrl);
+  const usesBackendProxy = isBackendProxyBaseUrl(resolvedBaseUrl);
+  const sdkDirectory = usesBackendProxy ? undefined : directory;
+  const client = useMemo(() => createClient({ baseUrl: resolvedBaseUrl, directory: sdkDirectory }), [resolvedBaseUrl, sdkDirectory]);
 
-  const session = useSession(client, directory);
-  const messages = useMessages(client, directory);
-  const sendMessage = useSendMessage(client, directory);
-  const agents = useAgents(client, directory);
-  const models = useModels(client, directory);
-  const config = useConfig(client, directory);
-  const tools = useTools(client, directory);
-  const files = useFiles(client, directory);
-  const permission = usePermission(client, directory);
-  const sse = useSSE(client, directory);
+  const session = useSession(client, sdkDirectory);
+  const messages = useMessages(client, sdkDirectory);
+  const sendMessage = useSendMessage(client, sdkDirectory);
+  const agents = useAgents(client, sdkDirectory);
+  const models = useModels(client, sdkDirectory);
+  const config = useConfig(client, sdkDirectory);
+  const tools = useTools(client, sdkDirectory);
+  const files = useFiles(client, sdkDirectory);
+  const permission = usePermission(client, sdkDirectory);
+  const sse = useSSE(client, sdkDirectory, resolvedBaseUrl, usesBackendProxy);
 
   return useMemo(
     () => ({
-      baseUrl: resolveBaseUrl(baseUrl),
-      directory: resolveDirectory(directory),
+      baseUrl: resolvedBaseUrl,
+      directory: resolveDirectory(sdkDirectory),
       client,
       session,
       messages,
@@ -564,16 +677,16 @@ export function useOpenCode(options: UseOpenCodeOptions = {}) {
     }),
     [
       agents,
-      baseUrl,
+      resolvedBaseUrl,
       client,
       config,
-      directory,
       files,
       messages,
       models,
       permission,
       sendMessage,
       session,
+      sdkDirectory,
       sse,
       tools,
     ],

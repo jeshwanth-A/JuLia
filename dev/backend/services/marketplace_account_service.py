@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from fnmatch import fnmatch
 import hashlib
+import os
 from pathlib import Path
 from typing import Any, Dict
 
@@ -13,6 +14,7 @@ from dev.backend.runtime import get_runtime
 from dev.backend.services import auth_service as auth_state
 from dev.backend.services.persistence_service import PersistenceService
 from system.kernel.paths import USER_STATE_ROOT, ensure_canonical_roots
+from system.kernel.scope_tokens import normalize_project_scope_token
 from system.storage.context_store import ContextStore
 from tools.runtime.tool_manager import ToolManager
 
@@ -35,12 +37,13 @@ def _parse_datetime(value: Any) -> datetime | None:
 
 
 def _normalize_project_id(project_id: Any) -> str | None:
-    token = str(project_id or "").strip()
-    return token or None
+    return normalize_project_scope_token(project_id)
 
 
 DEFAULT_SPACE_STATE_KEY = "workspace_role"
 DEFAULT_SPACE_STATE_VALUE = "default_space"
+DEV_BYPASS_USER_IDS = {"dev-local-user", "buyer-local-user"}
+DEFAULT_DEV_MAX_ACTIVE_PROJECTS = 50
 
 
 def _project_state(project: Dict[str, Any] | None) -> Dict[str, Any]:
@@ -63,6 +66,20 @@ def _filesystem_token(value: str) -> str:
         return "anonymous"
     digest = hashlib.sha256(token.encode("utf-8")).hexdigest()
     return digest[:24]
+
+
+def _dev_project_limit_override(user_id: str) -> int | None:
+    if auth_state.is_production_mode():
+        return None
+    if str(user_id or "").strip() not in DEV_BYPASS_USER_IDS:
+        return None
+    raw = str(os.getenv("JULIA_DEV_MAX_ACTIVE_PROJECTS", "")).strip()
+    if raw:
+        try:
+            return max(1, int(raw))
+        except ValueError:
+            return DEFAULT_DEV_MAX_ACTIVE_PROJECTS
+    return DEFAULT_DEV_MAX_ACTIVE_PROJECTS
 
 
 @dataclass(frozen=True)
@@ -204,6 +221,10 @@ class MarketplaceAccountService:
                 if value is None:
                     continue
                 policy[key] = value
+        dev_project_limit = _dev_project_limit_override(user_id)
+        if dev_project_limit is not None:
+            current_limit = int(policy.get("max_active_projects", 3) or 3)
+            policy["max_active_projects"] = max(current_limit, dev_project_limit)
         return policy
 
     def _effective_upload_policy(

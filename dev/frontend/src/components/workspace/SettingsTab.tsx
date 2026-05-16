@@ -6,9 +6,7 @@ import { ConfirmDialog } from "@/components/common/ConfirmDialog";
 import { toast } from "@/lib/toast";
 import {
   getSettings,
-  getSettingsSchema,
   updateSettings,
-  type PluginSettingsSchemaGroup,
   type SettingsPayload,
 } from "@/lib/api";
 import {
@@ -32,9 +30,13 @@ import {
   TaskRoutingSection,
 } from "@/components/workspace/settings/SettingsPanels";
 import {
+  closeProviderAuthorizationWindow,
+  openProviderAuthorizationUrl,
+  preopenProviderAuthorizationWindow,
+} from "@/components/workspace/settings/providerAuthorizationWindow";
+import {
   extractAuthorizationCode,
   getAtPath,
-  getSchemaChoices,
   mergePatch,
   normalizeTaskRoutingHeadings,
   publishSettingsChanged,
@@ -52,55 +54,133 @@ import type {
 
 const SAVE_DEBOUNCE_MS = 500;
 const PERMISSION_OPTIONS: PermissionState[] = ["allow", "ask", "deny"];
-const CURATED_PERMISSION_TOOL_IDS = [
-  "read_file",
-  "list_files",
-  "read_url",
-  "install_package",
-  "install_store_package",
-  "delete_file",
-  "generate_model",
-  "export_model",
-  "generate_image",
-  "capture_viewport",
-  "create_vision",
-  "promote_to_vision",
-  "delete_vision",
-  "list_agents",
-  "disable_agent",
-  "delete_agent",
+const PERMISSION_POLICY_GROUPS = [
+  {
+    id: "workspace-read",
+    label: "Read workspace context",
+    description: "Inspect project files, saved items, views, and search results before answering.",
+    toolIds: ["read_file", "list_files", "read", "get_item", "list_items", "search_items", "summarize_items"],
+  },
+  {
+    id: "workspace-write",
+    label: "Change workspace records",
+    description: "Create, edit, move, promote, or delete files, items, visions, and saved views.",
+    toolIds: [
+      "write_file",
+      "create_item",
+      "update_item",
+      "delete_file",
+      "delete_item",
+      "create_saved_view",
+      "update_saved_view",
+      "delete_saved_view",
+      "transfer_file",
+      "promote_item",
+    ],
+  },
+  {
+    id: "web-access",
+    label: "Use web and URLs",
+    description: "Search the web, read external URLs, or fetch outside references into the workspace.",
+    toolIds: ["web_search", "read_url", "fetch_reference"],
+  },
+  {
+    id: "code-execution",
+    label: "Run code or tests",
+    description: "Execute scripts, custom tests, or command-like tools that can spend time or touch the workspace.",
+    toolIds: ["run_script", "run_custom_test", "generate_test_code", "shell_command", "bash", "execute_command"],
+  },
+  {
+    id: "packages-tools",
+    label: "Install packages and tools",
+    description: "Install marketplace packages, register new tools, update tools, or disable installed capabilities.",
+    toolIds: [
+      "install_package",
+      "install_store_package",
+      "register_tool",
+      "register_vision_tool",
+      "update_tool",
+      "delete_tool",
+      "enable_plugin",
+      "disable_plugin",
+      "uninstall_plugin",
+    ],
+  },
+  {
+    id: "visual-model-work",
+    label: "Create visuals and models",
+    description: "Generate images, capture the viewport, create visions, or export model artifacts.",
+    toolIds: [
+      "generate_image",
+      "create_vision",
+      "capture_viewport",
+      "promote_to_vision",
+      "update_vision",
+      "update_vision_metadata",
+      "delete_vision",
+      "generate_model",
+      "export_model",
+      "set_parameter",
+    ],
+  },
+  {
+    id: "agent-runtime",
+    label: "Manage agents and settings",
+    description: "Spawn, disable, or delete agents and change runtime settings.",
+    toolIds: ["spawn_agent", "disable_agent", "delete_agent", "update_setting"],
+  },
 ] as const;
-const TOOL_LABELS: Record<string, string> = {
-  read_file: "Read file",
-  list_files: "List files",
-  read_url: "Read URL",
-  install_package: "Install package",
-  install_store_package: "Install store package",
-  delete_file: "Delete file",
-  generate_model: "Generate model",
-  export_model: "Export model",
-  generate_image: "Generate image",
-  capture_viewport: "Capture viewport",
-  create_vision: "Create vision",
-  promote_to_vision: "Promote to vision",
-  delete_vision: "Delete vision",
-  list_agents: "List agents",
-  disable_agent: "Disable agent",
-  delete_agent: "Delete agent",
-};
 
-function formatToolLabel(toolId: string): string {
-  return (
-    TOOL_LABELS[toolId] ??
-    toolId
-      .split("_")
-      .filter(Boolean)
-      .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
-      .join(" ")
-  );
+function providerIdFromModelToken(modelToken: string | undefined): string {
+  const cleaned = String(modelToken ?? "").trim();
+  const separatorIndex = cleaned.indexOf("/");
+  return separatorIndex > 0 ? cleaned.slice(0, separatorIndex) : "";
 }
 
-export function SettingsTab() {
+function selectPreferredOpenCodeProviderId(
+  providers: OpenCodeProviderDirectoryItem[],
+  connectedProviderIds: readonly string[],
+  currentModelToken: string | undefined,
+): string {
+  if (providers.length === 0) {
+    return "";
+  }
+
+  const providerIds = new Set(providers.map((provider) => provider.id));
+  const activeModelProviderId = providerIdFromModelToken(currentModelToken);
+  if (activeModelProviderId && providerIds.has(activeModelProviderId)) {
+    return activeModelProviderId;
+  }
+
+  const connectedProviderId = connectedProviderIds.find((providerId) => providerIds.has(providerId));
+  return connectedProviderId ?? providers[0].id;
+}
+
+type SettingsTabSurface =
+  | "full"
+  | "forge"
+  | "models"
+  | "options"
+  | "personalization"
+  | "compaction"
+  | "compactionToggle"
+  | "composerToggles";
+
+interface SettingsTabProps {
+  surface?: SettingsTabSurface;
+}
+
+export function SettingsTab({ surface = "full" }: SettingsTabProps = {}) {
+  const showPersonalization = surface === "full" || surface === "options" || surface === "personalization";
+  const showCompaction =
+    surface === "full" ||
+    surface === "options" ||
+    surface === "compaction" ||
+    surface === "compactionToggle" ||
+    surface === "composerToggles";
+  const showProviders = surface === "full" || surface === "models";
+  const showWorkspaceSettings = surface === "full" || surface === "forge";
+
   const {
     state: openCodeState,
     refreshRuntimeConnection,
@@ -115,7 +195,6 @@ export function SettingsTab() {
   } = useOpenCodeContext();
 
   const [settings, setSettings] = useState<SettingsPayload | null>(null);
-  const [schemaGroups, setSchemaGroups] = useState<PluginSettingsSchemaGroup[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [saveState, setSaveState] = useState<SaveState>("idle");
@@ -133,6 +212,7 @@ export function SettingsTab() {
   const [openCodeOauthDialog, setOpenCodeOauthDialog] = useState<OpenCodeOAuthDialogState | null>(null);
   const [openCodeOauthCode, setOpenCodeOauthCode] = useState("");
   const [openCodeOauthError, setOpenCodeOauthError] = useState<string | null>(null);
+  const [pendingDisconnectProvider, setPendingDisconnectProvider] = useState<OpenCodeProviderDirectoryItem | null>(null);
   const [pendingDeleteProvider, setPendingDeleteProvider] = useState<OpenCodeProviderDirectoryItem | null>(null);
 
   const [newMcpName, setNewMcpName] = useState("");
@@ -143,32 +223,6 @@ export function SettingsTab() {
   const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const saveStateTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pendingPatchRef = useRef<Record<string, unknown>>({});
-
-  const permissionToolIds = useMemo(() => {
-    const available = new Set<string>();
-    for (const item of getSchemaChoices(schemaGroups, "base-tools", "enabled_tools")) {
-      if (item !== "all") {
-        available.add(item);
-      }
-    }
-
-    const ids = new Set<string>();
-    for (const toolId of CURATED_PERMISSION_TOOL_IDS) {
-      if (available.has(toolId)) {
-        ids.add(toolId);
-      }
-    }
-
-    const permissions = getAtPath(settings, "plugin.tools.permissions");
-    if (isRecord(permissions)) {
-      for (const key of Object.keys(permissions)) {
-        if (key !== "*") {
-          ids.add(key);
-        }
-      }
-    }
-    return Array.from(ids).sort((a, b) => formatToolLabel(a).localeCompare(formatToolLabel(b)));
-  }, [schemaGroups, settings]);
 
   const mcpEntries = useMemo(
     () => toMcpServerEntries(getAtPath(settings, "plugin.tools.mcp_servers")),
@@ -197,6 +251,14 @@ export function SettingsTab() {
   const openCodeOauthDisplayCode = useMemo(
     () => (openCodeOauthDialog?.mode === "auto" ? extractAuthorizationCode(openCodeOauthDialog.instructions) : ""),
     [openCodeOauthDialog],
+  );
+  const preferredOpenCodeProviderID = useMemo(
+    () => selectPreferredOpenCodeProviderId(
+      forgeCompatibleOpenCodeProviders,
+      openCodeConnectedIDs,
+      openCodeState.currentModel,
+    ),
+    [forgeCompatibleOpenCodeProviders, openCodeConnectedIDs, openCodeState.currentModel],
   );
 
   const allProviderStatuses = useMemo(
@@ -269,6 +331,17 @@ export function SettingsTab() {
     [applyPatch],
   );
 
+  const updatePermissionPolicy = useCallback(
+    (toolIds: readonly string[], permission: PermissionState) => {
+      const permissionsPatch: Record<string, PermissionState> = {};
+      for (const toolId of toolIds) {
+        permissionsPatch[toolId] = permission;
+      }
+      applyPatch({ plugin: { tools: { permissions: permissionsPatch } } });
+    },
+    [applyPatch],
+  );
+
   const permissionFor = useCallback(
     (toolId: string): PermissionState => {
       const exact = getAtPath(settings, `plugin.tools.permissions.${toolId}`);
@@ -278,6 +351,29 @@ export function SettingsTab() {
       return resolvePermission(getAtPath(settings, "plugin.tools.permissions.*"));
     },
     [settings],
+  );
+
+  const permissionPolicyModeFor = useCallback(
+    (toolIds: readonly string[]): PermissionState | "mixed" => {
+      const modes = new Set<PermissionState>();
+      for (const toolId of toolIds) {
+        modes.add(permissionFor(toolId));
+      }
+      if (modes.size === 1) {
+        return Array.from(modes)[0] ?? "ask";
+      }
+      return "mixed";
+    },
+    [permissionFor],
+  );
+
+  const permissionPolicies = useMemo(
+    () =>
+      PERMISSION_POLICY_GROUPS.map((group) => ({
+        ...group,
+        mode: permissionPolicyModeFor(group.toolIds),
+      })),
+    [permissionPolicyModeFor],
   );
 
   const addMcpServer = useCallback(() => {
@@ -340,7 +436,7 @@ export function SettingsTab() {
     }
     updateRoutingHeadings([
       ...routingHeadings,
-      { name: nextName, default_model: fallbackModel },
+      { name: nextName, default_model: fallbackModel, guidance: "" },
     ]);
   }, [routingHeadings, settings, updateRoutingHeadings]);
 
@@ -351,6 +447,7 @@ export function SettingsTab() {
           ? {
               name: String(patch.name ?? item.name).trim(),
               default_model: String(patch.default_model ?? item.default_model).trim(),
+              guidance: String(patch.guidance ?? item.guidance ?? "").trim(),
             }
           : item,
       ),
@@ -369,10 +466,10 @@ export function SettingsTab() {
       return;
     }
     if (!forgeCompatibleOpenCodeProviders.some((provider) => provider.id === selectedOpenCodeProviderID)) {
-      setSelectedOpenCodeProviderID(forgeCompatibleOpenCodeProviders[0].id);
+      setSelectedOpenCodeProviderID(preferredOpenCodeProviderID);
       setSelectedOpenCodeMethodIndex(0);
     }
-  }, [forgeCompatibleOpenCodeProviders, selectedOpenCodeProviderID]);
+  }, [forgeCompatibleOpenCodeProviders, preferredOpenCodeProviderID, selectedOpenCodeProviderID]);
 
   const refreshOpenCodeProviders = useCallback(async () => {
     setOpenCodeLoading(true);
@@ -398,7 +495,13 @@ export function SettingsTab() {
       setOpenCodeAuthMethods(methods ?? {});
       const compatibleProviders = filterJuLiaCompatibleProviders(directory.all ?? []);
       if (!selectedOpenCodeProviderID && compatibleProviders.length > 0) {
-        setSelectedOpenCodeProviderID(compatibleProviders[0].id);
+        setSelectedOpenCodeProviderID(
+          selectPreferredOpenCodeProviderId(
+            compatibleProviders,
+            directory.connected ?? [],
+            openCodeState.currentModel,
+          ),
+        );
       }
     } catch (cause) {
       setOpenCodeError(getErrorMessage(cause, JULIA_RUNTIME_COPY.providerSettingsLoadFailed));
@@ -409,6 +512,7 @@ export function SettingsTab() {
     listAvailableProviders,
     listProviderAuthMethods,
     openCodeState.connected,
+    openCodeState.currentModel,
     refreshRuntimeConnection,
     selectedOpenCodeProviderID,
   ]);
@@ -470,6 +574,7 @@ export function SettingsTab() {
     setOpenCodeBusyProviderID(providerID);
     setOpenCodeError(null);
     setOpenCodeOauthError(null);
+    const authWindow = preopenProviderAuthorizationWindow();
     try {
       const authorization = await authorizeProviderOAuth(providerID, selectedOpenCodeMethodIndex);
       const dialog: OpenCodeOAuthDialogState = {
@@ -484,12 +589,15 @@ export function SettingsTab() {
       setOpenCodeOauthDialog(dialog);
       setOpenCodeOauthCode("");
       if (dialog.url) {
-        window.open(dialog.url, "_blank", "noopener,noreferrer");
+        openProviderAuthorizationUrl(dialog.url, authWindow);
+      } else {
+        closeProviderAuthorizationWindow(authWindow);
       }
       if (dialog.mode === "auto") {
         await completeOpenCodeOauth(dialog);
       }
     } catch (cause) {
+      closeProviderAuthorizationWindow(authWindow);
       const message = getErrorMessage(cause, `Failed to start ${providerName} sign-in.`);
       setOpenCodeOauthError(message);
       toast.error(message);
@@ -518,6 +626,7 @@ export function SettingsTab() {
       try {
         await disconnectProvider(id);
         await refreshOpenCodeProviders();
+        setPendingDisconnectProvider(null);
         toast.success(`Disconnected ${forgeCompatibleOpenCodeProviders.find((p) => p.id === id)?.name ?? id}.`);
       } catch (cause) {
         setOpenCodeError(getErrorMessage(cause, `Failed to disconnect ${id}.`));
@@ -576,14 +685,10 @@ export function SettingsTab() {
       setIsLoading(true);
       setError(null);
       try {
-        const [schemaResponse, payload] = await Promise.all([
-          getSettingsSchema(controller.signal),
-          getSettings(controller.signal),
-        ]);
+        const payload = await getSettings(controller.signal);
         if (cancelled || controller.signal.aborted) {
           return;
         }
-        setSchemaGroups(schemaResponse.schema ?? []);
         setSettings(payload);
         publishSettingsChanged(payload);
         setSaveState("idle");
@@ -616,8 +721,11 @@ export function SettingsTab() {
   );
 
   useEffect(() => {
+    if (!showProviders) {
+      return;
+    }
     void refreshOpenCodeProviders();
-  }, [refreshOpenCodeProviders]);
+  }, [refreshOpenCodeProviders, showProviders]);
 
   if (isLoading) {
     return (
@@ -632,109 +740,146 @@ export function SettingsTab() {
 
   return (
     <div className="route-stack">
-      <AgentPersonalizationPanel />
+      {error ? <p className="route-error">{error}</p> : null}
 
-      <CompactionSettingsSection
-        settings={currentSettings}
-        onUpdateValue={updateValue}
-      />
+      {showPersonalization ? (
+        <AgentPersonalizationPanel
+          compact={surface === "personalization"}
+          settings={currentSettings}
+          onUpdateSetting={updateValue}
+        />
+      ) : null}
 
-      <OpenCodeProviderSettingsSection
-        runtimeConnected={openCodeState.connected}
-        saveState={saveState}
-        error={error}
-        providerError={openCodeError}
-        providers={forgeCompatibleOpenCodeProviders}
-        selectedProviderId={selectedOpenCodeProviderID}
-        selectedMethods={selectedOpenCodeMethods}
-        selectedMethodIndex={selectedOpenCodeMethodIndex}
-        selectedMethod={selectedOpenCodeMethod}
-        apiKey={openCodeApiKey}
-        busyProviderId={openCodeBusyProviderID}
-        oauthCompleting={openCodeOauthCompleting}
-        loading={openCodeLoading}
-        allProviderStatuses={allProviderStatuses}
-        onRefresh={() => {
-          void refreshOpenCodeProviders();
-        }}
-        onSelectProvider={(providerId) => {
-          setSelectedOpenCodeProviderID(providerId);
-          setSelectedOpenCodeMethodIndex(0);
-          setOpenCodeError(null);
-          closeOpenCodeOauthDialog();
-        }}
-        onSelectMethod={(methodIndex) => {
-          setSelectedOpenCodeMethodIndex(Number.isFinite(methodIndex) ? methodIndex : 0);
-          setOpenCodeError(null);
-          closeOpenCodeOauthDialog();
-        }}
-        onChangeApiKey={(value) => {
-          setOpenCodeApiKey(value);
-          setOpenCodeError(null);
-        }}
-        onConnect={() => {
-          void connectSelectedOpenCodeProvider();
-        }}
-        onDisconnect={(providerId) => {
-          void disconnectOpenCodeProvider(providerId);
-        }}
-        onReconnect={(providerId) => {
-          const provider = forgeCompatibleOpenCodeProviders.find((item) => item.id === providerId);
-          if (provider?.disconnected) {
-            void reconnectOpenCodeProvider(providerId);
-            return;
-          }
-          setSelectedOpenCodeProviderID(providerId);
-          setSelectedOpenCodeMethodIndex(0);
-          setOpenCodeError(null);
-          closeOpenCodeOauthDialog();
-          requestAnimationFrame(() => {
-            const apiKeyInput = document.querySelector<HTMLInputElement>(
-              'input[type="password"][placeholder*="sk-"]'
+      {showCompaction ? (
+        <CompactionSettingsSection
+          compact={surface === "compactionToggle" || surface === "composerToggles"}
+          settings={currentSettings}
+          onUpdateValue={updateValue}
+        />
+      ) : null}
+
+      {showProviders ? (
+        <OpenCodeProviderSettingsSection
+          runtimeConnected={openCodeState.connected}
+          saveState={saveState}
+          error={error}
+          providerError={openCodeError}
+          providers={forgeCompatibleOpenCodeProviders}
+          selectedProviderId={selectedOpenCodeProviderID}
+          selectedMethods={selectedOpenCodeMethods}
+          selectedMethodIndex={selectedOpenCodeMethodIndex}
+          selectedMethod={selectedOpenCodeMethod}
+          apiKey={openCodeApiKey}
+          busyProviderId={openCodeBusyProviderID}
+          oauthCompleting={openCodeOauthCompleting}
+          loading={openCodeLoading}
+          allProviderStatuses={allProviderStatuses}
+          onRefresh={() => {
+            void refreshOpenCodeProviders();
+          }}
+          onSelectProvider={(providerId) => {
+            setSelectedOpenCodeProviderID(providerId);
+            setSelectedOpenCodeMethodIndex(0);
+            setOpenCodeError(null);
+            closeOpenCodeOauthDialog();
+          }}
+          onSelectMethod={(methodIndex) => {
+            setSelectedOpenCodeMethodIndex(Number.isFinite(methodIndex) ? methodIndex : 0);
+            setOpenCodeError(null);
+            closeOpenCodeOauthDialog();
+          }}
+          onChangeApiKey={(value) => {
+            setOpenCodeApiKey(value);
+            setOpenCodeError(null);
+          }}
+          onConnect={() => {
+            void connectSelectedOpenCodeProvider();
+          }}
+          onDisconnect={(providerId) => {
+            setPendingDisconnectProvider(
+              forgeCompatibleOpenCodeProviders.find((provider) => provider.id === providerId) ?? null,
             );
-            if (apiKeyInput) {
-              apiKeyInput.scrollIntoView({ behavior: "smooth", block: "center" });
-              apiKeyInput.focus();
+          }}
+          onReconnect={(providerId) => {
+            const provider = forgeCompatibleOpenCodeProviders.find((item) => item.id === providerId);
+            if (provider?.disconnected) {
+              void reconnectOpenCodeProvider(providerId);
+              return;
             }
-          });
+            setSelectedOpenCodeProviderID(providerId);
+            setSelectedOpenCodeMethodIndex(0);
+            setOpenCodeError(null);
+            closeOpenCodeOauthDialog();
+            requestAnimationFrame(() => {
+              const apiKeyInput = document.querySelector<HTMLInputElement>(
+                'input[type="password"][placeholder*="sk-"]'
+              );
+              if (apiKeyInput) {
+                apiKeyInput.scrollIntoView({ behavior: "smooth", block: "center" });
+                apiKeyInput.focus();
+              }
+            });
+          }}
+          onRequestDelete={setPendingDeleteProvider}
+        />
+      ) : null}
+
+      {showWorkspaceSettings ? (
+        <PermissionsSettingsSection
+          defaultPermission={defaultPermission}
+          permissionPolicies={permissionPolicies}
+          permissionOptions={PERMISSION_OPTIONS}
+          onChangeDefaultPermission={(permission) => updateValue("plugin.tools.permissions.*", permission)}
+          onChangePermissionPolicy={updatePermissionPolicy}
+        />
+      ) : null}
+
+      {showWorkspaceSettings ? (
+        <McpServersSection
+          entries={mcpEntries}
+          newName={newMcpName}
+          newType={newMcpType}
+          newCommand={newMcpCommand}
+          newUrl={newMcpUrl}
+          onSetNewName={setNewMcpName}
+          onSetNewType={setNewMcpType}
+          onSetNewCommand={setNewMcpCommand}
+          onSetNewUrl={setNewMcpUrl}
+          onToggleEnabled={(name, enabled) => updateValue(`plugin.tools.mcp_servers.${name}.enabled`, enabled)}
+          onRemove={removeMcpServer}
+          onAdd={addMcpServer}
+        />
+      ) : null}
+
+      {showWorkspaceSettings ? (
+        <TaskRoutingSection
+          headings={routingHeadings}
+          modelOptions={(openCodeState.supportedModels ?? []).map((m) => `${m.providerID}/${m.id}`)}
+          onAdd={addRoutingHeading}
+          onPatch={patchRoutingHeading}
+          onRemove={removeRoutingHeading}
+        />
+      ) : null}
+
+      {showProviders ? (
+        <ConfirmDialog
+        cancelLabel="Keep connected"
+        confirmLabel="Disconnect provider"
+        description={`Disconnect ${pendingDisconnectProvider?.name ?? "this provider"} from active use while keeping its saved connection available for reconnect.`}
+        isPending={Boolean(pendingDisconnectProvider && openCodeBusyProviderID === pendingDisconnectProvider.id)}
+        onCancel={() => setPendingDisconnectProvider(null)}
+        onConfirm={() => {
+          if (pendingDisconnectProvider) {
+            void disconnectOpenCodeProvider(pendingDisconnectProvider.id);
+          }
         }}
-        onRequestDelete={setPendingDeleteProvider}
+        open={pendingDisconnectProvider !== null}
+        title="Disconnect provider?"
+        tone="danger"
       />
-
-      <PermissionsSettingsSection
-        defaultPermission={defaultPermission}
-        permissionOptions={PERMISSION_OPTIONS}
-        permissionToolIds={permissionToolIds}
-        permissionFor={permissionFor}
-        formatToolLabel={formatToolLabel}
-        onChangeDefaultPermission={(permission) => updateValue("plugin.tools.permissions.*", permission)}
-        onChangePermission={(toolId, permission) => updateValue(`plugin.tools.permissions.${toolId}`, permission)}
-      />
-
-      <McpServersSection
-        entries={mcpEntries}
-        newName={newMcpName}
-        newType={newMcpType}
-        newCommand={newMcpCommand}
-        newUrl={newMcpUrl}
-        onSetNewName={setNewMcpName}
-        onSetNewType={setNewMcpType}
-        onSetNewCommand={setNewMcpCommand}
-        onSetNewUrl={setNewMcpUrl}
-        onToggleEnabled={(name, enabled) => updateValue(`plugin.tools.mcp_servers.${name}.enabled`, enabled)}
-        onRemove={removeMcpServer}
-        onAdd={addMcpServer}
-      />
-
-      <TaskRoutingSection
-        headings={routingHeadings}
-        modelOptions={(openCodeState.supportedModels ?? []).map((m) => `${m.providerID}/${m.id}`)}
-        onAdd={addRoutingHeading}
-        onPatch={patchRoutingHeading}
-        onRemove={removeRoutingHeading}
-      />
-
-      <ConfirmDialog
+      ) : null}
+      {showProviders ? (
+        <ConfirmDialog
         cancelLabel="Keep connection"
         confirmLabel="Delete connection"
         description={`Delete the saved ${pendingDeleteProvider?.name ?? "provider"} connection from Forge. You can connect it again later with a new key.`}
@@ -749,7 +894,9 @@ export function SettingsTab() {
         title="Delete saved provider connection?"
         tone="danger"
       />
-      <OpenCodeOAuthDialog
+      ) : null}
+      {showProviders ? (
+        <OpenCodeOAuthDialog
         dialog={openCodeOauthDialog}
         displayCode={openCodeOauthDisplayCode}
         code={openCodeOauthCode}
@@ -764,6 +911,7 @@ export function SettingsTab() {
           void completeOpenCodeOauth(dialog, code);
         }}
       />
+      ) : null}
     </div>
   );
 }

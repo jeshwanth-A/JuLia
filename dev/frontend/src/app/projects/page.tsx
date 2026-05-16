@@ -7,5 +7,5 @@ export default async function ProjectsPage({
 }) {
   const params = await searchParams;
   const suffix = params.new === "1" ? "&new=1" : "";
-  redirect(`/workspace?panel=project-hub${suffix}`);
+  redirect(`/workspace?panel=projects${suffix}`);
 }

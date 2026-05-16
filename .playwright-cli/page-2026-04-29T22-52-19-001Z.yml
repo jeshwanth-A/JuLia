@@ -1,0 +1,50 @@
+- generic [ref=e1]:
+  - navigation "Skip links":
+    - link "Skip to main content" [ref=e2] [cursor=pointer]:
+      - /url: "#main-content"
+    - link "Skip to chat" [ref=e3] [cursor=pointer]:
+      - /url: "#workspace-chat"
+  - generic [ref=e9]:
+    - tablist "Workspace panels" [ref=e10]:
+      - tab "Workspace" [ref=e11] [cursor=pointer]:
+        - img [ref=e12]
+      - tab "Chat" [selected] [ref=e14] [cursor=pointer]:
+        - img [ref=e15]
+      - tab "Context" [ref=e17] [cursor=pointer]:
+        - img [ref=e18]
+    - region "chat panel" [ref=e292]:
+      - generic [ref=e294]:
+        - status [ref=e296]:
+          - paragraph [ref=e297]: Workspace ready
+          - heading "No response in this project yet" [level=2] [ref=e298]
+          - paragraph [ref=e299]: Send the first request to start a session. Forge will keep the response, files, and follow-ups tied to this project.
+          - generic "What this project keeps" [ref=e300]:
+            - generic [ref=e301]: Project session
+            - generic [ref=e302]: Files
+            - generic [ref=e303]: Follow-ups
+        - generic [ref=e306]:
+          - generic [ref=e308]:
+            - button [ref=e310] [cursor=pointer]: Build
+            - generic [ref=e311]:
+              - generic [ref=e312]: Model
+              - generic "workspace-query-input-model" [ref=e313]:
+                - button "workspace-query-input-model" [ref=e314] [cursor=pointer]:
+                  - generic [ref=e315]: gpt-5 · OpenAI · Tools (default)
+                  - img [ref=e317]
+            - generic "workspace-query-input-thinking-level" [ref=e320]:
+              - button "workspace-query-input-thinking-level" [ref=e321] [cursor=pointer]:
+                - generic [ref=e322]: medium (default)
+                - img [ref=e324]
+          - generic [ref=e326]:
+            - generic [ref=e327]:
+              - button "Attach file" [ref=e328] [cursor=pointer]:
+                - img [ref=e329]
+              - button "Open drawing tool" [ref=e330] [cursor=pointer]:
+                - img [ref=e331]
+            - textbox "Agent query input" [active] [ref=e334]:
+              - /placeholder: "Tab mode - / commands - @ files - # tools"
+            - generic [ref=e335]:
+              - button "Options" [ref=e336] [cursor=pointer]
+              - button "Send query" [disabled] [ref=e337]:
+                - generic [ref=e338]: "->"
+  - alert [ref=e67]

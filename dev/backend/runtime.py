@@ -25,6 +25,7 @@ from agents import (
     ReferenceExternalAdapter,
     ReactAgent,
 )
+from dev.backend.services.memory_service import MemoryService
 from dev.backend.services.personalization_service import PersonalizationService
 from agents.runtime import AdapterRegistry, AgentAttachmentStore
 from system.kernel.builder import UniversalCodeBuilder
@@ -38,6 +39,7 @@ from system.kernel.paths import (
     ensure_canonical_roots,
     migrate_workspace_data_once,
 )
+from system.kernel.scope_tokens import normalize_project_scope_token
 from system.storage.context_store import ContextStore
 from tools.runtime.tool_manager import ToolManager, _FallbackBuilder
 from views import ViewManager
@@ -211,7 +213,7 @@ class APIRuntime:
     ):
         ensure_canonical_roots()
         self.user_id = _normalize_scope_token(user_id)
-        self.project_id = _normalize_scope_token(project_id)
+        self.project_id = normalize_project_scope_token(project_id)
         self.migration_summary = migrate_workspace_data_once()
         self.project_root = PROJECT_ROOT
         self.settings_path = _resolve_settings_path(self.user_id)
@@ -243,6 +245,7 @@ class APIRuntime:
             )
         self.tool_manager.set_builder(self.model_builders[self.active_model_id])
         self.personalization_service = PersonalizationService()
+        self.memory_service = MemoryService()
 
         self.react_agent = ReactAgent(
             config=AgentConfig(),
@@ -294,6 +297,7 @@ class APIRuntime:
             tool_manager=self.tool_manager,
             tool_executor=self.tool_manager.execute,
             personalization_resolver=self.personalization_service.get_turn_injection_payload,
+            memory_context_resolver=self.memory_service.resolve,
         )
         try:
             active_management_agent = self.agent_manager.get_active_agent()
@@ -321,6 +325,7 @@ class APIRuntime:
             tool_manager=self.tool_manager,
             tool_executor=self.tool_manager.execute,
             personalization_resolver=self.personalization_service.get_turn_injection_payload,
+            memory_context_resolver=self.memory_service.resolve,
         )
         self.test_results: List[Dict[str, Any]] = []
         self.lock = RLock()
@@ -343,6 +348,7 @@ class APIRuntime:
             view_manager=self.view_manager,
             tool_executor=self.tool_manager.execute,
             personalization_resolver=self.personalization_service.get_turn_injection_payload,
+            memory_context_resolver=self.memory_service.resolve,
         )
         if model_changed:
             self.mark_model_dirty()
@@ -402,7 +408,7 @@ def get_runtime(
 ) -> APIRuntime:
     global _runtime
     normalized_user_id = _normalize_scope_token(user_id)
-    normalized_project_id = _normalize_scope_token(project_id)
+    normalized_project_id = normalize_project_scope_token(project_id)
     with _runtime_lock:
         if normalized_user_id is None and normalized_project_id is None:
             if _runtime is None:

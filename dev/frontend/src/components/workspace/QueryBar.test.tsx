@@ -1,11 +1,23 @@
 import React from "react";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { listRuntimeFiles, listTools } from "@/lib/api";
+import { listRuntimeFiles, listTools, request } from "@/lib/api";
 
 import { QueryBar } from "./QueryBar";
 import { CONTEXT_FILE_DRAG_MIME, encodeContextDragPayload } from "./contextDrag";
+import type { ForgeIrbCanvas, ForgeIrbState } from "@/types/forgeIrb";
+import { QUERY_ATTACH_TOKEN_EVENT } from "./WorkspaceEventContexts";
+import { QUERY_KEYBOARD_SHORTCUT_STORAGE_KEY } from "@/components/workspace/queryBar/queryKeyboardShortcuts";
+import {
+  QUERY_DEFAULT_MODEL_STORAGE_KEY,
+  QUERY_DEFAULT_THINKING_STORAGE_KEY,
+} from "@/components/workspace/queryBar/queryDefaults";
+
+const workspaceStateMock = vi.hoisted(() => ({
+  setContextOpen: vi.fn(),
+  setResourceSubTab: vi.fn(),
+}));
 
 vi.mock("@/hooks/useAgents", () => ({
   useAgents: () => ({
@@ -29,15 +41,83 @@ vi.mock("@/hooks/useAgents", () => ({
 vi.mock("@/lib/api", () => ({
   listRuntimeFiles: vi.fn(),
   listTools: vi.fn(),
+  request: vi.fn(),
+}));
+
+vi.mock("@/components/workspace/ViewsTab", () => ({
+  ViewsTab: ({ showAppearance = true, showView = true }: { showAppearance?: boolean; showView?: boolean }) => (
+    <section>{showView ? "View" : showAppearance ? "Appearance" : "View"}</section>
+  ),
+}));
+
+vi.mock("@/components/workspace/SettingsTab", () => ({
+  SettingsTab: ({ surface }: { surface?: string }) => (
+    <section>
+      {surface === "personalization"
+        ? "Personalization"
+        : surface === "compaction" || surface === "compactionToggle" || surface === "composerToggles"
+          ? (
+            <>
+              <span>Auto summarize old context</span>
+            </>
+          )
+          : "Settings"}
+    </section>
+  ),
+}));
+
+vi.mock("./WorkspaceStateContext", () => ({
+  useWorkspaceState: () => workspaceStateMock,
 }));
 
 const mockedListRuntimeFiles = vi.mocked(listRuntimeFiles);
 const mockedListTools = vi.mocked(listTools);
+const mockedRequest = vi.mocked(request);
+
+const emptyIrbState: ForgeIrbState = {
+  selected_file_refs: [],
+  selected_tool_ids: [],
+  selected_runnable_file_refs: [],
+  selected_program_refs: [],
+  selected_resource_ids: [],
+  selected_model_token: null,
+  choices: {},
+  toggles: {},
+  configuration: {},
+  tool_approvals: {},
+};
+
+function makeIrbCanvas(overrides: Partial<ForgeIrbCanvas> = {}): ForgeIrbCanvas {
+  return {
+    schema: "forge_irb_v2",
+    irb_id: "irb-querybar-test",
+    project_id: "project-1",
+    session_id: "session-1",
+    turn_id: "turn-1",
+    mode: "i_choose",
+    status: "waiting",
+    title: "Turn continuation",
+    summary: "Use quick actions below.",
+    blocks: [],
+    actions: [],
+    state: emptyIrbState,
+    recommended_state: emptyIrbState,
+    resources: [],
+    ...overrides,
+  };
+}
 
 describe("QueryBar", () => {
   beforeEach(() => {
+    window.localStorage.removeItem(QUERY_KEYBOARD_SHORTCUT_STORAGE_KEY);
+    window.localStorage.removeItem(QUERY_DEFAULT_MODEL_STORAGE_KEY);
+    window.localStorage.removeItem(QUERY_DEFAULT_THINKING_STORAGE_KEY);
+    workspaceStateMock.setContextOpen.mockReset();
+    workspaceStateMock.setResourceSubTab.mockReset();
     mockedListRuntimeFiles.mockReset();
     mockedListTools.mockReset();
+    mockedRequest.mockReset();
+    mockedRequest.mockResolvedValue([]);
     mockedListRuntimeFiles.mockResolvedValue({
       count: 1,
       files: [
@@ -79,9 +159,116 @@ describe("QueryBar", () => {
     expect((input as HTMLTextAreaElement).value).toBe("");
   });
 
-  it("cycles between build and plan when tab is pressed", async () => {
+  it("waits for workspace hydration before loading tool suggestions", async () => {
+    const onSubmit = vi.fn();
+    const { rerender } = render(
+      <QueryBar onSubmit={onSubmit} projectId="project-a" workspaceReady={false} />,
+    );
+
+    expect(mockedListTools).not.toHaveBeenCalled();
+
+    rerender(<QueryBar onSubmit={onSubmit} projectId="project-a" workspaceReady={true} />);
+
+    await waitFor(() => {
+      expect(mockedListTools).toHaveBeenCalledWith(
+        { projectId: "project-a" },
+        expect.any(AbortSignal),
+      );
+    });
+  });
+
+  it("does not load unscoped tool suggestions while the active project is unsettled", async () => {
+    const onSubmit = vi.fn();
+    const { rerender } = render(<QueryBar onSubmit={onSubmit} projectId={null} workspaceReady={true} />);
+
+    expect(mockedListTools).not.toHaveBeenCalled();
+
+    rerender(<QueryBar onSubmit={onSubmit} projectId="project-ready" workspaceReady={true} />);
+
+    await waitFor(() => {
+      expect(mockedListTools).toHaveBeenCalledWith(
+        { projectId: "project-ready" },
+        expect.any(AbortSignal),
+      );
+    });
+  });
+
+  it("shows the drawing shortcut in the query composer and triggers it", async () => {
+    const onDraw = vi.fn();
+    render(<QueryBar onDraw={onDraw} onSubmit={vi.fn()} />);
+
+    await waitFor(() => expect(mockedListTools).toHaveBeenCalled());
+
+    fireEvent.click(screen.getByLabelText("Open drawing tool"));
+
+    expect(onDraw).toHaveBeenCalledTimes(1);
+  });
+
+  it("submits draw-event images as real file attachments", async () => {
+    const onSubmit = vi.fn();
+    render(<QueryBar onSubmit={onSubmit} />);
+
+    await waitFor(() => expect(mockedListTools).toHaveBeenCalled());
+
+    const file = new File(["mock-image"], "diagram.png", { type: "image/png" });
+    act(() => {
+      window.dispatchEvent(
+        new CustomEvent(QUERY_ATTACH_TOKEN_EVENT, {
+          detail: {
+            token: "diagram.png",
+            fileName: "diagram.png",
+            file,
+          },
+        }),
+      );
+    });
+
+    expect(await screen.findByText("Attached diagram.png.")).toBeInTheDocument();
+    expect(screen.getByText("@diagram.png")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByLabelText("Send query"));
+
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+    const payload = JSON.parse(String(onSubmit.mock.calls[0]?.[0] ?? "{}")) as {
+      text: string;
+      parts: Array<{ type: string; text?: string; mime?: string; filename?: string; url?: string }>;
+      references: Array<{ trigger: string; kind: string; token: string; label: string }>;
+    };
+    expect(payload.text).toBe("@diagram.png");
+    expect(payload.parts[0]).toEqual({ type: "text", text: "@diagram.png" });
+    expect(payload.parts[1]).toMatchObject({
+      type: "file",
+      mime: "image/png",
+      filename: "diagram.png",
+    });
+    expect(payload.parts[1]?.url).toMatch(/^data:image\/png;base64,/);
+    expect(payload.references).toEqual([
+      { trigger: "@", kind: "file", token: "diagram.png", label: "diagram.png" },
+    ]);
+  });
+
+  it("opens composer options from the query box control", async () => {
+    render(<QueryBar onSubmit={vi.fn()} />);
+
+    await waitFor(() => expect(mockedListTools).toHaveBeenCalled());
+
+    fireEvent.click(screen.getByRole("button", { name: "Options" }));
+    expect(screen.getByRole("dialog", { name: "Options" })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: /Toggles/i })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("tab", { name: /Personalisation/i })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: /Appearance/i })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: /Keyboard Shortcuts/i })).toBeInTheDocument();
+    expect(screen.queryByRole("tab", { name: /^View$/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("tab", { name: /^Compaction$/i })).not.toBeInTheDocument();
+    expect(screen.queryByText("Turn scope")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("tab", { name: /Personalisation/i }));
+    expect(screen.getByText("Personalization")).toBeInTheDocument();
+  });
+
+  it("cycles between build and plan when tab and shift tab are pressed", async () => {
     const onCycleAgent = vi.fn();
-    render(<QueryBar onCycleAgent={onCycleAgent} onSubmit={vi.fn()} />);
+    const onChangeControlPolicy = vi.fn();
+    render(<QueryBar onChangeControlPolicy={onChangeControlPolicy} onCycleAgent={onCycleAgent} onSubmit={vi.fn()} />);
 
     await waitFor(() => expect(mockedListTools).toHaveBeenCalled());
 
@@ -89,35 +276,109 @@ describe("QueryBar", () => {
     fireEvent.keyDown(input, { key: "Tab" });
     fireEvent.keyDown(input, { key: "Tab", shiftKey: true });
 
+    expect(onCycleAgent).toHaveBeenCalledTimes(2);
     expect(onCycleAgent).toHaveBeenNthCalledWith(1, "next");
     expect(onCycleAgent).toHaveBeenNthCalledWith(2, "prev");
+    expect(onChangeControlPolicy).not.toHaveBeenCalled();
   });
 
-  it("keeps the keyboard hint visible while typing a normal query", async () => {
+  it("keeps shortcut guidance inside the input placeholder", async () => {
     render(<QueryBar onSubmit={vi.fn()} />);
 
     await waitFor(() => expect(mockedListTools).toHaveBeenCalled());
 
     const input = screen.getByLabelText("Agent query input");
-    expect(screen.getByRole("note", { name: /Query keyboard helpers/i })).toBeInTheDocument();
+    expect(input).toHaveAttribute("placeholder", "Tab mode - / commands - @ files - # tools");
+    expect(screen.queryByText("Shift+Tab")).not.toBeInTheDocument();
 
     fireEvent.change(input, { target: { value: "build the header" } });
 
-    expect(screen.getByRole("note", { name: /Query keyboard helpers/i })).toBeInTheDocument();
+    expect(input).toHaveValue("build the header");
+    expect(screen.queryByRole("note", { name: /Query keyboard helpers/i })).not.toBeInTheDocument();
   });
 
-  it("replaces the keyboard hint with suggestions when autocomplete opens", async () => {
+  it("uses polished composer icons instead of placeholder glyphs", async () => {
+    render(<QueryBar onDraw={vi.fn()} onSubmit={vi.fn()} />);
+
+    await waitFor(() => expect(mockedListTools).toHaveBeenCalled());
+
+    const attachButton = screen.getByLabelText("Attach file");
+    const drawButton = screen.getByLabelText("Open drawing tool");
+    const sendButton = screen.getByLabelText("Send query");
+
+    expect(attachButton.querySelector("svg.query-action-icon")).toBeInTheDocument();
+    expect(drawButton.querySelector("svg.query-action-icon")).toBeInTheDocument();
+    expect(sendButton.querySelector("svg.query-send-icon")).toBeInTheDocument();
+    expect(sendButton).not.toHaveTextContent("->");
+  });
+
+  it("keeps shortcut guidance in the input contract when autocomplete opens", async () => {
     render(<QueryBar onSubmit={vi.fn()} />);
 
     await waitFor(() => expect(mockedListTools).toHaveBeenCalled());
 
     const input = screen.getByLabelText("Agent query input");
-    expect(screen.getByRole("note", { name: /Query keyboard helpers/i })).toBeInTheDocument();
+    expect(input).toHaveAttribute("placeholder", "Tab mode - / commands - @ files - # tools");
 
     fireEvent.change(input, { target: { value: "/mod", selectionStart: 4 } });
 
-    expect(await screen.findByText("/models")).toBeInTheDocument();
+    expect(await screen.findByText("/model")).toBeInTheDocument();
     expect(screen.queryByRole("note", { name: /Query keyboard helpers/i })).not.toBeInTheDocument();
+  });
+
+  it("shows the full visible slash inventory without hidden legacy aliases", async () => {
+    render(<QueryBar enableOpenCodeAutocomplete={false} onSubmit={vi.fn()} />);
+
+    await waitFor(() => expect(mockedListTools).toHaveBeenCalled());
+
+    const input = screen.getByLabelText("Agent query input");
+    fireEvent.change(input, { target: { value: "/", selectionStart: 1 } });
+
+    expect(await screen.findByText("/thinking")).toBeInTheDocument();
+    expect(screen.getByText("/toggle-thinking")).toBeInTheDocument();
+    expect(screen.getByText("/models")).toBeInTheDocument();
+    expect(screen.getByText("/memory")).toBeInTheDocument();
+    expect(screen.getByText("/mcps")).toBeInTheDocument();
+    expect(screen.queryByText("/provider")).not.toBeInTheDocument();
+    expect(screen.queryByText("/providers")).not.toBeInTheDocument();
+    expect(screen.queryByText("/connect")).not.toBeInTheDocument();
+    expect(screen.queryByText("/agent")).not.toBeInTheDocument();
+    expect(screen.queryByText("/agents")).not.toBeInTheDocument();
+    expect(screen.queryByText("/details")).not.toBeInTheDocument();
+    expect(screen.queryByText("/files")).not.toBeInTheDocument();
+    expect(screen.queryByText("/followup")).not.toBeInTheDocument();
+    expect(screen.queryByText("/governed")).not.toBeInTheDocument();
+    expect(screen.queryByText("/help")).not.toBeInTheDocument();
+    expect(screen.queryByText("/programs")).not.toBeInTheDocument();
+    expect(screen.queryByText("/redo")).not.toBeInTheDocument();
+    expect(screen.getByText("/sessions")).toBeInTheDocument();
+    expect(screen.queryByText("/skills")).not.toBeInTheDocument();
+    expect(screen.queryByText("/store")).not.toBeInTheDocument();
+    expect(screen.queryByText("/themes")).not.toBeInTheDocument();
+    expect(screen.queryByText("/tools")).not.toBeInTheDocument();
+    expect(screen.queryByText("/unshare")).not.toBeInTheDocument();
+    expect(screen.queryByText("/views")).not.toBeInTheDocument();
+  });
+
+  it("filters removed embedded runtime slash commands while keeping thinking commands", async () => {
+    mockedRequest.mockResolvedValueOnce(["init", { name: "review" }, { name: "thinking" }]);
+
+    render(<QueryBar onSubmit={vi.fn()} />);
+
+    await waitFor(() => expect(mockedListTools).toHaveBeenCalled());
+
+    const input = screen.getByLabelText("Agent query input");
+    fireEvent.change(input, { target: { value: "/", selectionStart: 1 } });
+
+    await waitFor(() => expect(mockedRequest).toHaveBeenCalledWith(
+      "/api/runtime/opencode/command",
+      expect.objectContaining({ signal: expect.any(AbortSignal) }),
+    ));
+
+    expect(await screen.findByText("/thinking")).toBeInTheDocument();
+    expect(screen.getByText("/toggle-thinking")).toBeInTheDocument();
+    expect(screen.queryByText("/init")).not.toBeInTheDocument();
+    expect(screen.queryByText("/review")).not.toBeInTheDocument();
   });
 
   it("shows runtime files and searched files for @ search", async () => {
@@ -166,6 +427,65 @@ describe("QueryBar", () => {
     ]);
   });
 
+  it("keeps style switching inside Options while suggestions are open", async () => {
+    const onChangeControlPolicy = vi.fn();
+    const searchFiles = vi.fn().mockResolvedValue(["designs/desk.step"]);
+    render(
+      <QueryBar
+        enableOpenCodeAutocomplete={false}
+        onChangeControlPolicy={onChangeControlPolicy}
+        onSubmit={vi.fn()}
+        projectId="project-1"
+        searchFiles={searchFiles}
+      />,
+    );
+
+    await waitFor(() => expect(mockedListTools).toHaveBeenCalled());
+
+    const input = screen.getByLabelText("Agent query input");
+    fireEvent.change(input, { target: { value: "@desk", selectionStart: 5 } });
+
+    expect(await screen.findByText("Desk crop")).toBeInTheDocument();
+
+    fireEvent.keyDown(input, { key: "Tab", shiftKey: true });
+
+    expect(onChangeControlPolicy).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: "Options" }));
+    expect(screen.getByRole("button", { name: "workspace-query-input-control-policy" })).toBeInTheDocument();
+  });
+
+  it("closes composer options when clicking outside the panel", async () => {
+    render(
+      <div>
+        <QueryBar onSubmit={vi.fn()} />
+        <button type="button">Outside</button>
+      </div>,
+    );
+
+    await waitFor(() => expect(mockedListTools).toHaveBeenCalled());
+
+    fireEvent.click(screen.getByRole("button", { name: "Options" }));
+    expect(screen.getByRole("dialog", { name: "Options" })).toBeInTheDocument();
+
+    fireEvent.pointerDown(screen.getByRole("button", { name: "Outside" }));
+
+    expect(screen.queryByRole("dialog", { name: "Options" })).not.toBeInTheDocument();
+  });
+
+  it("closes composer options with Escape", async () => {
+    render(<QueryBar onSubmit={vi.fn()} />);
+
+    await waitFor(() => expect(mockedListTools).toHaveBeenCalled());
+
+    fireEvent.click(screen.getByRole("button", { name: "Options" }));
+    expect(screen.getByRole("dialog", { name: "Options" })).toBeInTheDocument();
+
+    fireEvent.keyDown(document, { key: "Escape" });
+
+    expect(screen.queryByRole("dialog", { name: "Options" })).not.toBeInTheDocument();
+  });
+
   it("accepts dragged workspace file references", async () => {
     const onSubmit = vi.fn();
     const { container } = render(<QueryBar onSubmit={onSubmit} />);
@@ -207,6 +527,109 @@ describe("QueryBar", () => {
     expect(submitted.references).toEqual([
       { trigger: "@", kind: "file", token: "src/app/index.tsx", label: "index.tsx" },
     ]);
+  });
+
+  it("clears draft references when the selected project changes", async () => {
+    const onSubmit = vi.fn();
+    const { container, rerender } = render(
+      <QueryBar onSubmit={onSubmit} projectId="project-a" />,
+    );
+
+    await waitFor(() => expect(mockedListTools).toHaveBeenCalled());
+
+    const queryBar = container.querySelector(".query-bar");
+    expect(queryBar).not.toBeNull();
+
+    const input = screen.getByLabelText("Agent query input") as HTMLTextAreaElement;
+    fireEvent.change(input, {
+      target: { value: "Use this file", selectionStart: "Use this file".length },
+    });
+
+    const payload = encodeContextDragPayload({
+      fileId: "file-app",
+      fromSection: "files",
+      name: "index.tsx",
+      kind: "code",
+      token: "src/app/index.tsx",
+      label: "index.tsx",
+      detail: "src/app/index.tsx",
+    });
+    const dataTransfer = {
+      files: [],
+      types: [CONTEXT_FILE_DRAG_MIME, "text/plain"],
+      getData: (type: string) => (type === CONTEXT_FILE_DRAG_MIME || type === "text/plain" ? payload : ""),
+    };
+
+    fireEvent.drop(queryBar as Element, { dataTransfer });
+
+    expect(await screen.findByText("@index.tsx")).toBeInTheDocument();
+
+    rerender(<QueryBar onSubmit={onSubmit} projectId="project-b" />);
+
+    await waitFor(() => {
+      expect(screen.queryByText("@index.tsx")).not.toBeInTheDocument();
+      expect((screen.getByLabelText("Agent query input") as HTMLTextAreaElement).value).toBe("");
+    });
+
+    fireEvent.click(screen.getByLabelText("Send query"));
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+
+  it("ignores stale tool suggestions after switching projects", async () => {
+    let resolveProjectATools: (value: unknown) => void = () => {};
+    const onSubmit = vi.fn();
+    mockedListTools
+      .mockImplementationOnce(() => new Promise((resolve) => {
+        resolveProjectATools = resolve;
+      }) as never)
+      .mockResolvedValueOnce({
+        tools: [
+          {
+            id: "project_b_tool",
+            name: "Project B Tool",
+            description: "Only valid in project B.",
+            enabled: true,
+          },
+        ],
+      } as never);
+
+    const { rerender } = render(<QueryBar onSubmit={onSubmit} projectId="project-a" />);
+
+    await waitFor(() => {
+      expect(mockedListTools).toHaveBeenCalledWith(
+        { projectId: "project-a" },
+        expect.any(AbortSignal),
+      );
+    });
+
+    rerender(<QueryBar onSubmit={onSubmit} projectId="project-b" />);
+
+    await waitFor(() => {
+      expect(mockedListTools).toHaveBeenCalledWith(
+        { projectId: "project-b" },
+        expect.any(AbortSignal),
+      );
+    });
+
+    await act(async () => {
+      resolveProjectATools({
+        tools: [
+          {
+            id: "project_a_tool",
+            name: "Project A Tool",
+            description: "Should not leak after project switch.",
+            enabled: true,
+          },
+        ],
+      });
+      await Promise.resolve();
+    });
+
+    const input = screen.getByLabelText("Agent query input");
+    fireEvent.change(input, { target: { value: "#project", selectionStart: 8 } });
+
+    expect(screen.queryByText("#project_a_tool")).not.toBeInTheDocument();
+    expect(await screen.findByText("#project_b_tool")).toBeInTheDocument();
   });
 
   it("accepts dropped external files and submits them as attachments", async () => {
@@ -267,19 +690,35 @@ describe("QueryBar", () => {
     );
   });
 
-  it("keeps tooling and thinking dropdowns searchless like mode controls", async () => {
+  it("moves style, agent type, access, memory, and tooling into Options while keeping thinking visible", async () => {
     render(
       <QueryBar
-        executionMode="default"
-        executionModeOptions={[
-          { label: "Default", value: "default" },
-          { label: "Safe", value: "safe" },
+        accessScope="project"
+        accessScopeOptions={[
+          { label: "Current Project", value: "project" },
+          { label: "All Projects", value: "workspace" },
+        ]}
+        capabilitySelection={["use_existing_tools", "create_tools"]}
+        capabilitySelectionOptions={[
+          { label: "Use Existing Tools", value: "use_existing_tools" },
+          { label: "Create Tools", value: "create_tools" },
+          { label: "Use Store", value: "use_store" },
+        ]}
+        continuationMode="reply_once"
+        continuationModeOptions={[
+          { label: "Reply once", value: "reply_once" },
+          { label: "Nonstop", value: "nonstop" },
+        ]}
+        memoryScope="session"
+        memoryScopeOptions={[
+          { label: "Current Session", value: "session" },
+          { label: "Current Project", value: "project" },
         ]}
         onSubmit={vi.fn()}
-        queryMode="chat"
-        queryModeOptions={[
-          { label: "Chat", value: "chat" },
-          { label: "Build", value: "build" },
+        controlPolicy="forge_chooses"
+        controlPolicyOptions={[
+          { label: "Forge Chooses", value: "forge_chooses" },
+          { label: "I Choose", value: "i_choose" },
         ]}
         thinking="medium"
         thinkingOptions={["low", "medium", "high"]}
@@ -288,28 +727,335 @@ describe("QueryBar", () => {
 
     await waitFor(() => expect(mockedListTools).toHaveBeenCalled());
 
-    fireEvent.click(screen.getByRole("button", { name: "workspace-query-input-execution-mode" }));
-    expect(screen.queryByPlaceholderText("Search...")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "workspace-query-input-control-policy" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "workspace-query-input-taskation-mode" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "workspace-query-input-access-scope" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "workspace-query-input-memory-scope" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "workspace-query-input-thinking-level" })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Options" }));
+    expect(screen.getByText("Decision Policy")).toBeInTheDocument();
+    expect(screen.getByText("Run Policy")).toBeInTheDocument();
+    expect(screen.getByText("Permitted Capabilities")).toBeInTheDocument();
+    expect(screen.getByText("Auto summarize old context")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "workspace-query-input-control-policy" })).toHaveTextContent("Forge Chooses");
+    expect(screen.getByRole("button", { name: "workspace-query-input-continuation-mode" })).toHaveTextContent("Reply once");
+    expect(screen.getByRole("button", { name: "workspace-query-input-taskation-mode" })).toHaveTextContent("Single Agent");
+    expect(screen.getByRole("button", { name: "workspace-query-input-access-scope" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "workspace-query-input-memory-scope" })).toBeInTheDocument();
+    expect(screen.getByText("Use Existing Tools")).toBeInTheDocument();
+    expect(screen.getByText("Controls what Forge may read for this turn. New saved context still writes to this project.")).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "workspace-query-input-thinking-level" }));
     expect(screen.queryByPlaceholderText("Search levels...")).not.toBeInTheDocument();
   });
 
-  it("executes the active slash suggestion on enter without requiring a second submit", async () => {
+  it("allows the permitted capability selector to send an explicit empty set", async () => {
+    const observedSelections: string[][] = [];
+
+    function Harness() {
+      const [selection, setSelection] = React.useState(["use_existing_tools", "create_tools"]);
+      return (
+        <QueryBar
+          capabilitySelection={selection}
+          capabilitySelectionOptions={[
+            { label: "Use Existing Tools", value: "use_existing_tools" },
+            { label: "Create Tools", value: "create_tools" },
+            { label: "Use Store", value: "use_store" },
+          ]}
+          onChangeCapabilitySelection={(nextSelection) => {
+            observedSelections.push(nextSelection);
+            setSelection(nextSelection);
+          }}
+          onSubmit={vi.fn()}
+        />
+      );
+    }
+
+    render(<Harness />);
+
+    await waitFor(() => expect(mockedListTools).toHaveBeenCalled());
+    fireEvent.click(screen.getByRole("button", { name: "Options" }));
+    fireEvent.click(screen.getByLabelText("Use Existing Tools"));
+    fireEvent.click(screen.getByLabelText("Create Tools"));
+    fireEvent.click(screen.getByLabelText("Use Store"));
+
+    expect(observedSelections).toEqual([
+      ["create_tools"],
+      [],
+      ["use_store"],
+    ]);
+  });
+
+  it("keeps response-control settings out of Options while final policies remain visible", async () => {
+    render(
+      <QueryBar
+        onSubmit={vi.fn()}
+        controlPolicy="forge_chooses"
+        controlPolicyOptions={[
+          { label: "Forge Chooses", value: "forge_chooses" },
+          { label: "I Choose", value: "i_choose" },
+        ]}
+      />,
+    );
+
+    await waitFor(() => expect(mockedListTools).toHaveBeenCalled());
+
+    fireEvent.click(screen.getByRole("button", { name: "Options" }));
+
+    expect(screen.queryByText("IRB")).not.toBeInTheDocument();
+    expect(screen.queryByText("Simple mode")).not.toBeInTheDocument();
+    expect(screen.queryByText("Show IRB")).not.toBeInTheDocument();
+    expect(screen.getByText("Decision Policy")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "workspace-query-input-control-policy" })).toBeInTheDocument();
+  });
+
+  it("opens the model dropdown for /model without submitting to chat", async () => {
     const onSubmit = vi.fn();
-    render(<QueryBar onSubmit={onSubmit} />);
+    render(
+      <QueryBar
+        model="openai/gpt-5"
+        modelOptions={["openai/gpt-5", "openai/gpt-5-mini"]}
+        onSubmit={onSubmit}
+      />,
+    );
 
     await waitFor(() => expect(mockedListTools).toHaveBeenCalled());
 
     const input = screen.getByLabelText("Agent query input");
     fireEvent.change(input, { target: { value: "/mod", selectionStart: 4 } });
 
-    expect(await screen.findByText("/models")).toBeInTheDocument();
+    expect(await screen.findByText("/model")).toBeInTheDocument();
+
+    fireEvent.keyDown(input, { key: "Enter" });
+
+    expect(onSubmit).not.toHaveBeenCalled();
+    expect(await screen.findByPlaceholderText("Search models...")).toBeInTheDocument();
+  });
+
+  it("opens the thinking level dropdown for /thinking without submitting to chat", async () => {
+    const onSubmit = vi.fn();
+    render(
+      <QueryBar
+        thinking="medium"
+        thinkingOptions={["low", "medium", "high"]}
+        onSubmit={onSubmit}
+      />,
+    );
+
+    await waitFor(() => expect(mockedListTools).toHaveBeenCalled());
+
+    const input = screen.getByLabelText("Agent query input");
+    fireEvent.change(input, { target: { value: "/thi", selectionStart: 4 } });
+
+    expect(await screen.findByText("/thinking")).toBeInTheDocument();
+
+    fireEvent.keyDown(input, { key: "Enter" });
+
+    expect(onSubmit).not.toHaveBeenCalled();
+    expect(await screen.findByRole("option", { name: "low" })).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: "medium" })).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: "high" })).toBeInTheDocument();
+  });
+
+  it("persists and applies a right-clicked default model", async () => {
+    const onChangeModel = vi.fn();
+    render(
+      <QueryBar
+        model="openai/gpt-5"
+        modelOptions={["openai/gpt-5", "openai/gpt-5-mini"]}
+        onChangeModel={onChangeModel}
+        onSubmit={vi.fn()}
+      />,
+    );
+
+    await waitFor(() => expect(mockedListTools).toHaveBeenCalled());
+
+    fireEvent.click(screen.getByRole("button", { name: "workspace-query-input-model" }));
+    const miniOption = await screen.findByRole("option", { name: "gpt-5-mini · OpenAI · Tools" });
+    fireEvent.contextMenu(miniOption);
+    fireEvent.click(await screen.findByRole("button", { name: "Set as default" }));
+
+    expect(window.localStorage.getItem(QUERY_DEFAULT_MODEL_STORAGE_KEY)).toBe("openai/gpt-5-mini");
+    expect(onChangeModel).toHaveBeenCalledWith("openai/gpt-5-mini");
+  });
+
+  it("restores a saved default model and marks it in the dropdown", async () => {
+    window.localStorage.setItem(QUERY_DEFAULT_MODEL_STORAGE_KEY, "openai/gpt-5-mini");
+    const onChangeModel = vi.fn();
+    render(
+      <QueryBar
+        model="openai/gpt-5"
+        modelOptions={["openai/gpt-5", "openai/gpt-5-mini"]}
+        onChangeModel={onChangeModel}
+        onSubmit={vi.fn()}
+      />,
+    );
+
+    await waitFor(() => expect(mockedListTools).toHaveBeenCalled());
+    await waitFor(() => expect(onChangeModel).toHaveBeenCalledWith("openai/gpt-5-mini"));
+
+    fireEvent.click(screen.getByRole("button", { name: "workspace-query-input-model" }));
+    expect(await screen.findByRole("option", { name: "gpt-5-mini · OpenAI · Tools" })).toHaveTextContent("(default)");
+  });
+
+  it("keeps compact toolbar triggers free of default badges while marking dropdown options", async () => {
+    render(
+      <QueryBar
+        model="openai/gpt-5"
+        modelOptions={["openai/gpt-5"]}
+        thinking="medium"
+        thinkingOptions={["low", "medium", "high"]}
+        onSubmit={vi.fn()}
+      />,
+    );
+
+    await waitFor(() => expect(mockedListTools).toHaveBeenCalled());
+
+    const modelTrigger = screen.getByRole("button", { name: "workspace-query-input-model" });
+    const thinkingTrigger = screen.getByRole("button", { name: "workspace-query-input-thinking-level" });
+
+    expect(modelTrigger).toHaveTextContent("gpt-5 · OpenAI · Tools");
+    expect(modelTrigger).not.toHaveTextContent("(default)");
+    expect(thinkingTrigger).toHaveTextContent("medium");
+    expect(thinkingTrigger).not.toHaveTextContent("(default)");
+
+    fireEvent.click(modelTrigger);
+    expect(await screen.findByRole("option", { name: "gpt-5 · OpenAI · Tools" })).toHaveTextContent("(default)");
+    fireEvent.click(modelTrigger);
+
+    fireEvent.click(thinkingTrigger);
+    expect(await screen.findByRole("option", { name: "medium" })).toHaveTextContent("(default)");
+  });
+
+  it("waits to restore a saved default model until the provider catalog includes it", async () => {
+    window.localStorage.setItem(QUERY_DEFAULT_MODEL_STORAGE_KEY, "openai/gpt-5.5");
+    const onChangeModel = vi.fn();
+    const { rerender } = render(
+      <QueryBar
+        model="openai/gpt-5"
+        modelOptions={["openai/gpt-5", "openai/gpt-5-mini"]}
+        onChangeModel={onChangeModel}
+        onSubmit={vi.fn()}
+      />,
+    );
+
+    await waitFor(() => expect(mockedListTools).toHaveBeenCalled());
+    expect(onChangeModel).not.toHaveBeenCalled();
+
+    rerender(
+      <QueryBar
+        model="openai/gpt-5"
+        modelOptions={["openai/gpt-5", "openai/gpt-5-mini", "openai/gpt-5.5"]}
+        onChangeModel={onChangeModel}
+        onSubmit={vi.fn()}
+      />,
+    );
+
+    await waitFor(() => expect(onChangeModel).toHaveBeenCalledWith("openai/gpt-5.5"));
+  });
+
+  it("persists and applies a right-clicked default thinking level", async () => {
+    const onChangeThinking = vi.fn();
+    render(
+      <QueryBar
+        thinking="medium"
+        thinkingOptions={["low", "medium", "high"]}
+        onChangeThinking={onChangeThinking}
+        onSubmit={vi.fn()}
+      />,
+    );
+
+    await waitFor(() => expect(mockedListTools).toHaveBeenCalled());
+
+    fireEvent.click(screen.getByRole("button", { name: "workspace-query-input-thinking-level" }));
+    const highOption = await screen.findByRole("option", { name: "high" });
+    fireEvent.contextMenu(highOption);
+    fireEvent.click(await screen.findByRole("button", { name: "Set as default" }));
+
+    expect(window.localStorage.getItem(QUERY_DEFAULT_THINKING_STORAGE_KEY)).toBe("high");
+    expect(onChangeThinking).toHaveBeenCalledWith("high");
+  });
+
+  it("keeps /thinking click-opened dropdown keyboard selectable with arrows and enter", async () => {
+    const onChangeThinking = vi.fn();
+    render(
+      <QueryBar
+        thinking="medium"
+        thinkingOptions={["low", "medium", "high"]}
+        onChangeThinking={onChangeThinking}
+        onSubmit={vi.fn()}
+      />,
+    );
+
+    await waitFor(() => expect(mockedListTools).toHaveBeenCalled());
+
+    const input = screen.getByLabelText("Agent query input");
+    fireEvent.change(input, { target: { value: "/thi", selectionStart: 4 } });
+
+    fireEvent.click(await screen.findByText("/thinking"));
+
+    const trigger = screen.getByRole("button", { name: "workspace-query-input-thinking-level" });
+    await waitFor(() => expect(trigger).toHaveFocus());
+
+    fireEvent.keyDown(trigger, { key: "ArrowDown" });
+    fireEvent.keyDown(trigger, { key: "Enter" });
+
+    expect(onChangeThinking).toHaveBeenCalledWith("high");
+  });
+
+  it("cycles model thinking with Ctrl+T and exposes editable shortcuts in Options", async () => {
+    const onChangeThinking = vi.fn();
+    render(
+      <QueryBar
+        thinking="medium"
+        thinkingOptions={["low", "medium", "high"]}
+        onChangeThinking={onChangeThinking}
+        onSubmit={vi.fn()}
+      />,
+    );
+
+    await waitFor(() => expect(mockedListTools).toHaveBeenCalled());
+
+    fireEvent.keyDown(window, { key: "t", ctrlKey: true });
+    expect(onChangeThinking).toHaveBeenCalledWith("high");
+
+    fireEvent.click(screen.getByRole("button", { name: "Options" }));
+    fireEvent.click(screen.getByRole("tab", { name: /Keyboard Shortcuts/i }));
+
+    const shortcutInput = screen.getByLabelText("workspace-query-input-shortcut-cycleThinking");
+    expect(shortcutInput).toHaveValue("Ctrl+T");
+
+    fireEvent.keyDown(shortcutInput, { key: "y", ctrlKey: true, shiftKey: true });
+
+    await waitFor(() => expect(shortcutInput).toHaveValue("Ctrl+Shift+Y"));
+    expect(JSON.parse(window.localStorage.getItem(QUERY_KEYBOARD_SHORTCUT_STORAGE_KEY) ?? "{}")).toMatchObject({
+      cycleThinking: "Ctrl+Shift+Y",
+    });
+
+    onChangeThinking.mockClear();
+    fireEvent.keyDown(window, { key: "t", ctrlKey: true });
+    expect(onChangeThinking).not.toHaveBeenCalled();
+
+    fireEvent.keyDown(window, { key: "y", ctrlKey: true, shiftKey: true });
+    expect(onChangeThinking).toHaveBeenCalledWith("high");
+  });
+
+  it("executes non-local active slash suggestions on enter without requiring a second submit", async () => {
+    const onSubmit = vi.fn();
+    render(<QueryBar onSubmit={onSubmit} />);
+
+    await waitFor(() => expect(mockedListTools).toHaveBeenCalled());
+
+    const input = screen.getByLabelText("Agent query input");
+    fireEvent.change(input, { target: { value: "/sha", selectionStart: 4 } });
+
+    expect(await screen.findByText("/share")).toBeInTheDocument();
 
     fireEvent.keyDown(input, { key: "Enter" });
 
     await waitFor(() => {
-      expect(onSubmit).toHaveBeenCalledWith("/models");
+      expect(onSubmit).toHaveBeenCalledWith("/share");
     });
   });
 
@@ -442,8 +1188,9 @@ describe("QueryBar", () => {
     expect(onSubmit).not.toHaveBeenCalled();
   });
 
-  it("shows interaction phase and response-bar preview chips inside the dock", async () => {
+  it("shows the IRB dock and opens resource chips through workspace events", async () => {
     const onSubmit = vi.fn();
+    const onIrbAction = vi.fn();
     const openFileListener = vi.fn();
     const runProgramListener = vi.fn();
     window.addEventListener("ric:open-file", openFileListener as EventListener);
@@ -451,98 +1198,294 @@ describe("QueryBar", () => {
 
     render(
       <QueryBar
-        activeInteraction={{
-          canvas_id: "canvas.preview",
+        activeIrb={makeIrbCanvas({
+          irb_id: "irb.preview",
           title: "Turn continuation",
-          subtitle: "Use quick actions below.",
-          interaction_phase: "post_execution",
+          summary: "Use quick actions below.",
           blocks: [
             {
-              block_id: "file.preview",
-              block_type: "file_preview",
-              label: "File",
-              description: "src/main.py",
-              metadata: { path: "src/main.py" },
-            },
-            {
-              block_id: "program.preview",
-              block_type: "program_preview",
-              label: "Program",
-              description: "scripts/build.sh",
-              metadata: { path: "scripts/build.sh", program_id: "program-1" },
+              block_id: "resources.preview",
+              block_type: "resource",
+              label: "Resources",
+              description: "Open the proposed artifacts.",
+              resource_ids: ["file.main", "program.build"],
             },
           ],
-          response_bar: {
-            workspace_preview_refs: ["workspace/previews/latest"],
-            saved_view_refs: ["saved-view-1"],
-            viewport_preview_refs: ["viewport-preview-1"],
-          },
-        }}
+          resources: [
+            {
+              resource_id: "file.main",
+              kind: "file",
+              project_id: "project-1",
+              label: "src/main.py",
+              status: "available",
+              open: { target: "panel", panel: "files", file_id: "file-main" },
+              file: {
+                file_id: "file-main",
+                title: "main.py",
+                location: "src/main.py",
+                media_type: "text/x-python",
+                preview_kind: "code",
+                editable: true,
+                content_available: true,
+              },
+            },
+            {
+              resource_id: "program.build",
+              kind: "runnable_file",
+              project_id: "project-1",
+              label: "scripts/build.sh",
+              status: "available",
+              open: { target: "panel", panel: "programs", runnable_file_id: "program-1", file_id: "file-build" },
+              runnable_file: {
+                runnable_file_id: "program-1",
+                file_id: "file-build",
+                title: "build.sh",
+                location: "scripts/build.sh",
+                extension: ".sh",
+                runner: "shell",
+                governed: true,
+                source_editable: true,
+                run_route: "/api/runtime/files/file-build/run",
+              },
+            },
+          ],
+          actions: [
+            {
+              action_id: "action.submit",
+              action_type: "submit_and_continue",
+              label: "Submit & continue",
+              primary: true,
+            },
+          ],
+        })}
+        onIrbAction={onIrbAction}
         onSubmit={onSubmit}
       />,
     );
 
     await waitFor(() => expect(mockedListTools).toHaveBeenCalled());
 
-    expect(screen.getByText("Here's where things stand")).toBeInTheDocument();
-    expect(screen.getByText("Workspace preview")).toBeInTheDocument();
-    expect(screen.getByText("Saved view")).toBeInTheDocument();
+    expect(screen.getByText("Turn continuation")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Details" })).toBeInTheDocument();
+    expect(screen.queryByText("Use quick actions below.")).not.toBeInTheDocument();
+    expect(screen.getByText("src/main.py")).toBeInTheDocument();
+    expect(screen.getByText("scripts/build.sh")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Submit & continue" })).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByTitle("src/main.py"));
     fireEvent.click(screen.getByTitle("scripts/build.sh"));
+    fireEvent.click(screen.getByRole("button", { name: "Details" }));
+    expect(screen.getByText("Use quick actions below.")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Submit & continue" }));
 
     expect(openFileListener).toHaveBeenCalledTimes(1);
     const openFileEvent = openFileListener.mock.calls[0]?.[0] as CustomEvent;
-    expect(openFileEvent.detail).toMatchObject({ path: "src/main.py" });
+    expect(openFileEvent.detail).toMatchObject({ path: "src/main.py", file_id: "file-main" });
 
     expect(runProgramListener).toHaveBeenCalledTimes(1);
     const runProgramEvent = runProgramListener.mock.calls[0]?.[0] as CustomEvent;
-    expect(runProgramEvent.detail).toMatchObject({ path: "scripts/build.sh", program_id: "program-1" });
+    expect(runProgramEvent.detail).toMatchObject({ path: "scripts/build.sh", program_id: "program-1", file_id: "file-build" });
+    expect(onIrbAction).toHaveBeenCalledTimes(1);
 
     window.removeEventListener("ric:open-file", openFileListener as EventListener);
     window.removeEventListener("ric:run-program", runProgramListener as EventListener);
   });
 
-  it("collapses and expands dock interaction details", async () => {
+  it("shows compact response controls because the response surface is always available", async () => {
     render(
       <QueryBar
-        activeInteraction={{
-          canvas_id: "canvas.collapse",
-          title: "How should Forge handle this?",
-          subtitle: "You're steering this one.",
-          interaction_phase: "preflight",
+        activeIrb={makeIrbCanvas({
+          irb_id: "irb.disabled-preview",
+          title: "Turn continuation",
           blocks: [
             {
-              block_id: "summary.interaction",
-              block_type: "text_block",
-              label: "Forge's take",
-              description: "Pick the approach that works best.",
+              block_id: "resources.preview",
+              block_type: "resource",
+              label: "Resources",
+              resource_ids: ["file.main"],
             },
           ],
-          actions: [
-            {
-              action_id: "action.proceed_with_recommendations",
-              label: "Go with Forge's picks",
-              action_type: "submit_with_recommendations",
-            },
-          ],
-          state: {},
-          recommended_state: {},
-        }}
+        })}
         onSubmit={vi.fn()}
       />,
     );
 
     await waitFor(() => expect(mockedListTools).toHaveBeenCalled());
 
-    expect(screen.getByRole("button", { name: "Hide details" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Go with Forge's picks" })).toBeInTheDocument();
+    expect(screen.getByText("Turn continuation")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Details" })).toBeInTheDocument();
+    expect(screen.queryByText("Resources")).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Agent query input")).toBeInTheDocument();
+  });
 
-    fireEvent.click(screen.getByRole("button", { name: "Hide details" }));
-    expect(screen.getByRole("button", { name: "Show details" })).toBeInTheDocument();
+  it("keeps blocked approval response controls visible", async () => {
+    render(
+      <QueryBar
+        activeIrb={makeIrbCanvas({
+          irb_id: "irb.blocked-approval",
+          status: "blocked",
+          title: "Approval required",
+          summary: "Forge needs your go-ahead.",
+          blocks: [
+            {
+              block_id: "approval.tools",
+              block_type: "tool_approval",
+              label: "Tools require approval",
+              approval_id: "approval.tools",
+              tools: [
+                {
+                  tool_id: "send_email",
+                  label: "Send email",
+                  risk: "high",
+                  reason: "External boundary",
+                  required: true,
+                  status: "pending",
+                },
+              ],
+            },
+          ],
+        })}
+        onSubmit={vi.fn()}
+      />,
+    );
+
+    await waitFor(() => expect(mockedListTools).toHaveBeenCalled());
+
+    expect(screen.getAllByText("Approval required").length).toBeGreaterThan(0);
+    expect(screen.getByRole("button", { name: "Less" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Approve & continue" })).toBeInTheDocument();
+  });
+
+  it("renders action truth details and capability resolution response controls", async () => {
+    render(
+      <QueryBar
+        activeIrb={makeIrbCanvas({
+          irb_id: "irb.capability-resolution",
+          status: "blocked",
+          title: "Capability decision",
+          summary: "Forge paused before making up a plan.",
+          blocks: [
+            {
+              block_id: "truth.capability",
+              block_type: "action_truth",
+              label: "Turn proof",
+              description: "Forge checked capability availability.",
+              metadata: {
+                detail: "resolver: no enabled capability path satisfied deploy_site",
+                states: [
+                  {
+                    state: "planned",
+                    description: "Evaluate deployment capability",
+                  },
+                  {
+                    state: "blocked",
+                    description: "Missing deployment capability",
+                    tool_id: "deploy_site",
+                  },
+                ],
+              },
+            },
+            {
+              block_id: "capability_resolution.blocked",
+              block_type: "capability_resolution",
+              label: "Capability blocked",
+              description: "Missing required capability: 'deploy_site'.",
+              metadata: {
+                status: "blocked",
+                resolution_path: "none",
+                capability_needed: "deploy_site",
+              },
+            },
+            {
+              block_id: "resources.capability",
+              block_type: "resource",
+              label: "Options",
+              resource_ids: ["option.create_deploy_site"],
+            },
+          ],
+          resources: [
+            {
+              resource_id: "option.create_deploy_site",
+              kind: "option",
+              project_id: "project-1",
+              label: "Create deployment tool",
+              status: "suggested",
+              open: { target: "panel", panel: "tools" },
+              option: {
+                option_id: "create_deploy_site",
+                label: "Create deployment tool",
+                configurable: true,
+              },
+            },
+          ],
+          actions: [
+            {
+              action_id: "action.adjust_capabilities",
+              action_type: "adjust_capabilities",
+              label: "Adjust Permitted Capabilities",
+              primary: true,
+            },
+          ],
+        })}
+        onSubmit={vi.fn()}
+      />,
+    );
+
+    await waitFor(() => expect(mockedListTools).toHaveBeenCalled());
+
+    expect(screen.getByText("Forge checked capability availability.")).toBeInTheDocument();
+    expect(screen.getByText("Capability blocked")).toBeInTheDocument();
+    expect(screen.getByText("deploy_site")).toBeInTheDocument();
+    expect(screen.getByText("none")).toBeInTheDocument();
+    expect(screen.getByText("Create deployment tool")).toBeInTheDocument();
+    expect(screen.getByText("suggested")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Adjust Permitted Capabilities" })).toBeInTheDocument();
+
+    expect(screen.getAllByText("Verifying").length).toBeGreaterThan(0);
+    fireEvent.click(screen.getByRole("button", { name: "Proof details" }));
+    expect(screen.getByText("Evaluate deployment capability")).toBeInTheDocument();
+    expect(screen.getByText("Missing deployment capability")).toBeInTheDocument();
+    expect(screen.getByText("resolver: no enabled capability path satisfied deploy_site")).toBeInTheDocument();
+  });
+
+  it("collapses and expands dock IRB details", async () => {
+    render(
+      <QueryBar
+        activeIrb={makeIrbCanvas({
+          irb_id: "irb.collapse",
+          title: "How should Forge handle this?",
+          summary: "You're steering this one.",
+          blocks: [
+            {
+              block_id: "summary.interaction",
+              block_type: "text",
+              label: "Forge's take",
+              text: "Pick the approach that works best.",
+            },
+          ],
+          actions: [
+            {
+              action_id: "action.proceed_with_recommendations",
+              action_type: "submit_with_recommendations",
+              label: "Go with Forge's picks",
+            },
+          ],
+        })}
+        onSubmit={vi.fn()}
+      />,
+    );
+
+    await waitFor(() => expect(mockedListTools).toHaveBeenCalled());
+
+    expect(screen.getByRole("button", { name: "Details" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Go with Forge's picks" })).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: "Show details" }));
+    fireEvent.click(screen.getByRole("button", { name: "Details" }));
     expect(screen.getByRole("button", { name: "Go with Forge's picks" })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Less" }));
+    expect(screen.getByRole("button", { name: "Details" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Go with Forge's picks" })).not.toBeInTheDocument();
   });
+
 });

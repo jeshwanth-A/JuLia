@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import json
 from pathlib import Path
 import subprocess
 
@@ -85,6 +84,7 @@ def test_legacy_tools_execute_with_type_coercion_and_mocks(
         working_dir=tmp_path,
         context_store=ContextStore(root=tmp_path),
     )
+    manager.settings_registry.set("plugin.tools.permissions", {"*": "allow"})
 
     # Filesystem
     input_file = tmp_path / "input.txt"
@@ -258,6 +258,7 @@ def test_install_store_package_registers_dynamic_capabilities(
         working_dir=tmp_path,
         context_store=ContextStore(root=tmp_path),
     )
+    manager.settings_registry.set("plugin.tools.permissions", {"*": "allow"})
     package_root = tmp_path / "store_pkg"
     package_root.mkdir(parents=True, exist_ok=True)
     (package_root / "handler.py").write_text(

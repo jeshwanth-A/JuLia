@@ -6,7 +6,6 @@ import { useForgeAccountProfile } from "@/hooks/useForgeAccountProfile";
 import { useWorkspaceState, type SidebarTab } from "./WorkspaceStateContext";
 import { ProjectsPanel } from "@/components/workspace/sidebar/ProjectsPanel";
 import { SessionsPanel } from "@/components/workspace/sidebar/SessionsPanel";
-import { WorkItemsPanel } from "@/components/workspace/sidebar/WorkItemsPanel";
 
 interface SidebarTabDefinition {
   id: SidebarTab;
@@ -34,15 +33,6 @@ function SessionsIcon() {
   );
 }
 
-function WorkItemsIcon() {
-  return (
-    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-      <rect x="3" y="3" width="18" height="18" rx="2" />
-      <path d="M9 12l2 2 4-4" />
-    </svg>
-  );
-}
-
 function CloseIcon() {
   return (
     <svg aria-hidden="true" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -55,7 +45,6 @@ function CloseIcon() {
 const TABS: SidebarTabDefinition[] = [
   { id: "projects", label: "Projects", icon: <ProjectsIcon /> },
   { id: "sessions", label: "Sessions", icon: <SessionsIcon /> },
-  { id: "work-items", label: "Items", icon: <WorkItemsIcon /> },
 ];
 
 export function Sidebar({ onCollapse }: SidebarProps) {
@@ -63,6 +52,7 @@ export function Sidebar({ onCollapse }: SidebarProps) {
   const {
     state: { sidebarTab },
     setSidebarTab,
+    setAboutOverlayOpen,
   } = useWorkspaceState();
 
   const handleTabClick = useCallback(
@@ -78,9 +68,17 @@ export function Sidebar({ onCollapse }: SidebarProps) {
     <div className="sidebar-shell">
       <div className="workspace-panel-topbar workspace-panel-topbar--sidebar">
         <div className="workspace-panel-topbar__identity">
-          <div className="sidebar-brand-mark" aria-hidden>
-            F
-          </div>
+          <button
+            aria-label="Open About"
+            className="sidebar-brand-button"
+            onClick={() => setAboutOverlayOpen(true)}
+            title="Open About"
+            type="button"
+          >
+            <span className="sidebar-brand-mark" aria-hidden>
+              F
+            </span>
+          </button>
           <div className="sidebar-brand-copy">
             <div className="sidebar-brand-title">{title}</div>
           </div>
@@ -117,7 +115,6 @@ export function Sidebar({ onCollapse }: SidebarProps) {
       <div className="sidebar-content">
         {sidebarTab === "projects" && <ProjectsPanel />}
         {sidebarTab === "sessions" && <SessionsPanel />}
-        {sidebarTab === "work-items" && <WorkItemsPanel />}
       </div>
     </div>
   );

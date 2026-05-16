@@ -108,6 +108,28 @@ interface TokenResponse {
   expires_in?: number
 }
 
+interface OpenAIOAuthModelShape {
+  id?: string
+  api?: {
+    id?: string
+  }
+  capabilities?: {
+    output?: {
+      text?: boolean
+    }
+  }
+}
+
+const NON_TEXT_OPENAI_MODEL_PREFIXES = ["gpt-image", "chatgpt-image", "text-embedding"]
+
+export function shouldExposeOpenAIOAuthModel(modelId: string, model: OpenAIOAuthModelShape): boolean {
+  const apiModelId = String(model.api?.id ?? model.id ?? modelId).trim().toLowerCase()
+  if (!apiModelId) return false
+  if (NON_TEXT_OPENAI_MODEL_PREFIXES.some((prefix) => apiModelId.startsWith(prefix))) return false
+  if (model.capabilities?.output && model.capabilities.output.text === false) return false
+  return apiModelId.startsWith("gpt-") || /^o\d(?:-|$)/.test(apiModelId)
+}
+
 async function exchangeCodeForTokens(code: string, redirectUri: string, pkce: PkceCodes): Promise<TokenResponse> {
   const response = await fetch(`${ISSUER}/oauth/token`, {
     method: "POST",
@@ -356,18 +378,10 @@ export async function CodexAuthPlugin(input: PluginInput): Promise<Hooks> {
         const auth = await getAuth()
         if (auth.type !== "oauth") return {}
 
-        // Filter models to only allowed Codex models for OAuth
-        const allowedModels = new Set([
-          "gpt-5.1-codex-max",
-          "gpt-5.1-codex-mini",
-          "gpt-5.2",
-          "gpt-5.2-codex",
-          "gpt-5.3-codex",
-          "gpt-5.1-codex",
-        ])
-        for (const modelId of Object.keys(provider.models)) {
-          if (modelId.includes("codex")) continue
-          if (allowedModels.has(modelId)) continue
+        // OAuth-backed OpenAI should track the same current OpenAI text model
+        // catalog as OpenCode/models.dev instead of a stale Codex-only allowlist.
+        for (const [modelId, model] of Object.entries(provider.models)) {
+          if (shouldExposeOpenAIOAuthModel(modelId, model)) continue
           delete provider.models[modelId]
         }
 

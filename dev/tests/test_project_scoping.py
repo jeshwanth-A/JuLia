@@ -9,6 +9,11 @@ from system.storage.context_store import ContextStore
 from tools.runtime.tool_manager import ToolManager
 
 
+def _allow_test_tool_permissions(manager: ToolManager) -> ToolManager:
+    manager.settings_registry.set("plugin.tools.permissions", {"*": "allow"})
+    return manager
+
+
 def _register_demo_tool(
     manager: ToolManager,
     *,
@@ -115,14 +120,22 @@ def test_dynamic_tools_are_isolated_per_project_and_keep_builtins(
 ) -> None:
     monkeypatch.setenv("JULIA_ENABLE_UNSAFE_LOCAL_SANDBOX", "1")
 
-    alpha_manager = ToolManager(working_dir=tmp_path, project_id="alpha")
-    beta_manager = ToolManager(working_dir=tmp_path, project_id="beta")
+    alpha_manager = _allow_test_tool_permissions(
+        ToolManager(working_dir=tmp_path, project_id="alpha")
+    )
+    beta_manager = _allow_test_tool_permissions(
+        ToolManager(working_dir=tmp_path, project_id="beta")
+    )
 
     _register_demo_tool(alpha_manager, name="dynamic_demo", multiplier=2)
     _register_demo_tool(beta_manager, name="dynamic_demo", multiplier=5)
 
-    reloaded_alpha = ToolManager(working_dir=tmp_path, project_id="alpha")
-    reloaded_beta = ToolManager(working_dir=tmp_path, project_id="beta")
+    reloaded_alpha = _allow_test_tool_permissions(
+        ToolManager(working_dir=tmp_path, project_id="alpha")
+    )
+    reloaded_beta = _allow_test_tool_permissions(
+        ToolManager(working_dir=tmp_path, project_id="beta")
+    )
 
     assert reloaded_alpha.execute("dynamic_demo", {"value": 4})["result"] == 8
     assert reloaded_beta.execute("dynamic_demo", {"value": 4})["result"] == 20
@@ -153,11 +166,15 @@ def test_global_scope_remains_backward_compatible(
     )
     reloaded_global_store = ContextStore(root=tmp_path)
 
-    global_manager = ToolManager(working_dir=tmp_path)
+    global_manager = _allow_test_tool_permissions(ToolManager(working_dir=tmp_path))
     _register_demo_tool(global_manager, name="global_demo", multiplier=3)
 
-    reloaded_global_manager = ToolManager(working_dir=tmp_path)
-    alpha_manager = ToolManager(working_dir=tmp_path, project_id="alpha")
+    reloaded_global_manager = _allow_test_tool_permissions(
+        ToolManager(working_dir=tmp_path)
+    )
+    alpha_manager = _allow_test_tool_permissions(
+        ToolManager(working_dir=tmp_path, project_id="alpha")
+    )
 
     global_record = reloaded_global_store.get_vision_record(global_vision.id)
 

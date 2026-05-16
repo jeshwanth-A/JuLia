@@ -1,12 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import { ConfirmDialog } from "@/components/common/ConfirmDialog";
 import { deleteWorkItem, listWorkItems, type WorkItemRecord } from "@/lib/api";
 import { sanitizeVisibleText } from "@/lib/publicText";
 import { toast } from "@/lib/toast";
 import { filterWorkItemsForProject } from "@/lib/workItemScope";
+import { WORK_ITEMS_CHANGED_EVENT, type WorkItemsChangedDetail } from "../WorkspaceEventContexts";
 import { OverviewOverlay } from "../OverviewOverlay";
 import { useWorkspaceHelpDetails } from "../useWorkspaceHelpDetails";
 import { useWorkspaceState } from "../WorkspaceStateContext";
@@ -93,6 +94,28 @@ function secondaryWorkItemText(item: WorkItemRecord, primary: string): string {
 function readRecordString(source: Record<string, unknown>, key: string): string {
   const value = source[key];
   return typeof value === "string" ? value.trim() : "";
+}
+
+function formatCapabilitySelection(value: unknown): string {
+  if (Array.isArray(value)) {
+    const labels = value
+      .map((item) => String(item ?? "").trim().toLowerCase())
+      .filter(Boolean)
+      .map((token) => {
+        if (token === "use_existing_tools") return "Use Existing Tools";
+        if (token === "create_tools") return "Create Tools";
+        if (token === "use_store") return "Use Store";
+        return "";
+      })
+      .filter(Boolean);
+    return labels.length > 0 ? labels.join(", ") : "No tool capabilities";
+  }
+  const legacy = String(value ?? "").trim().toLowerCase();
+  if (legacy === "local_files") return "Use Existing Tools";
+  if (legacy === "dynamic_both" || legacy === "local_live" || legacy === "ai_tool_live_creation") {
+    return "Use Existing Tools, Create Tools";
+  }
+  return "";
 }
 
 function formatModelLabel(modelToken: string): string {
@@ -245,6 +268,27 @@ export function WorkItemsPanel() {
     return () => controllerRef.current?.abort();
   }, [loadWorkItems]);
 
+  useLayoutEffect(() => {
+    setExpandedId(null);
+    setSelectedIds(new Set());
+    setSelectMode(false);
+    setDeleteDialog(null);
+    setSelectedWorkItem(null);
+  }, [currentProjectId]);
+
+  useEffect(() => {
+    const handleWorkItemsChanged = (event: Event) => {
+      const detail = (event as CustomEvent<WorkItemsChangedDetail>).detail;
+      const eventProjectId = detail?.projectId ?? null;
+      if (eventProjectId && currentProjectId && eventProjectId !== currentProjectId) {
+        return;
+      }
+      void loadWorkItems();
+    };
+    window.addEventListener(WORK_ITEMS_CHANGED_EVENT, handleWorkItemsChanged);
+    return () => window.removeEventListener(WORK_ITEMS_CHANGED_EVENT, handleWorkItemsChanged);
+  }, [currentProjectId, loadWorkItems]);
+
   const filtered = useMemo(() => {
     const scopedItems = filterWorkItemsForProject(workItems, currentProjectId);
     if (!filter.trim()) {
@@ -340,8 +384,10 @@ export function WorkItemsPanel() {
     }
     const provenance = selectedWorkItem.provenance ?? {};
     const recordedModel = readRecordString(provenance, "selected_model_token") || readRecordString(provenance, "agent_active_model");
-    const recordedQueryMode = readRecordString(provenance, "query_mode");
-    const recordedExecutionMode = readRecordString(provenance, "execution_mode");
+    const recordedQueryMode = readRecordString(provenance, "control_policy") || readRecordString(provenance, "query_mode");
+    const recordedExecutionMode =
+      formatCapabilitySelection(provenance.capability_selection) ||
+      formatCapabilitySelection(provenance.execution_mode);
     const recordedThinking = readRecordString(provenance, "thinking_display");
     const recordedShowThinking = provenance.show_thinking;
 
@@ -364,9 +410,11 @@ export function WorkItemsPanel() {
 
   return (
     <div className="sidebar-panel">
-      <div className="sidebar-panel-header">
-        <h3 className="sidebar-panel-title">Work Items</h3>
-        <div className="text-[10px] uppercase tracking-wider text-[var(--app-text-dim)] mb-[-2px] mt-1">Click an item to view full details</div>
+      <div className="sidebar-panel-header sidebar-panel-header--with-summary">
+        <div className="sidebar-panel-heading">
+          <h3 className="sidebar-panel-title">Work items</h3>
+          <p className="sidebar-panel-summary">Open an item for details.</p>
+        </div>
         <div className="sidebar-header-actions">
           <button
             className={`sidebar-icon-btn${selectMode ? " sidebar-icon-btn--active" : ""}`}
@@ -531,11 +579,11 @@ export function WorkItemsPanel() {
                       <div className="mt-1 break-words text-sm text-[var(--app-text)]">{selectedWorkItemHelp.thinking}</div>
                     </div>
                     <div>
-                      <div className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[var(--app-text-dim)]">Query mode</div>
+                      <div className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[var(--app-text-dim)]">Decision policy</div>
                       <div className="mt-1 break-words text-sm text-[var(--app-text)]">{selectedWorkItemHelp.queryMode}</div>
                     </div>
                     <div>
-                      <div className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[var(--app-text-dim)]">Tooling</div>
+                      <div className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[var(--app-text-dim)]">Permitted capabilities</div>
                       <div className="mt-1 break-words text-sm text-[var(--app-text)]">{selectedWorkItemHelp.executionMode}</div>
                     </div>
                   </div>

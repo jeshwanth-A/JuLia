@@ -703,27 +703,8 @@ class PersonalizationService:
         session_id: str,
         session_overrides: Dict[str, Any] | None = None,
     ) -> None:
-        overrides = _coerce_mapping(session_overrides, field_name="session_overrides")
-        memory_scope = self._resolve_memory_scope(overrides.get("memory_scope"))
-        rows = self.persistence.list_scoped_memory_records(
-            user_id,
-            scope=memory_scope,
-            project_id=project_id,
-            session_id=session_id,
-            include_inherited=True,
-            limit=12,
-        )
-        notes = [
-            str(row.get("text") or "").strip()
-            for row in rows
-            if str(row.get("text") or "").strip()
-        ]
-        if not notes:
-            return
-        hints = dict(getattr(tip, "ephemeral_session_hints", {}) or {})
-        hints["scoped_memory_notes"] = notes
-        hints["scoped_memory_records"] = rows
-        tip.ephemeral_session_hints = hints
+        del tip, user_id, project_id, session_id, session_overrides
+        return None
 
     def list_scoped_memory(
         self,
@@ -1496,14 +1477,6 @@ class PersonalizationService:
                 extras.append(
                     "- Active chat memory for this turn only: " + "; ".join(notes)
                 )
-
-        scoped_memory_notes = tip.ephemeral_session_hints.get("scoped_memory_notes")
-        if isinstance(scoped_memory_notes, list):
-            notes = [
-                str(note).strip() for note in scoped_memory_notes if str(note).strip()
-            ]
-            if notes:
-                extras.append("- Durable scoped memory in effect: " + "; ".join(notes))
 
         if not extras:
             return block

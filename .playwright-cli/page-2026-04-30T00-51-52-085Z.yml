@@ -1,0 +1,644 @@
+- generic [ref=e1]:
+  - navigation "Skip links":
+    - link "Skip to main content" [ref=e2] [cursor=pointer]:
+      - /url: "#main-content"
+    - link "Skip to chat" [ref=e3] [cursor=pointer]:
+      - /url: "#workspace-chat"
+  - generic [ref=e8]:
+    - complementary "Workspace navigation" [ref=e72]:
+      - generic [ref=e74]:
+        - generic [ref=e76]:
+          - button "Open About" [ref=e77] [cursor=pointer]:
+            - generic [ref=e78]: F
+          - generic [ref=e80]: Forge for 331
+        - tablist "Workspace navigation" [ref=e81]:
+          - tab "Projects" [selected] [ref=e82] [cursor=pointer]:
+            - img [ref=e83]
+            - generic [ref=e85]: Projects
+          - tab "Sessions" [ref=e86] [cursor=pointer]:
+            - img [ref=e87]
+            - generic [ref=e89]: Sessions
+        - generic [ref=e91]:
+          - generic [ref=e92]:
+            - heading "Projects" [level=3] [ref=e93]
+            - generic [ref=e94]:
+              - button "New project" [ref=e95] [cursor=pointer]:
+                - img [ref=e96]
+              - button "Refresh projects" [ref=e97] [cursor=pointer]:
+                - img [ref=e98]
+          - textbox "Search projects…" [ref=e102]
+          - generic [ref=e103]:
+            - generic [ref=e223]:
+              - button "Project test 3" [ref=e224] [cursor=pointer]:
+                - generic [ref=e225]:
+                  - generic [ref=e226]:
+                    - img [ref=e228]
+                    - generic [ref=e230]: test 3
+                    - generic [ref=e231]: Current
+                  - generic [ref=e232]: No sessions · updated 1d
+              - button "Open settings for test 3" [ref=e233] [cursor=pointer]:
+                - img [ref=e234]
+            - generic [ref=e237]:
+              - button "Project beta" [ref=e238] [cursor=pointer]:
+                - generic [ref=e239]:
+                  - generic [ref=e240]:
+                    - img [ref=e242]
+                    - generic [ref=e244]: beta
+                  - generic [ref=e245]: No sessions · updated 5d
+              - button "Open settings for beta" [ref=e246] [cursor=pointer]:
+                - img [ref=e247]
+      - button "Collapse workspace sidebar" [ref=e105] [cursor=pointer]:
+        - img [ref=e106]
+      - generic "Drag to resize sidebar, double-click to reset" [ref=e108]
+    - complementary "Chat panel" [ref=e109]:
+      - generic [ref=e112]:
+        - status [ref=e114]:
+          - paragraph [ref=e115]: Workspace ready
+          - heading "No response in this project yet" [level=2] [ref=e250]
+          - paragraph [ref=e117]: Send the first request to start a session. Forge will keep the response, files, and follow-ups tied to this project.
+          - generic "What this project keeps" [ref=e118]:
+            - generic [ref=e119]: Project session
+            - generic [ref=e120]: Files
+            - generic [ref=e121]: Follow-ups
+          - button "Open Files" [ref=e251] [cursor=pointer]:
+            - img [ref=e252]
+            - generic [ref=e125]: Open Files
+        - generic [ref=e128]:
+          - generic [ref=e130]:
+            - button [ref=e132] [cursor=pointer]: Build
+            - generic [ref=e133]:
+              - generic [ref=e134]: Model
+              - generic "workspace-query-input-model" [ref=e135]:
+                - button "workspace-query-input-model" [expanded] [ref=e136] [cursor=pointer]:
+                  - generic [ref=e137]: gpt-5 · OpenAI · Tools (default)
+                  - img [ref=e139]
+                - generic [ref=e814]:
+                  - textbox "Search models..." [active] [ref=e816]
+                  - listbox [ref=e817]:
+                    - option "gpt-5.1-codex-max · OpenAI · Tools" [ref=e818] [cursor=pointer]:
+                      - generic [ref=e819]: gpt-5.1-codex-max · OpenAI · Tools
+                    - option "gpt-4o-2024-05-13 · OpenAI · Tools" [ref=e820] [cursor=pointer]:
+                      - generic [ref=e821]: gpt-4o-2024-05-13 · OpenAI · Tools
+                    - option "o1-mini · OpenAI · Tools" [ref=e822] [cursor=pointer]:
+                      - generic [ref=e823]: o1-mini · OpenAI · Tools
+                    - option "gpt-5.2-pro · OpenAI · Tools" [ref=e824] [cursor=pointer]:
+                      - generic [ref=e825]: gpt-5.2-pro · OpenAI · Tools
+                    - option "gpt-5.3-chat-latest · OpenAI · Tools" [ref=e826] [cursor=pointer]:
+                      - generic [ref=e827]: gpt-5.3-chat-latest · OpenAI · Tools
+                    - option "gpt-5.5 · OpenAI · Tools" [ref=e828] [cursor=pointer]:
+                      - generic [ref=e829]: gpt-5.5 · OpenAI · Tools
+                    - option "gpt-5-mini · OpenAI · Tools" [ref=e830] [cursor=pointer]:
+                      - generic [ref=e831]: gpt-5-mini · OpenAI · Tools
+                    - option "gpt-5-nano · OpenAI · Tools" [ref=e832] [cursor=pointer]:
+                      - generic [ref=e833]: gpt-5-nano · OpenAI · Tools
+                    - option "gpt-5.3-codex · OpenAI · Tools" [ref=e834] [cursor=pointer]:
+                      - generic [ref=e835]: gpt-5.3-codex · OpenAI · Tools
+                    - option "gpt-4-turbo · OpenAI · Tools" [ref=e836] [cursor=pointer]:
+                      - generic [ref=e837]: gpt-4-turbo · OpenAI · Tools
+                    - option "gpt-5.2 · OpenAI · Tools" [ref=e838] [cursor=pointer]:
+                      - generic [ref=e839]: gpt-5.2 · OpenAI · Tools
+                    - option "o3-pro · OpenAI · Tools" [ref=e840] [cursor=pointer]:
+                      - generic [ref=e841]: o3-pro · OpenAI · Tools
+                    - option "gpt-4o-mini · OpenAI · Tools" [ref=e842] [cursor=pointer]:
+                      - generic [ref=e843]: gpt-4o-mini · OpenAI · Tools
+                    - option "o4-mini-deep-research · OpenAI · Tools" [ref=e844] [cursor=pointer]:
+                      - generic [ref=e845]: o4-mini-deep-research · OpenAI · Tools
+                    - option "gpt-5.4-mini · OpenAI · Tools" [ref=e846] [cursor=pointer]:
+                      - generic [ref=e847]: gpt-5.4-mini · OpenAI · Tools
+                    - option "o4-mini · OpenAI · Tools" [ref=e848] [cursor=pointer]:
+                      - generic [ref=e849]: o4-mini · OpenAI · Tools
+                    - option "gpt-5.4-nano · OpenAI · Tools" [ref=e850] [cursor=pointer]:
+                      - generic [ref=e851]: gpt-5.4-nano · OpenAI · Tools
+                    - option "gpt-5.2-codex · OpenAI · Tools" [ref=e852] [cursor=pointer]:
+                      - generic [ref=e853]: gpt-5.2-codex · OpenAI · Tools
+                    - option "gpt-5.2-chat-latest · OpenAI · Tools" [ref=e854] [cursor=pointer]:
+                      - generic [ref=e855]: gpt-5.2-chat-latest · OpenAI · Tools
+                    - option "gpt-5.1-codex-mini · OpenAI · Tools" [ref=e856] [cursor=pointer]:
+                      - generic [ref=e857]: gpt-5.1-codex-mini · OpenAI · Tools
+                    - option "o1-preview · OpenAI · Tools" [ref=e858] [cursor=pointer]:
+                      - generic [ref=e859]: o1-preview · OpenAI · Tools
+                    - option "gpt-4o-2024-08-06 · OpenAI · Tools" [ref=e860] [cursor=pointer]:
+                      - generic [ref=e861]: gpt-4o-2024-08-06 · OpenAI · Tools
+                    - option "gpt-5.1 · OpenAI · Tools" [ref=e862] [cursor=pointer]:
+                      - generic [ref=e863]: gpt-5.1 · OpenAI · Tools
+                    - option "o1 · OpenAI · Tools" [ref=e864] [cursor=pointer]:
+                      - generic [ref=e865]: o1 · OpenAI · Tools
+                    - option "gpt-5.4-pro · OpenAI · Tools" [ref=e866] [cursor=pointer]:
+                      - generic [ref=e867]: gpt-5.4-pro · OpenAI · Tools
+                    - option "gpt-3.5-turbo · OpenAI · Tools" [ref=e868] [cursor=pointer]:
+                      - generic [ref=e869]: gpt-3.5-turbo · OpenAI · Tools
+                    - option "o3-deep-research · OpenAI · Tools" [ref=e870] [cursor=pointer]:
+                      - generic [ref=e871]: o3-deep-research · OpenAI · Tools
+                    - option "o3-mini · OpenAI · Tools" [ref=e872] [cursor=pointer]:
+                      - generic [ref=e873]: o3-mini · OpenAI · Tools
+                    - option "o1-pro · OpenAI · Tools" [ref=e874] [cursor=pointer]:
+                      - generic [ref=e875]: o1-pro · OpenAI · Tools
+                    - option "gpt-4 · OpenAI · Tools" [ref=e876] [cursor=pointer]:
+                      - generic [ref=e877]: gpt-4 · OpenAI · Tools
+                    - option "gpt-5-codex · OpenAI · Tools" [ref=e878] [cursor=pointer]:
+                      - generic [ref=e879]: gpt-5-codex · OpenAI · Tools
+                    - option "gpt-5.4 · OpenAI · Tools" [ref=e880] [cursor=pointer]:
+                      - generic [ref=e881]: gpt-5.4 · OpenAI · Tools
+                    - option "gpt-5.1-chat-latest · OpenAI · Tools" [ref=e882] [cursor=pointer]:
+                      - generic [ref=e883]: gpt-5.1-chat-latest · OpenAI · Tools
+                    - option "gpt-5.3-codex-spark · OpenAI · Tools" [ref=e884] [cursor=pointer]:
+                      - generic [ref=e885]: gpt-5.3-codex-spark · OpenAI · Tools
+                    - option "gpt-4.1-nano · OpenAI · Tools" [ref=e886] [cursor=pointer]:
+                      - generic [ref=e887]: gpt-4.1-nano · OpenAI · Tools
+                    - option "o3 · OpenAI · Tools" [ref=e888] [cursor=pointer]:
+                      - generic [ref=e889]: o3 · OpenAI · Tools
+                    - option "gpt-5-pro · OpenAI · Tools" [ref=e890] [cursor=pointer]:
+                      - generic [ref=e891]: gpt-5-pro · OpenAI · Tools
+                    - option "gpt-4o · OpenAI · Tools" [ref=e892] [cursor=pointer]:
+                      - generic [ref=e893]: gpt-4o · OpenAI · Tools
+                    - option "gpt-5 · OpenAI · Tools" [selected] [ref=e894] [cursor=pointer]:
+                      - generic [ref=e895]: gpt-5 · OpenAI · Tools (default)
+                      - img [ref=e897]
+                    - option "gpt-5-chat-latest · OpenAI · Tools" [ref=e899] [cursor=pointer]:
+                      - generic [ref=e900]: gpt-5-chat-latest · OpenAI · Tools
+                    - option "gpt-5.5-pro · OpenAI · Tools" [ref=e901] [cursor=pointer]:
+                      - generic [ref=e902]: gpt-5.5-pro · OpenAI · Tools
+                    - option "gpt-4.1 · OpenAI · Tools" [ref=e903] [cursor=pointer]:
+                      - generic [ref=e904]: gpt-4.1 · OpenAI · Tools
+                    - option "gpt-4.1-mini · OpenAI · Tools" [ref=e905] [cursor=pointer]:
+                      - generic [ref=e906]: gpt-4.1-mini · OpenAI · Tools
+                    - option "gpt-5.1-codex · OpenAI · Tools" [ref=e907] [cursor=pointer]:
+                      - generic [ref=e908]: gpt-5.1-codex · OpenAI · Tools
+                    - option "gpt-4o-2024-11-20 · OpenAI · Tools" [ref=e909] [cursor=pointer]:
+                      - generic [ref=e910]: gpt-4o-2024-11-20 · OpenAI · Tools
+                    - option "gemini-flash-lite-latest · Google · Chat only" [ref=e911] [cursor=pointer]:
+                      - generic [ref=e912]: gemini-flash-lite-latest · Google · Chat only
+                    - option "gemini-2.5-pro-preview-05-06 · Google · Chat only" [ref=e913] [cursor=pointer]:
+                      - generic [ref=e914]: gemini-2.5-pro-preview-05-06 · Google · Chat only
+                    - option "gemini-live-2.5-flash-preview-native-audio · Google · Chat only" [ref=e915] [cursor=pointer]:
+                      - generic [ref=e916]: gemini-live-2.5-flash-preview-native-audio · Google · Chat only
+                    - option "gemini-3.1-pro-preview-customtools · Google · Chat only" [ref=e917] [cursor=pointer]:
+                      - generic [ref=e918]: gemini-3.1-pro-preview-customtools · Google · Chat only
+                    - option "gemini-2.5-flash-lite-preview-09-2025 · Google · Chat only" [ref=e919] [cursor=pointer]:
+                      - generic [ref=e920]: gemini-2.5-flash-lite-preview-09-2025 · Google · Chat only
+                    - option "gemini-1.5-flash · Google · Chat only" [ref=e921] [cursor=pointer]:
+                      - generic [ref=e922]: gemini-1.5-flash · Google · Chat only
+                    - option "gemini-1.5-pro · Google · Chat only" [ref=e923] [cursor=pointer]:
+                      - generic [ref=e924]: gemini-1.5-pro · Google · Chat only
+                    - option "gemma-3n-e4b-it · Google · Chat only" [ref=e925] [cursor=pointer]:
+                      - generic [ref=e926]: gemma-3n-e4b-it · Google · Chat only
+                    - option "gemini-3.1-flash-lite-preview · Google · Chat only" [ref=e927] [cursor=pointer]:
+                      - generic [ref=e928]: gemini-3.1-flash-lite-preview · Google · Chat only
+                    - option "gemini-3.1-pro-preview · Google · Chat only" [ref=e929] [cursor=pointer]:
+                      - generic [ref=e930]: gemini-3.1-pro-preview · Google · Chat only
+                    - option "gemini-2.0-flash · Google · Chat only" [ref=e931] [cursor=pointer]:
+                      - generic [ref=e932]: gemini-2.0-flash · Google · Chat only
+                    - option "gemini-3-flash-preview · Google · Chat only" [ref=e933] [cursor=pointer]:
+                      - generic [ref=e934]: gemini-3-flash-preview · Google · Chat only
+                    - option "gemini-2.5-flash-preview-tts · Google · Chat only" [ref=e935] [cursor=pointer]:
+                      - generic [ref=e936]: gemini-2.5-flash-preview-tts · Google · Chat only
+                    - option "gemini-3-pro-preview · Google · Chat only" [ref=e937] [cursor=pointer]:
+                      - generic [ref=e938]: gemini-3-pro-preview · Google · Chat only
+                    - option "gemini-2.5-flash-preview-05-20 · Google · Chat only" [ref=e939] [cursor=pointer]:
+                      - generic [ref=e940]: gemini-2.5-flash-preview-05-20 · Google · Chat only
+                    - option "gemini-embedding-001 · Google · Chat only" [ref=e941] [cursor=pointer]:
+                      - generic [ref=e942]: gemini-embedding-001 · Google · Chat only
+                    - option "gemini-2.5-pro · Google · Chat only" [ref=e943] [cursor=pointer]:
+                      - generic [ref=e944]: gemini-2.5-pro · Google · Chat only
+                    - option "gemini-flash-latest · Google · Chat only" [ref=e945] [cursor=pointer]:
+                      - generic [ref=e946]: gemini-flash-latest · Google · Chat only
+                    - option "gemma-4-31b-it · Google · Chat only" [ref=e947] [cursor=pointer]:
+                      - generic [ref=e948]: gemma-4-31b-it · Google · Chat only
+                    - option "gemini-2.5-pro-preview-06-05 · Google · Chat only" [ref=e949] [cursor=pointer]:
+                      - generic [ref=e950]: gemini-2.5-pro-preview-06-05 · Google · Chat only
+                    - option "gemini-2.5-flash-image · Google · Chat only" [ref=e951] [cursor=pointer]:
+                      - generic [ref=e952]: gemini-2.5-flash-image · Google · Chat only
+                    - option "gemini-2.5-flash-lite-preview-06-17 · Google · Chat only" [ref=e953] [cursor=pointer]:
+                      - generic [ref=e954]: gemini-2.5-flash-lite-preview-06-17 · Google · Chat only
+                    - option "gemma-3-12b-it · Google · Chat only" [ref=e955] [cursor=pointer]:
+                      - generic [ref=e956]: gemma-3-12b-it · Google · Chat only
+                    - option "gemini-2.5-flash · Google · Chat only" [ref=e957] [cursor=pointer]:
+                      - generic [ref=e958]: gemini-2.5-flash · Google · Chat only
+                    - option "gemma-3n-e2b-it · Google · Chat only" [ref=e959] [cursor=pointer]:
+                      - generic [ref=e960]: gemma-3n-e2b-it · Google · Chat only
+                    - option "gemini-3.1-flash-image-preview · Google · Chat only" [ref=e961] [cursor=pointer]:
+                      - generic [ref=e962]: gemini-3.1-flash-image-preview · Google · Chat only
+                    - option "gemma-3-4b-it · Google · Chat only" [ref=e963] [cursor=pointer]:
+                      - generic [ref=e964]: gemma-3-4b-it · Google · Chat only
+                    - option "gemini-2.5-flash-preview-04-17 · Google · Chat only" [ref=e965] [cursor=pointer]:
+                      - generic [ref=e966]: gemini-2.5-flash-preview-04-17 · Google · Chat only
+                    - option "gemini-2.5-pro-preview-tts · Google · Chat only" [ref=e967] [cursor=pointer]:
+                      - generic [ref=e968]: gemini-2.5-pro-preview-tts · Google · Chat only
+                    - option "gemini-2.5-flash-preview-09-2025 · Google · Chat only" [ref=e969] [cursor=pointer]:
+                      - generic [ref=e970]: gemini-2.5-flash-preview-09-2025 · Google · Chat only
+                    - option "gemma-3-27b-it · Google · Chat only" [ref=e971] [cursor=pointer]:
+                      - generic [ref=e972]: gemma-3-27b-it · Google · Chat only
+                    - option "gemma-4-26b-a4b-it · Google · Chat only" [ref=e973] [cursor=pointer]:
+                      - generic [ref=e974]: gemma-4-26b-a4b-it · Google · Chat only
+                    - option "gemini-2.5-flash-lite · Google · Chat only" [ref=e975] [cursor=pointer]:
+                      - generic [ref=e976]: gemini-2.5-flash-lite · Google · Chat only
+                    - option "gemini-2.5-flash-image-preview · Google · Chat only" [ref=e977] [cursor=pointer]:
+                      - generic [ref=e978]: gemini-2.5-flash-image-preview · Google · Chat only
+                    - option "gemini-1.5-flash-8b · Google · Chat only" [ref=e979] [cursor=pointer]:
+                      - generic [ref=e980]: gemini-1.5-flash-8b · Google · Chat only
+                    - option "gemini-live-2.5-flash · Google · Chat only" [ref=e981] [cursor=pointer]:
+                      - generic [ref=e982]: gemini-live-2.5-flash · Google · Chat only
+                    - option "gemini-2.0-flash-lite · Google · Chat only" [ref=e983] [cursor=pointer]:
+                      - generic [ref=e984]: gemini-2.0-flash-lite · Google · Chat only
+            - generic "workspace-query-input-thinking-level" [ref=e142]:
+              - button "workspace-query-input-thinking-level" [ref=e143] [cursor=pointer]:
+                - generic [ref=e144]: medium (default)
+                - img [ref=e146]
+          - generic [ref=e148]:
+            - generic [ref=e149]:
+              - button "Attach file" [ref=e150] [cursor=pointer]:
+                - img [ref=e151]
+              - button "Open drawing tool" [ref=e152] [cursor=pointer]:
+                - img [ref=e153]
+            - textbox "Agent query input" [ref=e156]:
+              - /placeholder: "Tab mode - / commands - @ files - # tools"
+            - generic [ref=e157]:
+              - button "Options" [ref=e158] [cursor=pointer]
+              - button "Send query" [disabled] [ref=e159]:
+                - generic [ref=e160]: "->"
+    - complementary "Context panel" [ref=e166]:
+      - button "Collapse context panel" [ref=e167] [cursor=pointer]:
+        - img [ref=e168]
+      - generic [ref=e171]:
+        - generic [ref=e172]:
+          - generic [ref=e173]:
+            - tab "Models" [ref=e174] [cursor=pointer]:
+              - generic [ref=e175]: Models
+            - tab "Forge" [selected] [ref=e176] [cursor=pointer]:
+              - generic [ref=e177]: Forge
+            - generic "Workspace utilities" [ref=e178]:
+              - button "Store" [ref=e179] [cursor=pointer]:
+                - img [ref=e180]
+              - button "Settings" [ref=e183] [cursor=pointer]:
+                - img [ref=e184]
+          - generic [ref=e187]:
+            - tab "Files" [ref=e188] [cursor=pointer]:
+              - generic [ref=e189]: Files
+            - tab "Programs" [ref=e190] [cursor=pointer]:
+              - generic [ref=e191]: Programs
+            - tab "Tools" [ref=e192] [cursor=pointer]:
+              - generic [ref=e193]: Tools
+        - tabpanel "Forge" [ref=e466]:
+          - generic [ref=e468]:
+            - generic [ref=e469]:
+              - generic [ref=e471]:
+                - heading "Action Policy" [level=3] [ref=e472]
+                - paragraph [ref=e473]: Control the Forge actions that affect privacy, files, network access, installs, generated assets, and agents.
+              - generic [ref=e475]:
+                - generic [ref=e476]:
+                  - generic [ref=e477]:
+                    - generic [ref=e478]: Everything else
+                    - generic [ref=e479]: Fallback approval mode for lower-risk or newly installed tools that are not covered below.
+                  - generic [ref=e480]:
+                    - button "allow" [pressed] [ref=e481]
+                    - button "ask" [ref=e482]
+                    - button "deny" [ref=e483]
+                - generic [ref=e484]:
+                  - generic [ref=e485]:
+                    - generic [ref=e486]: Read workspace context
+                    - generic [ref=e487]: Inspect project files, saved items, views, and search results before answering.
+                    - generic [ref=e488]: 7 linked runtime actions
+                  - generic [ref=e489]:
+                    - button "allow" [pressed] [ref=e490]
+                    - button "ask" [ref=e491]
+                    - button "deny" [ref=e492]
+                - generic [ref=e493]:
+                  - generic [ref=e494]:
+                    - generic [ref=e495]: Change workspace records
+                    - generic [ref=e496]: Create, edit, move, promote, or delete files, items, visions, and saved views.
+                    - generic [ref=e497]: 10 linked runtime actions
+                  - generic [ref=e498]:
+                    - button "allow" [pressed] [ref=e499]
+                    - button "ask" [ref=e500]
+                    - button "deny" [ref=e501]
+                - generic [ref=e502]:
+                  - generic [ref=e503]:
+                    - generic [ref=e504]: Use web and URLs
+                    - generic [ref=e505]: Search the web, read external URLs, or fetch outside references into the workspace.
+                    - generic [ref=e506]: 3 linked runtime actions
+                  - generic [ref=e507]:
+                    - button "allow" [pressed] [ref=e508]
+                    - button "ask" [ref=e509]
+                    - button "deny" [ref=e510]
+                - generic [ref=e511]:
+                  - generic [ref=e512]:
+                    - generic [ref=e513]: Run code or tests
+                    - generic [ref=e514]: Execute scripts, custom tests, or command-like tools that can spend time or touch the workspace.
+                    - generic [ref=e515]: 6 linked runtime actions
+                  - generic [ref=e516]:
+                    - button "allow" [pressed] [ref=e517]
+                    - button "ask" [ref=e518]
+                    - button "deny" [ref=e519]
+                - generic [ref=e520]:
+                  - generic [ref=e521]:
+                    - generic [ref=e522]: Install packages and tools
+                    - generic [ref=e523]: Install marketplace packages, register new tools, update tools, or disable installed capabilities.
+                    - generic [ref=e524]: 9 linked runtime actions
+                  - generic [ref=e525]:
+                    - button "allow" [pressed] [ref=e526]
+                    - button "ask" [ref=e527]
+                    - button "deny" [ref=e528]
+                - generic [ref=e529]:
+                  - generic [ref=e530]:
+                    - generic [ref=e531]: Create visuals and models
+                    - generic [ref=e532]: Generate images, capture the viewport, create visions, or export model artifacts.
+                    - generic [ref=e533]: 10 linked runtime actions
+                  - generic [ref=e534]:
+                    - button "allow" [pressed] [ref=e535]
+                    - button "ask" [ref=e536]
+                    - button "deny" [ref=e537]
+                - generic [ref=e538]:
+                  - generic [ref=e539]:
+                    - generic [ref=e540]: Manage agents and settings
+                    - generic [ref=e541]: Spawn, disable, or delete agents and change runtime settings.
+                    - generic [ref=e542]: 4 linked runtime actions
+                  - generic [ref=e543]:
+                    - button "allow" [pressed] [ref=e544]
+                    - button "ask" [ref=e545]
+                    - button "deny" [ref=e546]
+            - generic [ref=e547]:
+              - generic [ref=e549]:
+                - heading "MCP Servers" [level=3] [ref=e550]
+                - paragraph [ref=e551]: Connect local and remote servers for extended Agent context.
+              - generic [ref=e553]:
+                - paragraph [ref=e554]: No MCP servers configured.
+                - generic [ref=e555]:
+                  - generic [ref=e556]:
+                    - generic [ref=e557]: Server name
+                    - textbox "Server name" [ref=e558]:
+                      - /placeholder: filesystem
+                  - generic [ref=e559]:
+                    - generic [ref=e560]: Type
+                    - combobox "Type" [ref=e561]:
+                      - option "local" [selected]
+                      - option "remote"
+                  - generic [ref=e562]:
+                    - generic [ref=e563]: Command
+                    - textbox "Command" [ref=e564]: npx @modelcontextprotocol/server-filesystem .
+                - button "Add MCP server" [disabled] [ref=e565]
+            - generic [ref=e566]:
+              - generic [ref=e567]:
+                - generic [ref=e568]:
+                  - heading "Task Routing" [level=3] [ref=e569]
+                  - paragraph [ref=e570]: Define task headings and their default models for delegated work.
+                - button "+" [ref=e571] [cursor=pointer]
+              - generic [ref=e572]:
+                - generic [ref=e573]:
+                  - textbox "Heading name" [ref=e574]: Frontend
+                  - combobox [ref=e575]:
+                    - option "openai/gpt-5.1-codex-max"
+                    - option "openai/gpt-4o-2024-05-13"
+                    - option "openai/o1-mini"
+                    - option "openai/gpt-5.2-pro"
+                    - option "openai/gpt-5.3-chat-latest"
+                    - option "openai/gpt-5.5"
+                    - option "openai/gpt-5-mini"
+                    - option "openai/gpt-5-nano"
+                    - option "openai/gpt-5.3-codex"
+                    - option "openai/gpt-4-turbo"
+                    - option "openai/gpt-5.2"
+                    - option "openai/o3-pro"
+                    - option "openai/gpt-4o-mini"
+                    - option "openai/o4-mini-deep-research"
+                    - option "openai/gpt-5.4-mini"
+                    - option "openai/o4-mini"
+                    - option "openai/gpt-5.4-nano"
+                    - option "openai/gpt-5.2-codex"
+                    - option "openai/gpt-5.2-chat-latest"
+                    - option "openai/gpt-5.1-codex-mini"
+                    - option "openai/o1-preview"
+                    - option "openai/gpt-4o-2024-08-06"
+                    - option "openai/gpt-5.1"
+                    - option "openai/o1"
+                    - option "openai/gpt-5.4-pro"
+                    - option "openai/gpt-3.5-turbo"
+                    - option "openai/o3-deep-research"
+                    - option "openai/o3-mini"
+                    - option "openai/o1-pro"
+                    - option "openai/gpt-4"
+                    - option "openai/gpt-5-codex"
+                    - option "openai/gpt-5.4"
+                    - option "openai/gpt-5.1-chat-latest"
+                    - option "openai/gpt-5.3-codex-spark"
+                    - option "openai/gpt-4.1-nano"
+                    - option "openai/o3"
+                    - option "openai/gpt-5-pro"
+                    - option "openai/gpt-4o"
+                    - option "openai/gpt-5" [selected]
+                    - option "openai/gpt-5-chat-latest"
+                    - option "openai/gpt-5.5-pro"
+                    - option "openai/gpt-4.1"
+                    - option "openai/gpt-4.1-mini"
+                    - option "openai/gpt-5.1-codex"
+                    - option "openai/gpt-4o-2024-11-20"
+                    - option "google/gemini-flash-lite-latest"
+                    - option "google/gemini-2.5-pro-preview-05-06"
+                    - option "google/gemini-live-2.5-flash-preview-native-audio"
+                    - option "google/gemini-3.1-pro-preview-customtools"
+                    - option "google/gemini-2.5-flash-lite-preview-09-2025"
+                    - option "google/gemini-1.5-flash"
+                    - option "google/gemini-1.5-pro"
+                    - option "google/gemma-3n-e4b-it"
+                    - option "google/gemini-3.1-flash-lite-preview"
+                    - option "google/gemini-3.1-pro-preview"
+                    - option "google/gemini-2.0-flash"
+                    - option "google/gemini-3-flash-preview"
+                    - option "google/gemini-2.5-flash-preview-tts"
+                    - option "google/gemini-3-pro-preview"
+                    - option "google/gemini-2.5-flash-preview-05-20"
+                    - option "google/gemini-embedding-001"
+                    - option "google/gemini-2.5-pro"
+                    - option "google/gemini-flash-latest"
+                    - option "google/gemma-4-31b-it"
+                    - option "google/gemini-2.5-pro-preview-06-05"
+                    - option "google/gemini-2.5-flash-image"
+                    - option "google/gemini-2.5-flash-lite-preview-06-17"
+                    - option "google/gemma-3-12b-it"
+                    - option "google/gemini-2.5-flash"
+                    - option "google/gemma-3n-e2b-it"
+                    - option "google/gemini-3.1-flash-image-preview"
+                    - option "google/gemma-3-4b-it"
+                    - option "google/gemini-2.5-flash-preview-04-17"
+                    - option "google/gemini-2.5-pro-preview-tts"
+                    - option "google/gemini-2.5-flash-preview-09-2025"
+                    - option "google/gemma-3-27b-it"
+                    - option "google/gemma-4-26b-a4b-it"
+                    - option "google/gemini-2.5-flash-lite"
+                    - option "google/gemini-2.5-flash-image-preview"
+                    - option "google/gemini-1.5-flash-8b"
+                    - option "google/gemini-live-2.5-flash"
+                    - option "google/gemini-2.0-flash-lite"
+                  - button "×" [ref=e576] [cursor=pointer]
+                - generic [ref=e577]:
+                  - textbox "Heading name" [ref=e578]: Backend
+                  - combobox [ref=e579]:
+                    - option "openai/gpt-5.1-codex-max"
+                    - option "openai/gpt-4o-2024-05-13"
+                    - option "openai/o1-mini"
+                    - option "openai/gpt-5.2-pro"
+                    - option "openai/gpt-5.3-chat-latest"
+                    - option "openai/gpt-5.5"
+                    - option "openai/gpt-5-mini"
+                    - option "openai/gpt-5-nano"
+                    - option "openai/gpt-5.3-codex"
+                    - option "openai/gpt-4-turbo"
+                    - option "openai/gpt-5.2"
+                    - option "openai/o3-pro"
+                    - option "openai/gpt-4o-mini"
+                    - option "openai/o4-mini-deep-research"
+                    - option "openai/gpt-5.4-mini"
+                    - option "openai/o4-mini"
+                    - option "openai/gpt-5.4-nano"
+                    - option "openai/gpt-5.2-codex"
+                    - option "openai/gpt-5.2-chat-latest"
+                    - option "openai/gpt-5.1-codex-mini"
+                    - option "openai/o1-preview"
+                    - option "openai/gpt-4o-2024-08-06"
+                    - option "openai/gpt-5.1"
+                    - option "openai/o1"
+                    - option "openai/gpt-5.4-pro"
+                    - option "openai/gpt-3.5-turbo"
+                    - option "openai/o3-deep-research"
+                    - option "openai/o3-mini"
+                    - option "openai/o1-pro"
+                    - option "openai/gpt-4"
+                    - option "openai/gpt-5-codex"
+                    - option "openai/gpt-5.4"
+                    - option "openai/gpt-5.1-chat-latest"
+                    - option "openai/gpt-5.3-codex-spark"
+                    - option "openai/gpt-4.1-nano"
+                    - option "openai/o3"
+                    - option "openai/gpt-5-pro"
+                    - option "openai/gpt-4o"
+                    - option "openai/gpt-5" [selected]
+                    - option "openai/gpt-5-chat-latest"
+                    - option "openai/gpt-5.5-pro"
+                    - option "openai/gpt-4.1"
+                    - option "openai/gpt-4.1-mini"
+                    - option "openai/gpt-5.1-codex"
+                    - option "openai/gpt-4o-2024-11-20"
+                    - option "google/gemini-flash-lite-latest"
+                    - option "google/gemini-2.5-pro-preview-05-06"
+                    - option "google/gemini-live-2.5-flash-preview-native-audio"
+                    - option "google/gemini-3.1-pro-preview-customtools"
+                    - option "google/gemini-2.5-flash-lite-preview-09-2025"
+                    - option "google/gemini-1.5-flash"
+                    - option "google/gemini-1.5-pro"
+                    - option "google/gemma-3n-e4b-it"
+                    - option "google/gemini-3.1-flash-lite-preview"
+                    - option "google/gemini-3.1-pro-preview"
+                    - option "google/gemini-2.0-flash"
+                    - option "google/gemini-3-flash-preview"
+                    - option "google/gemini-2.5-flash-preview-tts"
+                    - option "google/gemini-3-pro-preview"
+                    - option "google/gemini-2.5-flash-preview-05-20"
+                    - option "google/gemini-embedding-001"
+                    - option "google/gemini-2.5-pro"
+                    - option "google/gemini-flash-latest"
+                    - option "google/gemma-4-31b-it"
+                    - option "google/gemini-2.5-pro-preview-06-05"
+                    - option "google/gemini-2.5-flash-image"
+                    - option "google/gemini-2.5-flash-lite-preview-06-17"
+                    - option "google/gemma-3-12b-it"
+                    - option "google/gemini-2.5-flash"
+                    - option "google/gemma-3n-e2b-it"
+                    - option "google/gemini-3.1-flash-image-preview"
+                    - option "google/gemma-3-4b-it"
+                    - option "google/gemini-2.5-flash-preview-04-17"
+                    - option "google/gemini-2.5-pro-preview-tts"
+                    - option "google/gemini-2.5-flash-preview-09-2025"
+                    - option "google/gemma-3-27b-it"
+                    - option "google/gemma-4-26b-a4b-it"
+                    - option "google/gemini-2.5-flash-lite"
+                    - option "google/gemini-2.5-flash-image-preview"
+                    - option "google/gemini-1.5-flash-8b"
+                    - option "google/gemini-live-2.5-flash"
+                    - option "google/gemini-2.0-flash-lite"
+                  - button "×" [ref=e580] [cursor=pointer]
+                - generic [ref=e581]:
+                  - textbox "Heading name" [ref=e582]: Architecture
+                  - combobox [ref=e583]:
+                    - option "openai/gpt-5.1-codex-max"
+                    - option "openai/gpt-4o-2024-05-13"
+                    - option "openai/o1-mini"
+                    - option "openai/gpt-5.2-pro"
+                    - option "openai/gpt-5.3-chat-latest"
+                    - option "openai/gpt-5.5"
+                    - option "openai/gpt-5-mini"
+                    - option "openai/gpt-5-nano"
+                    - option "openai/gpt-5.3-codex"
+                    - option "openai/gpt-4-turbo"
+                    - option "openai/gpt-5.2"
+                    - option "openai/o3-pro"
+                    - option "openai/gpt-4o-mini"
+                    - option "openai/o4-mini-deep-research"
+                    - option "openai/gpt-5.4-mini"
+                    - option "openai/o4-mini"
+                    - option "openai/gpt-5.4-nano"
+                    - option "openai/gpt-5.2-codex"
+                    - option "openai/gpt-5.2-chat-latest"
+                    - option "openai/gpt-5.1-codex-mini"
+                    - option "openai/o1-preview"
+                    - option "openai/gpt-4o-2024-08-06"
+                    - option "openai/gpt-5.1"
+                    - option "openai/o1"
+                    - option "openai/gpt-5.4-pro"
+                    - option "openai/gpt-3.5-turbo"
+                    - option "openai/o3-deep-research"
+                    - option "openai/o3-mini"
+                    - option "openai/o1-pro"
+                    - option "openai/gpt-4"
+                    - option "openai/gpt-5-codex"
+                    - option "openai/gpt-5.4"
+                    - option "openai/gpt-5.1-chat-latest"
+                    - option "openai/gpt-5.3-codex-spark"
+                    - option "openai/gpt-4.1-nano"
+                    - option "openai/o3"
+                    - option "openai/gpt-5-pro"
+                    - option "openai/gpt-4o"
+                    - option "openai/gpt-5" [selected]
+                    - option "openai/gpt-5-chat-latest"
+                    - option "openai/gpt-5.5-pro"
+                    - option "openai/gpt-4.1"
+                    - option "openai/gpt-4.1-mini"
+                    - option "openai/gpt-5.1-codex"
+                    - option "openai/gpt-4o-2024-11-20"
+                    - option "google/gemini-flash-lite-latest"
+                    - option "google/gemini-2.5-pro-preview-05-06"
+                    - option "google/gemini-live-2.5-flash-preview-native-audio"
+                    - option "google/gemini-3.1-pro-preview-customtools"
+                    - option "google/gemini-2.5-flash-lite-preview-09-2025"
+                    - option "google/gemini-1.5-flash"
+                    - option "google/gemini-1.5-pro"
+                    - option "google/gemma-3n-e4b-it"
+                    - option "google/gemini-3.1-flash-lite-preview"
+                    - option "google/gemini-3.1-pro-preview"
+                    - option "google/gemini-2.0-flash"
+                    - option "google/gemini-3-flash-preview"
+                    - option "google/gemini-2.5-flash-preview-tts"
+                    - option "google/gemini-3-pro-preview"
+                    - option "google/gemini-2.5-flash-preview-05-20"
+                    - option "google/gemini-embedding-001"
+                    - option "google/gemini-2.5-pro"
+                    - option "google/gemini-flash-latest"
+                    - option "google/gemma-4-31b-it"
+                    - option "google/gemini-2.5-pro-preview-06-05"
+                    - option "google/gemini-2.5-flash-image"
+                    - option "google/gemini-2.5-flash-lite-preview-06-17"
+                    - option "google/gemma-3-12b-it"
+                    - option "google/gemini-2.5-flash"
+                    - option "google/gemma-3n-e2b-it"
+                    - option "google/gemini-3.1-flash-image-preview"
+                    - option "google/gemma-3-4b-it"
+                    - option "google/gemini-2.5-flash-preview-04-17"
+                    - option "google/gemini-2.5-pro-preview-tts"
+                    - option "google/gemini-2.5-flash-preview-09-2025"
+                    - option "google/gemma-3-27b-it"
+                    - option "google/gemma-4-26b-a4b-it"
+                    - option "google/gemini-2.5-flash-lite"
+                    - option "google/gemini-2.5-flash-image-preview"
+                    - option "google/gemini-1.5-flash-8b"
+                    - option "google/gemini-live-2.5-flash"
+                    - option "google/gemini-2.0-flash-lite"
+                  - button "×" [ref=e584] [cursor=pointer]
+  - alert [ref=e71]

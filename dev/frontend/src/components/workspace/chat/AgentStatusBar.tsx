@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback } from "react";
 import { useOpenCodeContext } from "@/hooks/OpenCodeProvider";
 import { useBrainStatus } from "@/hooks/useBrainStatus";
-import { JULIA_RUNTIME_COPY, formatModelLabel } from "@/lib/juliaRuntime";
+import { JULIA_RUNTIME_COPY, formatModelLabelWithToolCapability } from "@/lib/juliaRuntime";
 import { useWorkspaceState } from "../WorkspaceStateContext";
 
 const BRAIN_STATE_STYLES: Record<string, { dot: string; label: string }> = {
@@ -63,7 +63,7 @@ export function AgentStatusBar() {
 
   const modelOptions = opencode.supportedModels.map((model) => ({
     value: `${model.providerID}/${model.id}`,
-    label: formatModelLabel(model),
+    label: formatModelLabelWithToolCapability(model),
   }));
   const selectedModel = opencode.supportedModels.find(
     (model) => `${model.providerID}/${model.id}` === opencode.currentModel,

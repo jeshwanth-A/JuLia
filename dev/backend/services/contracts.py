@@ -67,6 +67,119 @@ class AuthServicePort(Protocol):
     def reset_password(self, token: str, password: str) -> Dict[str, Any]: ...
 
 
+class MemoryServicePort(Protocol):
+    def create_saved_context_note(
+        self, user_id: str, payload: Dict[str, Any]
+    ) -> Dict[str, Any]: ...
+
+    def update_saved_context_note(
+        self, user_id: str, note_id: str, patch: Dict[str, Any]
+    ) -> Dict[str, Any]: ...
+
+    def delete_saved_context_note(
+        self, user_id: str, note_id: str, *, reason: str = "user_forget"
+    ) -> Dict[str, Any]: ...
+
+    def list_saved_context_notes(
+        self,
+        user_id: str,
+        *,
+        project_id: str | None = None,
+        session_id: str | None = None,
+        status: str = "active",
+    ) -> Dict[str, Any]: ...
+
+    def remember_explicit_memory(
+        self, user_id: str, payload: Dict[str, Any]
+    ) -> Dict[str, Any]: ...
+
+    def forget_explicit_memory(
+        self, user_id: str, payload: Dict[str, Any]
+    ) -> Dict[str, Any]: ...
+
+    def create_durable_memory(
+        self, user_id: str, payload: Dict[str, Any]
+    ) -> Dict[str, Any]: ...
+
+    def update_durable_memory(
+        self, user_id: str, memory_id: str, patch: Dict[str, Any]
+    ) -> Dict[str, Any]: ...
+
+    def delete_durable_memory(
+        self, user_id: str, memory_id: str, *, reason: str = "user_forget"
+    ) -> Dict[str, Any]: ...
+
+    def list_durable_memories(
+        self,
+        user_id: str,
+        *,
+        project_id: str | None = None,
+        scope: str | None = None,
+        status: str = "active",
+    ) -> Dict[str, Any]: ...
+
+    def create_summary(
+        self, user_id: str, payload: Dict[str, Any]
+    ) -> Dict[str, Any]: ...
+
+    def delete_summary(
+        self, user_id: str, summary_id: str, *, reason: str = "user_forget"
+    ) -> Dict[str, Any]: ...
+
+    def list_summaries(
+        self,
+        user_id: str,
+        *,
+        project_id: str | None = None,
+        session_id: str | None = None,
+        scope: str | None = None,
+        status: str = "active",
+    ) -> Dict[str, Any]: ...
+
+    def compact(self, user_id: str, payload: Dict[str, Any]) -> Dict[str, Any]: ...
+
+    def record_assembly_trace(
+        self, user_id: str, payload: Dict[str, Any]
+    ) -> Dict[str, Any]: ...
+
+    def list_assembly_traces(
+        self,
+        user_id: str,
+        *,
+        project_id: str | None = None,
+        session_id: str | None = None,
+        turn_id: str | None = None,
+    ) -> Dict[str, Any]: ...
+
+    def list_tombstones(
+        self, user_id: str, *, project_id: str | None = None
+    ) -> Dict[str, Any]: ...
+
+    def create_candidate(
+        self, user_id: str, payload: Dict[str, Any]
+    ) -> Dict[str, Any]: ...
+
+    def extract_candidates(
+        self, user_id: str, payload: Dict[str, Any]
+    ) -> Dict[str, Any]: ...
+
+    def list_candidates(
+        self,
+        user_id: str,
+        *,
+        project_id: str | None = None,
+        status: str | None = None,
+    ) -> Dict[str, Any]: ...
+
+    def accept_candidate(self, user_id: str, candidate_id: str) -> Dict[str, Any]: ...
+
+    def reject_candidate(
+        self, user_id: str, candidate_id: str, *, reason: str = ""
+    ) -> Dict[str, Any]: ...
+
+    def resolve(self, user_id: str, payload: Dict[str, Any]) -> Dict[str, Any]: ...
+
+
 class AgentServicePort(Protocol):
     def list_agents(self) -> Dict[str, Any]: ...
 
@@ -128,16 +241,38 @@ class AgentServicePort(Protocol):
         *,
         turn_id: str | None = None,
         work_item_id: str | None = None,
+        user_id: Any = None,
+        project_id: Any = None,
     ) -> Dict[str, Any]: ...
 
     def apply_response_interaction(self, payload: Dict[str, Any]) -> Dict[str, Any]: ...
+
+    def get_irb(
+        self,
+        session_id: str,
+        *,
+        turn_id: str | None = None,
+        work_item_id: str | None = None,
+        user_id: Any = None,
+        project_id: Any = None,
+    ) -> Dict[str, Any]: ...
+
+    def apply_irb_action(self, payload: Dict[str, Any]) -> Dict[str, Any]: ...
 
     def continue_response_interaction(
         self,
         payload: Dict[str, Any],
     ) -> Dict[str, Any]: ...
 
-    def run_tool(self, name: str, args: Dict[str, Any] | None = None) -> Any: ...
+    def run_tool(
+        self,
+        name: str,
+        args: Dict[str, Any] | None = None,
+        *,
+        user_id: Any = None,
+        project_id: Any = None,
+        access_scope: Any = None,
+    ) -> Any: ...
 
     def reset(self) -> Dict[str, bool]: ...
 
@@ -199,6 +334,136 @@ class ModelServicePort(Protocol):
     def snapshot(
         self, model_id: str, *, user_id: str | None = None
     ) -> Dict[str, Any]: ...
+
+
+class NonstopRunServicePort(Protocol):
+    def start(self, user_id: str, payload: Dict[str, Any]) -> Dict[str, Any]: ...
+
+    def list(
+        self,
+        user_id: str,
+        *,
+        project_id: str | None = None,
+        session_id: str | None = None,
+        status: str | None = None,
+        limit: int = 50,
+    ) -> Dict[str, Any]: ...
+
+    def get(self, user_id: str, run_id: str) -> Dict[str, Any]: ...
+
+    def pause(
+        self,
+        user_id: str,
+        run_id: str,
+        *,
+        client_action_id: str | None = None,
+    ) -> Dict[str, Any]: ...
+
+    def resume(
+        self,
+        user_id: str,
+        run_id: str,
+        *,
+        client_action_id: str | None = None,
+        max_iterations: int = 1,
+    ) -> Dict[str, Any]: ...
+
+    def stop(
+        self,
+        user_id: str,
+        run_id: str,
+        *,
+        client_action_id: str | None = None,
+        reason: str = "user_stopped",
+    ) -> Dict[str, Any]: ...
+
+    def retry(
+        self,
+        user_id: str,
+        run_id: str,
+        *,
+        client_action_id: str | None = None,
+        max_iterations: int = 1,
+    ) -> Dict[str, Any]: ...
+
+    def recover(
+        self,
+        user_id: str,
+        run_id: str,
+        *,
+        client_action_id: str | None = None,
+    ) -> Dict[str, Any]: ...
+
+    def run_until_idle(
+        self,
+        user_id: str,
+        run_id: str,
+        *,
+        max_iterations: int = 1,
+    ) -> Dict[str, Any]: ...
+
+    def run_one_iteration(
+        self,
+        user_id: str,
+        run_id: str,
+        *,
+        client_action_id: str | None = None,
+    ) -> Dict[str, Any]: ...
+
+
+class MultiAgentRunServicePort(Protocol):
+    def list(
+        self,
+        user_id: str,
+        *,
+        project_id: str | None = None,
+        session_id: str | None = None,
+        status: str | None = None,
+        limit: int = 50,
+    ) -> Dict[str, Any]: ...
+
+    def get(self, user_id: str, run_id: str) -> Dict[str, Any]: ...
+
+    def pause_graph(self, user_id: str, run_id: str) -> Dict[str, Any]: ...
+
+    def stop_graph(self, user_id: str, run_id: str) -> Dict[str, Any]: ...
+
+    def retry_child(
+        self, user_id: str, run_id: str, child_task_id: str
+    ) -> Dict[str, Any]: ...
+
+    def recover_graph(self, user_id: str, run_id: str) -> Dict[str, Any]: ...
+
+
+class SuperMultiAgentRunServicePort(Protocol):
+    def get(self, user_id: str, run_id: str) -> Dict[str, Any]: ...
+
+    def pause_graph(
+        self,
+        user_id: str,
+        run_id: str,
+        *,
+        actor_id: str = "user",
+        reason: str = "User paused the Super graph.",
+    ) -> Dict[str, Any]: ...
+
+    def stop_graph(
+        self,
+        user_id: str,
+        run_id: str,
+        *,
+        actor_id: str = "user",
+        reason: str = "User stopped the Super graph.",
+    ) -> Dict[str, Any]: ...
+
+    def retry_command(
+        self,
+        user_id: str,
+        run_id: str,
+        command_id: str,
+    ) -> Dict[str, Any]: ...
+
+    def recover_graph(self, user_id: str, run_id: str) -> Dict[str, Any]: ...
 
 
 class PluginServicePort(Protocol):
@@ -369,6 +634,8 @@ class ToolsServicePort(Protocol):
         *,
         user_id: str | None = None,
         project_id: str | None = None,
+        capability_selection: Any = None,
+        execution_mode: str | None = None,
     ) -> Dict[str, Any]: ...
 
     def create_tool(
@@ -386,6 +653,16 @@ class ToolsServicePort(Protocol):
         *,
         enabled: bool | None = None,
         parameters: Dict[str, Any] | None = None,
+        user_id: str | None = None,
+        project_id: str | None = None,
+        audit_actor: str = "user",
+    ) -> Dict[str, Any]: ...
+
+    def test_tool(
+        self,
+        tool_id: str,
+        *,
+        arguments: Dict[str, Any] | None = None,
         user_id: str | None = None,
         project_id: str | None = None,
         audit_actor: str = "user",
@@ -600,6 +877,31 @@ class RuntimeBackboneServicePort(Protocol):
         project_id: str | None = None,
     ) -> Dict[str, Any]: ...
 
+    def get_file_content(
+        self,
+        file_id: str,
+        *,
+        user_id: str | None = None,
+        project_id: str | None = None,
+    ) -> Dict[str, Any]: ...
+
+    def update_file_content(
+        self,
+        file_id: str,
+        payload: Dict[str, Any] | None = None,
+        *,
+        user_id: str | None = None,
+        project_id: str | None = None,
+    ) -> Dict[str, Any]: ...
+
+    def get_file_preview(
+        self,
+        file_id: str,
+        *,
+        user_id: str | None = None,
+        project_id: str | None = None,
+    ) -> Dict[str, Any]: ...
+
     def update_file(
         self,
         file_id: str,
@@ -624,6 +926,22 @@ class RuntimeBackboneServicePort(Protocol):
         payload: Dict[str, Any] | None = None,
         *,
         user_id: str | None = None,
+    ) -> Dict[str, Any]: ...
+
+    def list_runnable_files(
+        self,
+        *,
+        user_id: str | None = None,
+        project_id: str | None = None,
+    ) -> Dict[str, Any]: ...
+
+    def run_runnable_file(
+        self,
+        runnable_file_id: str,
+        payload: Dict[str, Any] | None = None,
+        *,
+        user_id: str | None = None,
+        project_id: str | None = None,
     ) -> Dict[str, Any]: ...
 
     def promote_file_to_vision(

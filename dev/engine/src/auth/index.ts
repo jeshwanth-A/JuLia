@@ -42,7 +42,9 @@ export namespace Auth {
   export const Info = z.discriminatedUnion("type", [Oauth, Api, WellKnown]).meta({ ref: "Auth" })
   export type Info = z.infer<typeof Info>
 
-  const filepath = path.join(Global.Path.data, "auth.json")
+  function filepath() {
+    return path.join(Global.Path.data, "auth.json")
+  }
 
   export async function get(providerID: string) {
     const auth = await all()
@@ -51,7 +53,7 @@ export namespace Auth {
 
   export async function all(options: { includeDisconnected?: boolean } = {}): Promise<Record<string, Info>> {
     const includeDisconnected = options.includeDisconnected ?? false
-    const data = await Filesystem.readJson<Record<string, unknown>>(filepath).catch(() => ({}))
+    const data = await Filesystem.readJson<Record<string, unknown>>(filepath()).catch(() => ({}))
     return Object.entries(data).reduce(
       (acc, [key, value]) => {
         const parsed = Info.safeParse(value)
@@ -68,13 +70,13 @@ export namespace Auth {
 
   export async function set(key: string, info: Info) {
     const data = await all({ includeDisconnected: true })
-    await Filesystem.writeJson(filepath, { ...data, [key]: { ...info, disconnected: false } }, 0o600)
+    await Filesystem.writeJson(filepath(), { ...data, [key]: { ...info, disconnected: false } }, 0o600)
   }
 
   export async function remove(key: string) {
     const data = await all({ includeDisconnected: true })
     delete data[key]
-    await Filesystem.writeJson(filepath, data, 0o600)
+    await Filesystem.writeJson(filepath(), data, 0o600)
   }
 
   export async function disconnect(key: string): Promise<boolean> {
@@ -82,7 +84,7 @@ export namespace Auth {
     const existing = data[key]
     if (!existing) return false
 
-    await Filesystem.writeJson(filepath, { ...data, [key]: { ...existing, disconnected: true } }, 0o600)
+    await Filesystem.writeJson(filepath(), { ...data, [key]: { ...existing, disconnected: true } }, 0o600)
     return true
   }
 }

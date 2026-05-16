@@ -476,7 +476,7 @@ def test_phase10_agent_tools_route_matches_runtime_contracts() -> None:
     for tool_name in (
         "spawn_agent",
         "register_tool",
-        "list_items",
+        "list_items_v2",
         "create_item",
         "register_file",
         "save_view",

@@ -6,5 +6,5 @@ export default async function ProjectSettingsPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  redirect(`/workspace?panel=project-hub&projectId=${encodeURIComponent(id)}&projectSettings=1`);
+  redirect(`/workspace?panel=projects&projectId=${encodeURIComponent(id)}&projectSettings=1`);
 }

@@ -491,14 +491,16 @@ def me(
         alias=AUTH_COOKIE_NAME,
         title="Forge Access Token",
     ),
-    service: AuthServicePort = Depends(get_auth_service),
 ) -> Dict[str, Any]:
     try:
         log_event(logger, "auth_me_attempt")
         dev_user = resolve_request_dev_bypass_user(request)
         if dev_user is not None:
             return {"user": dev_user}
-        return service.me(_resolve_authorization(authorization, access_cookie))
+        resolved = _resolve_authorization(authorization, access_cookie)
+        if not resolved or not resolved.strip():
+            raise PermissionError("Missing Authorization header.")
+        return get_auth_service().me(resolved)
     except PermissionError as exc:
         raise HTTPException(status_code=401, detail=str(exc)) from exc
 

@@ -134,6 +134,71 @@ def test_phase6_external_connector_query_respond_scope_defaults_and_overrides(
     assert override_session_overrides["access_scope"] == "workspace"
 
 
+def test_phase6_external_connector_tool_execute_uses_authenticated_runtime_scope(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    headers, user_id = _auth_context("phase6-connector-tool-scope")
+    connector_service = cast(Any, get_connector_service())
+    captured: dict[str, Any] = {}
+
+    def _fake_get_project(owner_user_id: str, project_id: str) -> dict[str, str]:
+        captured["project_lookup"] = {
+            "user_id": owner_user_id,
+            "project_id": project_id,
+        }
+        return {"id": project_id}
+
+    def _fake_run_tool(
+        name: str,
+        args: dict[str, Any],
+        *,
+        user_id: str | None = None,
+        project_id: str | None = None,
+        access_scope: str | None = None,
+    ) -> dict[str, Any]:
+        captured["tool_call"] = {
+            "name": name,
+            "args": dict(args),
+            "user_id": user_id,
+            "project_id": project_id,
+            "access_scope": access_scope,
+        }
+        return {"ok": True}
+
+    monkeypatch.setattr(
+        connector_service._project_service,
+        "get_project",
+        _fake_get_project,
+    )
+    monkeypatch.setattr(connector_service._agent_service, "run_tool", _fake_run_tool)
+
+    result = _invoke(
+        headers,
+        "tool.execute",
+        {
+            "name": "write_file",
+            "project_id": "project-secure-1",
+            "access_scope": "current_project",
+            "args": {
+                "path": "proof.txt",
+                "content": "connector scoped proof",
+                "_permission_approved": True,
+            },
+        },
+    )
+
+    assert result["output"] == {"ok": True}
+    assert captured["project_lookup"] == {
+        "user_id": user_id,
+        "project_id": "project-secure-1",
+    }
+    assert captured["tool_call"]["name"] == "write_file"
+    assert captured["tool_call"]["user_id"] == user_id
+    assert captured["tool_call"]["project_id"] == "project-secure-1"
+    assert captured["tool_call"]["access_scope"] == "current_project"
+    assert "_permission_approved" not in captured["tool_call"]["args"]
+
+
 def test_phase6_external_connector_manifest_is_machine_readable() -> None:
     headers = _auth_headers("phase6-connector-manifest")
     response = client.get("/api/connectors/external/manifest", headers=headers)
@@ -174,9 +239,9 @@ def test_phase6_external_connector_ws_requires_auth() -> None:
 def test_phase6_external_connector_ws_dispatches_query_and_tool_execution(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    headers = _auth_headers("phase6-connector-ws")
+    headers, user_id = _auth_context("phase6-connector-ws")
     token = headers["Authorization"].split(" ", 1)[1]
-    runtime = get_runtime()
+    runtime = get_runtime(user_id=user_id)
     connector_service = cast(Any, get_connector_service())
     output_path = (
         runtime.workspace_root / f"phase6-connector-{uuid.uuid4().hex[:8]}.txt"
@@ -296,7 +361,14 @@ def test_phase6_external_connector_http_invoke_drives_crud_surfaces() -> None:
     headers, user_id = _auth_context("phase6-connector-http")
     runtime = get_runtime(user_id=user_id)
     token = uuid.uuid4().hex[:8]
-    project_id = f"phase6-project-{token}"
+    connector_service = cast(Any, get_connector_service())
+    project = connector_service._project_service.create_project(
+        user_id,
+        f"Phase 6 Connector Project {token}",
+        skip_quota_check=True,
+        usage_event_source=None,
+    )
+    project_id = str(project["id"])
     agent_id = f"agent.phase6.{token}"
     tool_id = f"phase6_tool_{token}"
     view_id = ""

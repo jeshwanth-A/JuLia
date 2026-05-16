@@ -21,7 +21,7 @@ DEFAULT_ROLLBACK_STEPS_PATH = (
 DEFAULT_REPORT_PATH = ROOT / "extra" / "reports" / "forge-phase6-launch-gate-latest.md"
 DEFAULT_FRONTEND_ENV = {
     "NEXT_PUBLIC_API_BASE_URL": "http://localhost:8000",
-    "NEXT_PUBLIC_OPENCODE_URL": "http://localhost:4096",
+    "NEXT_PUBLIC_OPENCODE_URL": "http://localhost:8000/api/runtime/opencode",
 }
 DEFAULT_BACKEND_TARGETS = [
     "dev/tests/test_forge_phase2_backend_authority.py",
@@ -76,7 +76,7 @@ def _run_command(
     env = dict(os.environ)
     env.setdefault("PYTEST_DISABLE_PLUGIN_AUTOLOAD", "1")
     for key, value in dict(extra_env or {}).items():
-        env.setdefault(key, value)
+        env[key] = value
     completed = subprocess.run(
         command,
         cwd=str(cwd),

@@ -320,7 +320,7 @@ class _GoldenPathAgentManager:
         assert state["selected_route_id"] == "delegate_compare"
         assert state["response_detail"] == "deep"
         assert selected_tool_ids == ["read_file", "list_tools"]
-        assert selected_agent_ids == ["agent.worker"]
+        assert selected_agent_ids == []
         return {
             "response": "I compared the options and merged the child observations.",
             "status": "complete",
@@ -355,33 +355,6 @@ class _GoldenPathAgentManager:
                             "success": True,
                             "error": "",
                         },
-                    ],
-                },
-                {
-                    "tool_calls": [
-                        {
-                            "name": "spawn_agent",
-                            "arguments": {
-                                "agent_id": "agent.worker",
-                                "task": "compare governed options",
-                            },
-                        }
-                    ],
-                    "observations": [
-                        {
-                            "tool_name": "spawn_agent",
-                            "result": {
-                                "agent_id": "agent.worker",
-                                "status": "complete",
-                                "summary": "Compared two governed options.",
-                                "observation_refs": [
-                                    "obs.child.option_a",
-                                    "obs.child.option_b",
-                                ],
-                            },
-                            "success": True,
-                            "error": "",
-                        }
                     ],
                 },
             ],
@@ -756,14 +729,17 @@ def test_phase4_agent_service_blocks_destructive_turns_until_governed_scope_exis
     assert "approval" in payload["public_text"].lower()
     assert "governed scope is required" not in payload["public_text"].lower()
     assert payload["response_interaction"]["title"] == "Quick check before continuing"
-    assert payload["response_interaction"]["interaction_phase"] == "preflight"
+    assert payload["response_interaction"]["schema"] == "forge_irb_v2"
+    assert payload["response_interaction"]["status"] == "blocked"
+    assert payload["response_interaction"]["metadata"]["interaction_phase"] == "preflight"
     assert any(block["block_id"] == "summary.interaction" for block in blocks)
+    assert any(block["block_type"] == "tool_approval" for block in blocks)
     assert not any(block["block_id"] == "steer.defaults" for block in blocks)
     assert not any(block["block_id"] == "steer.settings" for block in blocks)
     assert payload["response_interaction"]["actions"][0]["label"] == (
-        "Go with Forge's picks"
+        "Approve & continue"
     )
-    assert payload["response_interaction"]["actions"][1]["label"] == "Use my selections"
+    assert payload["response_interaction"]["actions"][1]["label"] == "Deny & stop"
     assert any(
         node["node_type"] == "approval_wait" for node in payload["task_graph"]["nodes"]
     )
@@ -853,7 +829,14 @@ def test_phase6_agent_service_accepts_dataclass_agent_output(
     assert payload["response"] == payload["public_text"]
     assert payload["tags"] == ["phase6", "dataclass"]
     assert payload["task_graph"]["schema"] == "task_graph_v1"
-    assert payload["response_interaction"] is None
+    assert payload["response_interaction"]["schema"] == "forge_irb_v2"
+    assert payload["response_interaction"]["metadata"]["interaction_phase"] in {
+        "continuation",
+        "post_execution",
+    }
+    assert "Change Agent Type" not in {
+        action["label"] for action in payload["response_interaction"]["actions"]
+    }
     assert context_store.created
     assert latest_turn is not None
     assert (
@@ -943,18 +926,21 @@ def test_phase6_governed_turn_golden_path_locks_scope_reuses_canvas_and_reconcil
     assert context_store.events[0] == "create"
     assert initial_turn is not None
     assert initial_turn.intent_frame["work_item_anchor"]["created_early"] is True
-    assert route_block["state_key"] == "selected_route_id"
+    assert route_block["state_key"] == "choices.selected_route_id"
 
     follow_up = service.continue_response_interaction(
         {
             "session_id": session_id,
             "turn_id": initial["turn_id"],
-            "action_id": "action.submit_changes",
+            "action_id": "action.submit_continue",
+            "action_type": "submit_and_continue",
             "state": {
-                "selected_route_id": "delegate_compare",
+                "choices": {"selected_route_id": "delegate_compare"},
+                "configuration": {
+                    "selected_route_id": "delegate_compare",
+                    "response_detail": "deep",
+                },
                 "selected_tool_ids": ["read_file", "list_tools", "read_file"],
-                "selected_agent_ids": ["agent.worker"],
-                "response_detail": "deep",
             },
         }
     )
@@ -980,7 +966,11 @@ def test_phase6_governed_turn_golden_path_locks_scope_reuses_canvas_and_reconcil
 
     assert follow_up["schema"] == "response_envelope_v1"
     assert follow_up["response"] == follow_up["public_text"]
-    assert follow_up["response_interaction"] is None
+    assert follow_up["response_interaction"]["schema"] == "forge_irb_v2"
+    assert follow_up["response_interaction"]["state"]["selected_tool_ids"] == [
+        "read_file",
+        "list_tools",
+    ]
     assert (
         follow_up["selection_state"]["governance_requirement"]["requires_proposal"]
         is True
@@ -995,14 +985,10 @@ def test_phase6_governed_turn_golden_path_locks_scope_reuses_canvas_and_reconcil
     assert proposal.state == ProposalState.COMPLETE
     assert scope is not None
     assert set(scope.allowed_tool_ids) == {"list_tools", "read_file"}
-    assert scope.allowed_agent_ids == ["agent.worker"]
+    assert scope.allowed_agent_ids == []
     assert graph is not None
     assert graph.scheduling_policy == SchedulingPolicy.PARALLEL_GOVERNED
-    assert agent_node is not None
-    assert agent_node.metadata["child_agent_envelope"]["output_contract"]["mode"] == (
-        "observation_refs_only"
-    )
-    assert agent_node.metadata["child_agent_envelope"]["agent_id"] == "agent.worker"
+    assert agent_node is None
     assert merge_node is not None
     assert merge_node.observation_refs
     assert work_item_node is not None
@@ -1012,4 +998,8 @@ def test_phase6_governed_turn_golden_path_locks_scope_reuses_canvas_and_reconcil
         == follow_up["task_graph_id"]
     )
     assert work_item is not None
-    assert work_item.response_interaction == {}
+    assert work_item.response_interaction["schema"] == "forge_irb_v2"
+    assert work_item.response_interaction["state"]["selected_tool_ids"] == [
+        "read_file",
+        "list_tools",
+    ]

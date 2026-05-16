@@ -7,6 +7,7 @@ const workspaceStateMock = vi.hoisted(() => ({
     sidebarTab: "projects",
   },
   setSidebarTab: vi.fn(),
+  setAboutOverlayOpen: vi.fn(),
 }));
 
 vi.mock("./WorkspaceStateContext", () => ({
@@ -29,16 +30,13 @@ vi.mock("@/components/workspace/sidebar/SessionsPanel", () => ({
   SessionsPanel: () => <div>Sessions body</div>,
 }));
 
-vi.mock("@/components/workspace/sidebar/WorkItemsPanel", () => ({
-  WorkItemsPanel: () => <div>Items body</div>,
-}));
-
 import { Sidebar } from "./Sidebar";
 
 describe("Sidebar", () => {
   beforeEach(() => {
     workspaceStateMock.state.sidebarTab = "projects";
     workspaceStateMock.setSidebarTab.mockReset();
+    workspaceStateMock.setAboutOverlayOpen.mockReset();
   });
 
   it("renders the segmented workspace nav with projects intact", () => {
@@ -47,15 +45,22 @@ describe("Sidebar", () => {
     expect(screen.getByText("Forge for Foundry")).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: "Projects" })).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: "Sessions" })).toBeInTheDocument();
-    expect(screen.getByRole("tab", { name: "Items" })).toBeInTheDocument();
+    expect(screen.queryByRole("tab", { name: "Items" })).toBeNull();
     expect(screen.queryByRole("tab", { name: "Activity" })).toBeNull();
   });
 
-  it("switches to items tab", () => {
+  it("switches to sessions tab", () => {
     render(<Sidebar />);
 
-    fireEvent.click(screen.getByRole("tab", { name: "Items" }));
-    expect(workspaceStateMock.setSidebarTab).toHaveBeenCalledWith("work-items");
+    fireEvent.click(screen.getByRole("tab", { name: "Sessions" }));
+    expect(workspaceStateMock.setSidebarTab).toHaveBeenCalledWith("sessions");
+  });
+
+  it("opens the about overlay from the brand mark", () => {
+    render(<Sidebar />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Open About" }));
+    expect(workspaceStateMock.setAboutOverlayOpen).toHaveBeenCalledWith(true);
   });
 
   it("renders a collapse control when collapse is available", () => {

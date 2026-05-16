@@ -1,4 +1,6 @@
 import { sanitizeVisibleText, sanitizeVisibleValue } from "@/lib/publicText";
+import type { ForgeIrbCanvas } from "@/types/forgeIrb";
+import { normalizeForgeIrbCanvas } from "@/types/forgeIrb";
 
 function asRecord(value: unknown): Record<string, unknown> {
   return value && typeof value === "object" && !Array.isArray(value)
@@ -107,10 +109,16 @@ export interface ResponseInteractionCanvas {
 }
 
 export interface ResponseInteractionResult {
+  schema?: string;
+  project_id?: string | null;
   session_id: string;
   turn_id?: string | null;
   work_item_id?: string | null;
+  work_item_ref?: string | null;
   action_id?: string | null;
+  irb?: ForgeIrbCanvas | null;
+  continuation?: Record<string, unknown> | null;
+  error?: Record<string, unknown> | null;
   response_interaction?: ResponseInteractionCanvas | null;
 }
 
@@ -224,11 +232,22 @@ export function normalizeResponseInteractionCanvas(value: unknown): ResponseInte
 
 export function normalizeResponseInteractionResult(value: unknown): ResponseInteractionResult {
   const record = asRecord(value);
+  const normalizedIrb = normalizeForgeIrbCanvas(sanitizeVisibleValue(record.irb));
   return {
+    schema: asString(record.schema) || undefined,
+    project_id: asOptionalString(record.project_id),
     session_id: asString(record.session_id),
     turn_id: typeof record.turn_id === "string" ? record.turn_id : null,
     work_item_id: typeof record.work_item_id === "string" ? record.work_item_id : null,
+    work_item_ref: asOptionalString(record.work_item_ref),
     action_id: typeof record.action_id === "string" ? record.action_id : null,
+    irb: normalizedIrb,
+    continuation: Object.keys(asRecord(record.continuation)).length
+      ? asRecord(sanitizeVisibleValue(record.continuation))
+      : null,
+    error: Object.keys(asRecord(record.error)).length
+      ? asRecord(sanitizeVisibleValue(record.error))
+      : null,
     response_interaction: normalizeResponseInteractionCanvas(record.response_interaction),
   };
 }
@@ -252,6 +271,7 @@ export interface WorkItemRecord {
   related_action_ids?: string[];
   tags: string[];
   task?: WorkItemTaskPayload | null;
+  irb?: ForgeIrbCanvas | null;
   response_interaction?: ResponseInteractionCanvas | null;
   project_id?: string | null;
   storage_ref: string;
@@ -361,6 +381,9 @@ export function normalizeWorkItemRecord(value: unknown): WorkItemRecord {
     related_action_ids: asStringArray(record.related_action_ids),
     tags: asStringArray(record.tags),
     task: normalizeWorkItemTask(record.task),
+    irb:
+      normalizeForgeIrbCanvas(sanitizeVisibleValue(record.irb)) ??
+      normalizeForgeIrbCanvas(sanitizeVisibleValue(record.response_interaction)),
     response_interaction: normalizeResponseInteractionCanvas(record.response_interaction),
     project_id: asOptionalString(record.project_id),
     storage_ref: asString(record.storage_ref),

@@ -2,11 +2,16 @@
 
 from __future__ import annotations
 
+# ruff: noqa: F405 - split mixin intentionally imports shared helper surface.
+
+from system.kernel.scope_tokens import normalize_project_scope_token
+
 from .context_store_models import *  # noqa: F401,F403
 
 
 class ContextStoreCoreMixin:
     def _configure_paths(self, *, use_canonical_roots: bool) -> None:
+        self.project_id = normalize_project_scope_token(self.project_id)
         self.project_root = (
             self.root / "projects" / self.project_id
             if self.project_id is not None
@@ -15,8 +20,8 @@ class ContextStoreCoreMixin:
         self.storage_root = self.project_root if self.project_id is not None else self.root
 
         if self.project_id is not None:
-            self.files_dir = self.project_root
-            self.file_records_dir = self.project_root / "_records"
+            self.files_dir = self.project_root / "files"
+            self.file_records_dir = self.files_dir / "_records"
             self.media_dir = self.project_root / "visions"
             self.items_dir = self.project_root / "sessions" / "items"
             self.index_file = self.project_root / "sessions" / "context.json"

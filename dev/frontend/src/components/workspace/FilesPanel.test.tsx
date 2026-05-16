@@ -4,9 +4,13 @@ import { act } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
+  deleteRuntimeFile,
+  getRuntimeFileContent,
+  getRuntimeFilePreview,
   listProjects,
   listRuntimeFiles,
   transferRuntimeFile,
+  updateRuntimeFileContent,
   updateRuntimeFile,
 } from "@/lib/api";
 
@@ -17,7 +21,11 @@ const refreshFilesMock = vi.fn();
 const createFileMock = vi.fn();
 const requestDrawOpenMock = vi.fn();
 const workspaceStateMock = vi.hoisted(() => ({
+  state: {
+    interactionFileRequest: null,
+  },
   setCurrentProjectId: vi.fn(),
+  setInteractionFileRequest: vi.fn(),
 }));
 
 const currentProjectFilesState = {
@@ -25,9 +33,13 @@ const currentProjectFilesState = {
 };
 
 vi.mock("@/lib/api", () => ({
+  deleteRuntimeFile: vi.fn(),
+  getRuntimeFileContent: vi.fn(),
+  getRuntimeFilePreview: vi.fn(),
   listProjects: vi.fn(),
   listRuntimeFiles: vi.fn(),
   transferRuntimeFile: vi.fn(),
+  updateRuntimeFileContent: vi.fn(),
   updateRuntimeFile: vi.fn(),
 }));
 
@@ -66,8 +78,12 @@ vi.mock("./WorkspaceStateContext", () => ({
 
 const mockedListProjects = vi.mocked(listProjects);
 const mockedListRuntimeFiles = vi.mocked(listRuntimeFiles);
+const mockedGetRuntimeFilePreview = vi.mocked(getRuntimeFilePreview);
+const mockedGetRuntimeFileContent = vi.mocked(getRuntimeFileContent);
 const mockedTransferRuntimeFile = vi.mocked(transferRuntimeFile);
 const mockedUpdateRuntimeFile = vi.mocked(updateRuntimeFile);
+const mockedUpdateRuntimeFileContent = vi.mocked(updateRuntimeFileContent);
+const mockedDeleteRuntimeFile = vi.mocked(deleteRuntimeFile);
 
 function makeFile(overrides: Record<string, unknown>) {
   return {
@@ -104,12 +120,54 @@ describe("FilesPanel", () => {
     requestDrawOpenMock.mockReset();
     mockedListProjects.mockReset();
     mockedListRuntimeFiles.mockReset();
+    mockedGetRuntimeFilePreview.mockReset();
+    mockedGetRuntimeFileContent.mockReset();
     mockedTransferRuntimeFile.mockReset();
     mockedUpdateRuntimeFile.mockReset();
+    mockedUpdateRuntimeFileContent.mockReset();
+    mockedDeleteRuntimeFile.mockReset();
     workspaceStateMock.setCurrentProjectId.mockReset();
+    workspaceStateMock.setInteractionFileRequest.mockReset();
+    workspaceStateMock.state.interactionFileRequest = null;
 
+    mockedGetRuntimeFilePreview.mockResolvedValue({
+      file_id: "file-query",
+      preview_kind: "code",
+      media_type: "text/plain",
+      size_bytes: 128,
+      text_excerpt: "console.log('hello');",
+      editable: true,
+      warnings: [],
+    } as never);
+    mockedGetRuntimeFileContent.mockResolvedValue({
+      file_id: "file-query",
+      content: "console.log('hello');",
+      editable: true,
+      truncated: false,
+      file: makeFile({
+        file_id: "file-query",
+        title: "query.tsx",
+        location: "src/app/query.tsx",
+        project_id: "project-1",
+        size_bytes: 128,
+      }),
+    } as never);
     mockedTransferRuntimeFile.mockResolvedValue({} as never);
     mockedUpdateRuntimeFile.mockResolvedValue(makeFile({}) as never);
+    mockedUpdateRuntimeFileContent.mockResolvedValue({
+      file_id: "file-query",
+      content: "console.log('updated');",
+      editable: true,
+      truncated: false,
+      file: makeFile({
+        file_id: "file-query",
+        title: "query.tsx",
+        location: "src/app/query.tsx",
+        project_id: "project-1",
+        size_bytes: 128,
+      }),
+    } as never);
+    mockedDeleteRuntimeFile.mockResolvedValue({ deleted: true } as never);
 
     mockedListProjects.mockResolvedValue({
       projects: [
@@ -204,7 +262,7 @@ describe("FilesPanel", () => {
     ];
   });
 
-  it("shows project buttons above current-project tree and switches through the workspace state", async () => {
+  it("shows project buttons above current-project tree and switches panel-local view", async () => {
     render(<FilesPanel projectId="project-1" />);
 
     await waitFor(() => expect(mockedListProjects).toHaveBeenCalledTimes(1));
@@ -212,20 +270,263 @@ describe("FilesPanel", () => {
     expect(screen.getByRole("button", { name: "Tree" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Grid" })).toBeInTheDocument();
 
-    const forgeButton = screen.getByRole("button", { name: "Forge_name" });
+    const allButton = screen.getByRole("button", { name: "All Projects" });
     const alphaButton = screen.getByRole("button", { name: "Alpha" });
     const betaButton = screen.getByRole("button", { name: "Beta" });
 
-    expect(forgeButton).toBeInTheDocument();
+    expect(allButton).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Forge_name" })).toBeNull();
+    expect(allButton).toHaveAttribute("aria-pressed", "false");
     expect(alphaButton).toHaveAttribute("aria-pressed", "true");
     expect(betaButton).toHaveAttribute("aria-pressed", "false");
 
     fireEvent.click(betaButton);
-    expect(workspaceStateMock.setCurrentProjectId).toHaveBeenCalledWith("project-2");
+    await waitFor(() => {
+      expect(betaButton).toHaveAttribute("aria-pressed", "true");
+      expect(alphaButton).toHaveAttribute("aria-pressed", "false");
+    });
+    expect(workspaceStateMock.setCurrentProjectId).not.toHaveBeenCalled();
 
     fireEvent.click(screen.getByRole("button", { name: /src/i }));
     fireEvent.click(screen.getByRole("button", { name: /app/i }));
     expect(screen.getByText("query.tsx")).toBeInTheDocument();
+  });
+
+  it("opens a compact title and content editor from a file click", async () => {
+    mockedUpdateRuntimeFile.mockResolvedValueOnce(makeFile({
+      file_id: "file-query",
+      title: "query-updated.tsx",
+      location: "src/app/query.tsx",
+      project_id: "project-1",
+      size_bytes: 128,
+    }) as never);
+
+    render(<FilesPanel projectId="project-1" />);
+
+    await waitFor(() => expect(mockedListProjects).toHaveBeenCalledTimes(1));
+
+    fireEvent.click(screen.getByRole("button", { name: /src/i }));
+    fireEvent.click(screen.getByRole("button", { name: /app/i }));
+    const row = screen.getByText("query.tsx").closest(".files-panel__row");
+    expect(row).not.toBeNull();
+    fireEvent.click(row as HTMLElement);
+
+    const titleInput = await screen.findByLabelText("File title");
+    expect(screen.getByRole("dialog", { name: "File overview" })).toHaveClass("files-panel__overview-dialog");
+    expect(titleInput).toHaveValue("query.tsx");
+    expect(await screen.findByDisplayValue("console.log('hello');")).toBeInTheDocument();
+    expect(screen.queryByText("Path")).not.toBeInTheDocument();
+    expect(screen.queryByText("Role")).not.toBeInTheDocument();
+    expect(screen.queryByText("Tags")).not.toBeInTheDocument();
+    expect(screen.queryByText("Description")).not.toBeInTheDocument();
+    expect(screen.queryByText("Notes")).not.toBeInTheDocument();
+    expect(screen.queryByText("Archived")).not.toBeInTheDocument();
+    expect(screen.queryByText(/Transfer to project/i)).not.toBeInTheDocument();
+
+    fireEvent.change(titleInput, { target: { value: "query-updated.tsx" } });
+    fireEvent.change(screen.getByDisplayValue("console.log('hello');"), { target: { value: "console.log('updated');" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+
+    await waitFor(() => {
+      expect(mockedUpdateRuntimeFileContent).toHaveBeenCalledWith("file-query", {
+        project_id: "project-1",
+        content: "console.log('updated');",
+      });
+      expect(mockedUpdateRuntimeFile).toHaveBeenCalledWith("file-query", {
+        project_id: "project-1",
+        title: "query-updated.tsx",
+      });
+    });
+  });
+
+  it("keeps favorite and delete actions in the file context menu", async () => {
+    const confirmSpy = vi.spyOn(window, "confirm").mockReturnValue(true);
+
+    render(<FilesPanel projectId="project-1" />);
+
+    await waitFor(() => expect(mockedListProjects).toHaveBeenCalledTimes(1));
+
+    fireEvent.click(screen.getByRole("button", { name: /src/i }));
+    fireEvent.click(screen.getByRole("button", { name: /app/i }));
+    const row = screen.getByText("query.tsx").closest(".files-panel__row");
+    expect(row).not.toBeNull();
+
+    fireEvent.contextMenu(row as HTMLElement);
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Add favorite" }));
+
+    await waitFor(() => {
+      expect(mockedUpdateRuntimeFile).toHaveBeenCalledWith("file-query", {
+        project_id: "project-1",
+        favorite: true,
+      });
+    });
+
+    fireEvent.contextMenu(row as HTMLElement);
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Delete" }));
+
+    await waitFor(() => {
+      expect(mockedDeleteRuntimeFile).toHaveBeenCalledWith("file-query", {
+        projectId: "project-1",
+        deleteFile: true,
+      });
+    });
+
+    confirmSpy.mockRestore();
+  });
+
+  it("highlights only All Projects when the aggregate view is selected", async () => {
+    currentProjectFilesState.files = [];
+
+    render(<FilesPanel projectId="space-project" />);
+
+    await waitFor(() => expect(mockedListProjects).toHaveBeenCalledTimes(1));
+
+    expect(screen.getByRole("button", { name: "All Projects" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: "Alpha" })).toHaveAttribute("aria-pressed", "false");
+    expect(screen.getByRole("button", { name: "Beta" })).toHaveAttribute("aria-pressed", "false");
+  });
+
+  it("keeps unique project-switcher entries when no default-space project exists", async () => {
+    mockedListProjects.mockResolvedValueOnce({
+      projects: [
+        {
+          id: "project-1",
+          user_id: "user-1",
+          name: "Alpha",
+          parameters: {},
+          state: {},
+          archived_at: null,
+          created_at: "2026-04-15T18:37:32Z",
+          updated_at: "2026-04-15T18:37:32Z",
+        },
+        {
+          id: "project-2",
+          user_id: "user-1",
+          name: "Beta",
+          parameters: {},
+          state: {},
+          archived_at: null,
+          created_at: "2026-04-15T18:37:32Z",
+          updated_at: "2026-04-15T18:37:32Z",
+        },
+      ],
+    } as never);
+
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    render(<FilesPanel projectId="project-1" />);
+
+    await waitFor(() => expect(mockedListProjects).toHaveBeenCalledTimes(1));
+
+    expect(screen.getByRole("button", { name: "All Projects" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Alpha" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Beta" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "All Projects" })).toHaveAttribute("aria-pressed", "false");
+    expect(screen.getByRole("button", { name: "Alpha" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: "Beta" })).toHaveAttribute("aria-pressed", "false");
+
+    fireEvent.click(screen.getByRole("button", { name: "Beta" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Beta" })).toHaveAttribute("aria-pressed", "true"));
+    expect(screen.getByRole("button", { name: "Alpha" })).toHaveAttribute("aria-pressed", "false");
+    expect(workspaceStateMock.setCurrentProjectId).not.toHaveBeenCalled();
+
+    expect(
+      errorSpy.mock.calls.some(([message]) =>
+        String(message).includes("Encountered two children with the same key"),
+      ),
+    ).toBe(false);
+
+    errorSpy.mockRestore();
+  });
+
+  it("opens the shared draw canvas from the files panel", async () => {
+    render(<FilesPanel projectId="project-1" />);
+
+    await waitFor(() => expect(mockedListProjects).toHaveBeenCalledTimes(1));
+
+    fireEvent.click(screen.getByTitle("Draw canvas"));
+
+    expect(requestDrawOpenMock).toHaveBeenCalledWith("files");
+  });
+
+  it("renders the All Projects tree with empty project directories still visible", async () => {
+    mockedListProjects.mockResolvedValueOnce({
+      projects: [
+        {
+          id: "space-project",
+          user_id: "user-1",
+          name: "Forge_name",
+          parameters: {},
+          state: { workspace_role: "default_space" },
+          archived_at: null,
+          created_at: "2026-04-15T18:37:32Z",
+          updated_at: "2026-04-15T18:37:32Z",
+        },
+        {
+          id: "project-1",
+          user_id: "user-1",
+          name: "Alpha",
+          parameters: {},
+          state: {},
+          archived_at: null,
+          created_at: "2026-04-15T18:37:32Z",
+          updated_at: "2026-04-15T18:37:32Z",
+        },
+        {
+          id: "project-3",
+          user_id: "user-1",
+          name: "Gamma",
+          parameters: {},
+          state: {},
+          archived_at: null,
+          created_at: "2026-04-15T18:37:32Z",
+          updated_at: "2026-04-15T18:37:32Z",
+        },
+      ],
+    } as never);
+
+    mockedListRuntimeFiles.mockImplementation(async (options) => {
+      const nextProjectId = typeof options === "object" && options !== null && "projectId" in options
+        ? String(options.projectId ?? "")
+        : "";
+
+      if (nextProjectId === "space-project") {
+        return {
+          count: 0,
+          files: [],
+        } as never;
+      }
+
+      if (nextProjectId === "project-1") {
+        return {
+          count: 1,
+          files: [
+            makeFile({
+              file_id: "file-query",
+              title: "query.tsx",
+              location: "src/app/query.tsx",
+              project_id: "project-1",
+              size_bytes: 128,
+            }),
+          ],
+        } as never;
+      }
+
+      return {
+        count: 0,
+        files: [],
+      } as never;
+    });
+
+    currentProjectFilesState.files = [];
+
+    render(<FilesPanel projectId="space-project" />);
+
+    await waitFor(() => expect(mockedListProjects).toHaveBeenCalledTimes(1));
+
+    expect(screen.queryByRole("button", { name: "Forge_name" })).toBeNull();
+    expect(screen.getAllByRole("button", { name: /Gamma/i })).toHaveLength(2);
+    expect(screen.queryByText("No files in All Projects.")).toBeNull();
   });
 
   it("shows a project root in the tree and strips the synthetic files segment from paths", async () => {

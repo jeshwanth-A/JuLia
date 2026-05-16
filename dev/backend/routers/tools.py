@@ -22,6 +22,7 @@ router = APIRouter(
 class ToolPatchRequest(BaseModel):
     enabled: bool | None = None
     parameters: Dict[str, Any] = Field(default_factory=dict)
+    metadata: Dict[str, Any] | None = None
 
 
 class ToolCreateRequest(BaseModel):
@@ -33,11 +34,24 @@ class ToolCreateRequest(BaseModel):
     parameters: Dict[str, Any] = Field(default_factory=dict)
     defaults: Dict[str, Any] = Field(default_factory=dict)
     output_message: str = ""
-    handler_code: str = ""
+    handler_code: str | None = None
+    blueprint: Dict[str, Any] | None = None
+    planning_status: str | None = None
+    install_status: str | None = None
+    test_status: str | None = None
+    secret_requirements: list[Any] = Field(default_factory=list)
+    secret_values: Dict[str, Any] | None = None
+    network_access: bool = False
+    network_allowlist: list[str] = Field(default_factory=list)
+    metadata: Dict[str, Any] | None = None
     output_schema: Dict[str, Any] | None = None
     compute: Dict[str, Any] | None = None
     enabled: bool = True
     source: str = "dynamic"
+
+
+class ToolTestRequest(BaseModel):
+    arguments: Dict[str, Any] = Field(default_factory=dict)
 
 
 @router.get("")
@@ -46,10 +60,15 @@ def list_tools(
     current_user: Dict[str, Any] = Depends(get_current_user_or_dev),
     service: ToolsServicePort = Depends(get_tools_service),
 ) -> Dict[str, Any]:
-    return service.list_tools(
-        user_id=str(current_user.get("id", "")).strip() or None,
-        project_id=project_id,
-    )
+    try:
+        return service.list_tools(
+            user_id=str(current_user.get("id", "")).strip() or None,
+            project_id=project_id,
+        )
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 @router.post("")
@@ -88,6 +107,27 @@ def update_tool(
             project_id=project_id,
         )
         return {"tool": updated}
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.post("/{tool_id}/test")
+def test_tool(
+    tool_id: str,
+    payload: ToolTestRequest,
+    project_id: str | None = Query(default=None),
+    current_user: Dict[str, Any] = Depends(get_current_user_or_dev),
+    service: ToolsServicePort = Depends(get_tools_service),
+) -> Dict[str, Any]:
+    try:
+        return service.test_tool(
+            tool_id,
+            arguments=payload.arguments,
+            user_id=str(current_user.get("id", "")).strip() or None,
+            project_id=project_id,
+        )
     except KeyError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except ValueError as exc:

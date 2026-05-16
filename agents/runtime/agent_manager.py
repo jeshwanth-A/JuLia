@@ -30,7 +30,6 @@ try:
     from system.contracts import (
         CollaborationPolicy,
         TurnInjectionPayload,
-        merge_personalization_context,
     )
     from system.kernel.audit import (
         is_sensitive_field,
@@ -45,7 +44,6 @@ except ModuleNotFoundError:  # pragma: no cover - package import fallback
     from JuLia.system.contracts import (
         CollaborationPolicy,
         TurnInjectionPayload,
-        merge_personalization_context,
     )
     from JuLia.system.kernel.audit import (
         is_sensitive_field,
@@ -168,6 +166,10 @@ def _context_with_updates(context: Any, **updates: Any) -> Any:
     for key, value in updates.items():
         setattr(context, key, value)
     return context
+
+
+def _mapping_to_dict(value: Any) -> Dict[str, Any]:
+    return dict(value) if isinstance(value, Mapping) else {}
 
 
 def _call_adapter_method(
@@ -943,10 +945,21 @@ class AgentManager:
                 continue
             self.register_agent(definition, persist=False)
 
+        restored_active_id: Optional[str] = None
         if restore_active and stored_active_id and self._is_enabled(stored_active_id):
-            self._active_agent_id = stored_active_id
-        else:
-            self._active_agent_id = self._resolve_preferred_active_id()
+            stored_definition = self._definitions.get(stored_active_id)
+            if stored_definition is not None:
+                health = self._refresh_definition_health(stored_definition).health
+                connection_state = (
+                    str(health.get("connection_state", "")).strip().lower()
+                )
+                if connection_state not in {
+                    "disconnected",
+                    "misconfigured",
+                    "unauthorized",
+                }:
+                    restored_active_id = stored_active_id
+        self._active_agent_id = restored_active_id or self._resolve_preferred_active_id()
 
         if self._definitions or pruned_persisted_agents:
             self._persist_state()
@@ -1521,6 +1534,92 @@ class AgentManager:
             personalization=personalization,
         )
 
+    def _inject_memory_context_payload(
+        self,
+        query: str,
+        context: Any,
+    ) -> Any:
+        resolver = self._runtime_bindings.get("memory_context_resolver")
+        if not callable(resolver):
+            return context
+
+        user_id = _optional_text(_context_value(context, "user_id")) or ""
+        project_id = _optional_text(_context_value(context, "project_id")) or ""
+        session_id = _optional_text(_context_value(context, "session_id")) or ""
+        turn_id = _optional_text(_context_value(context, "turn_id")) or (
+            f"turn.{uuid4().hex[:12]}"
+        )
+        if not (user_id and project_id and session_id):
+            return context
+
+        session_overrides = _mapping_to_dict(
+            _context_value(context, "session_overrides", {})
+        )
+        personalization = _mapping_to_dict(_context_value(context, "personalization", {}))
+        user_profile = _mapping_to_dict(personalization.get("user_profile_slice"))
+        project_profile = _mapping_to_dict(personalization.get("project_profile_slice"))
+        coding_style = _mapping_to_dict(user_profile.get("coding_style"))
+        project_conventions = _mapping_to_dict(
+            project_profile.get("project_conventions")
+        )
+        selected_memory_scope = (
+            _optional_text(_context_value(context, "memory_scope"))
+            or _optional_text(session_overrides.get("memory_scope"))
+            or "conversation"
+        )
+        request = {
+            "project_id": project_id,
+            "session_id": session_id,
+            "turn_id": turn_id,
+            "current_user_message": query,
+            "selected_memory_scope": selected_memory_scope,
+            "response_policy": _mapping_to_dict(
+                personalization.get("collaboration_policy")
+            ),
+            "workspace_instructions": _optional_text(
+                coding_style.get("extra_notes")
+            )
+            or "",
+            "project_instructions": _optional_text(
+                project_conventions.get("description")
+            )
+            or "",
+            "access_scope": _optional_text(_context_value(context, "access_scope"))
+            or _optional_text(session_overrides.get("access_scope"))
+            or "project",
+            "continuation": _mapping_to_dict(_context_value(context, "continuation")),
+            "response_interaction": _mapping_to_dict(
+                _context_value(context, "response_interaction")
+            ),
+            "response_interaction_state": _mapping_to_dict(
+                _context_value(context, "response_interaction_state")
+            ),
+        }
+        max_context_tokens = session_overrides.get("max_context_tokens")
+        if max_context_tokens is not None:
+            request["max_context_tokens"] = max_context_tokens
+
+        try:
+            bundle = resolver(user_id, request)
+        except Exception as exc:
+            return _context_with_updates(
+                context,
+                session_id=session_id,
+                turn_id=turn_id,
+                memory_context_error={
+                    "type": type(exc).__name__,
+                    "message": str(exc),
+                },
+            )
+        return _context_with_updates(
+            context,
+            session_id=session_id,
+            turn_id=turn_id,
+            memory_context_bundle=(
+                dict(bundle) if isinstance(bundle, Mapping) else {}
+            ),
+        )
+
     def _inject_turn_metadata(
         self,
         context: Any,
@@ -1529,6 +1628,7 @@ class AgentManager:
         capability_snapshot: Mapping[str, Any] | None = None,
         turn_intent: Mapping[str, Any] | None = None,
         route_candidates: list[Mapping[str, Any]] | None = None,
+        serious_mission: Mapping[str, Any] | None = None,
     ) -> Any:
         updates: Dict[str, Any] = {}
         action_token = _optional_text(action_class)
@@ -1542,6 +1642,8 @@ class AgentManager:
             updates["route_candidates"] = [
                 dict(item) for item in route_candidates if isinstance(item, Mapping)
             ]
+        if isinstance(serious_mission, Mapping):
+            updates["serious_mission"] = dict(serious_mission)
         if not updates:
             return context
         return _context_with_updates(context, **updates)
@@ -1555,17 +1657,20 @@ class AgentManager:
         capability_snapshot: Mapping[str, Any] | None = None,
         turn_intent: Mapping[str, Any] | None = None,
         route_candidates: list[Mapping[str, Any]] | None = None,
+        serious_mission: Mapping[str, Any] | None = None,
     ) -> Any:
         active_id, _definition, adapter = self._enforce_active_runtime_boundary(
             operation="respond"
         )
         injected_context = self._inject_personalization_payload(active_id, context)
+        memory_context = self._inject_memory_context_payload(query, injected_context)
         bounded_context = self._inject_turn_metadata(
-            injected_context,
+            memory_context,
             action_class=action_class,
             capability_snapshot=capability_snapshot,
             turn_intent=turn_intent,
             route_candidates=route_candidates,
+            serious_mission=serious_mission,
         )
         override = self.__dict__.get("respond")
         if callable(override) and not _is_self_recursive_respond_override(
@@ -1651,9 +1756,9 @@ class AgentManager:
 
 __all__ = ["AgentManager"]
 
-from .agent_manager_support import AgentManagerSupportMixin as _AgentManagerSupportMixin
-from .agent_manager_catalog import AgentManagerCatalogMixin as _AgentManagerCatalogMixin
-from .agent_manager_lifecycle import AgentManagerLifecycleMixin as _AgentManagerLifecycleMixin
+from .agent_manager_support import AgentManagerSupportMixin as _AgentManagerSupportMixin  # noqa: E402
+from .agent_manager_catalog import AgentManagerCatalogMixin as _AgentManagerCatalogMixin  # noqa: E402
+from .agent_manager_lifecycle import AgentManagerLifecycleMixin as _AgentManagerLifecycleMixin  # noqa: E402
 
 # Keep the extracted runtime-support module as the canonical method source.
 AgentManager._resolve_runtime_adapter = _AgentManagerSupportMixin.__dict__[

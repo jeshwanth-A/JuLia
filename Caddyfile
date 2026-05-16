@@ -14,10 +14,6 @@
 		Permissions-Policy "camera=(), microphone=(), geolocation=()"
 	}
 
-	handle_path /opencode/* {
-		reverse_proxy engine:4096
-	}
-
 	@backend path /api* /ws* /health /ready
 	handle @backend {
 		reverse_proxy api:8000

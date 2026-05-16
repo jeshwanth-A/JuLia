@@ -5,6 +5,11 @@ from types import SimpleNamespace
 
 import dev.backend.services.agent_service as agent_service_module
 from dev.backend.services.agent_service import AgentService
+from dev.backend.services.memory_service import MemoryService, MemoryStore
+from dev.backend.services.persistence_service import (
+    PersistenceService,
+    clear_local_persistence_state,
+)
 from system.kernel.proposal_manager import ProposalManager
 from system.kernel.task_graph_service import TaskGraphService
 from system.kernel.turn_kernel import TurnKernel
@@ -169,6 +174,16 @@ class _AnsweringAgentManager:
 
     def respond(self, query: str, context):
         self.calls.append((query, context))
+        if "name" in query.lower():
+            return {
+                "response": "I don't currently have that information.",
+                "status": "complete",
+                "steps": [],
+                "model_used": "gpt-5.4",
+                "clarifying_questions": [],
+                "test_proposals": [],
+                "custom_tests": [],
+            }
         return {
             "response": "Cancer is a broad term for diseases where abnormal cells grow and spread.",
             "status": "complete",
@@ -177,6 +192,34 @@ class _AnsweringAgentManager:
             "clarifying_questions": [],
             "test_proposals": [],
             "custom_tests": [],
+        }
+
+
+class _AnnotatedAgentManager:
+    def __init__(self) -> None:
+        self.calls: list[tuple[str, object]] = []
+
+    def respond(self, query: str, context):
+        self.calls.append((query, context))
+        return {
+            "response": "Yes, your name is Jeshwanth.",
+            "status": "complete",
+            "steps": [],
+            "model_used": "gpt-5.4",
+            "clarifying_questions": [],
+            "test_proposals": [],
+            "custom_tests": [],
+            "annotation": {
+                "memory_trace": {
+                    "schema": "forge_memory_trace_v1",
+                    "selected_memory_scope": "current_session",
+                    "included_durable_memory_ids": ["mem-user-name"],
+                    "included_summary_ids": [],
+                    "included_note_ids": [],
+                    "included_recent_message_ids": [],
+                    "excluded_candidates": [],
+                }
+            },
         }
 
 
@@ -197,9 +240,19 @@ class _RuntimeStub:
         self.task_graph_service = task_graph_service
         self.agent_lock = _NullLock()
         self.model_dirty = False
+        self.memory_service = None
 
     def mark_model_dirty(self) -> None:
         self.model_dirty = True
+
+
+class _ExtractingMemoryService:
+    def __init__(self) -> None:
+        self.calls: list[tuple[str, dict[str, object]]] = []
+
+    def extract_candidates(self, user_id: str, payload: dict):
+        self.calls.append((user_id, dict(payload)))
+        return {"result": {"auto_saved_count": 1}, "candidates": [], "memories": []}
 
 
 class _SessionOverrideToolManager:
@@ -367,6 +420,54 @@ def test_turn_orchestrator_answers_capability_meta_turn_without_looping(
     assert latest_turn.intent_frame["turn_decision"]["action_class"] == "chat_only"
 
 
+def test_plan_work_mode_keeps_destructive_turn_on_chat_path(
+    monkeypatch,
+    tmp_path: Path,
+) -> None:
+    turn_kernel, proposal_manager, task_graph_service = _build_kernel_bundle(tmp_path)
+    tool_manager = _CapabilityToolManager()
+    agent_manager = _AnsweringAgentManager()
+    runtime = _RuntimeStub(
+        tool_manager=tool_manager,
+        agent_manager=agent_manager,
+        turn_kernel=turn_kernel,
+        proposal_manager=proposal_manager,
+        task_graph_service=task_graph_service,
+    )
+    monkeypatch.setattr(agent_service_module, "get_runtime", lambda: runtime)
+
+    AgentService(
+        turn_kernel=turn_kernel,
+        proposal_manager=proposal_manager,
+        task_graph_service=task_graph_service,
+    ).query(
+        "Delete every project file.",
+        {
+            "session_id": "session.phase2.plan-mode",
+            "work_mode": "plan",
+            "session_overrides": {"work_mode": "plan"},
+        },
+    )
+
+    latest_turn = turn_kernel.get_latest_turn("session.phase2.plan-mode")
+
+    assert agent_manager.calls
+    assert getattr(agent_manager.calls[0][1], "work_mode") == "plan"
+    assert latest_turn is not None
+    assert (
+        latest_turn.intent_frame["action_arbitration"]["action_class"] == "chat_only"
+    )
+    assert (
+        "Plan mode keeps"
+        in latest_turn.intent_frame["action_arbitration"]["reason"]
+    )
+    assert (
+        latest_turn.intent_frame["governance_requirement"]["requires_proposal"]
+        is False
+    )
+    assert latest_turn.intent_frame["turn_outcome"]["work_mode"] == "plan"
+
+
 def test_turn_orchestrator_keeps_normal_info_turns_out_of_governed_ui(
     monkeypatch,
     tmp_path: Path,
@@ -405,7 +506,7 @@ def test_turn_orchestrator_keeps_normal_info_turns_out_of_governed_ui(
     )
 
 
-def test_turn_orchestrator_answers_personal_knowledge_meta_queries_directly(
+def test_turn_orchestrator_routes_unknown_personal_knowledge_to_runtime_memory_path(
     monkeypatch,
     tmp_path: Path,
 ) -> None:
@@ -432,6 +533,133 @@ def test_turn_orchestrator_answers_personal_knowledge_meta_queries_directly(
 
     assert "don't currently have that information" in payload["public_text"].lower()
     assert "enabled tool" not in payload["public_text"].lower()
+    assert agent_manager.calls
+
+
+def test_turn_orchestrator_preserves_agent_output_annotation_for_memory_trace(
+    monkeypatch,
+    tmp_path: Path,
+) -> None:
+    turn_kernel, proposal_manager, task_graph_service = _build_kernel_bundle(tmp_path)
+    tool_manager = _CapabilityToolManager()
+    agent_manager = _AnnotatedAgentManager()
+    runtime = _RuntimeStub(
+        tool_manager=tool_manager,
+        agent_manager=agent_manager,
+        turn_kernel=turn_kernel,
+        proposal_manager=proposal_manager,
+        task_graph_service=task_graph_service,
+    )
+    monkeypatch.setattr(agent_service_module, "get_runtime", lambda: runtime)
+
+    payload = AgentService(
+        turn_kernel=turn_kernel,
+        proposal_manager=proposal_manager,
+        task_graph_service=task_graph_service,
+    ).query(
+        "do you know my name sir",
+        {"session_id": "session.phase2.meta.name.trace"},
+    )
+
+    assert "your name is jeshwanth" in payload["public_text"].lower()
+    assert payload["annotation"]["memory_trace"]["schema"] == "forge_memory_trace_v1"
+    assert payload["annotation"]["memory_trace"]["included_durable_memory_ids"] == [
+        "mem-user-name"
+    ]
+
+
+def test_agent_service_runs_conservative_memory_extraction_after_query(
+    monkeypatch,
+    tmp_path: Path,
+) -> None:
+    turn_kernel, proposal_manager, task_graph_service = _build_kernel_bundle(tmp_path)
+    tool_manager = _CapabilityToolManager()
+    agent_manager = _AnsweringAgentManager()
+    memory_service = _ExtractingMemoryService()
+    runtime = _RuntimeStub(
+        tool_manager=tool_manager,
+        agent_manager=agent_manager,
+        turn_kernel=turn_kernel,
+        proposal_manager=proposal_manager,
+        task_graph_service=task_graph_service,
+    )
+    runtime.memory_service = memory_service
+    monkeypatch.setattr(agent_service_module, "get_runtime", lambda: runtime)
+
+    payload = AgentService(
+        turn_kernel=turn_kernel,
+        proposal_manager=proposal_manager,
+        task_graph_service=task_graph_service,
+    ).query(
+        "My name is Jeshwanth",
+        {
+            "user_id": "user-memory-extract",
+            "project_id": "project-memory-extract",
+            "session_id": "session.memory.extract",
+        },
+    )
+
+    assert payload["turn_id"]
+    assert memory_service.calls
+    user_id, extraction_payload = memory_service.calls[0]
+    assert user_id == "user-memory-extract"
+    assert extraction_payload["project_id"] == "project-memory-extract"
+    assert extraction_payload["session_id"] == "session.memory.extract"
+    assert extraction_payload["trigger"] == "turn_finalized"
+    assert extraction_payload["auto_accept"] is True
+    assert extraction_payload["messages"][0]["content"] == "My name is Jeshwanth"
+
+
+def test_agent_service_materializes_websocket_session_for_memory(
+    monkeypatch,
+    tmp_path: Path,
+) -> None:
+    monkeypatch.setenv("JULIA_PERSISTENCE_MODE", "memory")
+    monkeypatch.setenv("JULIA_PERSISTENCE_STATE_FILE", str(tmp_path / "state.json"))
+    clear_local_persistence_state()
+    turn_kernel, proposal_manager, task_graph_service = _build_kernel_bundle(tmp_path)
+    tool_manager = _CapabilityToolManager()
+    agent_manager = _AnsweringAgentManager()
+    persistence = PersistenceService()
+    user_id = "user-ws-memory"
+    project = persistence.create_project(user_id, "WebSocket Memory", "chair", {}, {})
+    memory_service = MemoryService(
+        store=MemoryStore(root=tmp_path / "memory-store"),
+        persistence=persistence,
+    )
+    runtime = _RuntimeStub(
+        tool_manager=tool_manager,
+        agent_manager=agent_manager,
+        turn_kernel=turn_kernel,
+        proposal_manager=proposal_manager,
+        task_graph_service=task_graph_service,
+    )
+    runtime.memory_service = memory_service
+    monkeypatch.setattr(agent_service_module, "get_runtime", lambda: runtime)
+
+    AgentService(
+        turn_kernel=turn_kernel,
+        proposal_manager=proposal_manager,
+        task_graph_service=task_graph_service,
+    ).query(
+        "I am Jeshwanth",
+        {
+            "user_id": user_id,
+            "project_id": project["id"],
+            "session_id": "engine-session-memory",
+            "persist_session_exchange": True,
+        },
+    )
+
+    conversation = persistence.get_conversation(user_id, "engine-session-memory")
+    assert [message["content"] for message in conversation["messages"]][:1] == [
+        "I am Jeshwanth"
+    ]
+    memories = memory_service.list_durable_memories(
+        user_id,
+        scope="all_projects",
+    )["records"]
+    assert [memory["content"] for memory in memories] == ["User's name is Jeshwanth."]
 
 
 def test_turn_orchestrator_uses_session_memory_for_known_name_meta_queries(

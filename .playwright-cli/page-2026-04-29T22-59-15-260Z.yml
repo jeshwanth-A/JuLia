@@ -1,0 +1,132 @@
+- generic [active] [ref=e1]:
+  - navigation "Skip links":
+    - link "Skip to main content" [ref=e2] [cursor=pointer]:
+      - /url: "#main-content"
+    - link "Skip to chat" [ref=e3] [cursor=pointer]:
+      - /url: "#workspace-chat"
+  - generic [ref=e9]:
+    - tablist "Workspace panels" [ref=e10]:
+      - tab "Workspace" [ref=e11] [cursor=pointer]:
+        - img [ref=e12]
+      - tab "Chat" [ref=e14] [cursor=pointer]:
+        - img [ref=e15]
+      - tab "Context" [selected] [ref=e17] [cursor=pointer]:
+        - img [ref=e18]
+    - region "context panel" [ref=e434]:
+      - generic [ref=e435]:
+        - generic [ref=e436]:
+          - generic [ref=e437]:
+            - tab "Models" [ref=e438] [cursor=pointer]:
+              - generic [ref=e439]: Models
+            - tab "Forge" [ref=e440] [cursor=pointer]:
+              - generic [ref=e441]: Forge
+            - generic "Workspace utilities" [ref=e442]:
+              - button "Store" [ref=e443] [cursor=pointer]:
+                - img [ref=e444]
+              - button "Settings" [ref=e447] [cursor=pointer]:
+                - img [ref=e448]
+          - button "Collapse context panel" [ref=e452] [cursor=pointer]:
+            - img [ref=e453]
+            - generic [ref=e456]: Close
+          - generic [ref=e457]:
+            - tab "Files" [selected] [ref=e458] [cursor=pointer]:
+              - generic [ref=e459]: Files
+            - tab "Programs" [ref=e460] [cursor=pointer]:
+              - generic [ref=e461]: Programs
+            - tab "Tools" [ref=e462] [cursor=pointer]:
+              - generic [ref=e463]: Tools
+        - tabpanel "Files" [ref=e465]:
+          - generic [ref=e466]:
+            - generic [ref=e467]:
+              - generic [ref=e468]:
+                - button "All" [ref=e469] [cursor=pointer]:
+                  - img [ref=e470]
+                  - generic [ref=e472]: All
+                - generic [ref=e473]: "|"
+                - button "beta" [ref=e474] [cursor=pointer]:
+                  - img [ref=e475]
+                  - generic [ref=e477]: beta
+                - generic [ref=e478]: "|"
+                - button "test 3" [pressed] [ref=e479] [cursor=pointer]:
+                  - img [ref=e480]
+                  - generic [ref=e482]: test 3
+              - generic [ref=e483]:
+                - generic [ref=e484]:
+                  - img [ref=e485]
+                  - textbox "Search files…" [ref=e488]
+                - button "Add file to test 3" [ref=e489]:
+                  - img [ref=e490]
+                - button "Open draw canvas" [ref=e491]:
+                  - img [ref=e492]
+                - button "Refresh file list" [ref=e494]:
+                  - img [ref=e495]
+              - generic [ref=e498]:
+                - button "Tree" [pressed] [ref=e499] [cursor=pointer]
+                - button "Grid" [ref=e500] [cursor=pointer]
+            - generic [ref=e503]:
+              - button "test 3 12" [ref=e504]:
+                - img [ref=e505]
+                - generic [ref=e507]: test 3
+                - generic [ref=e508]: "12"
+              - generic [ref=e509]:
+                - button "basic-html-project 4" [ref=e511]:
+                  - img [ref=e512]
+                  - generic [ref=e514]: basic-html-project
+                  - generic [ref=e515]: "4"
+                - generic "donkeys_facts.txt" [ref=e516]:
+                  - generic [ref=e517]:
+                    - img [ref=e519]
+                    - generic [ref=e522]:
+                      - generic [ref=e523]: donkeys_facts.txt
+                      - generic [ref=e524]: Root
+                  - button "Star" [ref=e525] [cursor=pointer]
+                - generic "donkeys_overview.txt" [ref=e526]:
+                  - generic [ref=e527]:
+                    - img [ref=e529]
+                    - generic [ref=e532]:
+                      - generic [ref=e533]: donkeys_overview.txt
+                      - generic [ref=e534]: Root
+                  - button "Star" [ref=e535] [cursor=pointer]
+                - generic "donkeys.txt" [ref=e536]:
+                  - generic [ref=e537]:
+                    - img [ref=e539]
+                    - generic [ref=e542]:
+                      - generic [ref=e543]: donkeys.txt
+                      - generic [ref=e544]: Root
+                  - button "Star" [ref=e545] [cursor=pointer]
+                - generic "drawing-1777353187224.png" [ref=e546]:
+                  - generic [ref=e547]:
+                    - img [ref=e549]
+                    - generic [ref=e552]:
+                      - generic [ref=e553]: drawing-1777353187224.png
+                      - generic [ref=e554]: Root
+                  - button "Star" [ref=e555] [cursor=pointer]
+                - generic "me a file of .md" [ref=e556]:
+                  - generic [ref=e557]:
+                    - img [ref=e559]
+                    - generic [ref=e562]:
+                      - generic [ref=e563]: me a file of .md
+                      - generic [ref=e564]: Root
+                  - button "Star" [ref=e565] [cursor=pointer]
+                - generic "Sample.java" [ref=e566]:
+                  - generic [ref=e567]:
+                    - img [ref=e569]
+                    - generic [ref=e572]:
+                      - generic [ref=e573]: Sample.java
+                      - generic [ref=e574]: Root
+                  - button "Star" [ref=e575] [cursor=pointer]
+                - generic "text_file.txt" [ref=e576]:
+                  - generic [ref=e577]:
+                    - img [ref=e579]
+                    - generic [ref=e582]:
+                      - generic [ref=e583]: text_file.txt
+                      - generic [ref=e584]: Root
+                  - button "Star" [ref=e585] [cursor=pointer]
+                - generic "what_you_love.txt" [ref=e586]:
+                  - generic [ref=e587]:
+                    - img [ref=e589]
+                    - generic [ref=e592]:
+                      - generic [ref=e593]: what_you_love.txt
+                      - generic [ref=e594]: Root
+                  - button "Star" [ref=e595] [cursor=pointer]
+  - alert [ref=e71]

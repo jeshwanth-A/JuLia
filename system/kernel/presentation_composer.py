@@ -25,6 +25,8 @@ class PresentationComposer:
         work_item_id: str | None = None,
         work_item_ref: str | None = None,
         response_interaction: Mapping[str, Any] | None = None,
+        irb: Mapping[str, Any] | None = None,
+        action_truth: Mapping[str, Any] | None = None,
     ) -> ResponseEnvelope:
         envelope = ResponseEnvelope(
             turn_id=str(turn_id or "").strip() or "turn.unknown",
@@ -38,6 +40,10 @@ class PresentationComposer:
                 dict(response_interaction)
                 if isinstance(response_interaction, Mapping)
                 else None
+            ),
+            irb=dict(irb) if isinstance(irb, Mapping) else None,
+            action_truth=(
+                dict(action_truth) if isinstance(action_truth, Mapping) else None
             ),
         )
         self.firewall.validate_public_payload(envelope.to_dict())
@@ -64,6 +70,11 @@ class PresentationComposer:
             response_interaction=(
                 payload.get("response_interaction")
                 if isinstance(payload.get("response_interaction"), Mapping)
+                else None
+            ),
+            irb=(
+                payload.get("irb")
+                if isinstance(payload.get("irb"), Mapping)
                 else None
             ),
         )

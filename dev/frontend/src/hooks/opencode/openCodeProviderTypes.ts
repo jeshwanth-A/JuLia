@@ -7,6 +7,7 @@ import type {
   SendMessageInput,
   SendShellInput,
   PermissionResponse,
+  SessionStatusInfo,
 } from "@/hooks/useOpenCode";
 import type { Agent, Message, Model, Part, Permission, Session, Todo } from "@/types/opencode";
 
@@ -15,6 +16,7 @@ export interface OpenCodeState {
   needsProviderSetup: boolean;
   session: Session | null;
   sessions: Session[];
+  sessionStatuses: Record<string, SessionStatusInfo>;
   messages: Message[];
   parts: Map<string, Part[]>;
   streaming: boolean;
@@ -71,8 +73,10 @@ export interface OpenCodeContextValue {
   authorizeProviderOAuth: (providerID: string, method: number) => Promise<OpenCodeProviderAuthorization | undefined>;
   completeProviderOAuth: (providerID: string, method: number, code?: string) => Promise<void>;
   refreshSessions: () => Promise<Session[]>;
+  refreshSessionStatuses: () => Promise<Record<string, SessionStatusInfo>>;
   refreshMessages: (sessionID?: string) => Promise<void>;
   createSession: (title?: string) => Promise<Session>;
+  forkSession: (sessionID: string, messageID?: string) => Promise<Session>;
   selectSession: (sessionID: string) => Promise<void>;
   deleteSession: (sessionID: string) => Promise<void>;
   updateSessionTitle: (sessionID: string, title: string) => Promise<void>;

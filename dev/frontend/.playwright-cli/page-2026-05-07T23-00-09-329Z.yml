@@ -1,0 +1,91 @@
+- generic [ref=e1]:
+  - navigation "Skip links":
+    - link "Skip to main content" [ref=e2] [cursor=pointer]:
+      - /url: "#main-content"
+    - link "Skip to chat" [ref=e3] [cursor=pointer]:
+      - /url: "#workspace-chat"
+  - generic [ref=e9]:
+    - tablist "Workspace panels" [ref=e10]:
+      - tab "Workspace" [ref=e11] [cursor=pointer]:
+        - img [ref=e12]
+        - generic [ref=e14]: Workspace
+      - tab "Chat" [ref=e15] [cursor=pointer]:
+        - img [ref=e16]
+        - generic [ref=e18]: Chat
+      - tab "Context" [active] [selected] [ref=e19] [cursor=pointer]:
+        - img [ref=e20]
+        - generic [ref=e22]: Context
+    - region "context panel" [ref=e281]:
+      - generic [ref=e282]:
+        - generic [ref=e283]:
+          - generic [ref=e284]:
+            - tab "Models" [ref=e285] [cursor=pointer]:
+              - generic [ref=e286]: Models
+            - tab "Forge" [ref=e287] [cursor=pointer]:
+              - generic [ref=e288]: Forge
+            - generic "Workspace utilities" [ref=e289]:
+              - button "Store" [ref=e290] [cursor=pointer]:
+                - img [ref=e291]
+              - button "Settings" [ref=e294] [cursor=pointer]:
+                - img [ref=e295]
+          - button "Collapse context panel" [ref=e299] [cursor=pointer]:
+            - img [ref=e300]
+            - generic [ref=e303]: Close
+          - generic [ref=e304]:
+            - tab "Files" [selected] [ref=e305] [cursor=pointer]:
+              - generic [ref=e306]: Files
+            - tab "Programs" [ref=e307] [cursor=pointer]:
+              - generic [ref=e308]: Programs
+            - tab "Tools" [ref=e309] [cursor=pointer]:
+              - generic [ref=e310]: Tools
+        - tabpanel "Files" [ref=e312]:
+          - generic [ref=e313]:
+            - generic [ref=e314]:
+              - generic [ref=e315]:
+                - button "All Projects" [ref=e316] [cursor=pointer]:
+                  - img [ref=e317]
+                  - generic [ref=e319]: All Projects
+                - generic [ref=e320]: "|"
+                - button "beta" [ref=e321] [cursor=pointer]:
+                  - img [ref=e322]
+                  - generic [ref=e324]: beta
+                - generic [ref=e325]: "|"
+                - button "forge_audit_behavior_20260506" [pressed] [ref=e326] [cursor=pointer]:
+                  - img [ref=e327]
+                  - generic [ref=e329]: forge_audit_behavior_20260506
+                - generic [ref=e330]: "|"
+                - button "test 3" [ref=e331] [cursor=pointer]:
+                  - img [ref=e332]
+                  - generic [ref=e334]: test 3
+              - generic [ref=e335]:
+                - generic [ref=e336]:
+                  - img [ref=e337]
+                  - textbox "Search files…" [ref=e340]
+                - button "Add file to forge_audit_behavior_20260506" [ref=e341]:
+                  - img [ref=e342]
+                - button "Open draw canvas" [ref=e343]:
+                  - img [ref=e344]
+                - button "Refresh file list" [ref=e346]:
+                  - img [ref=e347]
+              - generic [ref=e350]:
+                - button "Tree" [pressed] [ref=e351] [cursor=pointer]
+                - button "Grid" [ref=e352] [cursor=pointer]
+            - generic [ref=e355]:
+              - button "forge_audit_behavior_20260506 2" [ref=e356]:
+                - img [ref=e357]
+                - generic [ref=e359]: forge_audit_behavior_20260506
+                - generic [ref=e360]: "2"
+              - generic [ref=e361]:
+                - generic "forge_audit_hello.py" [ref=e362]:
+                  - generic [ref=e363]:
+                    - img [ref=e365]
+                    - generic [ref=e368]:
+                      - generic [ref=e369]: forge_audit_hello.py
+                      - generic [ref=e370]: Root
+                - generic "forge_audit_note.md" [ref=e371]:
+                  - generic [ref=e372]:
+                    - img [ref=e374]
+                    - generic [ref=e377]:
+                      - generic [ref=e378]: forge_audit_note.md
+                      - generic [ref=e379]: Root
+  - alert [ref=e74]

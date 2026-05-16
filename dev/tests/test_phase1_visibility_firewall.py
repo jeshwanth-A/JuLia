@@ -255,7 +255,8 @@ def test_agent_service_dual_shape_payload_keeps_legacy_fields_in_sync_with_canon
         payload["steps"][0]["tool_calls"][0]["name"]
         == payload["public_steps"][0]["tool_name"]
     )
-    assert payload["response_interaction"]["schema"] == "response_interaction_v1"
+    assert payload["irb"] == payload["response_interaction"]
+    assert payload["response_interaction"]["schema"] == "forge_irb_v2"
     assert payload["response_interaction"]["turn_id"] == payload["turn_id"]
     assert payload["response_interaction"]["work_item_id"] == payload["work_item_id"]
     assert payload["response_interaction"]["work_item_ref"] == payload["work_item_ref"]

@@ -209,6 +209,83 @@ def test_phase5_external_turn_stays_behind_confirmation_without_llm(
     assert output.annotation["action_context"]["is_external"] is True
 
 
+def test_phase5_approved_irb_continuation_bypasses_external_reask(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    agent = _build_agent(monkeypatch, tmp_path)
+    calls: list[str] = []
+
+    def fake_llm(*, messages, model, tools, context):
+        del messages, model, tools, context
+        calls.append("called")
+        return LLMResponse(text="Approved continuation ran.", tool_calls=[], raw={}, model="test")
+
+    monkeypatch.setattr(agent, "_call_llm_with_fallback", fake_llm)
+
+    output = agent.respond(
+        "send this summary to the client by email",
+        AgentContext(
+            selected_tool_ids=["send_email"],
+            response_interaction_state={"selected_tool_ids": ["send_email"]},
+            continuation={
+                "source": "forge_irb",
+                "action_id": "action.approve_tools",
+                "state_patch": {"selected_tool_ids": ["send_email"]},
+            },
+        ),
+    )
+
+    assert calls == ["called"]
+    assert output.response == "Approved continuation ran."
+    assert output.model_used == "test"
+
+
+def test_phase5_approved_irb_continuation_replays_tool_with_permission_override(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    agent = _build_agent(monkeypatch, tmp_path)
+    agent.policy_engine = CollaborationPolicyEngine(CollaborationPolicy())
+    agent.tool_manager.settings_registry.set("plugin.tools.permissions", {"*": "ask"})
+    seen_payloads: list[dict[str, object]] = []
+    agent.tool_manager.register(
+        ToolDefinition(
+            name="send_email",
+            description="Send an external email",
+            parameters={},
+            handler=lambda args: seen_payloads.append(dict(args)) or {"sent": True},
+            is_dynamic=True,
+        )
+    )
+
+    context = AgentContext(
+        selected_tool_ids=["send_email"],
+        response_interaction_state={"selected_tool_ids": ["send_email"]},
+        continuation={
+            "source": "forge_irb",
+            "action_id": "action.approve_tools",
+            "state_patch": {"selected_tool_ids": ["send_email"]},
+        },
+    )
+    turn_intent = agent.turn_intent_resolver.resolve(
+        "send this summary to the client by email",
+        context=context,
+    )
+    action_context = ActionContext(action_type="external_call", is_external=True)
+
+    observations = agent._execute_tools_with_recovery(
+        [ToolCall(name="send_email", arguments={"to": "client@example.test"})],
+        query="send this summary to the client by email",
+        context=context,
+        turn_intent=turn_intent,
+        action_context=action_context,
+    )
+
+    assert observations[-1].success is True
+    assert seen_payloads == [{"to": "client@example.test"}]
+
+
 def test_phase5_hard_wall_execution_scope_still_blocks_out_of_scope_tool(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
@@ -539,37 +616,54 @@ def test_phase5_response_interaction_rehydrates_media_and_continues_after_user_s
 
     interaction = payload["response_interaction"]
     route_block = _find_block(interaction, "steer.route")
-    tool_block = _find_block(interaction, "steer.tools")
+    tool_resources = [
+        resource
+        for resource in list(interaction.get("resources") or [])
+        if isinstance(resource, dict) and resource.get("kind") == "tool"
+    ]
 
-    assert interaction["schema"] == "response_interaction_v1"
-    assert interaction["title"] == "How should Forge handle this?"
-    assert interaction["interaction_phase"] == "preflight"
-    assert interaction["state"]["selected_route_id"] == "local_artifact"
+    assert interaction["schema"] == "forge_irb_v2"
+    assert interaction["title"] == "Choose How Forge Continues"
+    assert interaction["metadata"]["interaction_phase"] == "preflight"
+    assert interaction["state"]["choices"]["selected_route_id"] == "local_artifact"
     assert interaction["work_item_ref"] == payload["work_item_ref"]
-    assert interaction["rehydrate"]["work_item_id"] == payload["work_item_id"]
-    assert interaction["rehydrate"]["work_item_ref"] == payload["work_item_ref"]
-    assert tool_block["state_key"] == "selected_tool_ids"
+    assert interaction["continuity"]["work_item_id"] == payload["work_item_id"]
+    assert interaction["continuity"]["work_item_ref"] == payload["work_item_ref"]
+    assert route_block["state_key"] == "choices.selected_route_id"
+    assert tool_resources
 
     current = service.get_response_interaction(
         "session.phase5.interaction",
         turn_id=payload["turn_id"],
     )
-    assert current["response_interaction"]["canvas_id"] == interaction["canvas_id"]
+    assert current["response_interaction"]["irb_id"] == interaction["irb_id"]
 
     continue_payload = service.continue_response_interaction(
         {
             "session_id": "session.phase5.interaction",
             "turn_id": payload["turn_id"],
-            "action_id": "action.submit_changes",
+            "action_id": "action.submit_continue",
+            "action_type": "submit_and_continue",
             "state": {
-                "selected_route_id": "recovery",
-                "response_detail": "deep",
+                "choices": {"selected_route_id": "recovery"},
+                "configuration": {
+                    "selected_route_id": "recovery",
+                    "response_detail": "deep",
+                },
                 "selected_tool_ids": ["alpha"],
             },
         }
     )
 
-    assert continue_payload["response_interaction"] is None
+    assert continue_payload["response_interaction"]["schema"] == "forge_irb_v2"
+    assert (
+        continue_payload["response_interaction"]["metadata"]["interaction_phase"]
+        == "post_execution"
+    )
+    assert any(
+        block["block_id"] == "preview.view"
+        for block in continue_payload["response_interaction"]["blocks"]
+    )
     assert runtime.agent_manager.calls[-1]["response_interaction_state"] == {
         "next_move": "continue",
         "preserve_inferred_defaults": True,
@@ -577,6 +671,9 @@ def test_phase5_response_interaction_rehydrates_media_and_continues_after_user_s
         "response_detail": "deep",
         "selected_route_id": "recovery",
         "selected_tool_ids": ["alpha"],
+        "selected_file_refs": [],
+        "selected_program_refs": [],
+        "taskation_mode": "agent",
     }
     assert (
         runtime.agent_manager.calls[-1]["session_overrides"]["selected_route_id"]
@@ -584,12 +681,13 @@ def test_phase5_response_interaction_rehydrates_media_and_continues_after_user_s
     )
     assert runtime.agent_manager.calls[-1]["query"] == "Draft the next step."
     assert runtime.agent_manager.calls[-1]["continuation"] == {
-        "source": "response_interaction",
-        "action_id": "action.submit_changes",
+        "source": "forge_irb",
+        "action_id": "action.submit_continue",
         "source_turn_id": payload["turn_id"],
         "source_work_item_id": payload["work_item_id"],
         "source_work_item_ref": payload["work_item_ref"],
-        "source_canvas_id": interaction["canvas_id"],
+        "source_irb_id": interaction["irb_id"],
+        "source_canvas_id": interaction["irb_id"],
         "state_patch": {
             "next_move": "continue",
             "preserve_inferred_defaults": True,
@@ -597,6 +695,9 @@ def test_phase5_response_interaction_rehydrates_media_and_continues_after_user_s
             "response_detail": "deep",
             "selected_route_id": "recovery",
             "selected_tool_ids": ["alpha"],
+            "selected_file_refs": [],
+            "selected_program_refs": [],
+            "taskation_mode": "agent",
         },
         "manual_preflight_applied": True,
         "prompt_supplied": False,
@@ -624,5 +725,11 @@ def test_phase5_forge_choose_skips_manual_preflight_for_safe_turn(
         },
     )
 
-    assert payload["response_interaction"] is None
+    assert payload["response_interaction"]["schema"] == "forge_irb_v2"
+    assert payload["response_interaction"]["metadata"]["interaction_phase"] == "post_execution"
+    assert payload["response_interaction"]["status"] == "continued"
+    assert any(
+        block["block_id"] == "preview.view"
+        for block in payload["response_interaction"]["blocks"]
+    )
     assert runtime.agent_manager.calls

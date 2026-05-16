@@ -3,16 +3,31 @@
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import type { UserProfile } from "@/lib/api";
+import { useWorkspaceState } from "@/components/workspace/WorkspaceStateContext";
+import type { SettingsPayload, UserProfile } from "@/lib/api";
 import { useAuth } from "@/hooks/useAuth";
 import { useUserProfile } from "@/hooks/useUserProfile";
 import { getErrorMessage } from "@/lib/utils";
 
-import { isRecord } from "./settingsUtils";
+import { getAtPath, isRecord } from "./settingsUtils";
 import type { SaveState } from "./settingsTypes";
 
-export function AgentPersonalizationPanel() {
+interface AgentPersonalizationPanelProps {
+  settings?: SettingsPayload;
+  onUpdateSetting?: (path: string, value: unknown) => void;
+  compact?: boolean;
+}
+
+export function AgentPersonalizationPanel({
+  settings = {},
+  onUpdateSetting,
+  compact = false,
+}: AgentPersonalizationPanelProps = {}) {
   const { user, isAuthenticated, loading: authLoading } = useAuth();
+  const {
+    state: { autoScrollEnabled },
+    setAutoScrollEnabled,
+  } = useWorkspaceState();
   const {
     profile,
     loading: profileLoading,
@@ -24,6 +39,7 @@ export function AgentPersonalizationPanel() {
   const [workspaceInstructions, setWorkspaceInstructions] = useState("");
   const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const workspaceInstructionsRef = useRef<HTMLTextAreaElement | null>(null);
+  const showFollowUpPrompt = getAtPath(settings, "plugin.loop.show_followup_prompt") !== false;
 
   useEffect(
     () => () => {
@@ -34,8 +50,8 @@ export function AgentPersonalizationPanel() {
     [],
   );
 
-  const handleProfileUpdate = useCallback(
-    async (section: keyof UserProfile, field: string, value: unknown) => {
+  const handleProfileSectionUpdate = useCallback(
+    async (section: keyof UserProfile, patch: Record<string, unknown>) => {
       if (!profile) {
         return;
       }
@@ -45,7 +61,7 @@ export function AgentPersonalizationPanel() {
       setSaveError(null);
       setSaveState("saving");
       try {
-        await updateProfile({ [section]: { ...currentSection, [field]: value } } as Partial<UserProfile>);
+        await updateProfile({ [section]: { ...currentSection, ...patch } } as Partial<UserProfile>);
         setSaveState("saved");
         if (saveTimerRef.current) {
           clearTimeout(saveTimerRef.current);
@@ -60,6 +76,13 @@ export function AgentPersonalizationPanel() {
       }
     },
     [profile, updateProfile],
+  );
+
+  const handleProfileUpdate = useCallback(
+    async (section: keyof UserProfile, field: string, value: unknown) => {
+      await handleProfileSectionUpdate(section, { [field]: value });
+    },
+    [handleProfileSectionUpdate],
   );
 
   useEffect(() => {
@@ -77,19 +100,28 @@ export function AgentPersonalizationPanel() {
     void handleProfileUpdate("coding_style", "extra_notes", nextValue);
   }, [handleProfileUpdate, profile, workspaceInstructions]);
 
+  const updateFollowUpPrompt = useCallback(
+    (enabled: boolean) => {
+      onUpdateSetting?.("plugin.loop.show_followup_prompt", enabled);
+    },
+    [onUpdateSetting],
+  );
+
   if (authLoading) {
     return (
       <section className="route-card">
-        <div
-          className="route-inline"
-          style={{ justifyContent: "space-between", alignItems: "flex-start", gap: 16, flexWrap: "wrap" }}
-        >
-          <div className="route-stack" style={{ gap: 6 }}>
-            <h3 className="route-card-title" style={{ marginBottom: 0 }}>Personalization</h3>
-            <p className="route-copy" style={{ margin: 0 }}>Loading collaboration controls.</p>
+        {!compact ? (
+          <div
+            className="route-inline"
+            style={{ justifyContent: "space-between", alignItems: "flex-start", gap: 16, flexWrap: "wrap" }}
+          >
+            <div className="route-stack" style={{ gap: 6 }}>
+              <h3 className="route-card-title" style={{ marginBottom: 0 }}>Personalization</h3>
+              <p className="route-copy" style={{ margin: 0 }}>Loading response style controls.</p>
+            </div>
           </div>
-        </div>
-        <div className="route-stack" style={{ marginTop: 16 }}>
+        ) : null}
+        <div className="route-stack" style={{ marginTop: compact ? 0 : 16 }}>
           <p className="route-empty">Loading account state...</p>
         </div>
       </section>
@@ -99,18 +131,23 @@ export function AgentPersonalizationPanel() {
   if (!isAuthenticated || !user) {
     return (
       <section className="route-card">
-        <div
-          className="route-inline"
-          style={{ justifyContent: "space-between", alignItems: "flex-start", gap: 16, flexWrap: "wrap" }}
-        >
-          <div className="route-stack" style={{ gap: 6 }}>
-            <h3 className="route-card-title" style={{ marginBottom: 0 }}>Personalization</h3>
-            <p className="route-copy" style={{ margin: 0 }}>
-              Sign in to tune how Forge plans, asks, validates, and explains.
-            </p>
+        {!compact ? (
+          <div
+            className="route-inline"
+            style={{ justifyContent: "space-between", alignItems: "flex-start", gap: 16, flexWrap: "wrap" }}
+          >
+            <div className="route-stack" style={{ gap: 6 }}>
+              <h3 className="route-card-title" style={{ marginBottom: 0 }}>Personalization</h3>
+              <p className="route-copy" style={{ margin: 0 }}>
+                Sign in to save response style and workspace instructions.
+              </p>
+            </div>
           </div>
-        </div>
-        <div className="route-stack" style={{ marginTop: 16 }}>
+        ) : null}
+        <div className="route-stack" style={{ marginTop: compact ? 0 : 16 }}>
+          {compact ? (
+            <p className="route-empty">Sign in to save response style and workspace instructions.</p>
+          ) : null}
           <div className="route-inline" style={{ gap: 8, flexWrap: "wrap" }}>
             <Link className="route-btn route-btn--primary route-btn--small" href="/login?next=/workspace">
               Log in
@@ -126,21 +163,27 @@ export function AgentPersonalizationPanel() {
 
   return (
     <section className="route-card">
-      <div
-        className="route-inline"
-        style={{ justifyContent: "space-between", alignItems: "flex-start", gap: 16, flexWrap: "wrap" }}
-      >
-        <div className="route-stack" style={{ gap: 6 }}>
-          <h3 className="route-card-title" style={{ marginBottom: 0 }}>Personalization</h3>
-          <p className="route-copy" style={{ margin: 0 }}>High-signal collaboration defaults for workspace chat.</p>
+      {!compact || saveState !== "idle" ? (
+        <div
+          className="route-inline"
+          style={{ justifyContent: "space-between", alignItems: "flex-start", gap: 16, flexWrap: "wrap" }}
+        >
+          {!compact ? (
+            <div className="route-stack" style={{ gap: 6 }}>
+              <h3 className="route-card-title" style={{ marginBottom: 0 }}>Personalization</h3>
+              <p className="route-copy" style={{ margin: 0 }}>Response style and durable workspace instructions.</p>
+            </div>
+          ) : (
+            <span aria-hidden="true" />
+          )}
+          {saveState === "idle" ? null : (
+            <span className={`settings-save-indicator settings-save-indicator--${saveState}`} role="status" aria-live="polite">
+              {saveState === "saving" ? "Saving..." : saveState === "saved" ? "Saved" : "Save failed"}
+            </span>
+          )}
         </div>
-        {saveState === "idle" ? null : (
-          <span className={`settings-save-indicator settings-save-indicator--${saveState}`} role="status" aria-live="polite">
-            {saveState === "saving" ? "Saving..." : saveState === "saved" ? "Saved" : "Save failed"}
-          </span>
-        )}
-      </div>
-      <div className="route-stack" style={{ marginTop: 16 }}>
+      ) : null}
+      <div className="route-stack" style={{ marginTop: compact ? 0 : 16 }}>
         {profileError ? <p className="route-error">{profileError.message}</p> : null}
         {saveError ? <p className="route-error">{saveError}</p> : null}
         {profileLoading || !profile ? (
@@ -149,82 +192,39 @@ export function AgentPersonalizationPanel() {
           <div className="route-stack">
             <div className="route-grid-2">
               <label className="route-field">
-                <span className="route-label">Autonomy level</span>
+                <span className="route-label">Response style</span>
                 <select
-                  className="route-select"
-                  onChange={(event) => void handleProfileUpdate("autonomy", "level", event.target.value)}
-                  value={profile.autonomy?.level || "medium"}
-                >
-                  <option value="low">Low</option>
-                  <option value="medium">Medium</option>
-                  <option value="high">High</option>
-                </select>
-              </label>
-              <label className="route-field">
-                <span className="route-label">Clarification frequency</span>
-                <select
-                  className="route-select"
-                  onChange={(event) => void handleProfileUpdate("clarification", "frequency", event.target.value)}
-                  value={profile.clarification?.frequency || "medium"}
-                >
-                  <option value="low">Low</option>
-                  <option value="medium">Medium</option>
-                  <option value="high">High</option>
-                </select>
-              </label>
-              <label className="route-field">
-                <span className="route-label">Response length</span>
-                <select
+                  aria-label="Response style"
                   className="route-select"
                   onChange={(event) => void handleProfileUpdate("communication", "response_length", event.target.value)}
                   value={profile.communication?.response_length || "balanced"}
                 >
                   <option value="concise">Concise</option>
                   <option value="balanced">Balanced</option>
-                  <option value="verbose">Verbose</option>
+                  <option value="verbose">Detailed</option>
                 </select>
-              </label>
-              <label className="route-field">
-                <span className="route-label">Validation mode</span>
-                <select
-                  className="route-select"
-                  onChange={(event) => void handleProfileUpdate("validation", "mode", event.target.value)}
-                  value={profile.validation?.mode || "propose"}
-                >
-                  <option value="auto">Auto-run</option>
-                  <option value="propose">Propose</option>
-                  <option value="skip">Skip</option>
-                </select>
+                <span className="route-copy" style={{ margin: 0 }}>
+                  Controls how Forge is instructed to answer. This is not memory.
+                </span>
               </label>
             </div>
 
             <div className="route-stack" style={{ gap: 10 }}>
-              <label className="route-inline" style={{ alignItems: "center", gap: 8 }}>
+              <label className="views-toggle">
                 <input
-                  checked={profile.autonomy?.ask_before_irreversible ?? true}
-                  className="route-checkbox"
-                  onChange={(event) => void handleProfileUpdate("autonomy", "ask_before_irreversible", event.target.checked)}
+                  checked={autoScrollEnabled}
+                  onChange={(event) => setAutoScrollEnabled(event.target.checked)}
                   type="checkbox"
                 />
-                <span className="route-label" style={{ margin: 0 }}>Ask before irreversible actions</span>
+                <span>Auto-scroll to bottom on new messages</span>
               </label>
-              <label className="route-inline" style={{ alignItems: "center", gap: 8 }}>
+              <label className="views-toggle">
                 <input
-                  checked={profile.clarification?.prefer_infer_over_ask ?? false}
-                  className="route-checkbox"
-                  onChange={(event) => void handleProfileUpdate("clarification", "prefer_infer_over_ask", event.target.checked)}
+                  checked={showFollowUpPrompt}
+                  onChange={(event) => updateFollowUpPrompt(event.target.checked)}
                   type="checkbox"
                 />
-                <span className="route-label" style={{ margin: 0 }}>Prefer inferring over asking</span>
-              </label>
-              <label className="route-inline" style={{ alignItems: "center", gap: 8 }}>
-                <input
-                  checked={profile.explanation?.show_tool_usage ?? false}
-                  className="route-checkbox"
-                  onChange={(event) => void handleProfileUpdate("explanation", "show_tool_usage", event.target.checked)}
-                  type="checkbox"
-                />
-                <span className="route-label" style={{ margin: 0 }}>Show tool usage</span>
+                <span>Show follow-up prompt on every response</span>
               </label>
             </div>
 
@@ -232,6 +232,7 @@ export function AgentPersonalizationPanel() {
               <label className="route-field">
                 <span className="route-label">Workspace instructions</span>
                 <textarea
+                  aria-label="Workspace instructions"
                   className="route-input"
                   onChange={(event) => setWorkspaceInstructions(event.target.value)}
                   placeholder="Tell Forge how to work across this workspace: preferred patterns, constraints, and recurring expectations."

@@ -85,7 +85,7 @@ vi.mock("@/lib/api", async () => {
   };
 });
 
-import { WorkspaceStateProvider } from "./WorkspaceStateContext";
+import { SAVED_WORKSPACE_VIEW_STORAGE_KEY, WorkspaceStateProvider } from "./WorkspaceStateContext";
 import { ViewsTab } from "./ViewsTab";
 
 function installMatchMedia(matches: boolean) {
@@ -141,71 +141,32 @@ describe("ViewsTab", () => {
         sidebarWidth: 318,
         sidebarTab: "sessions",
         currentProjectId: "project-1",
-        contextTab: "views",
-        resourceSubTab: "views",
+        contextTab: "files",
+        resourceSubTab: "files",
       }),
     );
   });
 
-  it("saves, resets, reapplies views, and persists theme choice", async () => {
+  it("keeps view actions and layout hidden by default while preserving appearance controls", async () => {
     render(
       <WorkspaceStateProvider>
         <ViewsTab />
       </WorkspaceStateProvider>,
     );
 
-    expect(await screen.findByRole("button", { name: "Light" })).toBeInTheDocument();
+    const darkThemeButton = await screen.findByRole("button", { name: "Dark" });
+    expect(darkThemeButton).toBeDisabled();
+    expect(screen.queryByRole("button", { name: "Light" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "System" })).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: "Light" }));
     await waitFor(() => {
-      expect(window.localStorage.getItem("julia-theme-preference")).toBe("light");
-      expect(document.documentElement.dataset.theme).toBe("light");
+      expect(window.localStorage.getItem("julia-theme-preference")).toBe("dark");
+      expect(document.documentElement.dataset.theme).toBe("dark");
     });
 
-    fireEvent.click(screen.getByRole("button", { name: "Save this view" }));
-    const savedView = JSON.parse(window.localStorage.getItem("julia-saved-workspace-view-v1") ?? "{}");
-    expect(savedView.theme_preference).toBe("light");
-    expect(savedView.layout.sidebar_width).toBe(318);
-    expect(savedView.layout.sidebar_open).toBe(false);
-    expect(savedView.layout.chat_open).toBe(false);
-    expect(screen.getByLabelText("Saved view")).toHaveValue("saved");
-
-    fireEvent.click(screen.getByRole("button", { name: "Reset view" }));
-    await waitFor(() => {
-      expect(updateSettingsMock).toHaveBeenCalledWith({
-        core: {
-          theme: "julia",
-          font_family: "Cascadia Mono",
-          font_size: 15,
-          accent_color: "#4e9ec7",
-        },
-      });
-      expect(window.localStorage.getItem("julia-theme-preference")).toBe("system");
-      const workspaceState = JSON.parse(window.localStorage.getItem("julia-workspace-state-v1") ?? "{}");
-      expect(workspaceState.sidebarOpen).toBe(true);
-      expect(workspaceState.chatOpen).toBe(true);
-      expect(workspaceState.contextOpen).toBe(true);
-      expect(workspaceState.sidebarWidth).toBe(252);
-      expect(workspaceState.splitRatio).toBe(0.5);
-    });
-
-    fireEvent.click(screen.getByRole("button", { name: "Apply saved view" }));
-    await waitFor(() => {
-      expect(updateSettingsMock).toHaveBeenLastCalledWith({
-        core: {
-          theme: "opencode",
-          font_family: "IBM Plex Mono",
-          font_size: 16,
-          accent_color: "#336699",
-        },
-      });
-      expect(window.localStorage.getItem("julia-theme-preference")).toBe("light");
-      const workspaceState = JSON.parse(window.localStorage.getItem("julia-workspace-state-v1") ?? "{}");
-      expect(workspaceState.sidebarOpen).toBe(false);
-      expect(workspaceState.chatOpen).toBe(false);
-      expect(workspaceState.sidebarWidth).toBe(318);
-      expect(workspaceState.splitRatio).toBe(0.63);
-    });
+    expect(screen.queryByRole("heading", { name: "View Actions" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Layout" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Save this view" })).not.toBeInTheDocument();
   });
 
   it("hydrates immediately from cached appearance settings", async () => {
@@ -218,7 +179,7 @@ describe("ViewsTab", () => {
     );
 
     expect(screen.queryByText("Loading workspace appearance...")).toBeNull();
-    expect(screen.getByRole("button", { name: "Light" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Dark" })).toBeDisabled();
 
     await waitFor(() => {
       expect(getSettingsMock).toHaveBeenCalledTimes(1);
@@ -232,7 +193,7 @@ describe("ViewsTab", () => {
       </WorkspaceStateProvider>,
     );
 
-    expect(await screen.findByText("Chat View")).toBeInTheDocument();
+    expect(await screen.findByText("View")).toBeInTheDocument();
 
     fireEvent.click(screen.getByLabelText(/Show thinking in transcript/i));
     fireEvent.click(screen.getByLabelText(/Show tool output cards/i));
@@ -252,5 +213,46 @@ describe("ViewsTab", () => {
         }),
       }),
     );
+  });
+
+  it("normalizes stale saved item views to sessions", async () => {
+    window.localStorage.setItem(
+      SAVED_WORKSPACE_VIEW_STORAGE_KEY,
+      JSON.stringify({
+        version: 1,
+        saved_at: new Date().toISOString(),
+        theme_preference: "dark",
+        appearance: {
+          core_theme: "opencode",
+          font_family: "IBM Plex Mono",
+          font_size: 16,
+          accent_color: "#336699",
+        },
+        layout: {
+          split_ratio: 0.55,
+          sidebar_open: true,
+          chat_open: true,
+          context_open: true,
+          sidebar_tab: "work-items",
+          resource_sub_tab: "files",
+          sidebar_width: 300,
+        },
+      }),
+    );
+
+    render(
+      <WorkspaceStateProvider>
+        <ViewsTab showViewActions />
+      </WorkspaceStateProvider>,
+    );
+
+    const applyButton = await screen.findByRole("button", { name: "Apply saved view" });
+    await waitFor(() => expect(applyButton).not.toBeDisabled());
+    fireEvent.click(applyButton);
+
+    await waitFor(() => {
+      const payload = JSON.parse(window.localStorage.getItem("julia-workspace-state-v1") || "{}") as { sidebarTab?: string };
+      expect(payload.sidebarTab).toBe("sessions");
+    });
   });
 });

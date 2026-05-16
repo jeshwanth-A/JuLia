@@ -1,0 +1,43 @@
+- generic [active] [ref=e1]:
+  - navigation "Skip links":
+    - link "Skip to main content" [ref=e2] [cursor=pointer]:
+      - /url: "#main-content"
+    - link "Skip to chat" [ref=e3] [cursor=pointer]:
+      - /url: "#workspace-chat"
+  - generic [ref=e9]:
+    - tablist "Workspace panels" [ref=e10]:
+      - tab "Workspace" [selected] [ref=e11] [cursor=pointer]:
+        - img [ref=e12]
+      - tab "Chat" [ref=e14] [cursor=pointer]:
+        - img [ref=e15]
+      - tab "Context" [ref=e17] [cursor=pointer]:
+        - img [ref=e18]
+    - region "sidebar panel" [ref=e72]:
+      - generic [ref=e73]:
+        - generic [ref=e74]:
+          - generic [ref=e75]:
+            - button "Open About" [ref=e76] [cursor=pointer]:
+              - generic [ref=e77]: F
+            - generic [ref=e79]: Forge for 331
+          - button "Collapse workspace sidebar" [ref=e80] [cursor=pointer]:
+            - img [ref=e81]
+        - tablist "Workspace navigation" [ref=e84]:
+          - tab "Projects" [ref=e85] [cursor=pointer]:
+            - img [ref=e86]
+            - generic [ref=e88]: Projects
+          - tab "Sessions" [selected] [ref=e89] [cursor=pointer]:
+            - img [ref=e90]
+            - generic [ref=e92]: Sessions
+        - generic [ref=e363]:
+          - generic [ref=e364]:
+            - heading "Sessions" [level=3] [ref=e365]
+            - generic [ref=e366]:
+              - button "Select sessions" [ref=e367] [cursor=pointer]:
+                - img [ref=e368]
+              - button "New session" [ref=e371] [cursor=pointer]:
+                - img [ref=e372]
+              - button "Refresh sessions" [ref=e373] [cursor=pointer]:
+                - img [ref=e374]
+          - textbox "Search sessions…" [ref=e378]
+          - generic [ref=e380]: No sessions for this project yet
+  - alert [ref=e71]

@@ -127,7 +127,7 @@ export function AppHeader({ title, subtitle, backLink, children }: AppHeaderProp
       <div className="route-actions app-header-actions">
         {children}
 
-        <Link className="route-btn route-btn--primary route-btn--small" href="/workspace?panel=project-hub&new=1">
+        <Link className="route-btn route-btn--primary route-btn--small" href="/workspace?panel=projects&new=1">
           New Project
         </Link>
 

@@ -1,0 +1,91 @@
+- generic [ref=e1]:
+  - navigation "Skip links":
+    - link "Skip to main content" [ref=e2] [cursor=pointer]:
+      - /url: "#main-content"
+    - link "Skip to chat" [ref=e3] [cursor=pointer]:
+      - /url: "#workspace-chat"
+  - generic [ref=e8]:
+    - tablist "Workspace panels" [ref=e9]:
+      - tab "Workspace" [ref=e10] [cursor=pointer]:
+        - img [ref=e11]
+        - generic [ref=e13]: Workspace
+      - tab "Chat" [ref=e14] [cursor=pointer]:
+        - img [ref=e15]
+        - generic [ref=e17]: Chat
+      - tab "Context" [active] [selected] [ref=e18] [cursor=pointer]:
+        - img [ref=e19]
+        - generic [ref=e21]: Context
+    - region "context panel" [ref=e280]:
+      - generic [ref=e281]:
+        - generic [ref=e282]:
+          - generic [ref=e283]:
+            - tab "Models" [ref=e284] [cursor=pointer]:
+              - generic [ref=e285]: Models
+            - tab "Forge" [ref=e286] [cursor=pointer]:
+              - generic [ref=e287]: Forge
+            - generic "Workspace utilities" [ref=e288]:
+              - button "Store" [ref=e289] [cursor=pointer]:
+                - img [ref=e290]
+              - button "Settings" [ref=e293] [cursor=pointer]:
+                - img [ref=e294]
+          - button "Collapse context panel" [ref=e298] [cursor=pointer]:
+            - img [ref=e299]
+            - generic [ref=e302]: Close
+          - generic [ref=e303]:
+            - tab "Files" [selected] [ref=e304] [cursor=pointer]:
+              - generic [ref=e305]: Files
+            - tab "Programs" [ref=e306] [cursor=pointer]:
+              - generic [ref=e307]: Programs
+            - tab "Tools" [ref=e308] [cursor=pointer]:
+              - generic [ref=e309]: Tools
+        - tabpanel "Files" [ref=e311]:
+          - generic [ref=e312]:
+            - generic [ref=e313]:
+              - generic [ref=e314]:
+                - button "All Projects" [pressed] [ref=e315] [cursor=pointer]:
+                  - img [ref=e316]
+                  - generic [ref=e318]: All Projects
+                - generic [ref=e319]: "|"
+                - button "beta" [ref=e320] [cursor=pointer]:
+                  - img [ref=e321]
+                  - generic [ref=e323]: beta
+                - generic [ref=e324]: "|"
+                - button "forge_audit_behavior_20260506" [ref=e325] [cursor=pointer]:
+                  - img [ref=e326]
+                  - generic [ref=e328]: forge_audit_behavior_20260506
+                - generic [ref=e329]: "|"
+                - button "test 3" [ref=e330] [cursor=pointer]:
+                  - img [ref=e331]
+                  - generic [ref=e333]: test 3
+              - generic [ref=e334]:
+                - generic [ref=e335]:
+                  - img [ref=e336]
+                  - textbox "Search files…" [ref=e339]
+                - button "Add file to All Projects" [disabled] [ref=e340]:
+                  - img [ref=e341]
+                - button "Open draw canvas" [ref=e342]:
+                  - img [ref=e343]
+                - button "Refresh file list" [ref=e345]:
+                  - img [ref=e346]
+              - generic [ref=e349]:
+                - button "Tree" [pressed] [ref=e350] [cursor=pointer]
+                - button "Grid" [ref=e351] [cursor=pointer]
+            - generic [ref=e354]:
+              - button "All Projects 16" [ref=e355]:
+                - img [ref=e356]
+                - generic [ref=e358]: All Projects
+                - generic [ref=e359]: "16"
+              - generic [ref=e360]:
+                - button "beta 1" [ref=e362]:
+                  - img [ref=e363]
+                  - generic [ref=e365]: beta
+                  - generic [ref=e366]: "1"
+                - button "forge_audit_behavior_20260506 2" [ref=e368]:
+                  - img [ref=e369]
+                  - generic [ref=e371]: forge_audit_behavior_20260506
+                  - generic [ref=e372]: "2"
+                - button "test 3 13" [ref=e374]:
+                  - img [ref=e375]
+                  - generic [ref=e377]: test 3
+                  - generic [ref=e378]: "13"
+  - alert [ref=e73]

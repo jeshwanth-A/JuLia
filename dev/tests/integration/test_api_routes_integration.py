@@ -130,6 +130,42 @@ def test_projects_crud_flow() -> None:
     assert missing.status_code == 404
 
 
+def test_default_space_project_is_user_manageable_and_not_recreated() -> None:
+    headers = _auth_headers("integration-default-space")
+
+    create_response = client.post(
+        "/api/projects",
+        headers=headers,
+        json={
+            "name": "My Space",
+            "state": {"workspace_role": "default_space"},
+        },
+    )
+    assert create_response.status_code == 200
+    project = create_response.json()["project"]
+    project_id = str(project["id"])
+
+    renamed = client.patch(
+        f"/api/projects/{project_id}",
+        headers=headers,
+        json={"name": "Main Workspace"},
+    )
+    assert renamed.status_code == 200
+    assert renamed.json()["project"]["name"] == "Main Workspace"
+
+    archived = client.post(f"/api/projects/{project_id}/archive", headers=headers)
+    assert archived.status_code == 200
+    assert archived.json()["project"]["archived_at"]
+
+    deleted = client.delete(f"/api/projects/{project_id}", headers=headers)
+    assert deleted.status_code == 200
+    assert deleted.json().get("deleted") is True
+
+    listing = client.get("/api/projects?include_archived=true", headers=headers)
+    assert listing.status_code == 200
+    assert listing.json().get("projects", []) == []
+
+
 def test_settings_crud_flow() -> None:
     headers = _auth_headers("integration-settings")
 
@@ -261,11 +297,24 @@ def test_phase1_tools_create_route() -> None:
             "interaction_type": "configure",
             "parameters": {"value": {"type": "integer", "required": True}},
             "defaults": {"value": 2},
+            "blueprint": {"summary": "Integration test tool"},
+            "install_status": "installed",
         },
     )
     assert created.status_code == 200
     assert created.json()["registered"] is True
     assert created.json()["tool"]["name"] == tool_name
+    assert created.json()["tool"]["blueprint"]["summary"] == "Integration test tool"
+
+    tested = client.post(
+        f"/api/tools/{tool_name}/test",
+        headers=headers,
+        params={"project_id": project_id},
+        json={"arguments": {"value": 3}},
+    )
+    assert tested.status_code == 200
+    assert tested.json()["passed"] is True
+    assert tested.json()["tool"]["test_status"] == "passed"
 
     deleted = client.delete(
         f"/api/tools/{tool_name}",

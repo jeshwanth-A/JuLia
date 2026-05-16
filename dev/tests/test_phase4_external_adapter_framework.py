@@ -254,7 +254,7 @@ def test_phase4_api_exposes_external_connector_routes_and_reference_adapter_swit
         assert tools_payload["count"] >= 1
         tool_names = {tool["name"] for tool in tools_payload["tools"]}
         assert {
-            "list_items",
+            "list_items_v2",
             "create_item",
             "update_item",
             "delete_item",

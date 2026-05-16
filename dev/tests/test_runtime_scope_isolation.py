@@ -279,7 +279,9 @@ def test_settings_endpoint_isolated_by_user() -> None:
     intruder_payload = intruder_settings.json()
     assert intruder_payload["core"]["theme"] == "julia"
     assert intruder_payload["plugin"]["providers"]["openai"]["api_key"] == ""
-    assert intruder_payload["plugin"]["tools"]["permissions"] == {}
+    intruder_permissions = intruder_payload["plugin"]["tools"]["permissions"]
+    assert intruder_permissions.get("shell_command") is None
+    assert intruder_permissions.get("*") == "ask"
 
 
 def test_package_install_updates_only_the_requesting_users_runtime() -> None:

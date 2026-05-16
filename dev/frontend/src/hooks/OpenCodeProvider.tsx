@@ -16,6 +16,7 @@ import {
   type SendShellInput,
   type PermissionResponse,
   type SendMessageInput,
+  type SessionStatusInfo,
 } from "@/hooks/useOpenCode";
 import {
   JULIA_DEFAULT_AGENT,
@@ -46,6 +47,7 @@ import {
   toPartsMap,
   upsertById,
 } from "@/hooks/opencode/openCodeProviderUtils";
+import { request } from "@/lib/api";
 
 export type {
   OpenCodeProviderAuthMethod,
@@ -57,32 +59,6 @@ export type {
 } from "@/hooks/opencode/openCodeProviderTypes";
 
 const OpenCodeContext = createContext<OpenCodeContextValue | null>(null);
-
-function extractRuntimeResponseMessage(payload: unknown): string {
-  if (!payload || typeof payload !== "object") {
-    return "";
-  }
-
-  if ("message" in payload && typeof payload.message === "string" && payload.message.trim()) {
-    return payload.message.trim();
-  }
-
-  if ("detail" in payload && typeof payload.detail === "string" && payload.detail.trim()) {
-    return payload.detail.trim();
-  }
-
-  if ("error" in payload) {
-    const nested = extractRuntimeResponseMessage(payload.error);
-    if (nested) {
-      return nested;
-    }
-    if (typeof payload.error === "string" && payload.error.trim()) {
-      return payload.error.trim();
-    }
-  }
-
-  return "";
-}
 
 function dedupeModelsByToken(models: Model[]): Model[] {
   const seen = new Set<string>();
@@ -96,6 +72,10 @@ function dedupeModelsByToken(models: Model[]): Model[] {
   });
 }
 
+function isRunningSessionStatus(status: SessionStatusInfo | undefined): boolean {
+  return Boolean(status && status.type !== "idle");
+}
+
 export function OpenCodeProvider({
   children,
   baseUrl,
@@ -104,11 +84,16 @@ export function OpenCodeProvider({
   initialModel = JULIA_DEFAULT_MODEL,
   initialVariant = JULIA_DEFAULT_VARIANT,
 }: OpenCodeProviderProps) {
-  const opencode = useOpenCode({ baseUrl, directory });
+  const explicitDirectory = directory?.trim() ?? "";
+  const [scopedDirectory, setScopedDirectory] = useState(explicitDirectory);
+  const [runtimeScopeReady, setRuntimeScopeReady] = useState(Boolean(explicitDirectory));
+  const runtimeDirectory = explicitDirectory || scopedDirectory;
+  const opencode = useOpenCode({ baseUrl, directory: runtimeDirectory || undefined });
   const [connected, setConnected] = useState(false);
   const [opencodeAvailable, setOpencodeAvailable] = useState(false);
   const [needsProviderSetup, setNeedsProviderSetup] = useState(false);
   const [sessions, setSessions] = useState<Session[]>([]);
+  const [sessionStatuses, setSessionStatuses] = useState<Record<string, SessionStatusInfo>>({});
   const [session, setSession] = useState<Session | null>(null);
   const [messages, setMessages] = useState<Message[]>([]);
   const [parts, setParts] = useState<Map<string, Part[]>>(new Map());
@@ -129,6 +114,66 @@ export function OpenCodeProvider({
   const partTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const runtimeInitRef = useRef<Promise<boolean> | null>(null);
   const runtimeRetryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const messageLoadSeqRef = useRef(0);
+  const sessionStatusesRef = useRef<Record<string, SessionStatusInfo>>({});
+
+  useEffect(() => {
+    sessionStatusesRef.current = sessionStatuses;
+  }, [sessionStatuses]);
+
+  useEffect(() => {
+    let cancelled = false;
+    if (explicitDirectory) {
+      setScopedDirectory(explicitDirectory);
+      setRuntimeScopeReady(true);
+      return () => {
+        cancelled = true;
+      };
+    }
+
+    setRuntimeScopeReady(false);
+    void request<{ directory?: string }>("/api/runtime/opencode/scope")
+      .then((payload) => {
+        if (cancelled) {
+          return;
+        }
+        const nextDirectory = String(payload.directory ?? "").trim();
+        if (!nextDirectory) {
+          throw new Error("Forge runtime scope is missing.");
+        }
+        setScopedDirectory(nextDirectory);
+        setRuntimeScopeReady(true);
+      })
+      .catch((cause) => {
+        if (cancelled) {
+          return;
+        }
+        setScopedDirectory("");
+        setRuntimeScopeReady(false);
+        setConnected(false);
+        setOpencodeAvailable(false);
+        setError(getErrorMessage(cause, JULIA_RUNTIME_COPY.runtimeInitializeFailed));
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [explicitDirectory]);
+
+  useEffect(() => {
+    runtimeInitRef.current = null;
+    activeSessionIdRef.current = null;
+    setConnected(false);
+    setOpencodeAvailable(false);
+    setNeedsProviderSetup(false);
+    setSessions([]);
+    setSession(null);
+    setMessages([]);
+    setParts(new Map());
+    setPermissions([]);
+    setTodos([]);
+  }, [runtimeDirectory]);
+
   useEffect(() => {
     activeSessionIdRef.current = session?.id ?? null;
   }, [session?.id]);
@@ -171,73 +216,142 @@ export function OpenCodeProvider({
     [flushPartQueue],
   );
 
+  const clearVisibleSessionMessages = useCallback(() => {
+    if (partTimerRef.current) {
+      clearTimeout(partTimerRef.current);
+      partTimerRef.current = null;
+    }
+    partQueueRef.current = [];
+    setMessages([]);
+    setParts(new Map());
+  }, []);
+
   const refreshMessages = useCallback(
     async (sessionID?: string) => {
       const targetID = sessionID ?? activeSessionIdRef.current;
+      const requestSeq = messageLoadSeqRef.current + 1;
+      messageLoadSeqRef.current = requestSeq;
       if (!targetID) {
-        setMessages([]);
-        setParts(new Map());
+        clearVisibleSessionMessages();
         return;
       }
       const records = await opencode.messages.list(targetID);
+      if (
+        messageLoadSeqRef.current !== requestSeq ||
+        activeSessionIdRef.current !== targetID
+      ) {
+        return;
+      }
       setMessages(sortById(records.map((entry) => entry.info)));
       setParts(toPartsMap(records));
     },
-    [opencode.messages],
+    [clearVisibleSessionMessages, opencode.messages],
   );
 
   const refreshSessions = useCallback(async (): Promise<Session[]> => {
     const listed = sortById(await opencode.session.list());
     setSessions(listed);
     if (listed.length === 0) {
+      activeSessionIdRef.current = null;
+      messageLoadSeqRef.current += 1;
       setSession(null);
-      setMessages([]);
-      setParts(new Map());
+      setStreaming(false);
+      clearVisibleSessionMessages();
       return listed;
     }
     const activeID = activeSessionIdRef.current;
     const selected = (activeID && listed.find((entry) => entry.id === activeID)) || listed[listed.length - 1];
     setSession(selected);
+    activeSessionIdRef.current = selected.id;
     await refreshMessages(selected.id);
     return listed;
-  }, [opencode.session, refreshMessages]);
+  }, [clearVisibleSessionMessages, opencode.session, refreshMessages]);
 
   const createSession = useCallback(
     async (title?: string): Promise<Session> => {
       const created = await opencode.session.create(title ? { title } : {});
       setSessions((current) => upsertById(current, created));
       setSession(created);
-      setMessages([]);
-      setParts(new Map());
+      activeSessionIdRef.current = created.id;
+      messageLoadSeqRef.current += 1;
+      setStreaming(false);
+      clearVisibleSessionMessages();
       setPermissions([]);
       setTodos([]);
       return created;
     },
-    [opencode.session],
+    [clearVisibleSessionMessages, opencode.session],
   );
+
+  const forkSession = useCallback(
+    async (sessionID: string, messageID?: string): Promise<Session> => {
+      const sourceID = sessionID.trim();
+      if (!sourceID) {
+        throw new Error(JULIA_RUNTIME_COPY.noActiveSession);
+      }
+      const created = await opencode.session.fork(
+        sourceID,
+        messageID?.trim() ? { messageID: messageID.trim() } : {},
+      );
+      setSessions((current) => upsertById(current, created));
+      setSession(created);
+      activeSessionIdRef.current = created.id;
+      messageLoadSeqRef.current += 1;
+      setStreaming(false);
+      clearVisibleSessionMessages();
+      setPermissions([]);
+      setTodos([]);
+      return created;
+    },
+    [clearVisibleSessionMessages, opencode.session],
+  );
+
+  const refreshSessionStatuses = useCallback(async (): Promise<Record<string, SessionStatusInfo>> => {
+    const statuses = await opencode.session.status();
+    sessionStatusesRef.current = statuses;
+    setSessionStatuses(statuses);
+    const activeID = activeSessionIdRef.current;
+    setStreaming(Boolean(activeID && isRunningSessionStatus(statuses[activeID])));
+    return statuses;
+  }, [opencode.session]);
 
   const selectSession = useCallback(
     async (sessionID: string) => {
-      // Update local state first so the UI responds immediately,
-      // even if the backend call fails (e.g. OpenCode offline).
-      const fallbackSession = sessions.find((s) => s.id === sessionID) ?? null;
+      const targetID = sessionID.trim();
+      if (!targetID) {
+        return;
+      }
+      const switchingSessions = activeSessionIdRef.current !== targetID;
+      if (switchingSessions) {
+        messageLoadSeqRef.current += 1;
+        clearVisibleSessionMessages();
+      }
+
+      // Update local state first so the UI responds immediately while the
+      // message list for the target session is loading.
+      const fallbackSession = sessions.find((s) => s.id === targetID) ?? null;
       if (fallbackSession) {
         setSession(fallbackSession);
         activeSessionIdRef.current = fallbackSession.id;
+      } else {
+        activeSessionIdRef.current = targetID;
       }
+      setStreaming(isRunningSessionStatus(sessionStatusesRef.current[targetID]));
       setPermissions([]);
       setTodos([]);
 
       try {
-        const selected = await opencode.session.select(sessionID);
+        const selected = await opencode.session.select(targetID);
         setSession(selected);
         activeSessionIdRef.current = selected.id;
+        setStreaming(isRunningSessionStatus(sessionStatusesRef.current[selected.id]));
         await refreshMessages(selected.id);
       } catch {
-        // Backend unavailable — keep existing messages intact.
+        // Keep the newly selected session visible, but never restore stale
+        // messages from the previous session/project while offline.
       }
     },
-    [opencode.session, refreshMessages, sessions],
+    [clearVisibleSessionMessages, opencode.session, refreshMessages, sessions],
   );
 
   const deleteSession = useCallback(
@@ -273,7 +387,7 @@ export function OpenCodeProvider({
       const targetID = sessionID ?? activeSessionIdRef.current;
       if (!targetID) return;
       const result = await opencode.client.session.share({
-        query: directory ? { directory } : undefined,
+        query: runtimeDirectory ? { directory: runtimeDirectory } : undefined,
         path: { id: targetID },
       }) as { data?: unknown; error?: unknown };
       if (result.error) {
@@ -285,7 +399,7 @@ export function OpenCodeProvider({
         setSession(refreshed);
       }
     },
-    [directory, opencode.client.session, opencode.session],
+    [opencode.client.session, opencode.session, runtimeDirectory],
   );
 
   const unshareSession = useCallback(
@@ -293,7 +407,7 @@ export function OpenCodeProvider({
       const targetID = sessionID ?? activeSessionIdRef.current;
       if (!targetID) return;
       const result = await opencode.client.session.unshare({
-        query: directory ? { directory } : undefined,
+        query: runtimeDirectory ? { directory: runtimeDirectory } : undefined,
         path: { id: targetID },
       }) as { data?: unknown; error?: unknown };
       if (result.error) {
@@ -305,27 +419,16 @@ export function OpenCodeProvider({
         setSession(refreshed);
       }
     },
-    [directory, opencode.client.session, opencode.session],
+    [opencode.client.session, opencode.session, runtimeDirectory],
   );
 
   const summarizeSession = useCallback(
-    async (providerID: string, modelID: string, sessionID?: string) => {
-      const targetID = sessionID ?? activeSessionIdRef.current;
-      if (!targetID) return;
-      const result = await opencode.client.session.summarize({
-        query: directory ? { directory } : undefined,
-        path: { id: targetID },
-        body: {
-          providerID,
-          modelID,
-        },
-      }) as { data?: unknown; error?: unknown };
-      if (result.error) {
-        throw new Error(getErrorMessage(result.error, JULIA_RUNTIME_COPY.sessionCompactFailed));
-      }
-      await refreshMessages(targetID);
+    async (_providerID: string, _modelID: string, _sessionID?: string) => {
+      throw new Error(
+        "Forge memory compaction is owned by /api/memory/compact. Use the workspace /compact command for prompt-critical memory.",
+      );
     },
-    [directory, opencode.client.session, refreshMessages],
+    [],
   );
 
   const abortSession = useCallback(
@@ -358,18 +461,12 @@ export function OpenCodeProvider({
   );
 
   const readProviderDirectory = useCallback(async (): Promise<OpenCodeProviderDirectory> => {
-    const result = await opencode.client.provider.list({
-      query: directory ? { directory } : undefined,
-    }) as { data?: OpenCodeProviderDirectory; error?: unknown };
-    if (result.error) {
-      throw new Error(getErrorMessage(result.error, JULIA_RUNTIME_COPY.providersListFailed));
-    }
-    const payload = result.data;
+    const payload = await request<OpenCodeProviderDirectory>("/api/runtime/opencode/provider");
     if (!payload) {
       throw new Error(JULIA_RUNTIME_COPY.providersListFailed);
     }
     return payload;
-  }, [directory, opencode.client.provider]);
+  }, []);
 
   const refreshCatalog = useCallback(async () => {
     const [nextAgents, providerDirectory, nextTools] = await Promise.all([
@@ -378,6 +475,16 @@ export function OpenCodeProvider({
       opencode.tools.ids(),
     ]);
     const connectedProviderIDs = new Set(providerDirectory.connected ?? []);
+    // The 'opencode' and 'opencode-go' providers offer free, keyless
+    // models built into the engine.  The engine may not report them as
+    // "connected" (no API key to validate), so treat them as implicitly
+    // connected so their models always appear in the catalog.
+    const FREE_PROVIDER_IDS = ["opencode", "opencode-go"];
+    for (const freeID of FREE_PROVIDER_IDS) {
+      if ((providerDirectory.all ?? []).some((p) => p.id === freeID)) {
+        connectedProviderIDs.add(freeID);
+      }
+    }
     const nextModels = dedupeModelsByToken(
       (providerDirectory.all ?? [])
         .filter((provider) => connectedProviderIDs.has(provider.id))
@@ -443,59 +550,21 @@ export function OpenCodeProvider({
   const listAvailableProviders = readProviderDirectory;
 
   const listProviderAuthMethods = useCallback(async (): Promise<Record<string, OpenCodeProviderAuthMethod[]>> => {
-    const result = await opencode.client.provider.auth({
-      query: directory ? { directory } : undefined,
-    }) as { data?: Record<string, OpenCodeProviderAuthMethod[]>; error?: unknown };
-    if (result.error) {
-      throw new Error(getErrorMessage(result.error, JULIA_RUNTIME_COPY.providerAuthLoadFailed));
-    }
-    return result.data ?? {};
-  }, [directory, opencode.client.provider]);
+    return request<Record<string, OpenCodeProviderAuthMethod[]>>("/api/runtime/opencode/provider/auth");
+  }, []);
 
   const refreshProviderCatalog = useCallback(async (providerID: string): Promise<void> => {
-    const disposeResult = await opencode.client.instance.dispose({
-      query: directory ? { directory } : undefined,
-    }) as { data?: boolean; error?: unknown };
-    if (disposeResult.error) {
-      throw new Error(getErrorMessage(disposeResult.error, `Failed to refresh provider ${providerID}.`));
-    }
+    await request<boolean>("/api/runtime/opencode/instance/dispose", { method: "POST" });
     await refreshCatalog();
-  }, [directory, opencode.client.instance, refreshCatalog]);
+  }, [refreshCatalog]);
 
   const requestRuntimeJson = useCallback(async <T,>(path: string, init: RequestInit, fallback: string): Promise<T> => {
-    const base = opencode.baseUrl.replace(/\/$/, "");
-    const params = new URLSearchParams();
-    if (directory) {
-      params.set("directory", directory);
+    try {
+      return await request<T>(`/api/runtime/opencode${path}`, init);
+    } catch (cause) {
+      throw new Error(getErrorMessage(cause, fallback));
     }
-
-    const response = await fetch(
-      `${base}${path}${params.toString() ? `?${params.toString()}` : ""}`,
-      init,
-    );
-
-    const raw = await response.text().catch(() => "");
-    const parseBody = (): unknown => {
-      if (!raw.trim()) {
-        return undefined;
-      }
-      try {
-        return JSON.parse(raw);
-      } catch {
-        return raw.trim();
-      }
-    };
-
-    const parsed = parseBody();
-    if (!response.ok) {
-      const message = extractRuntimeResponseMessage(parsed)
-        || (typeof parsed === "string" ? parsed : "")
-        || `${fallback} (${response.status}).`;
-      throw new Error(message);
-    }
-
-    return parsed as T;
-  }, [directory, opencode.baseUrl]);
+  }, []);
 
   const connectProviderApiKey = useCallback(async (providerID: string, apiKey: string): Promise<void> => {
     const id = providerID.trim();
@@ -572,17 +641,19 @@ export function OpenCodeProvider({
       if (!id) {
         throw new Error("Provider ID is required.");
       }
-      const result = await opencode.client.provider.oauth.authorize({
-        query: directory ? { directory } : undefined,
-        path: { id },
-        body: { method },
-      }) as { data?: OpenCodeProviderAuthorization; error?: unknown };
-      if (result.error) {
-        throw new Error(getErrorMessage(result.error, `Failed to start OAuth for ${id}.`));
-      }
-      return result.data;
+      return requestRuntimeJson<OpenCodeProviderAuthorization | undefined>(
+        `/provider/${encodeURIComponent(id)}/oauth/authorize`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({ method }),
+        },
+        `Failed to start OAuth for ${id}.`,
+      );
     },
-    [directory, opencode.client.provider.oauth],
+    [requestRuntimeJson],
   );
 
   const completeProviderOAuth = useCallback(
@@ -712,17 +783,14 @@ export function OpenCodeProvider({
   }, []);
 
   const checkHealth = useCallback(async () => {
-    const healthUrl = `${opencode.baseUrl.replace(/\/$/, "")}/global/health`;
-    const response = await fetch(healthUrl, {
-      method: "GET",
-      cache: "no-store",
-    });
-    if (!response.ok) {
-      throw new Error(JULIA_RUNTIME_COPY.runtimeHealthCheckFailed(response.status));
-    }
-  }, [opencode.baseUrl]);
+    await request<{ ok: boolean }>("/api/runtime/opencode/health");
+  }, []);
 
   const refreshRuntimeConnection = useCallback(async (): Promise<boolean> => {
+    if (!runtimeScopeReady || !runtimeDirectory) {
+      setConnected(false);
+      return false;
+    }
     if (runtimeInitRef.current) {
       return runtimeInitRef.current;
     }
@@ -733,11 +801,8 @@ export function OpenCodeProvider({
         await checkHealth();
         setOpencodeAvailable(true);
         await refreshCatalog();
-        const loaded = await refreshSessions();
-        if (loaded.length === 0) {
-          const created = await createSession();
-          await refreshMessages(created.id);
-        }
+        await refreshSessions();
+        await refreshSessionStatuses().catch(() => {});
         setConnected(true);
         return true;
       } catch (cause) {
@@ -753,7 +818,7 @@ export function OpenCodeProvider({
 
     runtimeInitRef.current = run;
     return run;
-  }, [checkHealth, createSession, refreshCatalog, refreshMessages, refreshSessions]);
+  }, [checkHealth, refreshCatalog, refreshSessionStatuses, refreshSessions, runtimeDirectory, runtimeScopeReady]);
 
   const replyPermission = useCallback(
     async (permissionID: string, response: PermissionResponse): Promise<boolean> => {
@@ -781,6 +846,7 @@ export function OpenCodeProvider({
         setTodos,
         setError,
         setSessions,
+        setSessionStatuses,
         setSession,
       }),
     [queuePart],
@@ -857,6 +923,7 @@ export function OpenCodeProvider({
       needsProviderSetup,
       session,
       sessions,
+      sessionStatuses,
       messages,
       parts,
       streaming,
@@ -885,6 +952,7 @@ export function OpenCodeProvider({
       parts,
       permissions,
       session,
+      sessionStatuses,
       sessions,
       streaming,
       todos,
@@ -906,8 +974,10 @@ export function OpenCodeProvider({
       authorizeProviderOAuth,
       completeProviderOAuth,
       refreshSessions,
+      refreshSessionStatuses,
       refreshMessages,
       createSession,
+      forkSession,
       selectSession,
       deleteSession,
       updateSessionTitle,
@@ -928,6 +998,7 @@ export function OpenCodeProvider({
     }),
     [
       createSession,
+      forkSession,
       deleteSession,
       abortSession,
       revertSession,
@@ -949,6 +1020,7 @@ export function OpenCodeProvider({
       authorizeProviderOAuth,
       completeProviderOAuth,
       refreshMessages,
+      refreshSessionStatuses,
       refreshSessions,
       shareSession,
       unshareSession,

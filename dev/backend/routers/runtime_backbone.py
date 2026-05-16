@@ -5,11 +5,13 @@ from __future__ import annotations
 from typing import Any, Dict
 
 from fastapi import APIRouter, Depends, Query
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 from dev.backend.routers.deps import ErrorHandlingRoute, get_current_user_or_dev
 from dev.backend.services.container import get_runtime_backbone_service
 from dev.backend.services.contracts import RuntimeBackboneServicePort
+from dev.backend.services.runtime_backbone_service import RuntimeResourceServiceError
 
 
 router = APIRouter(
@@ -17,6 +19,14 @@ router = APIRouter(
     tags=["runtime"],
     route_class=ErrorHandlingRoute,
 )
+
+
+def _resource_error_response(exc: RuntimeResourceServiceError) -> JSONResponse:
+    payload = exc.to_dict()
+    return JSONResponse(
+        status_code=exc.status_code,
+        content={"detail": payload, "error": payload},
+    )
 
 
 class FileMetadataPatchRequest(BaseModel):
@@ -51,11 +61,24 @@ class FileCreateRequest(BaseModel):
     source_tool_name: str | None = None
 
 
+class FileContentUpdateRequest(BaseModel):
+    project_id: str | None = None
+    content: str
+
+
 class FileTransferRequest(BaseModel):
     source_project_id: str | None = None
     target_project_id: str
     path: str | None = None
     mode: str = "copy"
+
+
+class RunnableFileRunRequest(BaseModel):
+    project_id: str
+    args: list[str] | None = None
+    stdin: str | None = None
+    timeout_seconds: int | None = None
+    working_directory: str | None = None
 
 
 class VisionCreateRequest(BaseModel):
@@ -363,6 +386,59 @@ def get_file(
     )
 
 
+@router.get("/files/{file_id}/content")
+def get_file_content(
+    file_id: str,
+    project_id: str | None = Query(default=None),
+    current_user: Dict[str, Any] = Depends(get_current_user_or_dev),
+    service: RuntimeBackboneServicePort = Depends(get_runtime_backbone_service),
+) -> Dict[str, Any]:
+    try:
+        return service.get_file_content(
+            file_id,
+            user_id=str(current_user.get("id", "")).strip() or None,
+            project_id=project_id,
+        )
+    except RuntimeResourceServiceError as exc:
+        return _resource_error_response(exc)
+
+
+@router.put("/files/{file_id}/content")
+def update_file_content(
+    file_id: str,
+    payload: FileContentUpdateRequest,
+    current_user: Dict[str, Any] = Depends(get_current_user_or_dev),
+    service: RuntimeBackboneServicePort = Depends(get_runtime_backbone_service),
+) -> Dict[str, Any]:
+    request = payload.model_dump(exclude_none=True)
+    try:
+        return service.update_file_content(
+            file_id,
+            request,
+            user_id=str(current_user.get("id", "")).strip() or None,
+            project_id=request.get("project_id"),
+        )
+    except RuntimeResourceServiceError as exc:
+        return _resource_error_response(exc)
+
+
+@router.get("/files/{file_id}/preview")
+def get_file_preview(
+    file_id: str,
+    project_id: str | None = Query(default=None),
+    current_user: Dict[str, Any] = Depends(get_current_user_or_dev),
+    service: RuntimeBackboneServicePort = Depends(get_runtime_backbone_service),
+) -> Dict[str, Any]:
+    try:
+        return service.get_file_preview(
+            file_id,
+            user_id=str(current_user.get("id", "")).strip() or None,
+            project_id=project_id,
+        )
+    except RuntimeResourceServiceError as exc:
+        return _resource_error_response(exc)
+
+
 @router.patch("/files/{file_id}")
 def update_file(
     file_id: str,
@@ -408,6 +484,37 @@ def transfer_file(
         request,
         user_id=str(current_user.get("id", "")).strip() or None,
     )
+
+
+@router.get("/runnable-files")
+def list_runnable_files(
+    project_id: str | None = Query(default=None),
+    current_user: Dict[str, Any] = Depends(get_current_user_or_dev),
+    service: RuntimeBackboneServicePort = Depends(get_runtime_backbone_service),
+) -> Dict[str, Any]:
+    return service.list_runnable_files(
+        user_id=str(current_user.get("id", "")).strip() or None,
+        project_id=project_id,
+    )
+
+
+@router.post("/runnable-files/{runnable_file_id}/run")
+def run_runnable_file(
+    runnable_file_id: str,
+    payload: RunnableFileRunRequest,
+    current_user: Dict[str, Any] = Depends(get_current_user_or_dev),
+    service: RuntimeBackboneServicePort = Depends(get_runtime_backbone_service),
+) -> Dict[str, Any]:
+    request = payload.model_dump(exclude_none=True)
+    try:
+        return service.run_runnable_file(
+            runnable_file_id,
+            request,
+            user_id=str(current_user.get("id", "")).strip() or None,
+            project_id=request.get("project_id"),
+        )
+    except RuntimeResourceServiceError as exc:
+        return _resource_error_response(exc)
 
 
 @router.post("/files/{file_id}/promote-to-vision")

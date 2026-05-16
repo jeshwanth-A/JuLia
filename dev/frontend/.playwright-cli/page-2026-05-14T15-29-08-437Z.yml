@@ -1,0 +1,211 @@
+- generic [ref=e1]:
+  - navigation "Skip links":
+    - link "Skip to main content" [ref=e2] [cursor=pointer]:
+      - /url: "#main-content"
+    - link "Skip to chat" [ref=e3] [cursor=pointer]:
+      - /url: "#workspace-chat"
+  - generic [ref=e8]:
+    - complementary "Workspace navigation" [ref=e9]:
+      - generic [ref=e11]:
+        - generic [ref=e13]:
+          - button "Open About" [ref=e14] [cursor=pointer]:
+            - generic [ref=e15]: F
+          - generic [ref=e17]: Forge for 331
+        - tablist "Workspace navigation" [ref=e18]:
+          - tab "Projects" [selected] [ref=e19] [cursor=pointer]:
+            - img [ref=e20]
+            - generic [ref=e22]: Projects
+          - tab "Sessions" [ref=e23] [cursor=pointer]:
+            - img [ref=e24]
+            - generic [ref=e26]: Sessions
+        - generic [ref=e28]:
+          - generic [ref=e29]:
+            - heading "Projects" [level=3] [ref=e30]
+            - generic [ref=e31]:
+              - button "New project" [ref=e32] [cursor=pointer]:
+                - img [ref=e33]
+              - button "Refresh projects" [ref=e34] [cursor=pointer]:
+                - img [ref=e35]
+          - textbox "Search projects…" [ref=e39]
+          - generic [ref=e40]:
+            - generic [ref=e41]:
+              - button "Project forge_audit_behavior_20260506" [ref=e42] [cursor=pointer]:
+                - generic [ref=e43]:
+                  - generic [ref=e44]:
+                    - img [ref=e46]
+                    - generic [ref=e48]: forge_audit_behavior_20260506
+                    - generic [ref=e49]: Current
+                  - generic [ref=e50]: No sessions · updated May 6
+              - button "Open settings for forge_audit_behavior_20260506" [ref=e51] [cursor=pointer]:
+                - img [ref=e52]
+            - generic [ref=e55]:
+              - button "Project test 3" [ref=e56] [cursor=pointer]:
+                - generic [ref=e57]:
+                  - generic [ref=e58]:
+                    - img [ref=e60]
+                    - generic [ref=e62]: test 3
+                  - generic [ref=e63]: No sessions · updated Apr 28
+              - button "Open settings for test 3" [ref=e64] [cursor=pointer]:
+                - img [ref=e65]
+            - generic [ref=e68]:
+              - button "Project beta" [ref=e69] [cursor=pointer]:
+                - generic [ref=e70]:
+                  - generic [ref=e71]:
+                    - img [ref=e73]
+                    - generic [ref=e75]: beta
+                  - generic [ref=e76]: No sessions · updated Apr 25
+              - button "Open settings for beta" [ref=e77] [cursor=pointer]:
+                - img [ref=e78]
+      - button "Collapse workspace sidebar" [ref=e81] [cursor=pointer]:
+        - img [ref=e82]
+      - generic "Drag to resize sidebar, double-click to reset" [ref=e84]
+    - complementary "Chat panel" [ref=e85]:
+      - generic [ref=e88]:
+        - status [ref=e90]:
+          - paragraph [ref=e91]: Workspace ready
+          - heading "No response in this project yet" [level=2] [ref=e92]
+          - paragraph [ref=e93]: Send the first request to start a session. Forge will keep the response, files, and follow-ups tied to this project.
+          - generic "What this project keeps" [ref=e94]:
+            - generic [ref=e95]: Project session
+            - generic [ref=e96]: Files
+            - generic [ref=e97]: Follow-ups
+          - button "Open Files" [ref=e98] [cursor=pointer]:
+            - img [ref=e99]
+            - generic [ref=e103]: Open Files
+        - generic [ref=e108]:
+          - generic [ref=e110]:
+            - button [ref=e112] [cursor=pointer]: Build
+            - generic [ref=e113]:
+              - generic [ref=e114]: Model
+              - generic "workspace-query-input-model" [ref=e115]:
+                - button "workspace-query-input-model" [ref=e116] [cursor=pointer]:
+                  - generic [ref=e117]: gpt-5 · OpenAI · Tools
+                  - img [ref=e119]
+            - generic "workspace-query-input-thinking-level" [ref=e122]:
+              - button "workspace-query-input-thinking-level" [ref=e123] [cursor=pointer]:
+                - generic [ref=e124]: medium
+                - img [ref=e126]
+          - generic [ref=e128]:
+            - generic [ref=e129]:
+              - button "Attach file" [ref=e130] [cursor=pointer]:
+                - img [ref=e131]
+              - button "Open drawing tool" [ref=e133] [cursor=pointer]:
+                - img [ref=e134]
+            - textbox "Agent query input" [ref=e138]:
+              - /placeholder: "Tab mode - / commands - @ files - # tools"
+            - generic [ref=e139]:
+              - button "Options" [expanded] [active] [ref=e140] [cursor=pointer]
+              - button "Send query" [disabled] [ref=e141]:
+                - img [ref=e142]
+          - dialog "Options" [ref=e220]:
+            - generic [ref=e221]:
+              - tablist "Options sections" [ref=e222]:
+                - tab "Toggles" [selected] [ref=e223] [cursor=pointer]:
+                  - generic [ref=e224]: Toggles
+                - tab "Personalisation" [ref=e225] [cursor=pointer]:
+                  - generic [ref=e226]: Personalisation
+                - tab "Appearance" [ref=e227] [cursor=pointer]:
+                  - generic [ref=e228]: Appearance
+                - tab "Keyboard Shortcuts" [ref=e229] [cursor=pointer]:
+                  - generic [ref=e230]: Keyboard Shortcuts
+              - tabpanel "Toggles" [ref=e231]:
+                - generic [ref=e232]:
+                  - generic [ref=e233]:
+                    - generic [ref=e234]:
+                      - generic [ref=e235]: Agent Structure
+                      - generic "workspace-query-input-taskation-mode" [ref=e236]:
+                        - button "workspace-query-input-taskation-mode" [ref=e237] [cursor=pointer]:
+                          - generic [ref=e238]: Single Agent
+                          - img [ref=e240]
+                    - generic [ref=e242]:
+                      - generic [ref=e243]: Permitted Capabilities
+                      - generic [ref=e244]:
+                        - generic [ref=e245]:
+                          - checkbox "Use Existing Tools" [checked] [ref=e246]
+                          - generic [ref=e247]: Use Existing Tools
+                        - generic [ref=e248]:
+                          - checkbox "Create Tools" [checked] [ref=e249]
+                          - generic [ref=e250]: Create Tools
+                        - generic [ref=e251]:
+                          - checkbox "Use Store" [ref=e252]
+                          - generic [ref=e253]: Use Store
+                    - generic [ref=e254]:
+                      - generic [ref=e255]: Run Policy
+                      - generic "workspace-query-input-continuation-mode" [ref=e256]:
+                        - button "workspace-query-input-continuation-mode" [ref=e257] [cursor=pointer]:
+                          - generic [ref=e258]: Reply once
+                          - img [ref=e260]
+                    - generic [ref=e262]:
+                      - generic [ref=e263]: Decision Policy
+                      - generic "workspace-query-input-control-policy" [ref=e264]:
+                        - button "workspace-query-input-control-policy" [ref=e265] [cursor=pointer]:
+                          - generic [ref=e266]: I Choose
+                          - img [ref=e268]
+                    - generic [ref=e270]:
+                      - generic [ref=e271]: Access
+                      - generic "workspace-query-input-access-scope" [ref=e272]:
+                        - button "workspace-query-input-access-scope" [ref=e273] [cursor=pointer]:
+                          - generic [ref=e274]: Current Project
+                          - img [ref=e276]
+                    - generic [ref=e278]:
+                      - generic [ref=e279]: Memory
+                      - generic "workspace-query-input-memory-scope" [ref=e280]:
+                        - button "workspace-query-input-memory-scope" [ref=e281] [cursor=pointer]:
+                          - generic [ref=e282]: Current Session
+                          - img [ref=e284]
+                      - generic [ref=e286]: Controls what Forge may read for this turn. New saved context still writes to this project.
+                  - paragraph [ref=e288]: Loading settings...
+    - complementary "Context panel" [ref=e149]:
+      - button "Collapse context panel" [ref=e150] [cursor=pointer]:
+        - img [ref=e151]
+      - generic [ref=e154]:
+        - generic [ref=e155]:
+          - generic [ref=e156]:
+            - tab "Models" [selected] [ref=e157] [cursor=pointer]:
+              - generic [ref=e158]: Models
+            - tab "Forge" [ref=e159] [cursor=pointer]:
+              - generic [ref=e160]: Forge
+            - generic "Workspace utilities" [ref=e161]:
+              - button "Store" [ref=e162] [cursor=pointer]:
+                - img [ref=e163]
+              - button "Settings" [ref=e166] [cursor=pointer]:
+                - img [ref=e167]
+          - generic [ref=e170]:
+            - tab "Files" [ref=e171] [cursor=pointer]:
+              - generic [ref=e172]: Files
+            - tab "Programs" [ref=e173] [cursor=pointer]:
+              - generic [ref=e174]: Programs
+            - tab "Tools" [ref=e175] [cursor=pointer]:
+              - generic [ref=e176]: Tools
+        - tabpanel "Models" [ref=e178]:
+          - generic [ref=e181]:
+            - heading "Provider & Model Runtime" [level=3] [ref=e184]
+            - generic [ref=e187]:
+              - generic [ref=e188]:
+                - generic [ref=e189]:
+                  - generic [ref=e190]: Model Connections
+                  - paragraph [ref=e191]: "Connect providers for Forge chat models (/, @, #). The Forge API auto-starts the embedded runtime in local dev."
+                - generic [ref=e192]:
+                  - generic [ref=e193]: Runtime Online
+                  - button "Refresh" [ref=e194] [cursor=pointer]
+              - generic [ref=e195]:
+                - generic [ref=e196]:
+                  - generic [ref=e197]:
+                    - generic [ref=e198]: Provider
+                    - generic "Provider" [ref=e199]:
+                      - button "Provider" [ref=e200] [cursor=pointer]:
+                        - generic [ref=e201]: No Forge chat providers available
+                        - img [ref=e203]
+                  - generic [ref=e205]:
+                    - generic [ref=e206]: Auth method
+                    - generic "Auth method" [ref=e207]:
+                      - button "Auth method" [ref=e208] [cursor=pointer]:
+                        - generic [ref=e209]: No auth methods available
+                        - img [ref=e211]
+                  - generic [ref=e213]:
+                    - generic [ref=e214]: API key
+                    - textbox "API key" [disabled] [ref=e215]:
+                      - /placeholder: This method uses browser sign-in instead of an API key.
+                - button "Connect" [disabled] [ref=e217]
+              - paragraph [ref=e218]: Loading providers...
+  - alert [ref=e219]

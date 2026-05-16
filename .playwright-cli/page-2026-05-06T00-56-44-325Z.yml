@@ -1,0 +1,702 @@
+- generic [ref=e1]:
+  - navigation "Skip links":
+    - link "Skip to main content" [ref=e2] [cursor=pointer]:
+      - /url: "#main-content"
+    - link "Skip to chat" [ref=e3] [cursor=pointer]:
+      - /url: "#workspace-chat"
+  - generic [ref=e8]:
+    - complementary "Workspace navigation" [ref=e75]:
+      - generic [ref=e77]:
+        - generic [ref=e79]:
+          - button "Open About" [ref=e80] [cursor=pointer]:
+            - generic [ref=e81]: F
+          - generic [ref=e83]: Forge for 331
+        - tablist "Workspace navigation" [ref=e84]:
+          - tab "Projects" [selected] [ref=e85] [cursor=pointer]:
+            - img [ref=e86]
+            - generic [ref=e88]: Projects
+          - tab "Sessions" [ref=e89] [cursor=pointer]:
+            - img [ref=e90]
+            - generic [ref=e92]: Sessions
+        - generic [ref=e94]:
+          - generic [ref=e95]:
+            - heading "Projects" [level=3] [ref=e96]
+            - generic [ref=e97]:
+              - button "New project" [ref=e98] [cursor=pointer]:
+                - img [ref=e99]
+              - button "Refresh projects" [ref=e100] [cursor=pointer]:
+                - img [ref=e101]
+          - textbox "Search projects…" [ref=e105]
+          - generic [ref=e106]:
+            - generic [ref=e226]:
+              - button "Project test 3" [ref=e227] [cursor=pointer]:
+                - generic [ref=e228]:
+                  - generic [ref=e229]:
+                    - img [ref=e231]
+                    - generic [ref=e233]: test 3
+                    - generic [ref=e234]: Current
+                  - generic [ref=e235]: No sessions · updated Apr 28
+              - button "Open settings for test 3" [active] [ref=e236] [cursor=pointer]:
+                - img [ref=e237]
+            - generic [ref=e240]:
+              - button "Project beta" [ref=e241] [cursor=pointer]:
+                - generic [ref=e242]:
+                  - generic [ref=e243]:
+                    - img [ref=e245]
+                    - generic [ref=e247]: beta
+                  - generic [ref=e248]: No sessions · updated Apr 25
+              - button "Open settings for beta" [ref=e249] [cursor=pointer]:
+                - img [ref=e250]
+          - dialog "Project settings" [ref=e589]:
+            - generic [ref=e590]:
+              - generic [ref=e592]:
+                - generic [ref=e593]:
+                  - generic [ref=e594]: Project Setup
+                  - heading "test 3" [level=2] [ref=e595]
+                  - paragraph [ref=e596]: Policies, default packages, and project-scoped guidance.
+                - generic [ref=e597]:
+                  - button "Save settings" [ref=e598] [cursor=pointer]
+                  - button "Close" [ref=e599] [cursor=pointer]
+              - generic [ref=e600]:
+                - article [ref=e601]:
+                  - generic [ref=e602]: Budget
+                  - heading "No alert" [level=2] [ref=e603]
+                  - paragraph [ref=e604]: Project-bound warning threshold used during routing and execution.
+                - article [ref=e605]:
+                  - generic [ref=e606]: Packages
+                  - heading "0" [level=2] [ref=e607]
+                  - paragraph [ref=e608]: Only selected package tools stay active by default.
+                - article [ref=e609]:
+                  - generic [ref=e610]: Tools
+                  - heading "68" [level=2] [ref=e611]
+                  - paragraph [ref=e612]: Current project tool inventory after filtering.
+              - generic [ref=e613]:
+                - generic [ref=e615]:
+                  - heading "Project color" [level=2] [ref=e616]
+                  - paragraph [ref=e617]: Choose a color to distinguish this project.
+                - generic [ref=e619]:
+                  - generic [ref=e620]: Color
+                  - generic [ref=e621]:
+                    - textbox "Color Save Color" [ref=e622]: "#888888"
+                    - textbox "#888888" [ref=e623]
+                    - button "Save Color" [ref=e624] [cursor=pointer]
+              - generic [ref=e625]:
+                - generic [ref=e626]:
+                  - generic [ref=e627]:
+                    - heading "Project instructions" [level=2] [ref=e628]
+                    - paragraph [ref=e629]: Persistent guidance for Forge inside this project.
+                  - generic [ref=e630]: Optional
+                - generic [ref=e631]:
+                  - generic [ref=e632]: Instructions for Forge
+                  - textbox "Instructions for Forge" [ref=e633]:
+                    - /placeholder: Describe architecture, domain rules, stack expectations, or project-specific constraints.
+              - generic [ref=e634]:
+                - generic [ref=e635]:
+                  - generic [ref=e636]:
+                    - heading "Budget policy" [level=2] [ref=e637]
+                    - paragraph [ref=e638]: Set an internal warning threshold for this project.
+                  - generic [ref=e639]: No alert
+                - generic [ref=e640]:
+                  - generic [ref=e641]: Threshold in USD
+                  - spinbutton "Threshold in USD" [ref=e642]
+              - generic [ref=e643]:
+                - generic [ref=e644]:
+                  - generic [ref=e645]:
+                    - heading "Default package stack" [level=2] [ref=e646]
+                    - paragraph [ref=e647]: Choose installed packages that should light up by default.
+                  - generic [ref=e648]: 0 selected
+                - generic [ref=e649]:
+                  - button "Agent Agent display and appearance settings Off loop 1.0.0 Installed" [ref=e650] [cursor=pointer]:
+                    - generic [ref=e651]:
+                      - generic [ref=e652]:
+                        - strong [ref=e653]: Agent
+                        - generic [ref=e654]: Agent display and appearance settings
+                      - generic [ref=e655]: "Off"
+                    - generic [ref=e656]:
+                      - generic [ref=e657]: loop
+                      - generic [ref=e658]: 1.0.0
+                      - generic [ref=e659]: Installed
+                  - button "APIs API provider credentials and activation Off provider 1.0.0 Installed" [ref=e660] [cursor=pointer]:
+                    - generic [ref=e661]:
+                      - generic [ref=e662]:
+                        - strong [ref=e663]: APIs
+                        - generic [ref=e664]: API provider credentials and activation
+                      - generic [ref=e665]: "Off"
+                    - generic [ref=e666]:
+                      - generic [ref=e667]: provider
+                      - generic [ref=e668]: 1.0.0
+                      - generic [ref=e669]: Installed
+                  - button "Beginner Guided safer defaults Off preset 1.0.0 Installed" [ref=e670] [cursor=pointer]:
+                    - generic [ref=e671]:
+                      - generic [ref=e672]:
+                        - strong [ref=e673]: Beginner
+                        - generic [ref=e674]: Guided safer defaults
+                      - generic [ref=e675]: "Off"
+                    - generic [ref=e676]:
+                      - generic [ref=e677]: preset
+                      - generic [ref=e678]: 1.0.0
+                      - generic [ref=e679]: Installed
+                  - button "Core Agent Cards Default UI cards for thought/tool/test rendering Off card 1.0.0" [ref=e680] [cursor=pointer]:
+                    - generic [ref=e681]:
+                      - generic [ref=e682]:
+                        - strong [ref=e683]: Core Agent Cards
+                        - generic [ref=e684]: Default UI cards for thought/tool/test rendering
+                      - generic [ref=e685]: "Off"
+                    - generic [ref=e686]:
+                      - generic [ref=e687]: card
+                      - generic [ref=e688]: 1.0.0
+                  - button "Cost Saver Lower-cost routing defaults Off preset 1.0.0 Installed" [ref=e689] [cursor=pointer]:
+                    - generic [ref=e690]:
+                      - generic [ref=e691]:
+                        - strong [ref=e692]: Cost Saver
+                        - generic [ref=e693]: Lower-cost routing defaults
+                      - generic [ref=e694]: "Off"
+                    - generic [ref=e695]:
+                      - generic [ref=e696]: preset
+                      - generic [ref=e697]: 1.0.0
+                      - generic [ref=e698]: Installed
+                  - button "Default Safe balanced defaults Off preset 1.0.0 Installed" [ref=e699] [cursor=pointer]:
+                    - generic [ref=e700]:
+                      - generic [ref=e701]:
+                        - strong [ref=e702]: Default
+                        - generic [ref=e703]: Safe balanced defaults
+                      - generic [ref=e704]: "Off"
+                    - generic [ref=e705]:
+                      - generic [ref=e706]: preset
+                      - generic [ref=e707]: 1.0.0
+                      - generic [ref=e708]: Installed
+                  - button "Integration Plugin Plugin for integration lifecycle testing Off tool 0.1.0" [ref=e709] [cursor=pointer]:
+                    - generic [ref=e710]:
+                      - generic [ref=e711]:
+                        - strong [ref=e712]: Integration Plugin
+                        - generic [ref=e713]: Plugin for integration lifecycle testing
+                      - generic [ref=e714]: "Off"
+                    - generic [ref=e715]:
+                      - generic [ref=e716]: tool
+                      - generic [ref=e717]: 0.1.0
+                  - button "Memory Conversation memory and context retention Off memory 1.0.0 Installed" [ref=e718] [cursor=pointer]:
+                    - generic [ref=e719]:
+                      - generic [ref=e720]:
+                        - strong [ref=e721]: Memory
+                        - generic [ref=e722]: Conversation memory and context retention
+                      - generic [ref=e723]: "Off"
+                    - generic [ref=e724]:
+                      - generic [ref=e725]: memory
+                      - generic [ref=e726]: 1.0.0
+                      - generic [ref=e727]: Installed
+                  - button "Models Parametric model types for the workspace Off model 1.0.0 Installed" [ref=e728] [cursor=pointer]:
+                    - generic [ref=e729]:
+                      - generic [ref=e730]:
+                        - strong [ref=e731]: Models
+                        - generic [ref=e732]: Parametric model types for the workspace
+                      - generic [ref=e733]: "Off"
+                    - generic [ref=e734]:
+                      - generic [ref=e735]: model
+                      - generic [ref=e736]: 1.0.0
+                      - generic [ref=e737]: Installed
+                  - button "Phase 3 Package Private draft listing Off tool 0.1.0" [ref=e738] [cursor=pointer]:
+                    - generic [ref=e739]:
+                      - generic [ref=e740]:
+                        - strong [ref=e741]: Phase 3 Package
+                        - generic [ref=e742]: Private draft listing
+                      - generic [ref=e743]: "Off"
+                    - generic [ref=e744]:
+                      - generic [ref=e745]: tool
+                      - generic [ref=e746]: 0.1.0
+                  - button "Phase 4 Package Phase 4 commerce test package Off tool 0.1.0" [ref=e747] [cursor=pointer]:
+                    - generic [ref=e748]:
+                      - generic [ref=e749]:
+                        - strong [ref=e750]: Phase 4 Package
+                        - generic [ref=e751]: Phase 4 commerce test package
+                      - generic [ref=e752]: "Off"
+                    - generic [ref=e753]:
+                      - generic [ref=e754]: tool
+                      - generic [ref=e755]: 0.1.0
+                  - button "Power User Maximum autonomy and advanced defaults Off preset 1.0.0 Installed" [ref=e756] [cursor=pointer]:
+                    - generic [ref=e757]:
+                      - generic [ref=e758]:
+                        - strong [ref=e759]: Power User
+                        - generic [ref=e760]: Maximum autonomy and advanced defaults
+                      - generic [ref=e761]: "Off"
+                    - generic [ref=e762]:
+                      - generic [ref=e763]: preset
+                      - generic [ref=e764]: 1.0.0
+                      - generic [ref=e765]: Installed
+                  - button "Quality Max High-quality reasoning defaults Off preset 1.0.0 Installed" [ref=e766] [cursor=pointer]:
+                    - generic [ref=e767]:
+                      - generic [ref=e768]:
+                        - strong [ref=e769]: Quality Max
+                        - generic [ref=e770]: High-quality reasoning defaults
+                      - generic [ref=e771]: "Off"
+                    - generic [ref=e772]:
+                      - generic [ref=e773]: preset
+                      - generic [ref=e774]: 1.0.0
+                      - generic [ref=e775]: Installed
+                  - button "Routing Model routing and task-based model selection Off router 1.0.0 Installed" [ref=e776] [cursor=pointer]:
+                    - generic [ref=e777]:
+                      - generic [ref=e778]:
+                        - strong [ref=e779]: Routing
+                        - generic [ref=e780]: Model routing and task-based model selection
+                      - generic [ref=e781]: "Off"
+                    - generic [ref=e782]:
+                      - generic [ref=e783]: router
+                      - generic [ref=e784]: 1.0.0
+                      - generic [ref=e785]: Installed
+                  - button "Runtime Scoped Package Ensures package activation follows the caller runtime. Off tool 0.1.0" [ref=e786] [cursor=pointer]:
+                    - generic [ref=e787]:
+                      - generic [ref=e788]:
+                        - strong [ref=e789]: Runtime Scoped Package
+                        - generic [ref=e790]: Ensures package activation follows the caller runtime.
+                      - generic [ref=e791]: "Off"
+                    - generic [ref=e792]:
+                      - generic [ref=e793]: tool
+                      - generic [ref=e794]: 0.1.0
+                  - button "Scope Plugin desc Off tool 0.1.0" [ref=e795] [cursor=pointer]:
+                    - generic [ref=e796]:
+                      - generic [ref=e797]:
+                        - strong [ref=e798]: Scope Plugin
+                        - generic [ref=e799]: desc
+                      - generic [ref=e800]: "Off"
+                    - generic [ref=e801]:
+                      - generic [ref=e802]: tool
+                      - generic [ref=e803]: 0.1.0
+                  - button "Tools Agent tools for model manipulation, testing, and vision Off tool 1.0.0 Installed" [ref=e804] [cursor=pointer]:
+                    - generic [ref=e805]:
+                      - generic [ref=e806]:
+                        - strong [ref=e807]: Tools
+                        - generic [ref=e808]: Agent tools for model manipulation, testing, and vision
+                      - generic [ref=e809]: "Off"
+                    - generic [ref=e810]:
+                      - generic [ref=e811]: tool
+                      - generic [ref=e812]: 1.0.0
+                      - generic [ref=e813]: Installed
+              - generic [ref=e814]:
+                - paragraph [ref=e815]: Changes stay scoped to this project.
+                - button "Save project setup" [ref=e816] [cursor=pointer]
+      - button "Collapse workspace sidebar" [ref=e108] [cursor=pointer]:
+        - img [ref=e109]
+      - generic "Drag to resize sidebar, double-click to reset" [ref=e111]
+    - complementary "Chat panel" [ref=e112]:
+      - generic [ref=e115]:
+        - status [ref=e117]:
+          - paragraph [ref=e118]: Workspace ready
+          - heading "No response in this project yet" [level=2] [ref=e253]
+          - paragraph [ref=e120]: Send the first request to start a session. Forge will keep the response, files, and follow-ups tied to this project.
+          - generic "What this project keeps" [ref=e121]:
+            - generic [ref=e122]: Project session
+            - generic [ref=e123]: Files
+            - generic [ref=e124]: Follow-ups
+          - button "Open Files" [ref=e254] [cursor=pointer]:
+            - img [ref=e255]
+            - generic [ref=e128]: Open Files
+        - generic [ref=e131]:
+          - generic [ref=e133]:
+            - button [ref=e135] [cursor=pointer]: Build
+            - generic [ref=e136]:
+              - generic [ref=e137]: Model
+              - generic "workspace-query-input-model" [ref=e138]:
+                - button "workspace-query-input-model" [ref=e139] [cursor=pointer]:
+                  - generic [ref=e140]: gpt-5 · OpenAI · Tools (default)
+                  - img [ref=e142]
+            - generic "workspace-query-input-thinking-level" [ref=e145]:
+              - button "workspace-query-input-thinking-level" [ref=e146] [cursor=pointer]:
+                - generic [ref=e147]: medium (default)
+                - img [ref=e149]
+          - generic [ref=e151]:
+            - generic [ref=e152]:
+              - button "Attach file" [ref=e153] [cursor=pointer]:
+                - img [ref=e154]
+              - button "Open drawing tool" [ref=e155] [cursor=pointer]:
+                - img [ref=e156]
+            - textbox "Agent query input" [ref=e159]:
+              - /placeholder: "Tab mode - / commands - @ files - # tools"
+            - generic [ref=e160]:
+              - button "Options" [ref=e161] [cursor=pointer]
+              - button "Send query" [disabled] [ref=e162]:
+                - generic [ref=e163]: "->"
+    - complementary "Context panel" [ref=e169]:
+      - button "Collapse context panel" [ref=e170] [cursor=pointer]:
+        - img [ref=e171]
+      - generic [ref=e174]:
+        - generic [ref=e175]:
+          - generic [ref=e176]:
+            - tab "Models" [ref=e177] [cursor=pointer]:
+              - generic [ref=e178]: Models
+            - tab "Forge" [selected] [ref=e179] [cursor=pointer]:
+              - generic [ref=e180]: Forge
+            - generic "Workspace utilities" [ref=e181]:
+              - button "Store" [ref=e182] [cursor=pointer]:
+                - img [ref=e183]
+              - button "Settings" [ref=e186] [cursor=pointer]:
+                - img [ref=e187]
+          - generic [ref=e190]:
+            - tab "Files" [ref=e191] [cursor=pointer]:
+              - generic [ref=e192]: Files
+            - tab "Programs" [ref=e193] [cursor=pointer]:
+              - generic [ref=e194]: Programs
+            - tab "Tools" [ref=e195] [cursor=pointer]:
+              - generic [ref=e196]: Tools
+        - tabpanel "Forge" [ref=e469]:
+          - generic [ref=e471]:
+            - generic [ref=e472]:
+              - generic [ref=e474]:
+                - heading "Action Policy" [level=3] [ref=e475]
+                - paragraph [ref=e476]: Control the Forge actions that affect privacy, files, network access, installs, generated assets, and agents.
+              - generic [ref=e478]:
+                - generic [ref=e479]:
+                  - generic [ref=e480]:
+                    - generic [ref=e481]: Everything else
+                    - generic [ref=e482]: Fallback approval mode for lower-risk or newly installed tools that are not covered below.
+                  - generic [ref=e483]:
+                    - button "allow" [pressed] [ref=e484]
+                    - button "ask" [ref=e485]
+                    - button "deny" [ref=e486]
+                - generic [ref=e487]:
+                  - generic [ref=e488]:
+                    - generic [ref=e489]: Read workspace context
+                    - generic [ref=e490]: Inspect project files, saved items, views, and search results before answering.
+                    - generic [ref=e491]: 7 linked runtime actions
+                  - generic [ref=e492]:
+                    - button "allow" [pressed] [ref=e493]
+                    - button "ask" [ref=e494]
+                    - button "deny" [ref=e495]
+                - generic [ref=e496]:
+                  - generic [ref=e497]:
+                    - generic [ref=e498]: Change workspace records
+                    - generic [ref=e499]: Create, edit, move, promote, or delete files, items, visions, and saved views.
+                    - generic [ref=e500]: 10 linked runtime actions
+                  - generic [ref=e501]:
+                    - button "allow" [pressed] [ref=e502]
+                    - button "ask" [ref=e503]
+                    - button "deny" [ref=e504]
+                - generic [ref=e505]:
+                  - generic [ref=e506]:
+                    - generic [ref=e507]: Use web and URLs
+                    - generic [ref=e508]: Search the web, read external URLs, or fetch outside references into the workspace.
+                    - generic [ref=e509]: 3 linked runtime actions
+                  - generic [ref=e510]:
+                    - button "allow" [pressed] [ref=e511]
+                    - button "ask" [ref=e512]
+                    - button "deny" [ref=e513]
+                - generic [ref=e514]:
+                  - generic [ref=e515]:
+                    - generic [ref=e516]: Run code or tests
+                    - generic [ref=e517]: Execute scripts, custom tests, or command-like tools that can spend time or touch the workspace.
+                    - generic [ref=e518]: 6 linked runtime actions
+                  - generic [ref=e519]:
+                    - button "allow" [pressed] [ref=e520]
+                    - button "ask" [ref=e521]
+                    - button "deny" [ref=e522]
+                - generic [ref=e523]:
+                  - generic [ref=e524]:
+                    - generic [ref=e525]: Install packages and tools
+                    - generic [ref=e526]: Install marketplace packages, register new tools, update tools, or disable installed capabilities.
+                    - generic [ref=e527]: 9 linked runtime actions
+                  - generic [ref=e528]:
+                    - button "allow" [pressed] [ref=e529]
+                    - button "ask" [ref=e530]
+                    - button "deny" [ref=e531]
+                - generic [ref=e532]:
+                  - generic [ref=e533]:
+                    - generic [ref=e534]: Create visuals and models
+                    - generic [ref=e535]: Generate images, capture the viewport, create visions, or export model artifacts.
+                    - generic [ref=e536]: 10 linked runtime actions
+                  - generic [ref=e537]:
+                    - button "allow" [pressed] [ref=e538]
+                    - button "ask" [ref=e539]
+                    - button "deny" [ref=e540]
+                - generic [ref=e541]:
+                  - generic [ref=e542]:
+                    - generic [ref=e543]: Manage agents and settings
+                    - generic [ref=e544]: Spawn, disable, or delete agents and change runtime settings.
+                    - generic [ref=e545]: 4 linked runtime actions
+                  - generic [ref=e546]:
+                    - button "allow" [pressed] [ref=e547]
+                    - button "ask" [ref=e548]
+                    - button "deny" [ref=e549]
+            - generic [ref=e550]:
+              - generic [ref=e552]:
+                - heading "MCP Servers" [level=3] [ref=e553]
+                - paragraph [ref=e554]: Connect local and remote servers for extended Agent context.
+              - generic [ref=e556]:
+                - paragraph [ref=e557]: No MCP servers configured.
+                - generic [ref=e558]:
+                  - generic [ref=e559]:
+                    - generic [ref=e560]: Server name
+                    - textbox "Server name" [ref=e561]:
+                      - /placeholder: filesystem
+                  - generic [ref=e562]:
+                    - generic [ref=e563]: Type
+                    - combobox "Type" [ref=e564]:
+                      - option "local" [selected]
+                      - option "remote"
+                  - generic [ref=e565]:
+                    - generic [ref=e566]: Command
+                    - textbox "Command" [ref=e567]: npx @modelcontextprotocol/server-filesystem .
+                - button "Add MCP server" [disabled] [ref=e568]
+            - generic [ref=e569]:
+              - generic [ref=e570]:
+                - generic [ref=e571]:
+                  - heading "Task Routing" [level=3] [ref=e572]
+                  - paragraph [ref=e573]: Define task headings and their default models for delegated work.
+                - button "+" [ref=e574] [cursor=pointer]
+              - generic [ref=e575]:
+                - generic [ref=e576]:
+                  - textbox "Heading name" [ref=e577]: Frontend
+                  - combobox [ref=e578]:
+                    - option "openai/gpt-5.1-codex-max"
+                    - option "openai/gpt-4o-2024-05-13"
+                    - option "openai/o1-mini"
+                    - option "openai/gpt-5.2-pro"
+                    - option "openai/gpt-5.3-chat-latest"
+                    - option "openai/gpt-5.5"
+                    - option "openai/gpt-5-mini"
+                    - option "openai/gpt-5-nano"
+                    - option "openai/gpt-5.3-codex"
+                    - option "openai/gpt-4-turbo"
+                    - option "openai/gpt-5.2"
+                    - option "openai/o3-pro"
+                    - option "openai/gpt-4o-mini"
+                    - option "openai/o4-mini-deep-research"
+                    - option "openai/gpt-5.4-mini"
+                    - option "openai/o4-mini"
+                    - option "openai/gpt-5.4-nano"
+                    - option "openai/gpt-5.2-codex"
+                    - option "openai/gpt-5.2-chat-latest"
+                    - option "openai/gpt-5.1-codex-mini"
+                    - option "openai/o1-preview"
+                    - option "openai/gpt-4o-2024-08-06"
+                    - option "openai/gpt-5.1"
+                    - option "openai/o1"
+                    - option "openai/gpt-5.4-pro"
+                    - option "openai/gpt-3.5-turbo"
+                    - option "openai/o3-deep-research"
+                    - option "openai/o3-mini"
+                    - option "openai/o1-pro"
+                    - option "openai/gpt-4"
+                    - option "openai/gpt-5-codex"
+                    - option "openai/gpt-5.4"
+                    - option "openai/gpt-5.1-chat-latest"
+                    - option "openai/gpt-5.3-codex-spark"
+                    - option "openai/gpt-4.1-nano"
+                    - option "openai/o3"
+                    - option "openai/gpt-5-pro"
+                    - option "openai/gpt-4o"
+                    - option "openai/gpt-5" [selected]
+                    - option "openai/gpt-5-chat-latest"
+                    - option "openai/gpt-5.5-pro"
+                    - option "openai/gpt-4.1"
+                    - option "openai/gpt-4.1-mini"
+                    - option "openai/gpt-5.1-codex"
+                    - option "openai/gpt-4o-2024-11-20"
+                    - option "google/gemini-flash-lite-latest"
+                    - option "google/gemini-2.5-pro-preview-05-06"
+                    - option "google/gemini-live-2.5-flash-preview-native-audio"
+                    - option "google/gemini-3.1-pro-preview-customtools"
+                    - option "google/gemini-2.5-flash-lite-preview-09-2025"
+                    - option "google/gemini-1.5-flash"
+                    - option "google/gemini-1.5-pro"
+                    - option "google/gemma-3n-e4b-it"
+                    - option "google/gemini-3.1-flash-lite-preview"
+                    - option "google/gemini-3.1-pro-preview"
+                    - option "google/gemini-2.0-flash"
+                    - option "google/gemini-3-flash-preview"
+                    - option "google/gemini-2.5-flash-preview-tts"
+                    - option "google/gemini-3-pro-preview"
+                    - option "google/gemini-2.5-flash-preview-05-20"
+                    - option "google/gemini-embedding-001"
+                    - option "google/gemini-2.5-pro"
+                    - option "google/gemini-flash-latest"
+                    - option "google/gemma-4-31b-it"
+                    - option "google/gemini-2.5-pro-preview-06-05"
+                    - option "google/gemini-2.5-flash-image"
+                    - option "google/gemini-2.5-flash-lite-preview-06-17"
+                    - option "google/gemma-3-12b-it"
+                    - option "google/gemini-2.5-flash"
+                    - option "google/gemma-3n-e2b-it"
+                    - option "google/gemini-3.1-flash-image-preview"
+                    - option "google/gemma-3-4b-it"
+                    - option "google/gemini-2.5-flash-preview-04-17"
+                    - option "google/gemini-2.5-pro-preview-tts"
+                    - option "google/gemini-2.5-flash-preview-09-2025"
+                    - option "google/gemma-3-27b-it"
+                    - option "google/gemma-4-26b-a4b-it"
+                    - option "google/gemini-2.5-flash-lite"
+                    - option "google/gemini-2.5-flash-image-preview"
+                    - option "google/gemini-1.5-flash-8b"
+                    - option "google/gemini-live-2.5-flash"
+                    - option "google/gemini-2.0-flash-lite"
+                  - button "×" [ref=e579] [cursor=pointer]
+                - generic [ref=e580]:
+                  - textbox "Heading name" [ref=e581]: Backend
+                  - combobox [ref=e582]:
+                    - option "openai/gpt-5.1-codex-max"
+                    - option "openai/gpt-4o-2024-05-13"
+                    - option "openai/o1-mini"
+                    - option "openai/gpt-5.2-pro"
+                    - option "openai/gpt-5.3-chat-latest"
+                    - option "openai/gpt-5.5"
+                    - option "openai/gpt-5-mini"
+                    - option "openai/gpt-5-nano"
+                    - option "openai/gpt-5.3-codex"
+                    - option "openai/gpt-4-turbo"
+                    - option "openai/gpt-5.2"
+                    - option "openai/o3-pro"
+                    - option "openai/gpt-4o-mini"
+                    - option "openai/o4-mini-deep-research"
+                    - option "openai/gpt-5.4-mini"
+                    - option "openai/o4-mini"
+                    - option "openai/gpt-5.4-nano"
+                    - option "openai/gpt-5.2-codex"
+                    - option "openai/gpt-5.2-chat-latest"
+                    - option "openai/gpt-5.1-codex-mini"
+                    - option "openai/o1-preview"
+                    - option "openai/gpt-4o-2024-08-06"
+                    - option "openai/gpt-5.1"
+                    - option "openai/o1"
+                    - option "openai/gpt-5.4-pro"
+                    - option "openai/gpt-3.5-turbo"
+                    - option "openai/o3-deep-research"
+                    - option "openai/o3-mini"
+                    - option "openai/o1-pro"
+                    - option "openai/gpt-4"
+                    - option "openai/gpt-5-codex"
+                    - option "openai/gpt-5.4"
+                    - option "openai/gpt-5.1-chat-latest"
+                    - option "openai/gpt-5.3-codex-spark"
+                    - option "openai/gpt-4.1-nano"
+                    - option "openai/o3"
+                    - option "openai/gpt-5-pro"
+                    - option "openai/gpt-4o"
+                    - option "openai/gpt-5" [selected]
+                    - option "openai/gpt-5-chat-latest"
+                    - option "openai/gpt-5.5-pro"
+                    - option "openai/gpt-4.1"
+                    - option "openai/gpt-4.1-mini"
+                    - option "openai/gpt-5.1-codex"
+                    - option "openai/gpt-4o-2024-11-20"
+                    - option "google/gemini-flash-lite-latest"
+                    - option "google/gemini-2.5-pro-preview-05-06"
+                    - option "google/gemini-live-2.5-flash-preview-native-audio"
+                    - option "google/gemini-3.1-pro-preview-customtools"
+                    - option "google/gemini-2.5-flash-lite-preview-09-2025"
+                    - option "google/gemini-1.5-flash"
+                    - option "google/gemini-1.5-pro"
+                    - option "google/gemma-3n-e4b-it"
+                    - option "google/gemini-3.1-flash-lite-preview"
+                    - option "google/gemini-3.1-pro-preview"
+                    - option "google/gemini-2.0-flash"
+                    - option "google/gemini-3-flash-preview"
+                    - option "google/gemini-2.5-flash-preview-tts"
+                    - option "google/gemini-3-pro-preview"
+                    - option "google/gemini-2.5-flash-preview-05-20"
+                    - option "google/gemini-embedding-001"
+                    - option "google/gemini-2.5-pro"
+                    - option "google/gemini-flash-latest"
+                    - option "google/gemma-4-31b-it"
+                    - option "google/gemini-2.5-pro-preview-06-05"
+                    - option "google/gemini-2.5-flash-image"
+                    - option "google/gemini-2.5-flash-lite-preview-06-17"
+                    - option "google/gemma-3-12b-it"
+                    - option "google/gemini-2.5-flash"
+                    - option "google/gemma-3n-e2b-it"
+                    - option "google/gemini-3.1-flash-image-preview"
+                    - option "google/gemma-3-4b-it"
+                    - option "google/gemini-2.5-flash-preview-04-17"
+                    - option "google/gemini-2.5-pro-preview-tts"
+                    - option "google/gemini-2.5-flash-preview-09-2025"
+                    - option "google/gemma-3-27b-it"
+                    - option "google/gemma-4-26b-a4b-it"
+                    - option "google/gemini-2.5-flash-lite"
+                    - option "google/gemini-2.5-flash-image-preview"
+                    - option "google/gemini-1.5-flash-8b"
+                    - option "google/gemini-live-2.5-flash"
+                    - option "google/gemini-2.0-flash-lite"
+                  - button "×" [ref=e583] [cursor=pointer]
+                - generic [ref=e584]:
+                  - textbox "Heading name" [ref=e585]: Architecture
+                  - combobox [ref=e586]:
+                    - option "openai/gpt-5.1-codex-max"
+                    - option "openai/gpt-4o-2024-05-13"
+                    - option "openai/o1-mini"
+                    - option "openai/gpt-5.2-pro"
+                    - option "openai/gpt-5.3-chat-latest"
+                    - option "openai/gpt-5.5"
+                    - option "openai/gpt-5-mini"
+                    - option "openai/gpt-5-nano"
+                    - option "openai/gpt-5.3-codex"
+                    - option "openai/gpt-4-turbo"
+                    - option "openai/gpt-5.2"
+                    - option "openai/o3-pro"
+                    - option "openai/gpt-4o-mini"
+                    - option "openai/o4-mini-deep-research"
+                    - option "openai/gpt-5.4-mini"
+                    - option "openai/o4-mini"
+                    - option "openai/gpt-5.4-nano"
+                    - option "openai/gpt-5.2-codex"
+                    - option "openai/gpt-5.2-chat-latest"
+                    - option "openai/gpt-5.1-codex-mini"
+                    - option "openai/o1-preview"
+                    - option "openai/gpt-4o-2024-08-06"
+                    - option "openai/gpt-5.1"
+                    - option "openai/o1"
+                    - option "openai/gpt-5.4-pro"
+                    - option "openai/gpt-3.5-turbo"
+                    - option "openai/o3-deep-research"
+                    - option "openai/o3-mini"
+                    - option "openai/o1-pro"
+                    - option "openai/gpt-4"
+                    - option "openai/gpt-5-codex"
+                    - option "openai/gpt-5.4"
+                    - option "openai/gpt-5.1-chat-latest"
+                    - option "openai/gpt-5.3-codex-spark"
+                    - option "openai/gpt-4.1-nano"
+                    - option "openai/o3"
+                    - option "openai/gpt-5-pro"
+                    - option "openai/gpt-4o"
+                    - option "openai/gpt-5" [selected]
+                    - option "openai/gpt-5-chat-latest"
+                    - option "openai/gpt-5.5-pro"
+                    - option "openai/gpt-4.1"
+                    - option "openai/gpt-4.1-mini"
+                    - option "openai/gpt-5.1-codex"
+                    - option "openai/gpt-4o-2024-11-20"
+                    - option "google/gemini-flash-lite-latest"
+                    - option "google/gemini-2.5-pro-preview-05-06"
+                    - option "google/gemini-live-2.5-flash-preview-native-audio"
+                    - option "google/gemini-3.1-pro-preview-customtools"
+                    - option "google/gemini-2.5-flash-lite-preview-09-2025"
+                    - option "google/gemini-1.5-flash"
+                    - option "google/gemini-1.5-pro"
+                    - option "google/gemma-3n-e4b-it"
+                    - option "google/gemini-3.1-flash-lite-preview"
+                    - option "google/gemini-3.1-pro-preview"
+                    - option "google/gemini-2.0-flash"
+                    - option "google/gemini-3-flash-preview"
+                    - option "google/gemini-2.5-flash-preview-tts"
+                    - option "google/gemini-3-pro-preview"
+                    - option "google/gemini-2.5-flash-preview-05-20"
+                    - option "google/gemini-embedding-001"
+                    - option "google/gemini-2.5-pro"
+                    - option "google/gemini-flash-latest"
+                    - option "google/gemma-4-31b-it"
+                    - option "google/gemini-2.5-pro-preview-06-05"
+                    - option "google/gemini-2.5-flash-image"
+                    - option "google/gemini-2.5-flash-lite-preview-06-17"
+                    - option "google/gemma-3-12b-it"
+                    - option "google/gemini-2.5-flash"
+                    - option "google/gemma-3n-e2b-it"
+                    - option "google/gemini-3.1-flash-image-preview"
+                    - option "google/gemma-3-4b-it"
+                    - option "google/gemini-2.5-flash-preview-04-17"
+                    - option "google/gemini-2.5-pro-preview-tts"
+                    - option "google/gemini-2.5-flash-preview-09-2025"
+                    - option "google/gemma-3-27b-it"
+                    - option "google/gemma-4-26b-a4b-it"
+                    - option "google/gemini-2.5-flash-lite"
+                    - option "google/gemini-2.5-flash-image-preview"
+                    - option "google/gemini-1.5-flash-8b"
+                    - option "google/gemini-live-2.5-flash"
+                    - option "google/gemini-2.0-flash-lite"
+                  - button "×" [ref=e587] [cursor=pointer]
+  - alert [ref=e74]

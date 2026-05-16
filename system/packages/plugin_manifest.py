@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 import re
 from typing import Any, Dict, List, Optional
 
@@ -34,6 +34,26 @@ SETTING_TYPES = {
 }
 
 PLUGIN_ID_PATTERN = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
+WINDOWS_DRIVE_PATTERN = re.compile(r"^[A-Za-z]:")
+
+
+def validate_plugin_entry_path(value: str) -> str:
+    """Return a normalized package-relative entry path."""
+    token = str(value or "main.py").strip() or "main.py"
+    normalized = token.replace("\\", "/")
+    raw_parts = normalized.split("/")
+    invalid_parts = {"", ".", ".."}
+    if (
+        WINDOWS_DRIVE_PATTERN.match(normalized)
+        or normalized.startswith("/")
+        or normalized.endswith("/")
+        or any(part in invalid_parts for part in raw_parts)
+    ):
+        raise ValueError(
+            "entry must be a relative file path inside the plugin directory"
+        )
+    candidate = PurePosixPath(normalized)
+    return "/".join(candidate.parts)
 
 
 @dataclass
@@ -96,7 +116,7 @@ class PluginManifest:
         plugin_version = str(payload.get("version", "")).strip()
         plugin_description = str(payload.get("description", "")).strip()
         plugin_type = str(payload.get("type", "")).strip().lower()
-        plugin_entry = str(payload.get("entry", "main.py")).strip() or "main.py"
+        raw_plugin_entry = str(payload.get("entry", "main.py")).strip() or "main.py"
 
         if not plugin_id:
             raise ValueError("Manifest requires 'id'")
@@ -114,8 +134,10 @@ class PluginManifest:
             raise ValueError(
                 f"Manifest '{plugin_id}' has unsupported type '{plugin_type}'"
             )
-        if plugin_type != "preset" and not plugin_entry:
-            raise ValueError(f"Manifest '{plugin_id}' requires 'entry'")
+        try:
+            plugin_entry = validate_plugin_entry_path(raw_plugin_entry)
+        except ValueError as exc:
+            raise ValueError(f"Manifest '{plugin_id}' has invalid entry: {exc}") from exc
 
         requires = payload.get("requires", [])
         python_requires = payload.get("python_requires", [])

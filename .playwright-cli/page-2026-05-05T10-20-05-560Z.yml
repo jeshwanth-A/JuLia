@@ -1,0 +1,214 @@
+- generic [ref=e1]:
+  - navigation "Skip links":
+    - link "Skip to main content" [ref=e2] [cursor=pointer]:
+      - /url: "#main-content"
+    - link "Skip to chat" [ref=e3] [cursor=pointer]:
+      - /url: "#workspace-chat"
+  - generic [ref=e8]:
+    - complementary "Workspace navigation" [ref=e9]:
+      - generic [ref=e11]:
+        - generic [ref=e13]:
+          - button "Open About" [ref=e14] [cursor=pointer]:
+            - generic [ref=e15]: F
+          - generic [ref=e17]: Forge for 331
+        - tablist "Workspace navigation" [ref=e18]:
+          - tab "Projects" [active] [selected] [ref=e19] [cursor=pointer]:
+            - img [ref=e20]
+            - generic [ref=e22]: Projects
+          - tab "Sessions" [ref=e23] [cursor=pointer]:
+            - img [ref=e24]
+            - generic [ref=e26]: Sessions
+        - generic [ref=e585]:
+          - generic [ref=e586]:
+            - heading "Projects" [level=3] [ref=e587]
+            - generic [ref=e588]:
+              - button "New project" [ref=e589] [cursor=pointer]:
+                - img [ref=e590]
+              - button "Refresh projects" [ref=e591] [cursor=pointer]:
+                - img [ref=e592]
+          - textbox "Search projects…" [ref=e596]
+          - generic [ref=e597]:
+            - generic [ref=e598]:
+              - button "Project test 3" [ref=e599] [cursor=pointer]:
+                - generic [ref=e600]:
+                  - generic [ref=e601]:
+                    - img [ref=e603]
+                    - generic [ref=e605]: test 3
+                    - generic [ref=e606]: Current
+                  - generic [ref=e607]: 1 session · updated Apr 28
+              - button "Open settings for test 3" [ref=e608] [cursor=pointer]:
+                - img [ref=e609]
+            - generic [ref=e612]:
+              - button "Project beta" [ref=e613] [cursor=pointer]:
+                - generic [ref=e614]:
+                  - generic [ref=e615]:
+                    - img [ref=e617]
+                    - generic [ref=e619]: beta
+                  - generic [ref=e620]: No sessions · updated Apr 25
+              - button "Open settings for beta" [ref=e621] [cursor=pointer]:
+                - img [ref=e622]
+      - button "Collapse workspace sidebar" [ref=e68] [cursor=pointer]:
+        - img [ref=e69]
+      - generic "Drag to resize sidebar, double-click to reset" [ref=e71]
+    - complementary "Chat panel" [ref=e72]:
+      - generic [ref=e75]:
+        - generic [ref=e318]:
+          - generic [ref=e319]:
+            - generic [ref=e320]:
+              - generic [ref=e321]: Me
+              - generic [ref=e322]:
+                - generic [ref=e323]: 3:47 PM
+                - button "Continue from this message in a new session" [ref=e324] [cursor=pointer]:
+                  - img [ref=e325]
+            - generic [ref=e330]: Say OK.
+          - generic [ref=e340]:
+            - generic [ref=e341]:
+              - generic [ref=e342]: Forge
+              - generic [ref=e343]:
+                - generic [ref=e344]: 3:47 PM
+                - button "Continue from this message in a new session" [ref=e345] [cursor=pointer]:
+                  - img [ref=e346]
+            - generic [ref=e351]: OK.
+            - group [ref=e352]:
+              - generic "Memory context for this response" [ref=e353] [cursor=pointer]: Memory context
+            - button "+ Add a follow-up" [ref=e356] [cursor=pointer]:
+              - generic [ref=e357]: +
+              - generic [ref=e358]: Add a follow-up
+        - generic [ref=e93]:
+          - generic [ref=e95]:
+            - button [ref=e97] [cursor=pointer]: Build
+            - generic [ref=e98]:
+              - generic [ref=e99]: Model
+              - generic "workspace-query-input-model" [ref=e100]:
+                - button "workspace-query-input-model" [ref=e101] [cursor=pointer]:
+                  - generic [ref=e102]: gpt-5 · OpenAI · Tools (default)
+                  - img [ref=e104]
+            - generic "workspace-query-input-thinking-level" [ref=e107]:
+              - button "workspace-query-input-thinking-level" [ref=e108] [cursor=pointer]:
+                - generic [ref=e109]: medium (default)
+                - img [ref=e111]
+          - generic [ref=e113]:
+            - generic [ref=e114]:
+              - button "Attach file" [ref=e115] [cursor=pointer]:
+                - img [ref=e116]
+              - button "Open drawing tool" [ref=e117] [cursor=pointer]:
+                - img [ref=e118]
+            - textbox "Agent query input" [ref=e121]:
+              - /placeholder: "Tab mode - / commands - @ files - # tools"
+            - generic [ref=e122]:
+              - button "Options" [ref=e123] [cursor=pointer]
+              - button "Send query" [disabled] [ref=e124]:
+                - generic [ref=e125]: "->"
+    - complementary "Context panel" [ref=e131]:
+      - button "Collapse context panel" [ref=e132] [cursor=pointer]:
+        - img [ref=e133]
+      - generic [ref=e136]:
+        - generic [ref=e137]:
+          - generic [ref=e138]:
+            - tab "Models" [ref=e139] [cursor=pointer]:
+              - generic [ref=e140]: Models
+            - tab "Forge" [ref=e141] [cursor=pointer]:
+              - generic [ref=e142]: Forge
+            - generic "Workspace utilities" [ref=e143]:
+              - button "Store" [ref=e144] [cursor=pointer]:
+                - img [ref=e145]
+              - button "Settings" [ref=e148] [cursor=pointer]:
+                - img [ref=e149]
+          - generic [ref=e152]:
+            - tab "Files" [selected] [ref=e153] [cursor=pointer]:
+              - generic [ref=e154]: Files
+            - tab "Programs" [ref=e155] [cursor=pointer]:
+              - generic [ref=e156]: Programs
+            - tab "Tools" [ref=e157] [cursor=pointer]:
+              - generic [ref=e158]: Tools
+        - tabpanel "Files" [ref=e160]:
+          - generic [ref=e161]:
+            - generic [ref=e162]:
+              - generic [ref=e163]:
+                - button "All Projects" [ref=e164] [cursor=pointer]:
+                  - img [ref=e165]
+                  - generic [ref=e167]: All Projects
+                - generic [ref=e168]: "|"
+                - button "beta" [ref=e169] [cursor=pointer]:
+                  - img [ref=e170]
+                  - generic [ref=e172]: beta
+                - generic [ref=e173]: "|"
+                - button "test 3" [pressed] [ref=e174] [cursor=pointer]:
+                  - img [ref=e175]
+                  - generic [ref=e177]: test 3
+              - generic [ref=e178]:
+                - generic [ref=e179]:
+                  - img [ref=e180]
+                  - textbox "Search files…" [ref=e183]
+                - button "Add file to test 3" [ref=e184]:
+                  - img [ref=e185]
+                - button "Open draw canvas" [ref=e186]:
+                  - img [ref=e187]
+                - button "Refresh file list" [ref=e189]:
+                  - img [ref=e190]
+              - generic [ref=e193]:
+                - button "Tree" [pressed] [ref=e194] [cursor=pointer]
+                - button "Grid" [ref=e195] [cursor=pointer]
+            - generic [ref=e198]:
+              - button "test 3 13" [ref=e199]:
+                - img [ref=e200]
+                - generic [ref=e202]: test 3
+                - generic [ref=e203]: "13"
+              - generic [ref=e204]:
+                - button "basic-html-project 4" [ref=e206]:
+                  - img [ref=e207]
+                  - generic [ref=e209]: basic-html-project
+                  - generic [ref=e210]: "4"
+                - button "simple-form 1" [ref=e212]:
+                  - img [ref=e213]
+                  - generic [ref=e215]: simple-form
+                  - generic [ref=e216]: "1"
+                - generic "donkeys_facts.txt" [ref=e217]:
+                  - generic [ref=e218]:
+                    - img [ref=e220]
+                    - generic [ref=e223]:
+                      - generic [ref=e224]: donkeys_facts.txt
+                      - generic [ref=e225]: Root
+                - generic "donkeys_overview.txt" [ref=e226]:
+                  - generic [ref=e227]:
+                    - img [ref=e229]
+                    - generic [ref=e232]:
+                      - generic [ref=e233]: donkeys_overview.txt
+                      - generic [ref=e234]: Root
+                - generic "donkeys.txt" [ref=e235]:
+                  - generic [ref=e236]:
+                    - img [ref=e238]
+                    - generic [ref=e241]:
+                      - generic [ref=e242]: donkeys.txt
+                      - generic [ref=e243]: Root
+                - generic "drawing-1777353187224.png" [ref=e244]:
+                  - generic [ref=e245]:
+                    - img [ref=e247]
+                    - generic [ref=e250]:
+                      - generic [ref=e251]: drawing-1777353187224.png
+                      - generic [ref=e252]: Root
+                - generic "me a file of .md" [ref=e253]:
+                  - generic [ref=e254]:
+                    - img [ref=e256]
+                    - generic [ref=e259]:
+                      - generic [ref=e260]: me a file of .md
+                      - generic [ref=e261]: Root
+                - generic "Sample.java" [ref=e262]:
+                  - generic [ref=e263]:
+                    - img [ref=e265]
+                    - generic [ref=e268]:
+                      - generic [ref=e269]: Sample.java
+                      - generic [ref=e270]: Root
+                - generic "text_file.txt" [ref=e271]:
+                  - generic [ref=e272]:
+                    - img [ref=e274]
+                    - generic [ref=e277]:
+                      - generic [ref=e278]: text_file.txt
+                      - generic [ref=e279]: Root
+                - generic "what_you_love.txt" [ref=e280]:
+                  - generic [ref=e281]:
+                    - img [ref=e283]
+                    - generic [ref=e286]:
+                      - generic [ref=e287]: what_you_love.txt
+                      - generic [ref=e288]: Root
+  - alert [ref=e289]

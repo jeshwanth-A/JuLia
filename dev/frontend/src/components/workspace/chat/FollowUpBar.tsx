@@ -2,13 +2,22 @@
 
 import React, { useRef, useState } from "react";
 
+interface SavedContextNoteView {
+  id: string;
+  messageId: string;
+  text: string;
+  orderIndex: number;
+  source?: Record<string, unknown> | null;
+}
+
 interface FollowUpBarProps {
   messageId: string;
-  savedChatMemoryNotes: string[];
-  onClearSaved: (messageId: string) => void;
-  onDeleteSaved: (messageId: string, index: number) => void;
+  savedChatMemoryNotes: SavedContextNoteView[];
+  onClearSaved: (messageId: string) => Promise<void> | void;
+  onDeleteSaved: (messageId: string, noteId: string) => Promise<void> | void;
   onSave: (messageId: string, text: string) => Promise<void> | void;
   onSubmit: (messageId: string, text: string) => void;
+  onUpdateSaved: (messageId: string, noteId: string, text: string) => Promise<void> | void;
 }
 
 export function FollowUpBar({
@@ -18,13 +27,25 @@ export function FollowUpBar({
   onDeleteSaved,
   onSave,
   onSubmit,
+  onUpdateSaved,
 }: FollowUpBarProps) {
   const [text, setText] = useState("");
   const [expanded, setExpanded] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [editingNoteId, setEditingNoteId] = useState<string | null>(null);
+  const [editingText, setEditingText] = useState("");
+  const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
+  const [pendingClear, setPendingClear] = useState(false);
+  const [updating, setUpdating] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const saveButtonRef = useRef<HTMLButtonElement>(null);
   const submitButtonRef = useRef<HTMLButtonElement>(null);
+  const sortedNotes = [...savedChatMemoryNotes].sort((left, right) => {
+    if (left.orderIndex === right.orderIndex) {
+      return left.id.localeCompare(right.id);
+    }
+    return left.orderIndex - right.orderIndex;
+  });
 
   const handleSubmit = () => {
     const trimmed = text.trim();
@@ -44,6 +65,42 @@ export function FollowUpBar({
       requestAnimationFrame(() => inputRef.current?.focus());
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleSaveEdit = async () => {
+    const noteId = editingNoteId;
+    const trimmed = editingText.trim();
+    if (!noteId || !trimmed || updating) return;
+    try {
+      setUpdating(true);
+      await onUpdateSaved(messageId, noteId, trimmed);
+      setEditingNoteId(null);
+      setEditingText("");
+    } finally {
+      setUpdating(false);
+    }
+  };
+
+  const handleDeleteConfirmed = async (noteId: string) => {
+    if (updating) return;
+    try {
+      setUpdating(true);
+      await onDeleteSaved(messageId, noteId);
+      setPendingDeleteId(null);
+    } finally {
+      setUpdating(false);
+    }
+  };
+
+  const handleClearConfirmed = async () => {
+    if (updating) return;
+    try {
+      setUpdating(true);
+      await onClearSaved(messageId);
+      setPendingClear(false);
+    } finally {
+      setUpdating(false);
     }
   };
 
@@ -90,21 +147,24 @@ export function FollowUpBar({
     }
   };
 
-  const savedSummaryLabel = savedChatMemoryNotes.length === 1
-    ? "Saved in this chat"
-    : `${savedChatMemoryNotes.length} saved in this chat`;
+  const savedSummaryLabel = sortedNotes.length === 1
+    ? "1 saved context note"
+    : `${sortedNotes.length} saved context notes`;
 
-  const savedMemoryStatus = savedChatMemoryNotes.length > 0 ? (
+  const savedMemoryStatus = sortedNotes.length > 0 ? (
     <>
-      <span className="ric-followup__memory-pill" title={savedChatMemoryNotes.join("\n")}>
+      <span className="ric-followup__memory-pill" title={sortedNotes.map((note) => note.text).join("\n")}>
         {savedSummaryLabel}
       </span>
       <button
         type="button"
         className="ric-followup__clear"
-        onClick={() => onClearSaved(messageId)}
+        onClick={() => {
+          setExpanded(true);
+          setPendingClear(true);
+        }}
       >
-        Clear saved
+        Clear saved context
       </button>
     </>
   ) : null;
@@ -132,7 +192,7 @@ export function FollowUpBar({
     <div className="ric-followup ric-followup--expanded" data-followup-message-id={messageId}>
       <div className="ric-followup__composer">
         <input
-          ref={inputRef}
+        ref={inputRef}
           type="text"
           className="ric-followup__input"
           placeholder="Add context, ask a follow-up, or refine..."
@@ -151,7 +211,7 @@ export function FollowUpBar({
           }}
           onKeyDown={(e) => handleActionKeyDown(e, "save")}
         >
-          {saving ? "Saving..." : "Save"}
+          {saving ? "Saving..." : "Save to project context"}
         </button>
         <button
           ref={submitButtonRef}
@@ -164,21 +224,103 @@ export function FollowUpBar({
           Send
         </button>
       </div>
-      {savedChatMemoryNotes.length > 0 && (
+      {sortedNotes.length > 0 && (
         <div className="ric-followup__saved">
           <div className="ric-followup__saved-header">
             <div className="ric-followup__saved-summary">
-              <span className="ric-followup__saved-title">Saved follow-ups</span>
+              <span className="ric-followup__saved-title">Saved context</span>
+              <span className="ric-followup__saved-detail">Saved to this project and attached to this response.</span>
               <span className="ric-followup__saved-count">{savedSummaryLabel}</span>
             </div>
-            <button type="button" className="ric-followup__clear" onClick={() => onClearSaved(messageId)}>Clear saved</button>
+            <button type="button" className="ric-followup__clear" onClick={() => setPendingClear(true)}>Clear saved context</button>
           </div>
+          {pendingClear && (
+            <div className="ric-followup__confirm" role="alertdialog" aria-label="Delete saved context?">
+              <span className="ric-followup__confirm-title">Delete saved context?</span>
+              <span className="ric-followup__confirm-copy">
+                Forge will stop using these notes. Deletion is preserved so old context cannot silently recreate them.
+              </span>
+              <span className="ric-followup__confirm-actions">
+                <button type="button" className="ric-followup__delete" disabled={updating} onClick={handleClearConfirmed}>Delete</button>
+                <button type="button" className="ric-followup__save" disabled={updating} onClick={() => setPendingClear(false)}>Cancel</button>
+              </span>
+            </div>
+          )}
           <ul className="ric-followup__saved-list">
-            {savedChatMemoryNotes.map((note, index) => (
-              <li key={`${messageId}-saved-${index}`} className="ric-followup__saved-item">
+            {sortedNotes.map((note, index) => (
+              <li key={note.id} className="ric-followup__saved-item">
                 <span className="ric-followup__saved-order">{index + 1}.</span>
-                <span className="ric-followup__saved-text">{note}</span>
-                <button type="button" aria-label={`Delete saved follow-up ${index + 1}`} className="ric-followup__delete" onClick={() => onDeleteSaved(messageId, index)}>×</button>
+                {editingNoteId === note.id ? (
+                  <span className="ric-followup__edit">
+                    <input
+                      aria-label={`Edit saved context ${index + 1}`}
+                      className="ric-followup__input"
+                      onChange={(event) => setEditingText(event.target.value)}
+                      onKeyDown={(event) => {
+                        if (event.key === "Escape") {
+                          setEditingNoteId(null);
+                          setEditingText("");
+                        }
+                        if (event.key === "Enter") {
+                          event.preventDefault();
+                          void handleSaveEdit();
+                        }
+                      }}
+                      value={editingText}
+                    />
+                    <span className="ric-followup__row-actions">
+                      <button type="button" className="ric-followup__save" disabled={!editingText.trim() || updating} onClick={() => void handleSaveEdit()}>Save</button>
+                      <button type="button" className="ric-followup__delete" disabled={updating} onClick={() => {
+                        setEditingNoteId(null);
+                        setEditingText("");
+                      }}>Cancel</button>
+                    </span>
+                  </span>
+                ) : (
+                  <>
+                    <span className="ric-followup__saved-body">
+                      <span className="ric-followup__saved-text">{note.text}</span>
+                      <span className="ric-followup__saved-source">Under this assistant response</span>
+                    </span>
+                    <details className="ric-followup__why">
+                      <summary>Why remembered?</summary>
+                      <span>You saved this under an assistant response in this project.</span>
+                    </details>
+                    <span className="ric-followup__row-actions">
+                      <button
+                        type="button"
+                        className="ric-followup__save"
+                        onClick={() => {
+                          setPendingDeleteId(null);
+                          setEditingNoteId(note.id);
+                          setEditingText(note.text);
+                        }}
+                      >
+                        Edit
+                      </button>
+                      <button
+                        type="button"
+                        aria-label={`Delete saved context ${index + 1}`}
+                        className="ric-followup__delete"
+                        onClick={() => setPendingDeleteId(note.id)}
+                      >
+                        Delete
+                      </button>
+                    </span>
+                  </>
+                )}
+                {pendingDeleteId === note.id && (
+                  <div className="ric-followup__confirm" role="alertdialog" aria-label="Delete saved context?">
+                    <span className="ric-followup__confirm-title">Delete saved context?</span>
+                    <span className="ric-followup__confirm-copy">
+                      Forge will stop using this note. If it influenced a memory candidate, deletion is preserved so old context cannot silently recreate it.
+                    </span>
+                    <span className="ric-followup__confirm-actions">
+                      <button type="button" className="ric-followup__delete" disabled={updating} onClick={() => void handleDeleteConfirmed(note.id)}>Delete</button>
+                      <button type="button" className="ric-followup__save" disabled={updating} onClick={() => setPendingDeleteId(null)}>Cancel</button>
+                    </span>
+                  </div>
+                )}
               </li>
             ))}
           </ul>

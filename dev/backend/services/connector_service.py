@@ -12,6 +12,7 @@ from dev.backend.services.runtime_backbone_service import RuntimeBackboneService
 from dev.backend.services.tools_service import ToolsService
 from dev.backend.services.visions_service import VisionsService
 from system.kernel.query_scope import resolve_query_scopes
+from tools.runtime.tool_payload_safety import strip_internal_tool_approval_flags
 
 CONNECTOR_ID = "julia.external.websocket"
 CONNECTOR_PROTOCOL_ID = "julia.external.v1"
@@ -77,6 +78,7 @@ def _operation_spec(
 
 _GENERIC_OBJECT_SCHEMA = _schema_object()
 _GENERIC_ARRAY_OF_OBJECTS = _schema_array(_schema_object())
+_GENERIC_ARRAY_OF_STRINGS = _schema_array(_schema_string())
 _QUERY_RESULT_SCHEMA = _schema_object(
     properties={
         "response": _schema_string(),
@@ -449,6 +451,15 @@ _OPERATION_SPECS: Dict[str, Dict[str, Any]] = {
                 "defaults": _schema_object(),
                 "output_message": _schema_string(),
                 "handler_code": _schema_string(),
+                "blueprint": _schema_object(),
+                "planning_status": _schema_string(),
+                "install_status": _schema_string(),
+                "test_status": _schema_string(),
+                "secret_requirements": _GENERIC_ARRAY_OF_OBJECTS,
+                "secret_values": _schema_object(),
+                "network_access": _schema_boolean(),
+                "network_allowlist": _GENERIC_ARRAY_OF_STRINGS,
+                "metadata": _schema_object(),
                 "output_schema": _schema_object(),
                 "compute": _schema_object(),
                 "enabled": _schema_boolean(),
@@ -477,6 +488,27 @@ _OPERATION_SPECS: Dict[str, Dict[str, Any]] = {
             required=("tool_id",),
         ),
         result_schema=_schema_object(properties={"tool": _schema_object()}),
+    ),
+    "tools.test": _operation_spec(
+        "tools.test",
+        resource="tools",
+        description="Run a Forge-managed dynamic tool with test arguments and record its status.",
+        payload_schema=_schema_object(
+            properties={
+                "tool_id": _schema_string(min_length=1),
+                "project_id": _schema_string(),
+                "arguments": _schema_object(),
+            },
+            required=("tool_id",),
+        ),
+        result_schema=_schema_object(
+            properties={
+                "tool_id": _schema_string(),
+                "passed": _schema_boolean(),
+                "status": _schema_string(),
+                "tool": _schema_object(),
+            }
+        ),
     ),
     "tools.delete": _operation_spec(
         "tools.delete",
@@ -721,6 +753,30 @@ def _user_id(current_user: Dict[str, Any] | None) -> str | None:
     return token or None
 
 
+def _tool_execution_scope(
+    payload: Dict[str, Any],
+    args: Dict[str, Any],
+) -> tuple[str | None, str | None]:
+    context = args.get("context")
+    context_payload = context if isinstance(context, dict) else {}
+    project_id = str(
+        payload.get("project_id")
+        or args.get("project_id")
+        or args.get("projectId")
+        or context_payload.get("project_id")
+        or ""
+    ).strip()
+    access_scope = str(
+        payload.get("access_scope")
+        or payload.get("accessScope")
+        or args.get("access_scope")
+        or args.get("accessScope")
+        or context_payload.get("access_scope")
+        or ""
+    ).strip()
+    return project_id or None, access_scope or None
+
+
 class ConnectorService:
     """Expose a stable external control surface backed by Forge-owned services."""
 
@@ -751,6 +807,7 @@ class ConnectorService:
             "tools.list": self._invoke_tools_list,
             "tools.create": self._invoke_tools_create,
             "tools.update": self._invoke_tools_update,
+            "tools.test": self._invoke_tools_test,
             "tools.delete": self._invoke_tools_delete,
             "views.list": self._invoke_views_list,
             "views.get": self._invoke_views_get,
@@ -1016,12 +1073,24 @@ class ConnectorService:
         if raw_args is None:
             args = {}
         elif isinstance(raw_args, dict):
-            args = raw_args
+            args = strip_internal_tool_approval_flags(raw_args)
         else:
             raise ValueError("args must be an object.")
+        user_id = _user_id(current_user)
+        if user_id is None:
+            raise ValueError("current_user is required for tool.execute.")
+        project_id, access_scope = _tool_execution_scope(payload, args)
+        if project_id:
+            self._project_service.get_project(user_id, project_id)
         return {
             "tool_name": tool_name,
-            "output": self._agent_service.run_tool(tool_name, args),
+            "output": self._agent_service.run_tool(
+                tool_name,
+                args,
+                user_id=user_id,
+                project_id=project_id,
+                access_scope=access_scope,
+            ),
         }
 
     def _invoke_agent_list(
@@ -1155,6 +1224,29 @@ class ConnectorService:
             audit_actor="agent",
         )
         return {"tool": updated}
+
+    def _invoke_tools_test(
+        self,
+        payload: Dict[str, Any],
+        *,
+        current_user: Dict[str, Any] | None = None,
+    ) -> Dict[str, Any]:
+        self._require_agent_capability("can_register_tools")
+        tool_id = str(payload.get("tool_id", "")).strip()
+        if not tool_id:
+            raise ValueError("tool_id is required.")
+        arguments = payload.get("arguments", {})
+        if arguments is None:
+            arguments = {}
+        if not isinstance(arguments, dict):
+            raise ValueError("arguments must be an object.")
+        return self._tools_service.test_tool(
+            tool_id,
+            arguments=arguments,
+            user_id=_user_id(current_user),
+            project_id=payload.get("project_id"),
+            audit_actor="agent",
+        )
 
     def _invoke_tools_delete(
         self,

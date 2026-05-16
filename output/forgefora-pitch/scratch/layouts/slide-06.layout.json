@@ -1,0 +1,1670 @@
+{
+  "schema": "openai.presentation.layout/v4",
+  "unit": "px",
+  "slide": {
+    "aid": "sl/nbrpbt",
+    "id": "nbrpbt",
+    "slide": 6,
+    "layoutId": "3af280ce-2df9-422d-80a8-cc03cf9576f8",
+    "layoutName": "Title Slide",
+    "layoutType": "title",
+    "masterLayoutId": "a7f317b8-d202-4518-bdb9-44066ff49fae",
+    "masterLayoutName": "Master",
+    "frame": {
+      "left": 0,
+      "top": 0,
+      "width": 1920,
+      "height": 1080
+    }
+  },
+  "theme": {
+    "colorSchemeName": "ChatGPT",
+    "colors": {
+      "accent1": "#156082",
+      "accent2": "#E97132",
+      "accent3": "#196B24",
+      "accent4": "#0F9ED5",
+      "accent5": "#A02B93",
+      "accent6": "#4EA72E",
+      "bg1": "#FFFFFF",
+      "bg2": "#000000",
+      "tx1": "#1F1F1F",
+      "tx2": "#FFFFFF",
+      "dk1": "#000000",
+      "lt1": "#FFFFFF",
+      "dk2": "#0E2841",
+      "lt2": "#E8E8E8",
+      "hlink": "#467886",
+      "folHlink": "#96607D"
+    },
+    "typefaces": [
+      "+mn-lt"
+    ]
+  },
+  "inheritedLayers": [
+    {
+      "scope": "layout",
+      "id": "3af280ce-2df9-422d-80a8-cc03cf9576f8",
+      "name": "Title Slide",
+      "type": "title",
+      "parentLayoutId": "a7f317b8-d202-4518-bdb9-44066ff49fae",
+      "elements": []
+    },
+    {
+      "scope": "master",
+      "id": "a7f317b8-d202-4518-bdb9-44066ff49fae",
+      "name": "Master",
+      "type": "master",
+      "elements": []
+    }
+  ],
+  "elements": [
+    {
+      "order": 1,
+      "kind": "shape",
+      "scope": "slide",
+      "aid": "sh/itgfmlkj",
+      "id": "1",
+      "name": "background",
+      "bbox": [
+        0,
+        0,
+        1920,
+        1080
+      ],
+      "composeSource": {
+        "run": 1,
+        "path": "0.0"
+      },
+      "geometry": "rect",
+      "fillColor": "#FFFFFF"
+    },
+    {
+      "order": 2,
+      "kind": "shape",
+      "scope": "slide",
+      "aid": "sh/pkzupwb2",
+      "id": "2",
+      "name": "slide-title",
+      "bbox": [
+        90,
+        70,
+        1240,
+        154
+      ],
+      "composeSource": {
+        "run": 1,
+        "path": "0.1.0.0"
+      },
+      "geometry": "rect",
+      "text": "Forge owns the product layer. The engine stays the kernel.",
+      "textPreview": "Forge owns the product layer. The engine stays the kernel.",
+      "resolvedFontSize": 64,
+      "resolvedTextStyle": {
+        "fontSize": 64,
+        "typeface": "+mn-lt",
+        "bold": true,
+        "alignment": "left"
+      },
+      "textLayout": {
+        "lineCount": 2,
+        "lines": [
+          {
+            "index": 1,
+            "text": "Forge owns the product layer. The engine stays"
+          },
+          {
+            "index": 2,
+            "text": "the kernel."
+          }
+        ]
+      },
+      "paragraphs": [
+        {
+          "index": 1,
+          "text": "Forge owns the product layer. The engine stays the kernel.",
+          "runs": [
+            {
+              "index": 1,
+              "text": "Forge owns the product layer. The engine stays the kernel.",
+              "fontSize": 64,
+              "color": "#141821",
+              "bold": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "order": 3,
+      "kind": "shape",
+      "scope": "slide",
+      "aid": "sh/0z61032l",
+      "id": "3",
+      "name": "slide-subtitle",
+      "bbox": [
+        90,
+        240,
+        1146,
+        70
+      ],
+      "composeSource": {
+        "run": 1,
+        "path": "0.1.0.1"
+      },
+      "geometry": "rect",
+      "text": "The OpenCode-derived engine powers low-level provider/session execution; Forge owns projects, memory, IRB, tools, packages, and policy.",
+      "textPreview": "The OpenCode-derived engine powers low-level provider/session execution; Forge owns projects, memory, IRB, tools, packages, and policy.",
+      "resolvedFontSize": 29,
+      "resolvedTextStyle": {
+        "fontSize": 29,
+        "typeface": "+mn-lt",
+        "alignment": "left"
+      },
+      "textLayout": {
+        "lineCount": 2,
+        "lines": [
+          {
+            "index": 1,
+            "text": "The OpenCode-derived engine powers low-level provider/session execution; Forge owns projects,"
+          },
+          {
+            "index": 2,
+            "text": "memory, IRB, tools, packages, and policy."
+          }
+        ]
+      },
+      "paragraphs": [
+        {
+          "index": 1,
+          "text": "The OpenCode-derived engine powers low-level provider/session execution; Forge owns projects, memory, IRB, tools, packages, and policy.",
+          "runs": [
+            {
+              "index": 1,
+              "text": "The OpenCode-derived engine powers low-level provider/session execution; Forge owns projects, memory, IRB, tools, packages, and policy.",
+              "fontSize": 29,
+              "color": "#3F4854"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "order": 4,
+      "kind": "shape",
+      "scope": "slide",
+      "aid": "sh/72x4nap4",
+      "id": "4",
+      "name": "arch-workspace",
+      "bbox": [
+        90,
+        339.2,
+        1740,
+        193.73
+      ],
+      "composeSource": {
+        "run": 1,
+        "path": "0.1.1.0"
+      },
+      "geometry": "rect",
+      "fillColor": "#EDF8FC"
+    },
+    {
+      "order": 5,
+      "kind": "shape",
+      "scope": "slide",
+      "aid": "sh/ih4byhgn",
+      "id": "5",
+      "name": "arch-label",
+      "bbox": [
+        124,
+        416,
+        360,
+        40
+      ],
+      "composeSource": {
+        "run": 1,
+        "path": "0.1.1.0.0.0"
+      },
+      "geometry": "rect",
+      "text": "Workspace UI",
+      "textPreview": "Workspace UI",
+      "resolvedFontSize": 34,
+      "resolvedTextStyle": {
+        "fontSize": 34,
+        "typeface": "+mn-lt",
+        "bold": true,
+        "alignment": "left"
+      },
+      "textLayout": {
+        "lineCount": 1,
+        "lines": [
+          {
+            "index": 1,
+            "text": "Workspace UI"
+          }
+        ]
+      },
+      "paragraphs": [
+        {
+          "index": 1,
+          "text": "Workspace UI",
+          "runs": [
+            {
+              "index": 1,
+              "text": "Workspace UI",
+              "fontSize": 34,
+              "color": "#141821",
+              "bold": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "order": 6,
+      "kind": "shape",
+      "scope": "slide",
+      "aid": "sh/p8nqxs72",
+      "id": "6",
+      "name": "arch-body",
+      "bbox": [
+        518,
+        420,
+        1278,
+        32
+      ],
+      "composeSource": {
+        "run": 1,
+        "path": "0.1.1.0.0.1"
+      },
+      "geometry": "rect",
+      "text": "/workspace, Files, Programs, Tools, Memory Manager, Models rail, IRB controls",
+      "textPreview": "/workspace, Files, Programs, Tools, Memory Manager, Models rail, IRB controls",
+      "resolvedFontSize": 28,
+      "resolvedTextStyle": {
+        "fontSize": 28,
+        "typeface": "+mn-lt",
+        "alignment": "left"
+      },
+      "textLayout": {
+        "lineCount": 1,
+        "lines": [
+          {
+            "index": 1,
+            "text": "/workspace, Files, Programs, Tools, Memory Manager, Models rail, IRB controls"
+          }
+        ]
+      },
+      "paragraphs": [
+        {
+          "index": 1,
+          "text": "/workspace, Files, Programs, Tools, Memory Manager, Models rail, IRB controls",
+          "runs": [
+            {
+              "index": 1,
+              "text": "/workspace, Files, Programs, Tools, Memory Manager, Models rail, IRB controls",
+              "fontSize": 28,
+              "color": "#242B36"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "order": 7,
+      "kind": "shape",
+      "scope": "slide",
+      "aid": "sh/0nuxc3yl",
+      "id": "7",
+      "name": "arch-authority",
+      "bbox": [
+        90,
+        554.93,
+        1740,
+        193.73
+      ],
+      "composeSource": {
+        "run": 1,
+        "path": "0.1.1.1"
+      },
+      "geometry": "rect",
+      "fillColor": "#FFF3ED"
+    },
+    {
+      "order": 8,
+      "kind": "shape",
+      "scope": "slide",
+      "aid": "sh/7y1kre1w",
+      "id": "8",
+      "name": "arch-label",
+      "bbox": [
+        124,
+        632,
+        360,
+        40
+      ],
+      "composeSource": {
+        "run": 1,
+        "path": "0.1.1.1.0.0"
+      },
+      "geometry": "rect",
+      "text": "Forge authority",
+      "textPreview": "Forge authority",
+      "resolvedFontSize": 34,
+      "resolvedTextStyle": {
+        "fontSize": 34,
+        "typeface": "+mn-lt",
+        "bold": true,
+        "alignment": "left"
+      },
+      "textLayout": {
+        "lineCount": 1,
+        "lines": [
+          {
+            "index": 1,
+            "text": "Forge authority"
+          }
+        ]
+      },
+      "paragraphs": [
+        {
+          "index": 1,
+          "text": "Forge authority",
+          "runs": [
+            {
+              "index": 1,
+              "text": "Forge authority",
+              "fontSize": 34,
+              "color": "#141821",
+              "bold": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "order": 9,
+      "kind": "shape",
+      "scope": "slide",
+      "aid": "sh/ed8v6psf",
+      "id": "9",
+      "name": "arch-body",
+      "bbox": [
+        518,
+        636,
+        1278,
+        32
+      ],
+      "composeSource": {
+        "run": 1,
+        "path": "0.1.1.1.0.1"
+      },
+      "geometry": "rect",
+      "text": "Turn kernel, response envelope, tool policy, scoped memory, persistence, packages, billing",
+      "textPreview": "Turn kernel, response envelope, tool policy, scoped memory, persistence, packages, billing",
+      "resolvedFontSize": 28,
+      "resolvedTextStyle": {
+        "fontSize": 28,
+        "typeface": "+mn-lt",
+        "alignment": "left"
+      },
+      "textLayout": {
+        "lineCount": 1,
+        "lines": [
+          {
+            "index": 1,
+            "text": "Turn kernel, response envelope, tool policy, scoped memory, persistence, packages, billing"
+          }
+        ]
+      },
+      "paragraphs": [
+        {
+          "index": 1,
+          "text": "Turn kernel, response envelope, tool policy, scoped memory, persistence, packages, billing",
+          "runs": [
+            {
+              "index": 1,
+              "text": "Turn kernel, response envelope, tool policy, scoped memory, persistence, packages, billing",
+              "fontSize": 28,
+              "color": "#242B36"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "order": 10,
+      "kind": "shape",
+      "scope": "slide",
+      "aid": "sh/8v6psfil",
+      "id": "10",
+      "name": "arch-kernel",
+      "bbox": [
+        90,
+        770.67,
+        1740,
+        193.73
+      ],
+      "composeSource": {
+        "run": 1,
+        "path": "0.1.1.2"
+      },
+      "geometry": "rect",
+      "fillColor": "#F2F0FF"
+    },
+    {
+      "order": 11,
+      "kind": "shape",
+      "scope": "slide",
+      "aid": "sh/xczed8v6",
+      "id": "11",
+      "name": "arch-label",
+      "bbox": [
+        124,
+        848,
+        360,
+        40
+      ],
+      "composeSource": {
+        "run": 1,
+        "path": "0.1.1.2.0.0"
+      },
+      "geometry": "rect",
+      "text": "Execution kernel",
+      "textPreview": "Execution kernel",
+      "resolvedFontSize": 34,
+      "resolvedTextStyle": {
+        "fontSize": 34,
+        "typeface": "+mn-lt",
+        "bold": true,
+        "alignment": "left"
+      },
+      "textLayout": {
+        "lineCount": 1,
+        "lines": [
+          {
+            "index": 1,
+            "text": "Execution kernel"
+          }
+        ]
+      },
+      "paragraphs": [
+        {
+          "index": 1,
+          "text": "Execution kernel",
+          "runs": [
+            {
+              "index": 1,
+              "text": "Execution kernel",
+              "fontSize": 34,
+              "color": "#141821",
+              "bold": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "order": 12,
+      "kind": "shape",
+      "scope": "slide",
+      "aid": "sh/qpg3ex0n",
+      "id": "12",
+      "name": "arch-body",
+      "bbox": [
+        518,
+        852,
+        1278,
+        32
+      ],
+      "composeSource": {
+        "run": 1,
+        "path": "0.1.1.2.0.1"
+      },
+      "geometry": "rect",
+      "text": "Embedded engine for provider catalog, session streaming, and model/provider plumbing",
+      "textPreview": "Embedded engine for provider catalog, session streaming, and model/provider plumbing",
+      "resolvedFontSize": 28,
+      "resolvedTextStyle": {
+        "fontSize": 28,
+        "typeface": "+mn-lt",
+        "alignment": "left"
+      },
+      "textLayout": {
+        "lineCount": 1,
+        "lines": [
+          {
+            "index": 1,
+            "text": "Embedded engine for provider catalog, session streaming, and model/provider plumbing"
+          }
+        ]
+      },
+      "paragraphs": [
+        {
+          "index": 1,
+          "text": "Embedded engine for provider catalog, session streaming, and model/provider plumbing",
+          "runs": [
+            {
+              "index": 1,
+              "text": "Embedded engine for provider catalog, session streaming, and model/provider plumbing",
+              "fontSize": 28,
+              "color": "#242B36"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "order": 13,
+      "kind": "shape",
+      "scope": "slide",
+      "aid": "sh/fa9w3m94",
+      "id": "13",
+      "name": "source-rail",
+      "bbox": [
+        90,
+        994,
+        1740,
+        16
+      ],
+      "composeSource": {
+        "run": 1,
+        "path": "0.1.2"
+      },
+      "geometry": "rect",
+      "text": "Source: GLANCE.md architecture, embedded engine, and tool-authority notes.",
+      "textPreview": "Source: GLANCE.md architecture, embedded engine, and tool-authority notes.",
+      "resolvedFontSize": 13,
+      "resolvedTextStyle": {
+        "fontSize": 13,
+        "typeface": "+mn-lt",
+        "alignment": "left"
+      },
+      "textLayout": {
+        "lineCount": 1,
+        "lines": [
+          {
+            "index": 1,
+            "text": "Source: GLANCE.md architecture, embedded engine, and tool-authority notes."
+          }
+        ]
+      },
+      "paragraphs": [
+        {
+          "index": 1,
+          "text": "Source: GLANCE.md architecture, embedded engine, and tool-authority notes.",
+          "runs": [
+            {
+              "index": 1,
+              "text": "Source: GLANCE.md architecture, embedded engine, and tool-authority notes.",
+              "fontSize": 13,
+              "color": "#7B8790"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "composeRuns": [
+    {
+      "index": 1,
+      "frame": {
+        "left": 0,
+        "top": 0,
+        "width": 1920,
+        "height": 1080
+      },
+      "baseUnit": 8,
+      "root": {
+        "path": "0",
+        "kind": "layers",
+        "name": "slide-layers",
+        "requestedSize": {
+          "width": {
+            "mode": "fill",
+            "value": 1
+          },
+          "height": {
+            "mode": "fill",
+            "value": 1
+          }
+        },
+        "intrinsicSize": {
+          "width": 0,
+          "height": 0
+        },
+        "frame": {
+          "left": 0,
+          "top": 0,
+          "width": 1920,
+          "height": 1080
+        },
+        "children": [
+          {
+            "path": "0.0",
+            "kind": "shape",
+            "name": "background",
+            "requestedSize": {
+              "width": {
+                "mode": "fill",
+                "value": 1
+              },
+              "height": {
+                "mode": "fill",
+                "value": 1
+              }
+            },
+            "intrinsicSize": {
+              "width": 0,
+              "height": 0
+            },
+            "frame": {
+              "left": 0,
+              "top": 0,
+              "width": 1920,
+              "height": 1080
+            },
+            "snappedFrame": {
+              "left": 0,
+              "top": 0,
+              "width": 1920,
+              "height": 1080
+            },
+            "children": [],
+            "geometry": "rect",
+            "element": {
+              "aid": "sh/itgfmlkj",
+              "id": "1",
+              "kind": "shape"
+            }
+          },
+          {
+            "path": "0.1",
+            "kind": "column",
+            "name": "architecture-root",
+            "requestedSize": {
+              "width": {
+                "mode": "fill",
+                "value": 1
+              },
+              "height": {
+                "mode": "fill",
+                "value": 1
+              }
+            },
+            "intrinsicSize": {
+              "width": 180,
+              "height": 454.8
+            },
+            "frame": {
+              "left": 0,
+              "top": 0,
+              "width": 1920,
+              "height": 1080
+            },
+            "children": [
+              {
+                "path": "0.1.0",
+                "kind": "column",
+                "name": "title-stack",
+                "requestedSize": {
+                  "width": {
+                    "mode": "fill",
+                    "value": 1
+                  },
+                  "height": {
+                    "mode": "hug"
+                  }
+                },
+                "intrinsicSize": {
+                  "width": 1239.05,
+                  "height": 239.2
+                },
+                "frame": {
+                  "left": 90,
+                  "top": 70,
+                  "width": 1740,
+                  "height": 239.2
+                },
+                "children": [
+                  {
+                    "path": "0.1.0.0",
+                    "kind": "text",
+                    "name": "slide-title",
+                    "requestedSize": {
+                      "width": {
+                        "mode": "wrap",
+                        "max": 1280
+                      },
+                      "height": {
+                        "mode": "hug"
+                      }
+                    },
+                    "intrinsicSize": {
+                      "width": 1239.05,
+                      "height": 153.6
+                    },
+                    "frame": {
+                      "left": 90,
+                      "top": 70,
+                      "width": 1239.05,
+                      "height": 153.6
+                    },
+                    "snappedFrame": {
+                      "left": 90,
+                      "top": 70,
+                      "width": 1240,
+                      "height": 154
+                    },
+                    "children": [],
+                    "text": "Forge owns the product layer. The engine stays the kernel.",
+                    "transform": "none",
+                    "element": {
+                      "aid": "sh/pkzupwb2",
+                      "id": "2",
+                      "kind": "shape"
+                    }
+                  },
+                  {
+                    "path": "0.1.0.1",
+                    "kind": "text",
+                    "name": "slide-subtitle",
+                    "requestedSize": {
+                      "width": {
+                        "mode": "wrap",
+                        "max": 1180
+                      },
+                      "height": {
+                        "mode": "hug"
+                      }
+                    },
+                    "intrinsicSize": {
+                      "width": 1145.13,
+                      "height": 69.6
+                    },
+                    "frame": {
+                      "left": 90,
+                      "top": 239.6,
+                      "width": 1145.13,
+                      "height": 69.6
+                    },
+                    "snappedFrame": {
+                      "left": 90,
+                      "top": 240,
+                      "width": 1146,
+                      "height": 70
+                    },
+                    "children": [],
+                    "text": "The OpenCode-derived engine powers low-level provider/session execution; Forge owns projects, memory, IRB, tools, packages, and policy.",
+                    "transform": "none",
+                    "element": {
+                      "aid": "sh/0z61032l",
+                      "id": "3",
+                      "kind": "shape"
+                    }
+                  }
+                ],
+                "padding": {
+                  "top": 0,
+                  "right": 0,
+                  "bottom": 0,
+                  "left": 0
+                },
+                "gap": 16,
+                "effectiveGap": 16,
+                "justifyOffset": 0,
+                "align": "start",
+                "justify": "start",
+                "contentFrame": {
+                  "left": 90,
+                  "top": 70,
+                  "width": 1740,
+                  "height": 239.2
+                },
+                "items": [
+                  {
+                    "path": "0.1.0.0",
+                    "frame": {
+                      "left": 90,
+                      "top": 70,
+                      "width": 1239.05,
+                      "height": 153.6
+                    }
+                  },
+                  {
+                    "path": "0.1.0.1",
+                    "frame": {
+                      "left": 90,
+                      "top": 239.6,
+                      "width": 1145.13,
+                      "height": 69.6
+                    }
+                  }
+                ]
+              },
+              {
+                "path": "0.1.1",
+                "kind": "grid",
+                "name": "architecture-stack",
+                "requestedSize": {
+                  "width": {
+                    "mode": "fill",
+                    "value": 1
+                  },
+                  "height": {
+                    "mode": "fill",
+                    "value": 1
+                  }
+                },
+                "intrinsicSize": {
+                  "width": 0,
+                  "height": 44
+                },
+                "frame": {
+                  "left": 90,
+                  "top": 339.2,
+                  "width": 1740,
+                  "height": 625.2
+                },
+                "children": [
+                  {
+                    "path": "0.1.1.0",
+                    "kind": "panel",
+                    "name": "arch-workspace",
+                    "requestedSize": {
+                      "width": {
+                        "mode": "fill",
+                        "value": 1
+                      },
+                      "height": {
+                        "mode": "fill",
+                        "value": 1
+                      }
+                    },
+                    "intrinsicSize": {
+                      "width": 68,
+                      "height": 48
+                    },
+                    "frame": {
+                      "left": 90,
+                      "top": 339.2,
+                      "width": 1740,
+                      "height": 193.73
+                    },
+                    "snappedFrame": {
+                      "left": 90,
+                      "top": 339.2,
+                      "width": 1740,
+                      "height": 193.73
+                    },
+                    "children": [
+                      {
+                        "path": "0.1.1.0.0",
+                        "kind": "row",
+                        "requestedSize": {
+                          "width": {
+                            "mode": "fill",
+                            "value": 1
+                          },
+                          "height": {
+                            "mode": "fill",
+                            "value": 1
+                          }
+                        },
+                        "intrinsicSize": {
+                          "width": 394,
+                          "height": 40.8
+                        },
+                        "frame": {
+                          "left": 124,
+                          "top": 363.2,
+                          "width": 1672,
+                          "height": 145.73
+                        },
+                        "children": [
+                          {
+                            "path": "0.1.1.0.0.0",
+                            "kind": "text",
+                            "name": "arch-label",
+                            "requestedSize": {
+                              "width": {
+                                "mode": "fixed",
+                                "value": 360
+                              },
+                              "height": {
+                                "mode": "hug"
+                              }
+                            },
+                            "intrinsicSize": {
+                              "width": 360,
+                              "height": 40.8
+                            },
+                            "frame": {
+                              "left": 124,
+                              "top": 416,
+                              "width": 360,
+                              "height": 40
+                            },
+                            "snappedFrame": {
+                              "left": 124,
+                              "top": 416,
+                              "width": 360,
+                              "height": 40
+                            },
+                            "children": [],
+                            "text": "Workspace UI",
+                            "transform": "none",
+                            "element": {
+                              "aid": "sh/ih4byhgn",
+                              "id": "5",
+                              "kind": "shape"
+                            }
+                          },
+                          {
+                            "path": "0.1.1.0.0.1",
+                            "kind": "text",
+                            "name": "arch-body",
+                            "requestedSize": {
+                              "width": {
+                                "mode": "fill",
+                                "value": 1
+                              },
+                              "height": {
+                                "mode": "hug"
+                              }
+                            },
+                            "intrinsicSize": {
+                              "width": 0,
+                              "height": 33.6
+                            },
+                            "frame": {
+                              "left": 518,
+                              "top": 420,
+                              "width": 1278,
+                              "height": 32
+                            },
+                            "snappedFrame": {
+                              "left": 518,
+                              "top": 420,
+                              "width": 1278,
+                              "height": 32
+                            },
+                            "children": [],
+                            "text": "/workspace, Files, Programs, Tools, Memory Manager, Models rail, IRB controls",
+                            "transform": "none",
+                            "element": {
+                              "aid": "sh/p8nqxs72",
+                              "id": "6",
+                              "kind": "shape"
+                            }
+                          }
+                        ],
+                        "padding": {
+                          "top": 0,
+                          "right": 0,
+                          "bottom": 0,
+                          "left": 0
+                        },
+                        "gap": 34,
+                        "effectiveGap": 34,
+                        "justifyOffset": 0,
+                        "align": "center",
+                        "justify": "start",
+                        "contentFrame": {
+                          "left": 124,
+                          "top": 363.2,
+                          "width": 1672,
+                          "height": 145.73
+                        },
+                        "items": [
+                          {
+                            "path": "0.1.1.0.0.0",
+                            "frame": {
+                              "left": 124,
+                              "top": 416,
+                              "width": 360,
+                              "height": 40
+                            }
+                          },
+                          {
+                            "path": "0.1.1.0.0.1",
+                            "frame": {
+                              "left": 518,
+                              "top": 420,
+                              "width": 1278,
+                              "height": 32
+                            }
+                          }
+                        ]
+                      }
+                    ],
+                    "padding": {
+                      "top": 24,
+                      "right": 34,
+                      "bottom": 24,
+                      "left": 34
+                    },
+                    "align": "start",
+                    "justify": "start",
+                    "contentFrame": {
+                      "left": 124,
+                      "top": 363.2,
+                      "width": 1672,
+                      "height": 145.73
+                    },
+                    "element": {
+                      "aid": "sh/72x4nap4",
+                      "id": "4",
+                      "kind": "shape"
+                    }
+                  },
+                  {
+                    "path": "0.1.1.1",
+                    "kind": "panel",
+                    "name": "arch-authority",
+                    "requestedSize": {
+                      "width": {
+                        "mode": "fill",
+                        "value": 1
+                      },
+                      "height": {
+                        "mode": "fill",
+                        "value": 1
+                      }
+                    },
+                    "intrinsicSize": {
+                      "width": 68,
+                      "height": 48
+                    },
+                    "frame": {
+                      "left": 90,
+                      "top": 554.93,
+                      "width": 1740,
+                      "height": 193.73
+                    },
+                    "snappedFrame": {
+                      "left": 90,
+                      "top": 554.93,
+                      "width": 1740,
+                      "height": 193.73
+                    },
+                    "children": [
+                      {
+                        "path": "0.1.1.1.0",
+                        "kind": "row",
+                        "requestedSize": {
+                          "width": {
+                            "mode": "fill",
+                            "value": 1
+                          },
+                          "height": {
+                            "mode": "fill",
+                            "value": 1
+                          }
+                        },
+                        "intrinsicSize": {
+                          "width": 394,
+                          "height": 40.8
+                        },
+                        "frame": {
+                          "left": 124,
+                          "top": 578.93,
+                          "width": 1672,
+                          "height": 145.73
+                        },
+                        "children": [
+                          {
+                            "path": "0.1.1.1.0.0",
+                            "kind": "text",
+                            "name": "arch-label",
+                            "requestedSize": {
+                              "width": {
+                                "mode": "fixed",
+                                "value": 360
+                              },
+                              "height": {
+                                "mode": "hug"
+                              }
+                            },
+                            "intrinsicSize": {
+                              "width": 360,
+                              "height": 40.8
+                            },
+                            "frame": {
+                              "left": 124,
+                              "top": 632,
+                              "width": 360,
+                              "height": 40
+                            },
+                            "snappedFrame": {
+                              "left": 124,
+                              "top": 632,
+                              "width": 360,
+                              "height": 40
+                            },
+                            "children": [],
+                            "text": "Forge authority",
+                            "transform": "none",
+                            "element": {
+                              "aid": "sh/7y1kre1w",
+                              "id": "8",
+                              "kind": "shape"
+                            }
+                          },
+                          {
+                            "path": "0.1.1.1.0.1",
+                            "kind": "text",
+                            "name": "arch-body",
+                            "requestedSize": {
+                              "width": {
+                                "mode": "fill",
+                                "value": 1
+                              },
+                              "height": {
+                                "mode": "hug"
+                              }
+                            },
+                            "intrinsicSize": {
+                              "width": 0,
+                              "height": 33.6
+                            },
+                            "frame": {
+                              "left": 518,
+                              "top": 636,
+                              "width": 1278,
+                              "height": 32
+                            },
+                            "snappedFrame": {
+                              "left": 518,
+                              "top": 636,
+                              "width": 1278,
+                              "height": 32
+                            },
+                            "children": [],
+                            "text": "Turn kernel, response envelope, tool policy, scoped memory, persistence, packages, billing",
+                            "transform": "none",
+                            "element": {
+                              "aid": "sh/ed8v6psf",
+                              "id": "9",
+                              "kind": "shape"
+                            }
+                          }
+                        ],
+                        "padding": {
+                          "top": 0,
+                          "right": 0,
+                          "bottom": 0,
+                          "left": 0
+                        },
+                        "gap": 34,
+                        "effectiveGap": 34,
+                        "justifyOffset": 0,
+                        "align": "center",
+                        "justify": "start",
+                        "contentFrame": {
+                          "left": 124,
+                          "top": 578.93,
+                          "width": 1672,
+                          "height": 145.73
+                        },
+                        "items": [
+                          {
+                            "path": "0.1.1.1.0.0",
+                            "frame": {
+                              "left": 124,
+                              "top": 632,
+                              "width": 360,
+                              "height": 40
+                            }
+                          },
+                          {
+                            "path": "0.1.1.1.0.1",
+                            "frame": {
+                              "left": 518,
+                              "top": 636,
+                              "width": 1278,
+                              "height": 32
+                            }
+                          }
+                        ]
+                      }
+                    ],
+                    "padding": {
+                      "top": 24,
+                      "right": 34,
+                      "bottom": 24,
+                      "left": 34
+                    },
+                    "align": "start",
+                    "justify": "start",
+                    "contentFrame": {
+                      "left": 124,
+                      "top": 578.93,
+                      "width": 1672,
+                      "height": 145.73
+                    },
+                    "element": {
+                      "aid": "sh/0nuxc3yl",
+                      "id": "7",
+                      "kind": "shape"
+                    }
+                  },
+                  {
+                    "path": "0.1.1.2",
+                    "kind": "panel",
+                    "name": "arch-kernel",
+                    "requestedSize": {
+                      "width": {
+                        "mode": "fill",
+                        "value": 1
+                      },
+                      "height": {
+                        "mode": "fill",
+                        "value": 1
+                      }
+                    },
+                    "intrinsicSize": {
+                      "width": 68,
+                      "height": 48
+                    },
+                    "frame": {
+                      "left": 90,
+                      "top": 770.67,
+                      "width": 1740,
+                      "height": 193.73
+                    },
+                    "snappedFrame": {
+                      "left": 90,
+                      "top": 770.67,
+                      "width": 1740,
+                      "height": 193.73
+                    },
+                    "children": [
+                      {
+                        "path": "0.1.1.2.0",
+                        "kind": "row",
+                        "requestedSize": {
+                          "width": {
+                            "mode": "fill",
+                            "value": 1
+                          },
+                          "height": {
+                            "mode": "fill",
+                            "value": 1
+                          }
+                        },
+                        "intrinsicSize": {
+                          "width": 394,
+                          "height": 40.8
+                        },
+                        "frame": {
+                          "left": 124,
+                          "top": 794.67,
+                          "width": 1672,
+                          "height": 145.73
+                        },
+                        "children": [
+                          {
+                            "path": "0.1.1.2.0.0",
+                            "kind": "text",
+                            "name": "arch-label",
+                            "requestedSize": {
+                              "width": {
+                                "mode": "fixed",
+                                "value": 360
+                              },
+                              "height": {
+                                "mode": "hug"
+                              }
+                            },
+                            "intrinsicSize": {
+                              "width": 360,
+                              "height": 40.8
+                            },
+                            "frame": {
+                              "left": 124,
+                              "top": 848,
+                              "width": 360,
+                              "height": 40
+                            },
+                            "snappedFrame": {
+                              "left": 124,
+                              "top": 848,
+                              "width": 360,
+                              "height": 40
+                            },
+                            "children": [],
+                            "text": "Execution kernel",
+                            "transform": "none",
+                            "element": {
+                              "aid": "sh/xczed8v6",
+                              "id": "11",
+                              "kind": "shape"
+                            }
+                          },
+                          {
+                            "path": "0.1.1.2.0.1",
+                            "kind": "text",
+                            "name": "arch-body",
+                            "requestedSize": {
+                              "width": {
+                                "mode": "fill",
+                                "value": 1
+                              },
+                              "height": {
+                                "mode": "hug"
+                              }
+                            },
+                            "intrinsicSize": {
+                              "width": 0,
+                              "height": 33.6
+                            },
+                            "frame": {
+                              "left": 518,
+                              "top": 852,
+                              "width": 1278,
+                              "height": 32
+                            },
+                            "snappedFrame": {
+                              "left": 518,
+                              "top": 852,
+                              "width": 1278,
+                              "height": 32
+                            },
+                            "children": [],
+                            "text": "Embedded engine for provider catalog, session streaming, and model/provider plumbing",
+                            "transform": "none",
+                            "element": {
+                              "aid": "sh/qpg3ex0n",
+                              "id": "12",
+                              "kind": "shape"
+                            }
+                          }
+                        ],
+                        "padding": {
+                          "top": 0,
+                          "right": 0,
+                          "bottom": 0,
+                          "left": 0
+                        },
+                        "gap": 34,
+                        "effectiveGap": 34,
+                        "justifyOffset": 0,
+                        "align": "center",
+                        "justify": "start",
+                        "contentFrame": {
+                          "left": 124,
+                          "top": 794.67,
+                          "width": 1672,
+                          "height": 145.73
+                        },
+                        "items": [
+                          {
+                            "path": "0.1.1.2.0.0",
+                            "frame": {
+                              "left": 124,
+                              "top": 848,
+                              "width": 360,
+                              "height": 40
+                            }
+                          },
+                          {
+                            "path": "0.1.1.2.0.1",
+                            "frame": {
+                              "left": 518,
+                              "top": 852,
+                              "width": 1278,
+                              "height": 32
+                            }
+                          }
+                        ]
+                      }
+                    ],
+                    "padding": {
+                      "top": 24,
+                      "right": 34,
+                      "bottom": 24,
+                      "left": 34
+                    },
+                    "align": "start",
+                    "justify": "start",
+                    "contentFrame": {
+                      "left": 124,
+                      "top": 794.67,
+                      "width": 1672,
+                      "height": 145.73
+                    },
+                    "element": {
+                      "aid": "sh/8v6psfil",
+                      "id": "10",
+                      "kind": "shape"
+                    }
+                  }
+                ],
+                "padding": {
+                  "top": 0,
+                  "right": 0,
+                  "bottom": 0,
+                  "left": 0
+                },
+                "columnGap": 0,
+                "rowGap": 22,
+                "alignItems": "stretch",
+                "justifyItems": "stretch",
+                "contentFrame": {
+                  "left": 90,
+                  "top": 339.2,
+                  "width": 1740,
+                  "height": 625.2
+                },
+                "columns": [
+                  {
+                    "mode": "fr",
+                    "value": 1
+                  }
+                ],
+                "rows": [
+                  {
+                    "mode": "fr",
+                    "value": 1
+                  },
+                  {
+                    "mode": "fr",
+                    "value": 1
+                  },
+                  {
+                    "mode": "fr",
+                    "value": 1
+                  }
+                ],
+                "autoRows": "auto",
+                "resolvedRows": [
+                  {
+                    "mode": "fr",
+                    "value": 1
+                  },
+                  {
+                    "mode": "fr",
+                    "value": 1
+                  },
+                  {
+                    "mode": "fr",
+                    "value": 1
+                  }
+                ],
+                "columnSizes": [
+                  1740
+                ],
+                "rowSizes": [
+                  193.73,
+                  193.73,
+                  193.73
+                ],
+                "cells": [
+                  {
+                    "path": "0.1.1.0",
+                    "column": 0,
+                    "row": 0,
+                    "columnSpan": 1,
+                    "rowSpan": 1,
+                    "cellFrame": {
+                      "left": 90,
+                      "top": 339.2,
+                      "width": 1740,
+                      "height": 193.73
+                    }
+                  },
+                  {
+                    "path": "0.1.1.1",
+                    "column": 0,
+                    "row": 1,
+                    "columnSpan": 1,
+                    "rowSpan": 1,
+                    "cellFrame": {
+                      "left": 90,
+                      "top": 554.93,
+                      "width": 1740,
+                      "height": 193.73
+                    }
+                  },
+                  {
+                    "path": "0.1.1.2",
+                    "column": 0,
+                    "row": 2,
+                    "columnSpan": 1,
+                    "rowSpan": 1,
+                    "cellFrame": {
+                      "left": 90,
+                      "top": 770.67,
+                      "width": 1740,
+                      "height": 193.73
+                    }
+                  }
+                ]
+              },
+              {
+                "path": "0.1.2",
+                "kind": "text",
+                "name": "source-rail",
+                "requestedSize": {
+                  "width": {
+                    "mode": "fill",
+                    "value": 1
+                  },
+                  "height": {
+                    "mode": "hug"
+                  }
+                },
+                "intrinsicSize": {
+                  "width": 0,
+                  "height": 15.6
+                },
+                "frame": {
+                  "left": 90,
+                  "top": 994.4,
+                  "width": 1740,
+                  "height": 15.6
+                },
+                "snappedFrame": {
+                  "left": 90,
+                  "top": 994,
+                  "width": 1740,
+                  "height": 16
+                },
+                "children": [],
+                "text": "Source: GLANCE.md architecture, embedded engine, and tool-authority notes.",
+                "transform": "none",
+                "element": {
+                  "aid": "sh/fa9w3m94",
+                  "id": "13",
+                  "kind": "shape"
+                }
+              }
+            ],
+            "padding": {
+              "top": 70,
+              "right": 90,
+              "bottom": 70,
+              "left": 90
+            },
+            "gap": 30,
+            "effectiveGap": 30,
+            "justifyOffset": 0,
+            "align": "start",
+            "justify": "start",
+            "contentFrame": {
+              "left": 90,
+              "top": 70,
+              "width": 1740,
+              "height": 940
+            },
+            "items": [
+              {
+                "path": "0.1.0",
+                "frame": {
+                  "left": 90,
+                  "top": 70,
+                  "width": 1740,
+                  "height": 239.2
+                }
+              },
+              {
+                "path": "0.1.1",
+                "frame": {
+                  "left": 90,
+                  "top": 339.2,
+                  "width": 1740,
+                  "height": 625.2
+                }
+              },
+              {
+                "path": "0.1.2",
+                "frame": {
+                  "left": 90,
+                  "top": 994.4,
+                  "width": 1740,
+                  "height": 15.6
+                }
+              }
+            ]
+          }
+        ],
+        "padding": {
+          "top": 0,
+          "right": 0,
+          "bottom": 0,
+          "left": 0
+        },
+        "alignItems": "stretch",
+        "justifyItems": "stretch",
+        "contentFrame": {
+          "left": 0,
+          "top": 0,
+          "width": 1920,
+          "height": 1080
+        },
+        "items": [
+          {
+            "path": "0.0",
+            "frame": {
+              "left": 0,
+              "top": 0,
+              "width": 1920,
+              "height": 1080
+            }
+          },
+          {
+            "path": "0.1",
+            "frame": {
+              "left": 0,
+              "top": 0,
+              "width": 1920,
+              "height": 1080
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

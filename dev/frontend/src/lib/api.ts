@@ -1,7 +1,6 @@
 import { API_PROTOCOL_VERSION, type ApiErrorEnvelope, type ApiPath } from "./generated/contracts";
 import {
   normalizeActionLogRecord,
-  normalizeResponseInteractionCanvas,
   normalizeResponseInteractionResult,
   normalizeWorkItemRecord,
 } from "./api/runtimeRecords";
@@ -195,8 +194,205 @@ export interface WorkspaceStateSnapshot {
   settings_snapshot: Record<string, unknown>;
 }
 
+export type NonstopRunStatus =
+  | "active"
+  | "paused"
+  | "blocked"
+  | "recovering"
+  | "stopped"
+  | "completed"
+  | "failed"
+  | "budget_exhausted";
+
+export interface NonstopBudget {
+  max_iterations?: number | null;
+  max_tokens?: number | null;
+  max_cost_usd?: number | null;
+  max_wall_clock_seconds?: number | null;
+  max_consecutive_failures?: number;
+  max_no_progress_iterations?: number;
+  iterations_used?: number;
+  tokens_used?: number;
+  cost_used_usd?: number;
+  wall_clock_seconds_used?: number;
+  consecutive_failures?: number;
+  no_progress_iterations?: number;
+  [key: string]: unknown;
+}
+
+export interface NonstopActionTruthEntry {
+  state: string;
+  description?: string;
+  label?: string;
+  detail?: string;
+  tool_id?: string | null;
+  file_ref?: string | null;
+  metadata?: Record<string, unknown>;
+}
+
+export interface NonstopActionTruthRecord {
+  schema?: "action_truth_v1" | string;
+  turn_id?: string;
+  session_id?: string;
+  project_id?: string;
+  timestamp?: string;
+  summary?: string;
+  detail?: string | null;
+  states?: NonstopActionTruthEntry[];
+  [key: string]: unknown;
+}
+
+export interface NonstopCheckpoint {
+  checkpoint_id: string;
+  run_id?: string;
+  iteration?: number;
+  timestamp?: string;
+  summary?: string;
+  action_truth?: NonstopActionTruthRecord | null;
+  resources_created?: Array<Record<string, unknown>>;
+  resources_changed?: Array<Record<string, unknown>>;
+  verification?: Array<Record<string, unknown>>;
+  next_intent?: Record<string, unknown> | null;
+  stop_reason?: string | null;
+  [key: string]: unknown;
+}
+
+export interface NonstopNextIntent {
+  intent_id?: string;
+  kind?: string;
+  summary?: string;
+  rationale?: string;
+  requires_approval?: boolean;
+  required_capabilities?: string[];
+  expected_resources?: Array<Record<string, unknown>>;
+  expected_verification?: string | null;
+  created_at?: string;
+  [key: string]: unknown;
+}
+
+export interface NonstopFailureState {
+  failure_id?: string;
+  kind?: string;
+  message?: string;
+  recoverable?: boolean;
+  retry_count?: number;
+  last_retry_at?: string | null;
+  recovery_intent?: NonstopNextIntent | null;
+  [key: string]: unknown;
+}
+
+export interface NonstopRunState {
+  schema?: "nonstop_run_state_v1" | string;
+  run_id: string;
+  project_id: string;
+  session_id: string;
+  user_id?: string;
+  status: NonstopRunStatus | string;
+  objective: string;
+  current_state?: Record<string, unknown>;
+  iteration: number;
+  budget?: NonstopBudget;
+  paused?: boolean;
+  pause_requested?: boolean;
+  stopped?: boolean;
+  stop_reason?: string | null;
+  last_action_truth?: NonstopActionTruthRecord | null;
+  next_intent?: NonstopNextIntent | null;
+  continuation_state?: Record<string, unknown>;
+  selected_model_token?: string;
+  agent_structure?: string;
+  capability_selection?: string[];
+  continuation_mode?: "nonstop" | string;
+  control_policy?: string;
+  memory_scope?: string;
+  access_scope?: string;
+  checkpoints?: NonstopCheckpoint[];
+  failure_state?: NonstopFailureState | null;
+  created_by_turn_id?: string | null;
+  active_turn_id?: string | null;
+  started_at?: string;
+  updated_at?: string;
+  paused_at?: string | null;
+  stopped_at?: string | null;
+  completed_at?: string | null;
+  [key: string]: unknown;
+}
+
+export interface NonstopRunControl {
+  action_id: string;
+  action_type: string;
+  label: string;
+  method?: "POST" | string;
+  href?: string;
+  metadata?: Record<string, unknown>;
+  [key: string]: unknown;
+}
+
+export interface NonstopRunResponse {
+  run: NonstopRunState;
+  controls: NonstopRunControl[];
+  iteration_result?: Record<string, unknown>;
+  iterations?: Array<Record<string, unknown>>;
+}
+
+export interface NonstopRunListResponse {
+  count: number;
+  runs: NonstopRunState[];
+}
+
+export interface NonstopRunCreatePayload {
+  project_id: string;
+  session_id: string;
+  objective: string;
+  selected_model_token?: string | null;
+  agent_structure?: string;
+  capability_selection?: string[];
+  control_policy?: string;
+  memory_scope?: string;
+  access_scope?: string;
+  budget?: Record<string, unknown>;
+  continuation_state?: Record<string, unknown>;
+  created_by_turn_id?: string | null;
+  latest_user_request?: string | null;
+  known_context?: string[];
+  active_files?: string[];
+  active_tools?: string[];
+  active_programs?: string[];
+  run_immediately?: boolean;
+  max_auto_iterations?: number;
+}
+
+export interface NonstopControlOptions {
+  clientActionId?: string;
+  maxIterations?: number;
+  reason?: string;
+  signal?: AbortSignal;
+}
+
+export interface SuperMultiAgentControlOptions {
+  reason?: string;
+  signal?: AbortSignal;
+}
+
+export interface SuperMultiAgentRunResponse {
+  run: Record<string, unknown>;
+  conflict?: Record<string, unknown>;
+  override?: Record<string, unknown>;
+  retry_candidate?: Record<string, unknown>;
+  safe_to_replay?: boolean;
+}
+
 export type ToolType = "system" | "file";
 export type ToolInteractionType = "choose" | "toggle" | "configure";
+export type ToolAuthorityClass =
+  | "locked_base"
+  | "kernel_primitive"
+  | "forge_domain"
+  | "gated_risky"
+  | "project_package"
+  | "compatibility_hidden"
+  | "deprecated_remove";
+export type ToolVisibility = "visible" | "hidden" | "gated" | "scoped";
 
 export interface ToolInputSchema {
   type: string;
@@ -234,6 +430,24 @@ export interface ToolRecord {
   project_id?: string | null;
   package_id?: string | null;
   scope_class?: string;
+  authority_class?: ToolAuthorityClass | string;
+  ui_visibility?: ToolVisibility | string;
+  prompt_visibility?: ToolVisibility | string;
+  risk_level?: string;
+  replacement_target?: string | null;
+  deprecation_target?: string | null;
+  source_owner?: string;
+  is_dynamic?: boolean;
+  source?: string;
+  metadata?: Record<string, unknown>;
+  blueprint?: Record<string, unknown>;
+  planning_status?: string;
+  install_status?: string;
+  test_status?: string;
+  secret_requirements?: unknown[];
+  secret_refs?: Record<string, string>;
+  network_access?: boolean;
+  network_allowlist?: string[];
   choice?: ToolChoiceControl;
 }
 
@@ -250,6 +464,40 @@ export interface ToolUpdateResponse {
   tool: ToolRecord;
 }
 
+export interface ToolCreatePayload {
+  name: string;
+  description: string;
+  interaction_type?: ToolInteractionType;
+  category?: string;
+  tool_type?: string;
+  parameters?: Record<string, unknown>;
+  defaults?: Record<string, unknown>;
+  output_message?: string;
+  handler_code?: string;
+  blueprint?: Record<string, unknown>;
+  planning_status?: string;
+  install_status?: string;
+  test_status?: string;
+  secret_requirements?: unknown[];
+  secret_values?: Record<string, unknown>;
+  network_access?: boolean;
+  network_allowlist?: string[];
+  metadata?: Record<string, unknown>;
+  output_schema?: Record<string, unknown> | null;
+  compute?: Record<string, unknown> | null;
+  enabled?: boolean;
+  source?: string;
+}
+
+export interface ToolTestResponse {
+  tool_id: string;
+  passed: boolean;
+  status: string;
+  result?: unknown;
+  error?: string;
+  tool?: ToolRecord;
+}
+
 const VISION_TOOL_TERM_PATTERN = /\bvisions?\b/i;
 
 function normalizeToolText(value: unknown): string {
@@ -262,6 +510,12 @@ function hasVisionToolTerm(value: unknown): boolean {
 
 function isVisibleUserTool(tool: Partial<ToolRecord> | null | undefined): boolean {
   if (!tool) return false;
+  const authorityClass = String(tool.authority_class ?? "").trim().toLowerCase();
+  const uiVisibility = String(tool.ui_visibility ?? "").trim().toLowerCase();
+  if (authorityClass || uiVisibility) {
+    if (uiVisibility === "hidden") return false;
+    return !["kernel_primitive", "compatibility_hidden", "deprecated_remove"].includes(authorityClass);
+  }
   return ![
     tool.id,
     tool.name,
@@ -439,6 +693,114 @@ export interface ScopedMemoryRecord {
   updated_at: string;
 }
 
+export interface SavedContextNoteRecord {
+  id: string;
+  schema_version?: string;
+  user_id: string;
+  project_id: string;
+  session_id: string;
+  assistant_message_id: string;
+  scope?: string;
+  content: string;
+  order_index: number;
+  status: string;
+  source?: Record<string, unknown> | null;
+  privacy?: Record<string, unknown> | null;
+  created_at: string;
+  updated_at: string;
+  deleted_at?: string | null;
+}
+
+export interface DurableMemoryRecord {
+  id: string;
+  schema_version?: string;
+  user_id: string;
+  project_id?: string | null;
+  scope: "project" | "all_projects" | string;
+  kind: string;
+  content: string;
+  normalized_subject?: string | null;
+  tags: string[];
+  confidence: number;
+  importance: number;
+  status: string;
+  pinned?: boolean;
+  deprioritized?: boolean;
+  injection_disabled?: boolean;
+  privacy?: Record<string, unknown> | null;
+  source?: Record<string, unknown> | null;
+  source_refs?: Array<Record<string, unknown>>;
+  metadata?: Record<string, unknown>;
+  valid_from?: string | null;
+  valid_until?: string | null;
+  created_at: string;
+  updated_at: string;
+  deleted_at?: string | null;
+  last_used_at?: string | null;
+  use_count?: number;
+  version?: number;
+  supersedes_memory_id?: string | null;
+  superseded_by_memory_id?: string | null;
+}
+
+export interface MemorySummaryRecord {
+  id: string;
+  schema_version?: string;
+  user_id: string;
+  project_id: string;
+  session_id?: string | null;
+  scope: string;
+  summary_kind: string;
+  covered_turn_ids?: string[];
+  covered_message_ids?: string[];
+  covered_note_ids?: string[];
+  content: Record<string, unknown>;
+  token_count_estimate?: number;
+  source?: Record<string, unknown> | null;
+  privacy?: Record<string, unknown> | null;
+  status: string;
+  created_at: string;
+  updated_at: string;
+  deleted_at?: string | null;
+  version?: number;
+  supersedes_summary_id?: string | null;
+  superseded_by_summary_id?: string | null;
+}
+
+export interface MemoryTombstoneRecord {
+  id: string;
+  schema_version?: string;
+  user_id: string;
+  project_id?: string | null;
+  memory_id?: string | null;
+  note_id?: string | null;
+  summary_id?: string | null;
+  source_refs?: Array<Record<string, unknown>>;
+  content_hash?: string | null;
+  reason: string;
+  created_at: string;
+  retention_until?: string | null;
+}
+
+export interface MemoryAssemblyTraceRecord {
+  id: string;
+  schema_version?: string;
+  user_id: string;
+  project_id: string;
+  session_id: string;
+  turn_id: string;
+  selected_memory_scope: string;
+  included_recent_message_ids?: string[];
+  included_summary_ids?: string[];
+  included_note_ids?: string[];
+  included_durable_memory_ids?: string[];
+  excluded_candidates?: Array<Record<string, unknown>>;
+  conflicts?: Array<Record<string, unknown>>;
+  token_budget?: Record<string, unknown>;
+  prompt_block_order?: string[];
+  created_at: string;
+}
+
 export interface ProjectListResponse {
   projects: ProjectRecord[];
 }
@@ -494,6 +856,40 @@ export interface RuntimeFilesListResponse {
   files: RuntimeFileRecord[];
 }
 
+export type RuntimeFilePreviewKind = "text" | "code" | "pdf" | "image" | "binary" | "unknown";
+
+export interface RuntimeResourceError {
+  code: string;
+  message: string;
+  recoverable: boolean;
+  details?: Record<string, unknown>;
+}
+
+export interface RuntimeFileContentResponse {
+  schema: "runtime_file_content_v1";
+  file: RuntimeFileRecord;
+  content: string | null;
+  encoding: "utf-8" | "base64" | "none";
+  editable: boolean;
+  truncated: boolean;
+  size_bytes: number;
+  line_count?: number | null;
+  error?: RuntimeResourceError | null;
+}
+
+export interface RuntimeFilePreviewResponse {
+  schema: "runtime_file_preview_v1";
+  file: RuntimeFileRecord;
+  preview_kind: RuntimeFilePreviewKind;
+  media_type: string;
+  editable: boolean;
+  text_excerpt?: string | null;
+  image_url?: string | null;
+  pdf_page_count?: number | null;
+  size_bytes: number;
+  warnings: string[];
+}
+
 export type RuntimeFileTransferMode = "copy" | "move";
 
 export interface RuntimeFileTransferResponse {
@@ -504,13 +900,69 @@ export interface RuntimeFileTransferResponse {
   target_project_id?: string | null;
 }
 
-const API_BASE_URL = (process.env.NEXT_PUBLIC_API_BASE_URL ?? process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000").replace(
+export type RunnableFileExtension = ".py" | ".js" | ".mjs" | ".cjs" | ".sh" | ".bat" | ".cmd" | ".html" | ".htm";
+export type RunnableFileRunner = "python" | "node" | "shell" | "cmd" | "html";
+
+export interface RuntimeRunnableFileRecord {
+  schema: "runtime_runnable_file_v1";
+  runnable_file_id: string;
+  file_id: string;
+  project_id: string;
+  title: string;
+  location: string;
+  extension: RunnableFileExtension;
+  runner: RunnableFileRunner;
+  media_type: string;
+  size_bytes: number;
+  updated_at: string;
+  source_editable: boolean;
+  run_requires_confirmation: boolean;
+}
+
+export interface RuntimeRunnableFilesListResponse {
+  schema: "runtime_runnable_files_v1";
+  project_id: string;
+  count: number;
+  runnable_files: RuntimeRunnableFileRecord[];
+}
+
+export interface RuntimeRunnableFileRunRequest {
+  project_id: string;
+  args?: string[];
+  stdin?: string;
+  timeout_seconds?: number;
+  working_directory?: string | null;
+}
+
+export interface RuntimeRunnableFileRunResponse {
+  schema: "runtime_runnable_file_run_v1";
+  project_id: string;
+  runnable_file_id: string;
+  file_id: string;
+  status: "completed" | "failed" | "blocked" | "running";
+  exit_code?: number | null;
+  stdout?: string;
+  stderr?: string;
+  started_at?: string;
+  completed_at?: string | null;
+  action_log_id?: string | null;
+  irb?: Record<string, unknown> | null;
+  error?: RuntimeResourceError | null;
+}
+
+const DEFAULT_LOCAL_API_BASE_URL = "http://127.0.0.1:8000";
+const E2E_APP_PORT = "3100";
+const E2E_MOCK_API_PORT = "4100";
+
+const RAW_API_BASE_URL = (process.env.NEXT_PUBLIC_API_BASE_URL ?? process.env.NEXT_PUBLIC_API_URL ?? DEFAULT_LOCAL_API_BASE_URL).replace(
   /\/$/,
   "",
 );
+const API_BASE_URL = normalizeLoopbackBaseUrlForBrowser(RAW_API_BASE_URL);
 const REQUEST_RETRY_LIMIT = 3;
 const REQUEST_RETRY_BASE_DELAY_MS = 250;
 const REQUEST_RETRY_MAX_DELAY_MS = 4000;
+const SETTINGS_REQUEST_TIMEOUT_MS = 8000;
 const AUTH_REFRESH_WINDOW_MS = 5 * 60 * 1000;
 const DEFAULT_ACCESS_TOKEN_TTL_MS = 60 * 60 * 1000;
 const DEV_BYPASS_STORAGE_KEY = "julia_dev_bypass";
@@ -526,6 +978,36 @@ let settingsRequestInFlight: Promise<SettingsPayload> | null = null;
 let loginRedirectTriggered = false;
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
 let refreshBootstrapAttempted = false;
+
+function normalizeLoopbackBaseUrlForBrowser(value: string): string {
+  const trimmed = value.trim().replace(/\/$/, "");
+  if (!trimmed || !isBrowserRuntime() || !isLocalDevHost()) {
+    return trimmed;
+  }
+  try {
+    const url = new URL(trimmed);
+    const host = url.hostname.trim().toLowerCase();
+    if (isE2eMockApiUrl(url) && !isE2eAppHost()) {
+      return url.protocol === "ws:" ? "ws://127.0.0.1:8000" : DEFAULT_LOCAL_API_BASE_URL;
+    }
+    if ((url.protocol === "http:" || url.protocol === "ws:") && (host === "localhost" || host === "::1" || host === "[::1]")) {
+      url.hostname = "127.0.0.1";
+      return url.toString().replace(/\/$/, "");
+    }
+  } catch {
+    return trimmed;
+  }
+  return trimmed;
+}
+
+function isE2eMockApiUrl(url: URL): boolean {
+  const host = url.hostname.trim().toLowerCase();
+  return (
+    (url.protocol === "http:" || url.protocol === "ws:") &&
+    (host === "localhost" || host === "127.0.0.1" || host === "::1" || host === "[::1]") &&
+    url.port === E2E_MOCK_API_PORT
+  );
+}
 
 function resolveServerAuthToken(): string | null {
   if (typeof window !== "undefined") {
@@ -563,6 +1045,19 @@ function createAbortError(): Error {
   const error = new Error("The operation was aborted.");
   error.name = "AbortError";
   return error;
+}
+
+function isAbortError(cause: unknown): boolean {
+  return (
+    typeof cause === "object" &&
+    cause !== null &&
+    "name" in cause &&
+    String((cause as { name?: unknown }).name) === "AbortError"
+  );
+}
+
+function createSettingsTimeoutError(): Error {
+  return new Error("Settings took too long to load. Forge is using safe defaults here; reopen this panel to retry.");
 }
 
 function bindAbortSignal<T>(promise: Promise<T>, signal?: AbortSignal): Promise<T> {
@@ -642,6 +1137,30 @@ function getDevBypassCookiePersona(): DevBypassPersona | null {
   return null;
 }
 
+function isLocalDevHost(): boolean {
+  if (!isBrowserRuntime()) {
+    return false;
+  }
+  const host = String(window.location.hostname || "").trim().toLowerCase();
+  return host === "localhost" || host === "127.0.0.1";
+}
+
+function isE2eAppHost(): boolean {
+  if (!isBrowserRuntime() || !isLocalDevHost()) {
+    return false;
+  }
+  return String(window.location.port || "").trim() === E2E_APP_PORT;
+}
+
+function persistDevBypassPersona(persona: DevBypassPersona): void {
+  try {
+    window.localStorage.setItem(DEV_BYPASS_STORAGE_KEY, persona);
+  } catch {
+    // Ignore storage write failures; cookie fallback still supports middleware bypass.
+  }
+  document.cookie = `${DEV_BYPASS_COOKIE_NAME}=${persona}; Path=/; Max-Age=2592000; SameSite=Lax`;
+}
+
 function getDevBypassPersonaRuntime(): DevBypassPersona | null {
   if (!isDevModeEnabled()) {
     return null;
@@ -657,7 +1176,15 @@ function getDevBypassPersonaRuntime(): DevBypassPersona | null {
   } catch {
     // Ignore storage read failures and fall back to cookie state.
   }
-  return getDevBypassCookiePersona();
+  const cookiePersona = getDevBypassCookiePersona();
+  if (cookiePersona) {
+    return cookiePersona;
+  }
+  if (isLocalDevHost() && !isPublicOrAuthPathname(window.location.pathname)) {
+    persistDevBypassPersona("developer");
+    return "developer";
+  }
+  return null;
 }
 
 function isDevBypassEnabledRuntime(): boolean {
@@ -705,12 +1232,7 @@ export function enableDevBypassMode(persona: DevBypassPersona = "developer"): vo
     return;
   }
   const resolvedPersona = normalizeDevBypassPersona(persona) ?? "developer";
-  try {
-    window.localStorage.setItem(DEV_BYPASS_STORAGE_KEY, resolvedPersona);
-  } catch {
-    // Ignore storage write failures; cookie fallback still supports middleware bypass.
-  }
-  document.cookie = `${DEV_BYPASS_COOKIE_NAME}=${resolvedPersona}; Path=/; Max-Age=2592000; SameSite=Lax`;
+  persistDevBypassPersona(resolvedPersona);
   clearAuthSessionState();
   loginRedirectTriggered = false;
 }
@@ -845,13 +1367,11 @@ async function ensureFreshAuthSession(path: string): Promise<void> {
   }
 }
 
-export async function request<T>(path: ApiPath | string, init: RequestInit = {}): Promise<T> {
-  const pathToken = String(path);
-  await ensureFreshAuthSession(pathToken);
-  const headers = new Headers(init.headers);
-  if (init.body && !headers.has("Content-Type")) {
-    headers.set("Content-Type", "application/json");
-  }
+export function getApiBaseUrl(): string {
+  return API_BASE_URL;
+}
+
+function applyApiAuthHeaders(headers: Headers): DevBypassPersona | null {
   if (!headers.has("Authorization")) {
     const token = resolveServerAuthToken();
     if (token) {
@@ -862,6 +1382,33 @@ export async function request<T>(path: ApiPath | string, init: RequestInit = {})
   if (devBypassPersona && !headers.has(DEV_BYPASS_HEADER_NAME) && !headers.has("Authorization")) {
     headers.set(DEV_BYPASS_HEADER_NAME, devBypassPersona);
   }
+  return devBypassPersona;
+}
+
+export async function fetchApi(input: RequestInfo | URL, init: RequestInit = {}): Promise<Response> {
+  const requestInput = input instanceof Request ? input : new Request(input, init);
+  const requestUrl = new URL(requestInput.url, API_BASE_URL);
+  await ensureFreshAuthSession(requestUrl.pathname);
+
+  const headers = new Headers(requestInput.headers);
+  applyApiAuthHeaders(headers);
+
+  return fetchWithAbort(requestInput, {
+    headers,
+    cache: "no-store",
+    credentials: "include",
+    signal: init.signal ?? requestInput.signal,
+  });
+}
+
+export async function request<T>(path: ApiPath | string, init: RequestInit = {}): Promise<T> {
+  const pathToken = String(path);
+  await ensureFreshAuthSession(pathToken);
+  const headers = new Headers(init.headers);
+  if (init.body && !headers.has("Content-Type")) {
+    headers.set("Content-Type", "application/json");
+  }
+  const devBypassPersona = applyApiAuthHeaders(headers);
 
   let unauthorizedRetried = false;
 
@@ -875,6 +1422,9 @@ export async function request<T>(path: ApiPath | string, init: RequestInit = {})
         credentials: "include",
       });
     } catch (cause) {
+      if (isAbortError(cause)) {
+        throw cause;
+      }
       if (attempt < REQUEST_RETRY_LIMIT) {
         await waitFor(nextRetryDelayMs(attempt + 1));
         continue;
@@ -882,7 +1432,7 @@ export async function request<T>(path: ApiPath | string, init: RequestInit = {})
       throw cause;
     }
 
-    if (response.status === 401 && !isAuthPath(pathToken) && !unauthorizedRetried) {
+    if (response.status === 401 && !isAuthPath(pathToken) && !unauthorizedRetried && !devBypassPersona) {
       unauthorizedRetried = true;
       try {
         await refreshAuthSession();
@@ -920,13 +1470,193 @@ export async function request<T>(path: ApiPath | string, init: RequestInit = {})
   throw new Error("Request retry attempts exhausted.");
 }
 
+function nonstopControlBody(options: NonstopControlOptions = {}): Record<string, unknown> {
+  const body: Record<string, unknown> = {
+    client_action_id:
+      options.clientActionId ?? `web-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+  };
+  if (typeof options.maxIterations === "number") {
+    body.max_iterations = options.maxIterations;
+  }
+  if (options.reason) {
+    body.reason = options.reason;
+  }
+  return body;
+}
+
+export function listNonstopRuns(params: {
+  projectId?: string | null;
+  sessionId?: string | null;
+  status?: string | null;
+  limit?: number;
+  signal?: AbortSignal;
+} = {}): Promise<NonstopRunListResponse> {
+  const search = new URLSearchParams();
+  if (params.projectId) search.set("project_id", params.projectId);
+  if (params.sessionId) search.set("session_id", params.sessionId);
+  if (params.status) search.set("status", params.status);
+  if (params.limit) search.set("limit", String(params.limit));
+  const suffix = search.toString();
+  return request<NonstopRunListResponse>(`/api/nonstop/runs${suffix ? `?${suffix}` : ""}`, {
+    signal: params.signal,
+  });
+}
+
+export function getNonstopRun(runId: string, signal?: AbortSignal): Promise<NonstopRunResponse> {
+  return request<NonstopRunResponse>(`/api/nonstop/runs/${encodeURIComponent(runId)}`, { signal });
+}
+
+export function startNonstopRun(payload: NonstopRunCreatePayload): Promise<NonstopRunResponse> {
+  return request<NonstopRunResponse>("/api/nonstop/runs", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function runNonstopIteration(
+  runId: string,
+  options: NonstopControlOptions = {},
+): Promise<NonstopRunResponse> {
+  return request<NonstopRunResponse>(`/api/nonstop/runs/${encodeURIComponent(runId)}/iterations`, {
+    method: "POST",
+    body: JSON.stringify(nonstopControlBody(options)),
+    signal: options.signal,
+  });
+}
+
+export function pauseNonstopRun(
+  runId: string,
+  options: NonstopControlOptions = {},
+): Promise<NonstopRunResponse> {
+  return request<NonstopRunResponse>(`/api/nonstop/runs/${encodeURIComponent(runId)}/pause`, {
+    method: "POST",
+    body: JSON.stringify(nonstopControlBody(options)),
+    signal: options.signal,
+  });
+}
+
+export function resumeNonstopRun(
+  runId: string,
+  options: NonstopControlOptions = {},
+): Promise<NonstopRunResponse> {
+  return request<NonstopRunResponse>(`/api/nonstop/runs/${encodeURIComponent(runId)}/resume`, {
+    method: "POST",
+    body: JSON.stringify(nonstopControlBody(options)),
+    signal: options.signal,
+  });
+}
+
+export function stopNonstopRun(
+  runId: string,
+  options: NonstopControlOptions = {},
+): Promise<NonstopRunResponse> {
+  return request<NonstopRunResponse>(`/api/nonstop/runs/${encodeURIComponent(runId)}/stop`, {
+    method: "POST",
+    body: JSON.stringify(nonstopControlBody(options)),
+    signal: options.signal,
+  });
+}
+
+export function retryNonstopRun(
+  runId: string,
+  options: NonstopControlOptions = {},
+): Promise<NonstopRunResponse> {
+  return request<NonstopRunResponse>(`/api/nonstop/runs/${encodeURIComponent(runId)}/retry`, {
+    method: "POST",
+    body: JSON.stringify(nonstopControlBody(options)),
+    signal: options.signal,
+  });
+}
+
+export function recoverNonstopRun(
+  runId: string,
+  options: NonstopControlOptions = {},
+): Promise<NonstopRunResponse> {
+  return request<NonstopRunResponse>(`/api/nonstop/runs/${encodeURIComponent(runId)}/recover`, {
+    method: "POST",
+    body: JSON.stringify(nonstopControlBody(options)),
+    signal: options.signal,
+  });
+}
+
+function superMultiAgentControlBody(options: SuperMultiAgentControlOptions = {}): Record<string, unknown> {
+  return options.reason ? { reason: options.reason } : {};
+}
+
+export function getSuperMultiAgentRun(
+  runId: string,
+  signal?: AbortSignal,
+): Promise<SuperMultiAgentRunResponse> {
+  return request<SuperMultiAgentRunResponse>(
+    `/api/super-multi-agent/runs/${encodeURIComponent(runId)}`,
+    { signal },
+  );
+}
+
+export function pauseSuperMultiAgentRun(
+  runId: string,
+  options: SuperMultiAgentControlOptions = {},
+): Promise<SuperMultiAgentRunResponse> {
+  return request<SuperMultiAgentRunResponse>(
+    `/api/super-multi-agent/runs/${encodeURIComponent(runId)}/pause`,
+    {
+      method: "POST",
+      body: JSON.stringify(superMultiAgentControlBody(options)),
+      signal: options.signal,
+    },
+  );
+}
+
+export function stopSuperMultiAgentRun(
+  runId: string,
+  options: SuperMultiAgentControlOptions = {},
+): Promise<SuperMultiAgentRunResponse> {
+  return request<SuperMultiAgentRunResponse>(
+    `/api/super-multi-agent/runs/${encodeURIComponent(runId)}/stop`,
+    {
+      method: "POST",
+      body: JSON.stringify(superMultiAgentControlBody(options)),
+      signal: options.signal,
+    },
+  );
+}
+
+export function recoverSuperMultiAgentRun(
+  runId: string,
+  options: SuperMultiAgentControlOptions = {},
+): Promise<SuperMultiAgentRunResponse> {
+  return request<SuperMultiAgentRunResponse>(
+    `/api/super-multi-agent/runs/${encodeURIComponent(runId)}/recover`,
+    {
+      method: "POST",
+      body: JSON.stringify(superMultiAgentControlBody(options)),
+      signal: options.signal,
+    },
+  );
+}
+
+export function retrySuperMultiAgentCommand(
+  runId: string,
+  commandId: string,
+  options: SuperMultiAgentControlOptions = {},
+): Promise<SuperMultiAgentRunResponse> {
+  return request<SuperMultiAgentRunResponse>(
+    `/api/super-multi-agent/runs/${encodeURIComponent(runId)}/commands/${encodeURIComponent(commandId)}/retry`,
+    {
+      method: "POST",
+      body: JSON.stringify(superMultiAgentControlBody(options)),
+      signal: options.signal,
+    },
+  );
+}
+
 function getWebSocketBaseUrl(): URL {
   const explicitWebSocketUrl = (process.env.NEXT_PUBLIC_WS_URL ?? "").trim();
   if (explicitWebSocketUrl) {
     const explicit = /^[a-z][a-z\d+\-.]*:\/\//i.test(explicitWebSocketUrl)
       ? explicitWebSocketUrl
       : `ws://${explicitWebSocketUrl}`;
-    const socketUrl = new URL(explicit);
+    const socketUrl = new URL(normalizeLoopbackBaseUrlForBrowser(explicit));
     if (socketUrl.protocol === "http:") {
       socketUrl.protocol = "ws:";
     } else if (socketUrl.protocol === "https:") {
@@ -960,30 +1690,6 @@ export function runAgentTool(name: string, args: Record<string, unknown> = {}) {
     method: "POST",
     body: JSON.stringify({ name, args }),
   });
-}
-
-export interface InteractionSubmitRequest {
-  canvas_id: string;
-  session_id: string;
-  turn_id: string;
-  action_id: string;
-  action_type: string;
-  state: Record<string, unknown>;
-  work_item_id?: string | null;
-}
-
-export async function submitInteraction(payload: InteractionSubmitRequest) {
-  const canonicalPayload = {
-    session_id: payload.session_id,
-    turn_id: payload.turn_id,
-    work_item_id: payload.work_item_id ?? null,
-    action_id: payload.action_id,
-    state: payload.state,
-  };
-  if (String(payload.action_type || "").trim().toLowerCase() === "continue_with_selection") {
-    return continueResponseInteraction(canonicalPayload);
-  }
-  return applyResponseInteraction(canonicalPayload);
 }
 
 export function resetAgent() {
@@ -1154,7 +1860,19 @@ export function getAgentBudget(signal?: AbortSignal) {
 
 export function getSettings(signal?: AbortSignal) {
   if (!settingsRequestInFlight) {
-    settingsRequestInFlight = request<SettingsPayload>("/api/settings").finally(() => {
+    const controller = new AbortController();
+    let timedOut = false;
+    const timeoutId = setTimeout(() => {
+      timedOut = true;
+      controller.abort();
+    }, SETTINGS_REQUEST_TIMEOUT_MS);
+    settingsRequestInFlight = request<SettingsPayload>("/api/settings", { signal: controller.signal }).catch((cause) => {
+      if (timedOut && isAbortError(cause)) {
+        throw createSettingsTimeoutError();
+      }
+      throw cause;
+    }).finally(() => {
+      clearTimeout(timeoutId);
       settingsRequestInFlight = null;
     });
   }
@@ -1245,6 +1963,42 @@ export function createRuntimeFile(payload: {
   }).then(normalizeRuntimeFileRecord);
 }
 
+export function getRuntimeFileContent(
+  fileId: string,
+  options?: { projectId?: string | null; signal?: AbortSignal },
+) {
+  const query = new URLSearchParams();
+  if (options?.projectId) query.set("project_id", options.projectId);
+  const suffix = query.toString() ? `?${query.toString()}` : "";
+  return request<RuntimeFileContentResponse>(
+    `/api/runtime/files/${encodeURIComponent(fileId)}/content${suffix}`,
+    { signal: options?.signal },
+  ).then(normalizeRuntimeFileContentResponse);
+}
+
+export function updateRuntimeFileContent(
+  fileId: string,
+  payload: { project_id?: string | null; content: string },
+) {
+  return request<RuntimeFileContentResponse>(`/api/runtime/files/${encodeURIComponent(fileId)}/content`, {
+    method: "PUT",
+    body: JSON.stringify(payload),
+  }).then(normalizeRuntimeFileContentResponse);
+}
+
+export function getRuntimeFilePreview(
+  fileId: string,
+  options?: { projectId?: string | null; signal?: AbortSignal },
+) {
+  const query = new URLSearchParams();
+  if (options?.projectId) query.set("project_id", options.projectId);
+  const suffix = query.toString() ? `?${query.toString()}` : "";
+  return request<RuntimeFilePreviewResponse>(
+    `/api/runtime/files/${encodeURIComponent(fileId)}/preview${suffix}`,
+    { signal: options?.signal },
+  ).then(normalizeRuntimeFilePreviewResponse);
+}
+
 export function updateRuntimeFile(
   fileId: string,
   payload: {
@@ -1300,12 +2054,36 @@ export function transferRuntimeFile(
   }));
 }
 
+export function listRuntimeRunnableFiles(
+  options?: { projectId?: string | null; signal?: AbortSignal },
+) {
+  const query = new URLSearchParams();
+  if (options?.projectId) query.set("project_id", options.projectId);
+  const suffix = query.toString() ? `?${query.toString()}` : "";
+  return request<RuntimeRunnableFilesListResponse>(`/api/runtime/runnable-files${suffix}`, {
+    signal: options?.signal,
+  }).then(normalizeRuntimeRunnableFilesListResponse);
+}
+
+export function runRuntimeRunnableFile(
+  runnableFileId: string,
+  payload: RuntimeRunnableFileRunRequest,
+) {
+  return request<RuntimeRunnableFileRunResponse>(
+    `/api/runtime/runnable-files/${encodeURIComponent(runnableFileId)}/run`,
+    {
+      method: "POST",
+      body: JSON.stringify(payload),
+    },
+  ).then(normalizeRuntimeRunnableFileRunResponse);
+}
+
 function isAbortSignal(value: unknown): value is AbortSignal {
   return typeof AbortSignal !== "undefined" && value instanceof AbortSignal;
 }
 
 export function listTools(
-  options?: { projectId?: string | null } | AbortSignal,
+  options?: { projectId?: string | null; includeHidden?: boolean } | AbortSignal,
   signal?: AbortSignal,
 ) {
   const resolvedOptions = isAbortSignal(options) ? undefined : options;
@@ -1320,7 +2098,7 @@ export function listTools(
   return request<ToolsListResponse>(`/api/tools${suffix}`, { signal: resolvedSignal }).then((payload) => ({
     tools: Array.isArray(payload?.tools)
       ? payload.tools
-          .filter((tool) => isVisibleUserTool(tool))
+          .filter((tool) => resolvedOptions?.includeHidden || isVisibleUserTool(tool))
           .map((tool) =>
             normalizeUserToolRecord({
               ...tool,
@@ -1352,6 +2130,59 @@ export function updateTool(
       tool_type: normalizeToolType(response?.tool?.tool_type),
     }),
   }));
+}
+
+export function createTool(
+  payload: ToolCreatePayload,
+  options?: { projectId?: string | null },
+) {
+  const normalizeToolType = (value: unknown): string => {
+    const raw = String(value ?? "").trim().toLowerCase();
+    return raw === "legacy-image" ? "file" : raw || "system";
+  };
+  const query = new URLSearchParams();
+  if (options?.projectId) query.set("project_id", options.projectId);
+  const suffix = query.toString() ? `?${query.toString()}` : "";
+  return request<{ registered?: boolean; tool: ToolRecord }>(`/api/tools${suffix}`, {
+    method: "POST",
+    body: JSON.stringify(payload),
+  }).then((response) => ({
+    registered: response.registered !== false,
+    tool: normalizeUserToolRecord({
+      ...response.tool,
+      tool_type: normalizeToolType(response?.tool?.tool_type),
+    }),
+  }));
+}
+
+export function testTool(
+  toolId: string,
+  payload: { arguments?: Record<string, unknown> } = {},
+  options?: { projectId?: string | null },
+) {
+  const query = new URLSearchParams();
+  if (options?.projectId) query.set("project_id", options.projectId);
+  const suffix = query.toString() ? `?${query.toString()}` : "";
+  return request<ToolTestResponse>(`/api/tools/${encodeURIComponent(toolId)}/test${suffix}`, {
+    method: "POST",
+    body: JSON.stringify(payload),
+  }).then((response) => ({
+    ...response,
+    tool: response.tool ? normalizeUserToolRecord(response.tool) : response.tool,
+  }));
+}
+
+export function deleteTool(
+  toolId: string,
+  options?: { projectId?: string | null },
+) {
+  const query = new URLSearchParams();
+  if (options?.projectId) query.set("project_id", options.projectId);
+  const suffix = query.toString() ? `?${query.toString()}` : "";
+  return request<{ tool_id?: string; tool_name?: string; deleted: boolean }>(
+    `/api/tools/${encodeURIComponent(toolId)}${suffix}`,
+    { method: "DELETE" },
+  );
 }
 
 export function listPlugins(signal?: AbortSignal) {
@@ -1607,6 +2438,133 @@ function normalizeRuntimeFileRecord(value: unknown): RuntimeFileRecord {
   };
 }
 
+function normalizeRuntimeResourceError(value: unknown): RuntimeResourceError | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    return null;
+  }
+  const record = value as Record<string, unknown>;
+  return {
+    code: asString(record.code),
+    message: asString(record.message),
+    recoverable: Boolean(record.recoverable),
+    details: Object.keys(asRecord(record.details)).length ? asRecord(record.details) : undefined,
+  };
+}
+
+function asRuntimeFilePreviewKind(value: unknown): RuntimeFilePreviewKind {
+  const token = asString(value);
+  return token === "text" ||
+    token === "code" ||
+    token === "pdf" ||
+    token === "image" ||
+    token === "binary" ||
+    token === "unknown"
+    ? token
+    : "unknown";
+}
+
+function normalizeRuntimeFileContentResponse(value: unknown): RuntimeFileContentResponse {
+  const record = asRecord(value);
+  const encoding = asString(record.encoding);
+  return {
+    schema: "runtime_file_content_v1",
+    file: normalizeRuntimeFileRecord(record.file),
+    content: typeof record.content === "string" ? record.content : null,
+    encoding: encoding === "utf-8" || encoding === "base64" || encoding === "none" ? encoding : "none",
+    editable: Boolean(record.editable),
+    truncated: Boolean(record.truncated),
+    size_bytes: typeof record.size_bytes === "number" && Number.isFinite(record.size_bytes) ? record.size_bytes : 0,
+    line_count: typeof record.line_count === "number" && Number.isFinite(record.line_count) ? record.line_count : null,
+    error: normalizeRuntimeResourceError(record.error),
+  };
+}
+
+function normalizeRuntimeFilePreviewResponse(value: unknown): RuntimeFilePreviewResponse {
+  const record = asRecord(value);
+  return {
+    schema: "runtime_file_preview_v1",
+    file: normalizeRuntimeFileRecord(record.file),
+    preview_kind: asRuntimeFilePreviewKind(record.preview_kind),
+    media_type: asString(record.media_type),
+    editable: Boolean(record.editable),
+    text_excerpt: typeof record.text_excerpt === "string" ? record.text_excerpt : null,
+    image_url: typeof record.image_url === "string" ? record.image_url : null,
+    pdf_page_count: typeof record.pdf_page_count === "number" && Number.isFinite(record.pdf_page_count) ? record.pdf_page_count : null,
+    size_bytes: typeof record.size_bytes === "number" && Number.isFinite(record.size_bytes) ? record.size_bytes : 0,
+    warnings: asStringArray(record.warnings),
+  };
+}
+
+function asRunnableFileExtension(value: unknown): RunnableFileExtension {
+  const token = asString(value);
+  return token === ".py" ||
+    token === ".js" ||
+    token === ".mjs" ||
+    token === ".cjs" ||
+    token === ".sh" ||
+    token === ".bat" ||
+    token === ".cmd" ||
+    token === ".html" ||
+    token === ".htm"
+    ? token
+    : ".py";
+}
+
+function asRunnableFileRunner(value: unknown): RunnableFileRunner {
+  const token = asString(value);
+  return token === "python" || token === "node" || token === "shell" || token === "cmd" || token === "html" ? token : "python";
+}
+
+function normalizeRuntimeRunnableFileRecord(value: unknown): RuntimeRunnableFileRecord {
+  const record = asRecord(value);
+  return {
+    schema: "runtime_runnable_file_v1",
+    runnable_file_id: asString(record.runnable_file_id),
+    file_id: asString(record.file_id),
+    project_id: asString(record.project_id),
+    title: asString(record.title),
+    location: asString(record.location),
+    extension: asRunnableFileExtension(record.extension),
+    runner: asRunnableFileRunner(record.runner),
+    media_type: asString(record.media_type),
+    size_bytes: typeof record.size_bytes === "number" && Number.isFinite(record.size_bytes) ? record.size_bytes : 0,
+    updated_at: asString(record.updated_at),
+    source_editable: Boolean(record.source_editable),
+    run_requires_confirmation: Boolean(record.run_requires_confirmation),
+  };
+}
+
+function normalizeRuntimeRunnableFilesListResponse(value: unknown): RuntimeRunnableFilesListResponse {
+  const record = asRecord(value);
+  const runnableFiles = Array.isArray(record.runnable_files) ? record.runnable_files : [];
+  return {
+    schema: "runtime_runnable_files_v1",
+    project_id: asString(record.project_id),
+    count: typeof record.count === "number" && Number.isFinite(record.count) ? record.count : runnableFiles.length,
+    runnable_files: runnableFiles.map(normalizeRuntimeRunnableFileRecord),
+  };
+}
+
+function normalizeRuntimeRunnableFileRunResponse(value: unknown): RuntimeRunnableFileRunResponse {
+  const record = asRecord(value);
+  const status = asString(record.status);
+  return {
+    schema: "runtime_runnable_file_run_v1",
+    project_id: asString(record.project_id),
+    runnable_file_id: asString(record.runnable_file_id),
+    file_id: asString(record.file_id),
+    status: status === "completed" || status === "failed" || status === "blocked" || status === "running" ? status : "failed",
+    exit_code: typeof record.exit_code === "number" && Number.isFinite(record.exit_code) ? record.exit_code : null,
+    stdout: asString(record.stdout),
+    stderr: asString(record.stderr),
+    started_at: asString(record.started_at),
+    completed_at: asOptionalString(record.completed_at),
+    action_log_id: asOptionalString(record.action_log_id),
+    irb: record.irb && typeof record.irb === "object" && !Array.isArray(record.irb) ? (record.irb as Record<string, unknown>) : null,
+    error: normalizeRuntimeResourceError(record.error),
+  };
+}
+
 export function listWorkItems(
   options?: { limit?: number; status?: string; kind?: string; projectId?: string | null },
   signal?: AbortSignal,
@@ -1677,64 +2635,66 @@ export function deleteWorkItem(
   });
 }
 
-export function getResponseInteraction(
+export function getCurrentIrb(
   sessionId: string,
-  options?: { turnId?: string | null; workItemId?: string | null; signal?: AbortSignal },
+  options?: { turnId?: string | null; workItemId?: string | null; projectId?: string | null; signal?: AbortSignal },
 ) {
   const params = new URLSearchParams({ session_id: sessionId });
   if (options?.turnId) params.set("turn_id", options.turnId);
   if (options?.workItemId) params.set("work_item_id", options.workItemId);
-  return request<ResponseInteractionResult>(`/api/agent/interactions/current?${params.toString()}`, {
+  if (options?.projectId) params.set("project_id", options.projectId);
+  return request<ResponseInteractionResult>(`/api/agent/irb/current?${params.toString()}`, {
     signal: options?.signal,
   }).then(normalizeResponseInteractionResult);
 }
 
-export function applyResponseInteraction(payload: {
+export interface IrbActionPayload {
+  irb_id?: string | null;
   session_id: string;
   turn_id?: string | null;
   work_item_id?: string | null;
+  project_id?: string | null;
   action_id?: string | null;
+  action_type?: string | null;
   state?: Record<string, unknown>;
   state_patch?: Record<string, unknown>;
-  selection?: Record<string, unknown>;
   values?: Record<string, unknown>;
-  field_id?: string | null;
-  state_key?: string | null;
-  value?: unknown;
-  context?: Record<string, unknown>;
+  selection?: Record<string, unknown>;
+  resource_id?: string | null;
+  approval?: Record<string, unknown>;
+  client_context?: Record<string, unknown>;
   prompt?: string | null;
-}) {
-  return request<ResponseInteractionResult>("/api/agent/interactions/apply", {
+}
+
+export function applyIrbAction(payload: IrbActionPayload) {
+  return request<ResponseInteractionResult>("/api/agent/irb/actions", {
     method: "POST",
     body: JSON.stringify(payload),
   }).then(normalizeResponseInteractionResult);
 }
 
-export function continueResponseInteraction(payload: {
-  session_id: string;
-  turn_id?: string | null;
-  work_item_id?: string | null;
-  action_id?: string | null;
-  state?: Record<string, unknown>;
-  state_patch?: Record<string, unknown>;
-  selection?: Record<string, unknown>;
-  values?: Record<string, unknown>;
-  field_id?: string | null;
-  state_key?: string | null;
-  value?: unknown;
-  context?: Record<string, unknown>;
-  prompt?: string | null;
-}) {
-  return request<Record<string, unknown>>("/api/agent/interactions/continue", {
-    method: "POST",
-    body: JSON.stringify(payload),
-  }).then((response) => {
-    const record = asRecord(response);
-    if ("response_interaction" in record) {
-      record.response_interaction = normalizeResponseInteractionCanvas(record.response_interaction);
-    }
-    return record;
-  });
+export function applyIrbState(payload: IrbActionPayload) {
+  return applyIrbAction({ ...payload, action_type: "apply_state" });
+}
+
+export function fillIrbRecommendations(payload: IrbActionPayload) {
+  return applyIrbAction({ ...payload, action_type: "fill_with_recommendations" });
+}
+
+export function submitAndContinueIrb(payload: IrbActionPayload) {
+  return applyIrbAction({ ...payload, action_type: "submit_and_continue" });
+}
+
+export function continueIrb(payload: IrbActionPayload) {
+  return applyIrbAction({ ...payload, action_type: "continue" });
+}
+
+export function approveIrbTools(payload: IrbActionPayload) {
+  return applyIrbAction({ ...payload, action_type: "approve_tools" });
+}
+
+export function denyIrbTools(payload: IrbActionPayload) {
+  return applyIrbAction({ ...payload, action_type: "deny_tools" });
 }
 
 export function listActionLogs(
@@ -2186,6 +3146,243 @@ export function deleteScopedMemoryRecord(memoryId: string) {
     `/api/agent/memory/${encodeURIComponent(memoryId)}`,
     { method: "DELETE" },
   );
+}
+
+export function listSavedContextNotes(
+  options?: {
+    projectId?: string | null;
+    sessionId?: string | null;
+    status?: string;
+  },
+  signal?: AbortSignal,
+) {
+  const query = new URLSearchParams();
+  if (options?.projectId) query.set("project_id", options.projectId);
+  if (options?.sessionId) query.set("session_id", options.sessionId);
+  if (options?.status) query.set("status", options.status);
+  const suffix = query.toString() ? `?${query.toString()}` : "";
+  return request<{ count: number; records: SavedContextNoteRecord[] }>(
+    `/api/memory/saved-context-notes${suffix}`,
+    { signal },
+  );
+}
+
+export function createSavedContextNote(payload: {
+  project_id: string;
+  session_id: string;
+  assistant_message_id: string;
+  scope?: "project" | "session" | string;
+  content: string;
+  order_index?: number;
+  source?: Record<string, unknown> | null;
+  privacy?: Record<string, unknown> | null;
+}) {
+  return request<{ record: SavedContextNoteRecord }>("/api/memory/saved-context-notes", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function updateSavedContextNote(
+  noteId: string,
+  payload: {
+    content?: string | null;
+    order_index?: number | null;
+    privacy?: Record<string, unknown> | null;
+  },
+) {
+  return request<{ record: SavedContextNoteRecord }>(
+    `/api/memory/saved-context-notes/${encodeURIComponent(noteId)}`,
+    {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    },
+  );
+}
+
+export function deleteSavedContextNote(noteId: string, reason = "user_forget") {
+  const query = new URLSearchParams();
+  if (reason) query.set("reason", reason);
+  const suffix = query.toString() ? `?${query.toString()}` : "";
+  return request<{ note: SavedContextNoteRecord; tombstone?: MemoryTombstoneRecord }>(
+    `/api/memory/saved-context-notes/${encodeURIComponent(noteId)}${suffix}`,
+    { method: "DELETE" },
+  );
+}
+
+export function listDurableMemories(
+  options?: {
+    projectId?: string | null;
+    scope?: string | null;
+    status?: string | null;
+  },
+  signal?: AbortSignal,
+) {
+  const query = new URLSearchParams();
+  if (options?.projectId) query.set("project_id", options.projectId);
+  if (options?.scope) query.set("scope", options.scope);
+  if (options?.status) query.set("status", options.status);
+  const suffix = query.toString() ? `?${query.toString()}` : "";
+  return request<{ count: number; records: DurableMemoryRecord[] }>(
+    `/api/memory/durable-memories${suffix}`,
+    { signal },
+  );
+}
+
+export function createDurableMemory(payload: {
+  project_id?: string | null;
+  scope: string;
+  kind: string;
+  content: string;
+  normalized_subject?: string | null;
+  tags?: string[];
+  confidence?: number;
+  importance?: number;
+  pinned?: boolean;
+  deprioritized?: boolean;
+  injection_disabled?: boolean;
+  source?: Record<string, unknown> | null;
+  source_refs?: Array<Record<string, unknown>>;
+  metadata?: Record<string, unknown>;
+  valid_from?: string | null;
+  valid_until?: string | null;
+}) {
+  return request<{ record: DurableMemoryRecord }>("/api/memory/durable-memories", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function updateDurableMemory(
+  memoryId: string,
+  payload: {
+    kind?: string | null;
+    content?: string | null;
+    normalized_subject?: string | null;
+    tags?: string[] | null;
+    confidence?: number | null;
+    importance?: number | null;
+    status?: string | null;
+    pinned?: boolean | null;
+    deprioritized?: boolean | null;
+    injection_disabled?: boolean | null;
+    privacy?: Record<string, unknown> | null;
+    metadata?: Record<string, unknown> | null;
+    valid_from?: string | null;
+    valid_until?: string | null;
+  },
+) {
+  return request<{ record: DurableMemoryRecord }>(
+    `/api/memory/durable-memories/${encodeURIComponent(memoryId)}`,
+    {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    },
+  );
+}
+
+export function deleteDurableMemory(memoryId: string, reason = "user_forget") {
+  const query = new URLSearchParams();
+  if (reason) query.set("reason", reason);
+  const suffix = query.toString() ? `?${query.toString()}` : "";
+  return request<{ memory: DurableMemoryRecord; tombstone?: MemoryTombstoneRecord }>(
+    `/api/memory/durable-memories/${encodeURIComponent(memoryId)}${suffix}`,
+    { method: "DELETE" },
+  );
+}
+
+export function listMemorySummaries(
+  options?: {
+    projectId?: string | null;
+    sessionId?: string | null;
+    scope?: string | null;
+    status?: string | null;
+  },
+  signal?: AbortSignal,
+) {
+  const query = new URLSearchParams();
+  if (options?.projectId) query.set("project_id", options.projectId);
+  if (options?.sessionId) query.set("session_id", options.sessionId);
+  if (options?.scope) query.set("scope", options.scope);
+  if (options?.status) query.set("status", options.status);
+  const suffix = query.toString() ? `?${query.toString()}` : "";
+  return request<{ count: number; records: MemorySummaryRecord[] }>(
+    `/api/memory/summaries${suffix}`,
+    { signal },
+  );
+}
+
+export function deleteMemorySummary(summaryId: string, reason = "user_forget") {
+  const query = new URLSearchParams();
+  if (reason) query.set("reason", reason);
+  const suffix = query.toString() ? `?${query.toString()}` : "";
+  return request<{ summary: MemorySummaryRecord; tombstone?: MemoryTombstoneRecord }>(
+    `/api/memory/summaries/${encodeURIComponent(summaryId)}${suffix}`,
+    { method: "DELETE" },
+  );
+}
+
+export function listMemoryTombstones(
+  options?: {
+    projectId?: string | null;
+  },
+  signal?: AbortSignal,
+) {
+  const query = new URLSearchParams();
+  if (options?.projectId) query.set("project_id", options.projectId);
+  const suffix = query.toString() ? `?${query.toString()}` : "";
+  return request<{ count: number; records: MemoryTombstoneRecord[] }>(
+    `/api/memory/tombstones${suffix}`,
+    { signal },
+  );
+}
+
+export function listMemoryAssemblyTraces(
+  options?: {
+    projectId?: string | null;
+    sessionId?: string | null;
+    turnId?: string | null;
+  },
+  signal?: AbortSignal,
+) {
+  const query = new URLSearchParams();
+  if (options?.projectId) query.set("project_id", options.projectId);
+  if (options?.sessionId) query.set("session_id", options.sessionId);
+  if (options?.turnId) query.set("turn_id", options.turnId);
+  const suffix = query.toString() ? `?${query.toString()}` : "";
+  return request<{ count: number; records: MemoryAssemblyTraceRecord[] }>(
+    `/api/memory/assembly-traces${suffix}`,
+    { signal },
+  );
+}
+
+export interface ForgeMemoryCompactResponse {
+  result: {
+    status: string;
+    message?: string;
+    detail?: string;
+    compacted?: boolean;
+  };
+  job?: Record<string, unknown>;
+  summaries?: Array<Record<string, unknown>>;
+  candidates?: Array<Record<string, unknown>>;
+  covered_message_ids?: string[];
+  retained_message_ids?: string[];
+  covered_note_ids?: string[];
+}
+
+export function compactForgeMemory(payload: {
+  project_id: string;
+  session_id: string;
+  recent_turns_to_keep?: number;
+  include_project_summary?: boolean;
+  regenerate?: boolean;
+  trigger?: string;
+}) {
+  return request<ForgeMemoryCompactResponse>("/api/memory/compact", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
 }
 
 export function previewTurnPayload(options: { 

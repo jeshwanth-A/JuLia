@@ -1,0 +1,51 @@
+- generic [ref=e1]:
+  - navigation "Skip links":
+    - link "Skip to main content" [ref=e2] [cursor=pointer]:
+      - /url: "#main-content"
+    - link "Skip to chat" [ref=e3] [cursor=pointer]:
+      - /url: "#workspace-chat"
+  - generic [ref=e8]:
+    - tablist "Workspace panels" [ref=e9]:
+      - tab "Workspace" [selected] [ref=e10] [cursor=pointer]:
+        - img [ref=e11]
+        - generic [ref=e13]: Workspace
+      - tab "Chat" [ref=e14] [cursor=pointer]:
+        - img [ref=e15]
+        - generic [ref=e17]: Chat
+      - tab "Context" [ref=e18] [cursor=pointer]:
+        - img [ref=e19]
+        - generic [ref=e21]: Context
+    - region "sidebar panel" [ref=e549]:
+      - generic [ref=e550]:
+        - generic [ref=e551]:
+          - generic [ref=e552]:
+            - button "Open About" [ref=e553] [cursor=pointer]:
+              - generic [ref=e554]: F
+            - generic [ref=e556]: Forge for 331
+          - button "Collapse workspace sidebar" [ref=e557] [cursor=pointer]:
+            - img [ref=e558]
+        - tablist "Workspace navigation" [ref=e561]:
+          - tab "Projects" [ref=e562] [cursor=pointer]:
+            - img [ref=e563]
+            - generic [ref=e565]: Projects
+          - tab "Sessions" [active] [selected] [ref=e566] [cursor=pointer]:
+            - img [ref=e567]
+            - generic [ref=e569]: Sessions
+        - generic [ref=e624]:
+          - generic [ref=e625]:
+            - heading "Sessions" [level=3] [ref=e626]
+            - generic [ref=e627]:
+              - button "Select sessions" [ref=e628] [cursor=pointer]:
+                - img [ref=e629]
+              - button "New session" [ref=e632] [cursor=pointer]:
+                - img [ref=e633]
+              - button "Refresh sessions" [ref=e634] [cursor=pointer]:
+                - img [ref=e635]
+          - textbox "Search sessions…" [ref=e639]
+          - generic [ref=e641]:
+            - generic [ref=e642]: No sessions for this project yet
+            - paragraph [ref=e643]: Start one when you want a fresh transcript tied to this project.
+            - button "Start project session" [ref=e644] [cursor=pointer]:
+              - img [ref=e645]
+              - text: Start project session
+  - alert [ref=e73]

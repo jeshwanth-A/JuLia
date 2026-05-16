@@ -8,14 +8,24 @@ import {
   useRef,
   useState,
   type HTMLAttributes,
+  type MouseEvent as ReactMouseEvent,
+  type ReactNode,
 } from "react";
 import { classNames } from "./classNames";
 
 export interface DropdownOption {
   label: string;
   value: string;
+  description?: string;
   disabled?: boolean;
   group?: string;
+}
+
+export interface DropdownContextAction {
+  label: string;
+  onSelect: (option: DropdownOption) => void;
+  disabled?: boolean;
+  danger?: boolean;
 }
 
 export interface SearchableDropdownProps extends Omit<HTMLAttributes<HTMLDivElement>, "onChange"> {
@@ -25,9 +35,12 @@ export interface SearchableDropdownProps extends Omit<HTMLAttributes<HTMLDivElem
   searchPlaceholder?: string;
   label?: string;
   onValueChange?: (value: string) => void;
-  renderLabel?: (option: DropdownOption) => React.ReactNode;
+  renderLabel?: (option: DropdownOption) => ReactNode;
+  renderTriggerLabel?: (option: DropdownOption) => ReactNode;
+  getOptionContextActions?: (option: DropdownOption) => DropdownContextAction[];
   preferUpward?: boolean;
   showSearch?: boolean;
+  openRequestKey?: number;
 }
 
 export function SearchableDropdown({
@@ -40,18 +53,40 @@ export function SearchableDropdown({
   label,
   onValueChange,
   renderLabel,
+  renderTriggerLabel,
+  getOptionContextActions,
   preferUpward = true, // default upward
   showSearch = true,
+  openRequestKey,
   ...props
 }: SearchableDropdownProps) {
   const listboxId = useId();
   const containerRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
+  const listRef = useRef<HTMLUListElement>(null);
+  const optionRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const [open, setOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [activeIndex, setActiveIndex] = useState(0);
   const [openUpward, setOpenUpward] = useState(preferUpward);
+  const [contextMenu, setContextMenu] = useState<{
+    x: number;
+    y: number;
+    option: DropdownOption;
+    actions: DropdownContextAction[];
+  } | null>(null);
+
+  useEffect(() => {
+    if (openRequestKey === undefined) return;
+    setOpen(true);
+  }, [openRequestKey]);
+
+  useEffect(() => {
+    if (!open) {
+      setContextMenu(null);
+    }
+  }, [open]);
 
   const filteredOptions = useMemo(() => {
     if (!searchQuery.trim()) return options;
@@ -92,10 +127,31 @@ export function SearchableDropdown({
     const idx = filteredOptions.findIndex((o) => o.value === value && !o.disabled);
     setActiveIndex(Math.max(0, idx));
     const handle = requestAnimationFrame(() => {
-      searchInputRef.current?.focus();
+      if (showSearch) {
+        searchInputRef.current?.focus();
+        return;
+      }
+      triggerRef.current?.focus();
     });
     return () => cancelAnimationFrame(handle);
-  }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [open, showSearch]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    if (!open) return;
+    setActiveIndex((current) => {
+      if (filteredOptions.length === 0) return 0;
+      if (current < filteredOptions.length && !filteredOptions[current]?.disabled) return current;
+      const next = filteredOptions.findIndex((option) => !option.disabled);
+      return Math.max(0, next);
+    });
+  }, [filteredOptions, open]);
+
+  useEffect(() => {
+    if (!open) return;
+    const activeOption = optionRefs.current[activeIndex];
+    if (!activeOption) return;
+    activeOption.scrollIntoView?.({ block: "nearest" });
+  }, [activeIndex, filteredOptions, open]);
 
   useEffect(() => {
     if (!open) return;
@@ -111,9 +167,38 @@ export function SearchableDropdown({
   const selectOption = useCallback((option: DropdownOption) => {
     if (option.disabled) return;
     onValueChange?.(option.value);
+    setContextMenu(null);
     setOpen(false);
     triggerRef.current?.focus();
   }, [onValueChange]);
+
+  const openOptionContextMenu = useCallback((event: ReactMouseEvent<HTMLButtonElement>, option: DropdownOption) => {
+    if (option.disabled || !getOptionContextActions) {
+      return;
+    }
+    const actions = getOptionContextActions(option).filter((action) => action.label.trim());
+    if (actions.length === 0) {
+      return;
+    }
+    event.preventDefault();
+    event.stopPropagation();
+    setContextMenu({
+      x: event.clientX,
+      y: event.clientY,
+      option,
+      actions,
+    });
+  }, [getOptionContextActions]);
+
+  const selectContextAction = useCallback((action: DropdownContextAction) => {
+    if (!contextMenu || action.disabled) {
+      return;
+    }
+    action.onSelect(contextMenu.option);
+    setContextMenu(null);
+    setOpen(false);
+    triggerRef.current?.focus();
+  }, [contextMenu]);
 
   const handleTriggerKeyDown = useCallback((e: React.KeyboardEvent<HTMLButtonElement>) => {
     if (e.key === "ArrowDown" || e.key === "ArrowUp") {
@@ -169,7 +254,7 @@ export function SearchableDropdown({
     zIndex: 99999,
     background: "var(--app-bg-base, var(--app-surface))",
     border: "1px solid var(--app-border-strong, var(--app-border))",
-    borderRadius: 0,
+    borderRadius: "var(--sdd-menu-radius, 0)",
     boxShadow: "0 8px 32px rgba(0,0,0,0.8)",
     display: "flex",
     flexDirection: "column",
@@ -207,7 +292,7 @@ export function SearchableDropdown({
           padding: "8px 12px",
           background: "var(--app-surface-raised)",
           border: `1.5px solid ${open ? "var(--app-text)" : "var(--app-border)"}`,
-          borderRadius: 0,
+          borderRadius: "var(--sdd-trigger-radius, 0)",
           color: "var(--app-text)",
           cursor: "pointer",
           fontSize: "0.87rem",
@@ -218,7 +303,7 @@ export function SearchableDropdown({
         }}
       >
         <span className="sdd-trigger__label" style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", flex: 1 }}>
-          {selected ? (renderLabel ? renderLabel(selected) : selected.label) : (
+          {selected ? (renderTriggerLabel ? renderTriggerLabel(selected) : renderLabel ? renderLabel(selected) : selected.label) : (
             <span style={{ color: "var(--app-text-muted)" }}>{placeholder}</span>
           )}
         </span>
@@ -247,7 +332,7 @@ export function SearchableDropdown({
                   background: "var(--app-surface-raised)",
                   color: "var(--app-text)",
                   border: "1px solid var(--app-border)",
-                  borderRadius: 0,
+                  borderRadius: "var(--sdd-input-radius, 0)",
                   outline: "none",
                   fontFamily: "inherit"
                 }}
@@ -257,9 +342,11 @@ export function SearchableDropdown({
 
           {/* Options list */}
           <ul
+            ref={listRef}
             id={listboxId}
             role="listbox"
             aria-label={label}
+            aria-activedescendant={filteredOptions[activeIndex] ? `${listboxId}-option-${activeIndex}` : undefined}
             style={{
               listStyle: "none",
               margin: 0,
@@ -279,11 +366,16 @@ export function SearchableDropdown({
                 return (
                   <li key={option.value} role="none">
                     <button
+                      id={`${listboxId}-option-${index}`}
+                      ref={(node) => {
+                        optionRefs.current[index] = node;
+                      }}
                       type="button"
                       role="option"
                       aria-selected={isSelected}
                       disabled={option.disabled}
                       onClick={() => selectOption(option)}
+                      onContextMenu={(event) => openOptionContextMenu(event, option)}
                       onMouseEnter={() => setActiveIndex(index)}
                       className={`sdd-option${isSelected ? " sdd-option--selected" : ""}${isActive ? " sdd-option--active" : ""}`}
                       style={{
@@ -293,7 +385,7 @@ export function SearchableDropdown({
                         width: "100%",
                         padding: "8px 10px",
                         border: "none",
-                        borderRadius: 0,
+                        borderRadius: "var(--sdd-option-radius, 0)",
                         fontSize: "0.87rem",
                         textAlign: "left",
                         cursor: option.disabled ? "not-allowed" : "pointer",
@@ -320,6 +412,27 @@ export function SearchableDropdown({
               })
             )}
           </ul>
+
+          {contextMenu ? (
+            <div
+              className="context-menu sdd-context-menu"
+              onClick={(event) => event.stopPropagation()}
+              onMouseDown={(event) => event.stopPropagation()}
+              style={{ left: contextMenu.x, top: contextMenu.y }}
+            >
+              {contextMenu.actions.map((action) => (
+                <button
+                  className={`context-menu-item${action.danger ? " context-menu-item--danger" : ""}`}
+                  disabled={action.disabled}
+                  key={action.label}
+                  onClick={() => selectContextAction(action)}
+                  type="button"
+                >
+                  {action.label}
+                </button>
+              ))}
+            </div>
+          ) : null}
         </div>
       )}
     </div>

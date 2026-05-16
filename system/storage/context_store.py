@@ -17,6 +17,8 @@ When `project_id` is provided, runtime records are isolated under
 
 from __future__ import annotations
 
+# ruff: noqa: E402,F811 - compatibility facade patches extracted mixins at EOF.
+
 from copy import deepcopy
 from dataclasses import asdict, dataclass, field
 from datetime import datetime, timezone
@@ -48,6 +50,7 @@ from system.kernel.paths import (
     USER_VISIONS_ROOT,
     ensure_canonical_roots,
 )
+from system.kernel.scope_tokens import normalize_project_scope_token
 
 
 def _utc_now() -> str:
@@ -290,7 +293,7 @@ class ContextStore:
     IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".bmp", ".gif", ".webp", ".ppm"}
 
     def __init__(self, root: Optional[Path] = None, project_id: Optional[str] = None):
-        self.project_id = _normalize_optional_token(project_id)
+        self.project_id = normalize_project_scope_token(project_id)
         if root is not None:
             self.root = Path(root)
         else:
@@ -323,8 +326,8 @@ class ContextStore:
         )
 
         if self.project_id is not None:
-            self.files_dir = self.project_root
-            self.file_records_dir = self.project_root / "_records"
+            self.files_dir = self.project_root / "files"
+            self.file_records_dir = self.files_dir / "_records"
             self.media_dir = self.project_root / "visions"
             self.items_dir = self.project_root / "sessions" / "items"
             self.index_file = self.project_root / "sessions" / "context.json"

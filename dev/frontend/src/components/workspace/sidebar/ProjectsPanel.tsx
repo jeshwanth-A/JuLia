@@ -1,9 +1,10 @@
 "use client";
 
+import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent } from "react";
 
 import { useOpenCodeContext } from "@/hooks/OpenCodeProvider";
-import { useForgeAccountProfile } from "@/hooks/useForgeAccountProfile";
+
 import {
   archiveProject,
   createProject,
@@ -14,9 +15,7 @@ import {
   type ProjectRecord,
 } from "@/lib/api";
 import {
-  bindSessionToProject,
   getLastSessionForProject,
-  getProjectForSession,
   getSessionIdsForProject,
   PROJECT_SESSION_BINDINGS_EVENT,
   removeProjectSessionBindings,
@@ -24,14 +23,11 @@ import {
 } from "@/lib/projectSessionBindings";
 import { toast } from "@/lib/toast";
 import { ConfirmDialog } from "@/components/common/ConfirmDialog";
-import {
-  buildDefaultSpaceName,
-  compareProjectsDefaultFirst,
-  isDefaultSpaceProject,
-} from "@/lib/workspaceProjects";
+
 
 import { useWorkspaceState } from "../WorkspaceStateContext";
 import { PROJECTS_CHANGED_EVENT } from "../WorkspaceEventContexts";
+import { ProjectSettingsDialog } from "./ProjectSettingsDialog";
 
 const PlusIcon = () => (
   <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
@@ -48,12 +44,13 @@ const FolderIcon = () => (
     <path d="M3 7h5l2 2h11v9H3V7z" />
   </svg>
 );
-const LockIcon = () => (
-  <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-    <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
-    <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+const GearIcon = () => (
+  <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+    <circle cx="12" cy="12" r="3" />
+    <path d="M19.4 15a1.7 1.7 0 0 0 .34 1.88l.04.04a2 2 0 1 1-2.83 2.83l-.04-.04a1.7 1.7 0 0 0-1.88-.34 1.7 1.7 0 0 0-1.03 1.56V21a2 2 0 1 1-4 0v-.07A1.7 1.7 0 0 0 8.97 19.4a1.7 1.7 0 0 0-1.88.34l-.04.04a2 2 0 1 1-2.83-2.83l.04-.04A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-1.56-1.03H3a2 2 0 1 1 0-4h.07A1.7 1.7 0 0 0 4.6 8.97a1.7 1.7 0 0 0-.34-1.88l-.04-.04a2 2 0 1 1 2.83-2.83l.04.04A1.7 1.7 0 0 0 8.97 4.6 1.7 1.7 0 0 0 10 3.07V3a2 2 0 1 1 4 0v.07a1.7 1.7 0 0 0 1.03 1.53 1.7 1.7 0 0 0 1.88-.34l.04-.04a2 2 0 1 1 2.83 2.83l-.04.04A1.7 1.7 0 0 0 19.4 8.97 1.7 1.7 0 0 0 20.93 10H21a2 2 0 1 1 0 4h-.07A1.7 1.7 0 0 0 19.4 15Z" />
   </svg>
 );
+
 function formatTimestamp(value: string): string {
   if (!value.trim()) return "";
   const date = new Date(value);
@@ -108,6 +105,9 @@ function clearPersistedProjectSelection(projectId: string) {
 }
 
 export function ProjectsPanel() {
+  const searchParams = useSearchParams();
+  const handledProjectSettingsQueryRef = useRef<string | null>(null);
+  const handledNewProjectQueryRef = useRef(false);
   const {
     state: { currentProjectId },
     setCurrentProjectId,
@@ -115,10 +115,9 @@ export function ProjectsPanel() {
   } = useWorkspaceState();
   const {
     state: opencode,
-    createSession,
     selectSession,
   } = useOpenCodeContext();
-  const { profile } = useForgeAccountProfile();
+
 
   const [projects, setProjects] = useState<ProjectRecord[]>([]);
   const [loading, setLoading] = useState(true);
@@ -137,7 +136,10 @@ export function ProjectsPanel() {
   const [deleteDialog, setDeleteDialog] = useState<DeleteDialogState | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
   const [isCreating, setIsCreating] = useState(false);
-  const spaceLabel = buildDefaultSpaceName(profile?.forge_name);
+  const [createDialogOpen, setCreateDialogOpen] = useState(false);
+  const [newProjectName, setNewProjectName] = useState("New Project");
+  const [settingsProjectId, setSettingsProjectId] = useState<string | null>(null);
+
 
   const notifyProjectsChanged = useCallback(() => {
     if (typeof window === "undefined") {
@@ -177,6 +179,30 @@ export function ProjectsPanel() {
   }, [currentProjectId, projects, setCurrentProjectId]);
 
   useEffect(() => {
+    if (searchParams?.get("projectSettings") !== "1") {
+      return;
+    }
+    const projectId = searchParams.get("projectId")?.trim();
+    if (!projectId || handledProjectSettingsQueryRef.current === projectId) {
+      return;
+    }
+    if (!projects.some((project) => project.id === projectId)) {
+      return;
+    }
+    handledProjectSettingsQueryRef.current = projectId;
+    setSettingsProjectId(projectId);
+  }, [projects, searchParams]);
+
+  useEffect(() => {
+    if (searchParams?.get("new") !== "1" || handledNewProjectQueryRef.current) {
+      return;
+    }
+    handledNewProjectQueryRef.current = true;
+    setNewProjectName("New Project");
+    setCreateDialogOpen(true);
+  }, [searchParams]);
+
+  useEffect(() => {
     const handleBindingsChanged = () => setBindingsVersion((current) => current + 1);
     window.addEventListener(PROJECT_SESSION_BINDINGS_EVENT, handleBindingsChanged);
     return () => window.removeEventListener(PROJECT_SESSION_BINDINGS_EVENT, handleBindingsChanged);
@@ -207,13 +233,7 @@ export function ProjectsPanel() {
   const visibleProjects = useMemo(() => {
     const term = searchTerm.trim().toLowerCase();
     return [...projects]
-      .sort((left, right) => {
-        const defaultSort = compareProjectsDefaultFirst(left, right);
-        if (defaultSort !== 0) {
-          return defaultSort;
-        }
-        return right.updated_at.localeCompare(left.updated_at);
-      })
+      .sort((left, right) => right.updated_at.localeCompare(left.updated_at))
       .filter((project) => {
         if (!term) return true;
         return project.name.toLowerCase().includes(term);
@@ -231,59 +251,52 @@ export function ProjectsPanel() {
     return counts;
   }, [bindingsVersion, opencode.sessions, projects]);
 
-  const ensureProjectSession = useCallback(async (project: ProjectRecord) => {
+  const selectBoundProjectSession = useCallback(async (project: ProjectRecord) => {
     const knownSessionIds = getSessionIdsForProject(project.id);
     const preferredSessionId = getLastSessionForProject(project.id) ?? knownSessionIds[0] ?? "";
     const preferredSession = (preferredSessionId
       ? opencode.sessions.find((session) => session.id === preferredSessionId)
       : undefined) ?? opencode.sessions.find((session) => knownSessionIds.includes(session.id));
 
-    if (preferredSession) {
-      setLastSessionForProject(project.id, preferredSession.id);
-      if (preferredSession.id !== opencode.session?.id) {
-        await selectSession(preferredSession.id);
-      }
+    if (!preferredSession) {
       return;
     }
 
-    const activeSessionId = opencode.session?.id ?? null;
-    const activeSessionProject = activeSessionId ? getProjectForSession(activeSessionId) : null;
-    if (activeSessionId && !activeSessionProject) {
-      bindSessionToProject(project.id, activeSessionId);
-      setLastSessionForProject(project.id, activeSessionId);
-      return;
+    setLastSessionForProject(project.id, preferredSession.id);
+    if (preferredSession.id !== opencode.session?.id) {
+      await selectSession(preferredSession.id);
     }
-
-    const created = await createSession();
-    bindSessionToProject(project.id, created.id);
-    setLastSessionForProject(project.id, created.id);
-  }, [createSession, opencode.session?.id, opencode.sessions, selectSession]);
+  }, [opencode.session?.id, opencode.sessions, selectSession]);
 
   const handleSelectProject = useCallback(async (project: ProjectRecord) => {
     setBusyProjectId(project.id);
     try {
       setCurrentProjectId(project.id);
-      await ensureProjectSession(project);
+      await selectBoundProjectSession(project);
       setSidebarTab("sessions");
     } catch (cause) {
       toast.error(cause instanceof Error ? cause.message : "Failed to switch project.");
     } finally {
       setBusyProjectId(null);
     }
-  }, [ensureProjectSession, setCurrentProjectId, setSidebarTab]);
+  }, [selectBoundProjectSession, setCurrentProjectId, setSidebarTab]);
 
-  // Inline create
-  const handleCreate = useCallback(async () => {
+  const handleCreate = useCallback(() => {
+    setNewProjectName("New Project");
+    setCreateDialogOpen(true);
+  }, []);
+
+  const confirmCreate = useCallback(async () => {
     if (isCreating) return;
+    const name = newProjectName.trim() || "New Project";
     setIsCreating(true);
     try {
-      const response = await createProject({ name: "New Project" });
+      const response = await createProject({ name });
       const newProject = response.project;
       setProjects((current) => [newProject, ...current]);
       setCurrentProjectId(newProject.id);
-      // Start rename immediately
-      setEditingProjectId(newProject.id);
-      setEditingTitle(newProject.name);
+      setCreateDialogOpen(false);
+      setNewProjectName("New Project");
       notifyProjectsChanged();
       toast.success("Project created.");
     } catch (cause) {
@@ -291,7 +304,7 @@ export function ProjectsPanel() {
     } finally {
       setIsCreating(false);
     }
-  }, [isCreating, notifyProjectsChanged, setCurrentProjectId]);
+  }, [isCreating, newProjectName, notifyProjectsChanged, setCurrentProjectId]);
 
   // Rename
   const commitRename = useCallback(async () => {
@@ -332,24 +345,14 @@ export function ProjectsPanel() {
 
   // Archive
   const handleArchive = useCallback((projectId: string, name: string) => {
-    const project = projects.find((item) => item.id === projectId);
-    if (isDefaultSpaceProject(project)) {
-      toast.error("My Space is fixed and cannot be archived.");
-      return;
-    }
     setContextMenu(null);
     setDeleteDialog({ id: projectId, name, mode: "archive" });
-  }, [projects]);
+  }, []);
 
   const handleDelete = useCallback((projectId: string, name: string) => {
-    const project = projects.find((item) => item.id === projectId);
-    if (isDefaultSpaceProject(project)) {
-      toast.error("My Space is fixed and cannot be deleted.");
-      return;
-    }
     setContextMenu(null);
     setDeleteDialog({ id: projectId, name, mode: "delete" });
-  }, [projects]);
+  }, []);
 
   const confirmDeleteDialog = useCallback(async () => {
     if (!deleteDialog || isDeleting) return;
@@ -368,6 +371,7 @@ export function ProjectsPanel() {
         if (remaining.length > 0) {
           setCurrentProjectId(remaining[0].id);
         } else {
+          setCurrentProjectId(null);
           await refreshProjects();
         }
       }
@@ -392,6 +396,10 @@ export function ProjectsPanel() {
     setContextMenu({ projectId, x: event.clientX, y: event.clientY });
   }, []);
 
+  const settingsProject = settingsProjectId
+    ? projects.find((project) => project.id === settingsProjectId) ?? null
+    : null;
+
   return (
     <div className="sidebar-panel">
       {/* Header */}
@@ -399,15 +407,17 @@ export function ProjectsPanel() {
         <h3 className="sidebar-panel-title">Projects</h3>
         <div className="sidebar-header-actions">
           <button
+            aria-label="New project"
             className="sidebar-icon-btn"
             disabled={isCreating}
-            onClick={() => void handleCreate()}
+            onClick={handleCreate}
             title="New project"
             type="button"
           >
             <PlusIcon />
           </button>
           <button
+            aria-label="Refresh projects"
             className="sidebar-icon-btn"
             onClick={() => void refreshProjects()}
             title="Refresh projects"
@@ -440,9 +450,8 @@ export function ProjectsPanel() {
         ) : (
           visibleProjects.map((project) => {
             const isActive = currentProjectId === project.id;
-            const isSpaceProject = isDefaultSpaceProject(project);
             const sessionCount = sessionCountByProject.get(project.id) ?? 0;
-            const projectTitle = isSpaceProject ? spaceLabel : project.name || "Untitled project";
+            const projectTitle = project.name || "Untitled project";
             const metaParts = [formatProjectSessionLabel(sessionCount)];
             const updatedLabel = formatTimestamp(project.updated_at);
             if (updatedLabel) {
@@ -463,9 +472,9 @@ export function ProjectsPanel() {
                   aria-busy={busyProjectId === project.id}
                   aria-current={isActive ? "true" : undefined}
                   onClick={() => void handleSelectProject(project)}
-                  onDoubleClick={() => { if (!isSpaceProject) beginRename(project.id, project.name || ""); }}
-                  onContextMenu={(e) => { if (!isSpaceProject) handleOpenContextMenu(e, project.id); }}
-                  title={isSpaceProject ? "Forge-managed default space" : "Double-click to rename"}
+                  onDoubleClick={() => beginRename(project.id, project.name || "")}
+                  onContextMenu={(e) => handleOpenContextMenu(e, project.id)}
+                  title="Double-click to rename"
                   type="button"
                 >
                   <div className="sidebar-list-item-main">
@@ -485,13 +494,26 @@ export function ProjectsPanel() {
                     ) : (
                       <span className="sidebar-list-item-title">
                         <span aria-hidden="true" className="sidebar-list-item-icon">
-                          {isSpaceProject ? <LockIcon /> : <FolderIcon />}
+                          <FolderIcon />
                         </span>
-                        {projectTitle}
+                        <span className="sidebar-list-item-title-text">{projectTitle}</span>
+                        {isActive ? <span className="sidebar-list-item-current-badge">Current</span> : null}
                       </span>
                     )}
                     <span className="sidebar-list-item-meta">{metaParts.join(" · ")}</span>
                   </div>
+                </button>
+                <button
+                  aria-label={`Open settings for ${projectTitle}`}
+                  className="sidebar-icon-btn sidebar-list-item-settings"
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    setSettingsProjectId(project.id);
+                  }}
+                  title="Project settings"
+                  type="button"
+                >
+                  <GearIcon />
                 </button>
               </div>
             );
@@ -551,6 +573,75 @@ export function ProjectsPanel() {
         open={deleteDialog !== null}
         title={deleteDialog?.mode === "delete" ? "Delete this project?" : "Archive this project?"}
         tone="danger"
+      />
+      {createDialogOpen ? (
+        <div className="overlay-backdrop" onClick={() => !isCreating && setCreateDialogOpen(false)}>
+          <aside
+            aria-label="Create project"
+            aria-modal="true"
+            className="project-create-dialog route-card route-stack"
+            onClick={(event) => event.stopPropagation()}
+            role="dialog"
+          >
+            <div className="route-stack" style={{ gap: 6 }}>
+              <span className="route-label">New project</span>
+              <h2 className="route-card-title" style={{ marginBottom: 0 }}>Create project</h2>
+              <p className="route-copy" style={{ margin: 0 }}>
+                Name the workspace before Forge creates and selects it.
+              </p>
+            </div>
+            <label className="route-field">
+              <span className="route-label">Project name</span>
+              <input
+                autoFocus
+                className="route-input"
+                disabled={isCreating}
+                onChange={(event) => setNewProjectName(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") {
+                    event.preventDefault();
+                    void confirmCreate();
+                  }
+                  if (event.key === "Escape" && !isCreating) {
+                    event.preventDefault();
+                    setCreateDialogOpen(false);
+                  }
+                }}
+                placeholder="Project name"
+                type="text"
+                value={newProjectName}
+              />
+            </label>
+            <div className="route-inline" style={{ justifyContent: "flex-end", gap: 8 }}>
+              <button
+                className="route-btn route-btn--secondary"
+                disabled={isCreating}
+                onClick={() => setCreateDialogOpen(false)}
+                type="button"
+              >
+                Cancel
+              </button>
+              <button
+                className="route-btn route-btn--primary"
+                disabled={isCreating || !newProjectName.trim()}
+                onClick={() => void confirmCreate()}
+                type="button"
+              >
+                {isCreating ? "Creating..." : "Create project"}
+              </button>
+            </div>
+          </aside>
+        </div>
+      ) : null}
+      <ProjectSettingsDialog
+        project={settingsProject}
+        onClose={() => setSettingsProjectId(null)}
+        onProjectUpdated={(updatedProject) => {
+          setProjects((current) =>
+            current.map((project) => (project.id === updatedProject.id ? updatedProject : project)),
+          );
+          notifyProjectsChanged();
+        }}
       />
     </div>
   );

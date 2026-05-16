@@ -1,7 +1,6 @@
 "use client";
 
 import { JULIA_RUNTIME_COPY } from "@/lib/juliaRuntime";
-import type { ResponseInteractionCanvas } from "@/types/interaction";
 
 import type {
   AttachmentKind,
@@ -11,7 +10,6 @@ import type {
   Trigger,
 } from "./queryBarTypes";
 
-export const OPEN_CODE_BASE_URL = (process.env.NEXT_PUBLIC_OPENCODE_URL ?? "http://localhost:4096").trim().replace(/\/$/, "");
 const SUPPORTED_ATTACHMENT_EXTENSIONS = new Set([
   "png", "jpg", "jpeg", "gif", "webp", "bmp", "svg",
   "txt", "md", "pdf", "docx", "csv",
@@ -72,27 +70,69 @@ export const HIDDEN_TOOL_IDS = new Set([
   "suggest_parameter_fix",
 ]);
 
+export const HIDDEN_SLASH_COMMAND_NAMES = new Set([
+  "agent",
+  "agents",
+  "connect",
+  "details",
+  "files",
+  "followup",
+  "governed",
+  "help",
+  "init",
+  "programs",
+  "provider",
+  "providers",
+  "redo",
+  "review",
+  "skills",
+  "store",
+  "themes",
+  "tools",
+  "unshare",
+  "views",
+]);
+
 export const BUILTIN_SLASH_COMMANDS: CommandOption[] = [
-  { name: "connect", description: JULIA_RUNTIME_COPY.connectRuntimeProvider },
-  { name: "agents", description: "Open Forge and model settings." },
+  { name: "model", description: "Open the composer model picker." },
+  { name: "models", description: "Open the Models provider runtime panel." },
+  { name: "forge", description: "Open Forge agent settings." },
+  { name: "memory", description: "Open the Memory Manager." },
   { name: "compact", description: "Compact the current session." },
-  { name: "details", description: "Toggle tool execution details." },
-  { name: "followup", description: "Toggle the inline follow-up prompt." },
-  { name: "governed", description: "Toggle governed task progress chips." },
-  { name: "help", description: "Show the help dialog." },
+  { name: "draw", description: "Open the drawing canvas." },
   { name: "mcps", description: "Open MCP and command inventory." },
-  { name: "models", description: "List available models." },
   { name: "new", description: "Start a new session." },
-  { name: "redo", description: "Redo a previously undone message." },
-  { name: "sessions", description: "List and switch between sessions." },
+  { name: "sessions", description: "Open the session overview." },
+  { name: "settings", description: "Open workspace settings." },
   { name: "share", description: "Share current session." },
-  { name: "skills", description: JULIA_RUNTIME_COPY.runtimeSkills },
   { name: "status", description: JULIA_RUNTIME_COPY.runtimeInventory },
-  { name: "themes", description: "List available themes." },
-  { name: "thinking", description: "Toggle thinking/reasoning visibility." },
+  { name: "thinking", description: "Open the model thinking level picker." },
+  { name: "toggle-thinking", description: "Toggle transcript thinking visibility." },
   { name: "undo", description: "Undo the last message in conversation." },
-  { name: "unshare", description: "Unshare current session." },
 ];
+
+const QUERY_BAR_SLASH_ALIASES: Record<string, string> = {
+  modelpicker: "model",
+  modelselect: "model",
+};
+
+export function parseSlashCommandText(text: string): { command: string; args: string } | null {
+  const value = text.trim();
+  const match = value.match(/^\/([^\s\n]+)([\s\S]*)$/);
+  if (!match) return null;
+  const command = String(match[1] ?? "").trim();
+  if (!command) return null;
+  let args = String(match[2] ?? "");
+  if (args.startsWith(" ") || args.startsWith("\t")) {
+    args = args.slice(1);
+  }
+  return { command, args };
+}
+
+export function normalizeQueryBarSlashCommand(command: string): string {
+  const token = command.trim().toLowerCase();
+  return QUERY_BAR_SLASH_ALIASES[token] ?? token;
+}
 
 export function isEditableTarget(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
@@ -109,11 +149,6 @@ export function shouldRedirectTyping(event: KeyboardEvent | globalThis.KeyboardE
   return event.key.length === 1 || event.key === "Backspace" || event.key === "Delete";
 }
 
-export function buildOpenCodeUrl(path: string, params?: URLSearchParams): string {
-  const query = params?.toString();
-  return `${OPEN_CODE_BASE_URL}${path}${query ? `?${query}` : ""}`;
-}
-
 export function normalizeStringList(value: unknown): string[] {
   if (!Array.isArray(value)) return [];
   return value
@@ -127,12 +162,13 @@ export function normalizeCommandList(value: unknown): CommandOption[] {
     .map((item) => {
       if (typeof item === "string") {
         const token = item.trim().replace(/^\/+/, "");
+        if (HIDDEN_SLASH_COMMAND_NAMES.has(token.toLowerCase())) return null;
         return token ? { name: token } : null;
       }
       if (typeof item !== "object" || item === null) return null;
       const candidate = item as { name?: unknown; description?: unknown };
       const name = String(candidate.name ?? "").trim().replace(/^\/+/, "");
-      if (!name) return null;
+      if (!name || HIDDEN_SLASH_COMMAND_NAMES.has(name.toLowerCase())) return null;
       const description = String(candidate.description ?? "").trim();
       return {
         name,
@@ -240,8 +276,9 @@ export function mergeCommandOptions(options: CommandOption[]): CommandOption[] {
   const merged: CommandOption[] = [];
   for (const option of options) {
     const name = option.name.trim().replace(/^\/+/, "");
-    if (!name || seen.has(name)) continue;
-    seen.add(name);
+    const key = name.toLowerCase();
+    if (!name || seen.has(key) || HIDDEN_SLASH_COMMAND_NAMES.has(key)) continue;
+    seen.add(key);
     merged.push({
       name,
       description: option.description,
@@ -258,16 +295,6 @@ export function compactRefLabel(value: string, fallback: string): string {
   const normalized = token.replace(/\\/g, "/");
   const segments = normalized.split("/").filter(Boolean);
   return segments[segments.length - 1] || token;
-}
-
-export function interactionPhaseLabel(activeInteraction?: ResponseInteractionCanvas | null): string {
-  if (activeInteraction?.interaction_phase === "preflight") {
-    return "Forge needs your go-ahead";
-  }
-  if (activeInteraction?.interaction_phase === "post_execution") {
-    return "Here's where things stand";
-  }
-  return "Forge is waiting for your input";
 }
 
 export function isSupportedAttachmentFile(file: File): boolean {

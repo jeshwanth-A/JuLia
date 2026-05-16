@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent } from "react";
 import { useOpenCodeContext } from "@/hooks/OpenCodeProvider";
 import { ConfirmDialog } from "@/components/common/ConfirmDialog";
 import {
@@ -66,6 +66,11 @@ const PinIcon = () => (
     <path d="M12 2l.5 8.5h4.5L15 14l1 7-4-2-4 2 1-7-2-3.5h4.5z" />
   </svg>
 );
+const RefreshIcon = () => (
+  <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <polyline points="23 4 23 10 17 10" /><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10" />
+  </svg>
+);
 
 export function SessionsPanel() {
   const {
@@ -74,6 +79,7 @@ export function SessionsPanel() {
     createSession,
     deleteSession,
     updateSessionTitle,
+    refreshSessions,
   } = useOpenCodeContext();
   const {
     state: { currentProjectId },
@@ -87,6 +93,7 @@ export function SessionsPanel() {
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [selectMode, setSelectMode] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
+  const [isRefreshing, setIsRefreshing] = useState(false);
   const [deleteDialog, setDeleteDialog] = useState<DeleteDialogState | null>(null);
   const [bindingsVersion, setBindingsVersion] = useState(0);
   const renameInputRef = useRef<HTMLInputElement | null>(null);
@@ -121,7 +128,6 @@ export function SessionsPanel() {
     }
     const activeSessionId = opencode.session.id;
     const activeProjectId = getProjectForSession(activeSessionId);
-    const projectSessionIds = getSessionIdsForProject(currentProjectId);
     if (activeProjectId === currentProjectId) {
       const lastSessionId = getLastSessionForProject(currentProjectId);
       if (lastSessionId !== activeSessionId) {
@@ -129,10 +135,18 @@ export function SessionsPanel() {
       }
       return;
     }
-    if (!activeProjectId && projectSessionIds.length === 0) {
-      bindSessionToProject(currentProjectId, activeSessionId);
-    }
+    // Empty projects must stay empty until the user explicitly creates/selects
+    // a session or sends the first prompt from that project.
   }, [bindingsVersion, currentProjectId, opencode.session?.id]);
+
+  useLayoutEffect(() => {
+    setEditingSessionId(null);
+    setEditingTitle("");
+    setContextMenu(null);
+    setSelectedIds(new Set());
+    setSelectMode(false);
+    setDeleteDialog(null);
+  }, [currentProjectId]);
 
   useEffect(() => {
     if (!currentProjectId) {
@@ -204,6 +218,18 @@ export function SessionsPanel() {
       }
     } catch { /* ignore */ }
   }, [createSession, currentProjectId]);
+
+  const handleRefresh = useCallback(async () => {
+    if (isRefreshing) return;
+    setIsRefreshing(true);
+    try {
+      await refreshSessions();
+    } catch {
+      // Keep the sidebar usable when the runtime is temporarily unavailable.
+    } finally {
+      setIsRefreshing(false);
+    }
+  }, [isRefreshing, refreshSessions]);
 
   const handleSelect = useCallback(async (sessionId: string) => {
     if (sessionId === opencode.session?.id) return;
@@ -313,6 +339,16 @@ export function SessionsPanel() {
           >
             <PlusIcon />
           </button>
+          <button
+            aria-label="Refresh sessions"
+            className="sidebar-icon-btn"
+            disabled={isRefreshing}
+            onClick={() => void handleRefresh()}
+            title="Refresh sessions"
+            type="button"
+          >
+            <RefreshIcon />
+          </button>
         </div>
       </div>
 
@@ -352,8 +388,29 @@ export function SessionsPanel() {
       {/* List */}
       <div className="sidebar-list">
         {sortedSessions.length === 0 ? (
-        <div className="sidebar-empty">
-            {filter ? "No matching sessions" : currentProjectId ? "No sessions for this project yet" : "No sessions yet"}
+          <div className="sidebar-empty sidebar-empty--actionable">
+            <span className="sidebar-empty__title">
+              {filter ? "No matching sessions" : currentProjectId ? "No sessions for this project yet" : "No sessions yet"}
+            </span>
+            <p className="sidebar-empty__copy">
+              {filter
+                ? "Clear the search to see older project sessions."
+                : currentProjectId
+                  ? "Start one when you want a fresh transcript tied to this project."
+                  : "Start one from a project to keep transcripts and follow-ups together."}
+            </p>
+            <button
+              className="sidebar-empty__action"
+              onClick={filter ? () => setFilter("") : () => void handleCreate()}
+              type="button"
+            >
+              {filter ? "Clear search" : (
+                <>
+                  <PlusIcon />
+                  {currentProjectId ? "Start project session" : "Start session"}
+                </>
+              )}
+            </button>
           </div>
         ) : (
           sortedSessions.map((session) => {
@@ -409,7 +466,8 @@ export function SessionsPanel() {
                     ) : (
                       <span className="sidebar-list-item-title">
                         {isPinned && <span className="sidebar-list-item-pin" aria-hidden="true"><PinIcon /></span>}
-                        {sessionTitle}
+                        <span className="sidebar-list-item-title-text">{sessionTitle}</span>
+                        {isActive ? <span className="sidebar-list-item-current-badge">Current</span> : null}
                       </span>
                     )}
                     {dateStr && <span className="sidebar-list-item-meta">{formatSessionDate(dateStr)}</span>}

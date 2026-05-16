@@ -131,7 +131,6 @@ def test_phase10_tool_discovery_is_brain_agnostic_across_registry_brains() -> No
     runtime = get_runtime()
     token = uuid.uuid4().hex[:8]
     previous_active = runtime.agent_manager.get_active_agent_id()
-    project_id = f"phase10-cross-brain-{token}"
 
     ref_adapter_id = f"phase10.reference.{token}"
     codex_adapter_id = f"phase10.codex.{token}"
@@ -232,7 +231,7 @@ def test_phase10_tool_discovery_is_brain_agnostic_across_registry_brains() -> No
             "spawn_agent",
             "register_tool",
             "register_file",
-            "list_items",
+            "list_items_v2",
             "create_item",
             "save_view",
             "create_vision",

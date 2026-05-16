@@ -1005,7 +1005,7 @@ export namespace Provider {
 
       for (const [modelID, model] of Object.entries(provider.models)) {
         model.api.id = model.api.id ?? model.id ?? modelID
-        if (modelID === "gpt-5-chat-latest" || (providerID === "openrouter" && modelID === "openai/gpt-5-chat"))
+        if (providerID === "openrouter" && modelID === "openai/gpt-5-chat")
           delete provider.models[modelID]
         if (model.status === "alpha" && !Flag.OPENCODE_ENABLE_EXPERIMENTAL_MODELS) delete provider.models[modelID]
         if (model.status === "deprecated") delete provider.models[modelID]
@@ -1200,26 +1200,26 @@ export namespace Provider {
       throw new Error(`${provider.name} API key is required.`)
     }
 
-    const baseURL = String(
-      loadBaseURL(model, provider.options ?? {}) ??
-        provider.options?.baseURL ??
-        model.api.url ??
-        (provider.id === "openai" ? "https://api.openai.com/v1" : "")
-    ).trim()
-    if (!baseURL) {
-      // OAuth-backed providers like the OpenAI Codex flow provide a custom
-      // authenticated fetch implementation instead of a normal base URL.
-      if (hasCustomFetch) {
-        return {
-          verified: true as const,
-          providerID: provider.id,
-          modelID: model.id,
+    const requiresHttpVerification = model.api.npm === "@ai-sdk/openai" || model.api.npm === "@ai-sdk/openai-compatible"
+    if (requiresHttpVerification) {
+      const baseURL = String(
+        loadBaseURL(model, provider.options ?? {}) ??
+          provider.options?.baseURL ??
+          model.api.url ??
+          (provider.id === "openai" ? "https://api.openai.com/v1" : "")
+      ).trim()
+      if (!baseURL) {
+        // OAuth-backed providers like the OpenAI Codex flow provide a custom
+        // authenticated fetch implementation instead of a normal base URL.
+        if (hasCustomFetch) {
+          return {
+            verified: true as const,
+            providerID: provider.id,
+            modelID: model.id,
+          }
         }
+        throw new Error(`${provider.name} is missing a base URL.`)
       }
-      throw new Error(`${provider.name} is missing a base URL.`)
-    }
-
-    if (model.api.npm === "@ai-sdk/openai" || model.api.npm === "@ai-sdk/openai-compatible") {
       await verifyWithModelsEndpoint(provider, model, baseURL, apiKey)
       return {
         verified: true as const,

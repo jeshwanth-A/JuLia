@@ -1,0 +1,268 @@
+- generic [ref=e1]:
+  - navigation "Skip links":
+    - link "Skip to main content" [ref=e2] [cursor=pointer]:
+      - /url: "#main-content"
+    - link "Skip to chat" [ref=e3] [cursor=pointer]:
+      - /url: "#workspace-chat"
+  - generic [ref=e9]:
+    - complementary "Workspace navigation" [ref=e68]:
+      - generic [ref=e70]:
+        - generic [ref=e72]:
+          - button "Open About" [ref=e73] [cursor=pointer]:
+            - generic [ref=e74]: F
+          - generic [ref=e76]: Forge for 331
+        - tablist "Workspace navigation" [ref=e77]:
+          - tab "Projects" [selected] [ref=e78] [cursor=pointer]:
+            - img [ref=e79]
+            - generic [ref=e81]: Projects
+          - tab "Sessions" [ref=e82] [cursor=pointer]:
+            - img [ref=e83]
+            - generic [ref=e85]: Sessions
+          - tab "Items" [ref=e86] [cursor=pointer]:
+            - img [ref=e87]
+            - generic [ref=e90]: Items
+        - generic [ref=e92]:
+          - generic [ref=e93]:
+            - heading "Projects" [level=3] [ref=e94]
+            - generic [ref=e95]:
+              - button "New project" [ref=e96] [cursor=pointer]:
+                - img [ref=e97]
+              - button "Refresh projects" [ref=e98] [cursor=pointer]:
+                - img [ref=e99]
+          - textbox "Search projects…" [ref=e103]
+          - generic [ref=e104]:
+            - generic [ref=e220]:
+              - button "Project test 3" [ref=e221] [cursor=pointer]:
+                - generic [ref=e222]:
+                  - generic [ref=e223]:
+                    - img [ref=e225]
+                    - text: test 3
+                  - generic [ref=e227]: No sessions · updated 20h
+              - button "Open settings for test 3" [ref=e228] [cursor=pointer]:
+                - img [ref=e229]
+            - generic [ref=e232]:
+              - button "Project beta" [ref=e233] [cursor=pointer]:
+                - generic [ref=e234]:
+                  - generic [ref=e235]:
+                    - img [ref=e237]
+                    - text: beta
+                  - generic [ref=e239]: No sessions · updated 4d
+              - button "Open settings for beta" [ref=e240] [cursor=pointer]:
+                - img [ref=e241]
+      - button "Collapse workspace sidebar" [ref=e106] [cursor=pointer]:
+        - img [ref=e107]
+      - generic "Drag to resize sidebar, double-click to reset" [ref=e109]
+    - complementary "Chat panel" [ref=e110]:
+      - generic [ref=e113]:
+        - status [ref=e115]:
+          - paragraph [ref=e116]: Workspace ready
+          - heading "No response in this project yet" [level=2] [ref=e244]
+          - paragraph [ref=e118]: Send the first request to start a session. Forge will keep the response, files, work items, and follow-ups tied to this project.
+          - generic "What this project keeps" [ref=e119]:
+            - generic [ref=e120]: Project session
+            - generic [ref=e121]: Files
+            - generic [ref=e122]: Work items
+        - generic [ref=e125]:
+          - generic [ref=e127]:
+            - button [ref=e129] [cursor=pointer]: Build
+            - generic [ref=e130]:
+              - generic [ref=e131]: Model
+              - generic "workspace-query-input-model" [ref=e132]:
+                - button "workspace-query-input-model" [ref=e133] [cursor=pointer]:
+                  - generic [ref=e134]: gpt-5 · OpenAI
+                  - img [ref=e136]
+            - generic "workspace-query-input-thinking-level" [ref=e139]:
+              - button "workspace-query-input-thinking-level" [ref=e140] [cursor=pointer]:
+                - generic [ref=e141]: medium
+                - img [ref=e143]
+          - generic [ref=e145]:
+            - generic [ref=e146]:
+              - button "Attach file" [ref=e147] [cursor=pointer]:
+                - img [ref=e148]
+              - button "Open drawing tool" [ref=e149] [cursor=pointer]:
+                - img [ref=e150]
+            - textbox "Agent query input" [ref=e153]:
+              - /placeholder: "Tab mode - / commands - @ files - # tools"
+            - generic [ref=e154]:
+              - button "Options" [ref=e155] [cursor=pointer]
+              - button "Send query" [disabled] [ref=e156]:
+                - generic [ref=e157]: "->"
+    - complementary "Context panel" [ref=e163]:
+      - button "Collapse context panel" [ref=e164] [cursor=pointer]:
+        - img [ref=e165]
+      - generic [ref=e168]:
+        - generic [ref=e169]:
+          - generic [ref=e170]:
+            - tab "Models" [active] [selected] [ref=e171] [cursor=pointer]:
+              - generic [ref=e172]: Models
+            - tab "Forge" [ref=e173] [cursor=pointer]:
+              - generic [ref=e174]: Forge
+            - generic "Workspace utilities" [ref=e175]:
+              - button "Store" [ref=e176] [cursor=pointer]:
+                - img [ref=e177]
+              - button "Settings" [ref=e180] [cursor=pointer]:
+                - img [ref=e181]
+          - generic [ref=e184]:
+            - tab "Files" [ref=e185] [cursor=pointer]:
+              - generic [ref=e186]: Files
+            - tab "Programs" [ref=e187] [cursor=pointer]:
+              - generic [ref=e188]: Programs
+            - tab "Tools" [ref=e189] [cursor=pointer]:
+              - generic [ref=e190]: Tools
+        - tabpanel "Models" [ref=e339]:
+          - generic [ref=e342]:
+            - heading "Provider & Model Runtime" [level=3] [ref=e345]
+            - generic [ref=e348]:
+              - generic [ref=e349]:
+                - generic [ref=e350]:
+                  - generic [ref=e351]: Model Connections
+                  - paragraph [ref=e352]: "Connect providers for Forge chat models (/, @, #). The Forge API auto-starts the embedded runtime in local dev."
+                  - paragraph [ref=e353]: "Connected: 2 / 2"
+                - generic [ref=e354]:
+                  - generic [ref=e355]: Runtime Online
+                  - button "Refresh" [ref=e356] [cursor=pointer]
+              - generic [ref=e357]:
+                - generic [ref=e358]:
+                  - generic [ref=e359]: Provider
+                  - combobox "Provider" [ref=e360]:
+                    - option "302.AI (302ai)" [selected]
+                    - option "Alibaba (alibaba)"
+                    - option "Scaleway (scaleway)"
+                    - option "NanoGPT (nano-gpt)"
+                    - option "Abacus (abacus)"
+                    - option "Perplexity Agent (perplexity-agent)"
+                    - option "SiliconFlow (China) (siliconflow-cn)"
+                    - option "submodel (submodel)"
+                    - option "MiniMax Coding Plan (minimax.io) (minimax-coding-plan)"
+                    - option "Perplexity (perplexity)"
+                    - option "DeepSeek (deepseek)"
+                    - option "Llama (llama)"
+                    - option "OpenRouter (openrouter)"
+                    - option "Fireworks AI (fireworks-ai)"
+                    - option "Kimi For Coding (kimi-for-coding)"
+                    - option "Moark (moark)"
+                    - option "OpenCode Go (opencode-go)"
+                    - option "IO.NET (io-net)"
+                    - option "Alibaba (China) (alibaba-cn)"
+                    - option "MiniMax Coding Plan (minimaxi.com) (minimax-cn-coding-plan)"
+                    - option "Jiekou.AI (jiekou)"
+                    - option "Bailing (bailing)"
+                    - option "iFlow (iflowcn)"
+                    - option "v0 (v0)"
+                    - option "Hugging Face (huggingface)"
+                    - option "ZenMux (zenmux)"
+                    - option "Upstage (upstage)"
+                    - option "NovitaAI (novita-ai)"
+                    - option "Xiaomi Token Plan (China) (xiaomi-token-plan-cn)"
+                    - option "Weights & Biases (wandb)"
+                    - option "Chutes (chutes)"
+                    - option "DInference (dinference)"
+                    - option "Vivgrid (vivgrid)"
+                    - option "Deep Infra (deepinfra)"
+                    - option "Qiniu (qiniu-ai)"
+                    - option "Kilo Gateway (kilo)"
+                    - option "SAP AI Core (sap-ai-core)"
+                    - option "Morph (morph)"
+                    - option "Cloudflare AI Gateway (cloudflare-ai-gateway)"
+                    - option "GitHub Copilot (github-copilot)"
+                    - option "Mixlayer (mixlayer)"
+                    - option "Xiaomi Token Plan (Singapore) (xiaomi-token-plan-sgp)"
+                    - option "Z.AI (zai)"
+                    - option "OpenCode Zen (opencode)"
+                    - option "StepFun (stepfun)"
+                    - option "Nebius Token Factory (nebius)"
+                    - option "Poe (poe)"
+                    - option "Helicone (helicone)"
+                    - option "Ollama Cloud (ollama-cloud)"
+                    - option "Z.AI Coding Plan (zai-coding-plan)"
+                    - option "Amazon Bedrock (amazon-bedrock)"
+                    - option "The Grid AI (the-grid-ai)"
+                    - option "Baseten (baseten)"
+                    - option "Zhipu AI Coding Plan (zhipuai-coding-plan)"
+                    - option "Alibaba Coding Plan (alibaba-coding-plan)"
+                    - option "Venice AI (venice)"
+                    - option "AIHubMix (aihubmix)"
+                    - option "Cerebras (cerebras)"
+                    - option "Firmware (firmware)"
+                    - option "LMStudio (lmstudio)"
+                    - option "LucidQuery AI (lucidquery)"
+                    - option "Moonshot AI (China) (moonshotai-cn)"
+                    - option "Azure Cognitive Services (azure-cognitive-services)"
+                    - option "abliteration.ai (abliteration-ai)"
+                    - option "Wafer (wafer.ai)"
+                    - option "Cohere (cohere)"
+                    - option "CloudFerro Sherlock (cloudferro-sherlock)"
+                    - option "KUAE Cloud Coding Plan (kuae-cloud-coding-plan)"
+                    - option "xAI (xai)"
+                    - option "Meganova (meganova)"
+                    - option "Vertex (Anthropic) (google-vertex-anthropic)"
+                    - option "evroc (evroc)"
+                    - option "Synthetic (synthetic)"
+                    - option "Nvidia (nvidia)"
+                    - option "Inference (inference)"
+                    - option "Inception (inception)"
+                    - option "OpenAI (openai)"
+                    - option "Requesty (requesty)"
+                    - option "DigitalOcean (digitalocean)"
+                    - option "Vultr (vultr)"
+                    - option "Alibaba Coding Plan (China) (alibaba-coding-plan-cn)"
+                    - option "Mistral (mistral)"
+                    - option "OVHcloud AI Endpoints (ovhcloud)"
+                    - option "Friendli (friendli)"
+                    - option "Cortecs (cortecs)"
+                    - option "SiliconFlow (siliconflow)"
+                    - option "Vercel AI Gateway (vercel)"
+                    - option "MiniMax (minimax.io) (minimax)"
+                    - option "LLM Gateway (llmgateway)"
+                    - option "Vertex (google-vertex)"
+                    - option "Cloudflare Workers AI (cloudflare-workers-ai)"
+                    - option "Groq (groq)"
+                    - option "Azure (azure)"
+                    - option "FastRouter (fastrouter)"
+                    - option "STACKIT (stackit)"
+                    - option "Tencent Coding Plan (China) (tencent-coding-plan)"
+                    - option "Privatemode AI (privatemode-ai)"
+                    - option "Google (google)"
+                    - option "D.Run (China) (drun)"
+                    - option "Moonshot AI (moonshotai)"
+                    - option "Berget.AI (berget)"
+                    - option "GitHub Models (github-models)"
+                    - option "Together AI (togetherai)"
+                    - option "QiHang (qihang-ai)"
+                    - option "Tencent TokenHub (tencent-tokenhub)"
+                    - option "Anthropic (anthropic)"
+                    - option "ModelScope (modelscope)"
+                    - option "HPC-AI (hpc-ai)"
+                    - option "GitLab Duo (gitlab)"
+                    - option "Xiaomi (xiaomi)"
+                    - option "Clarifai (clarifai)"
+                    - option "MiniMax (minimaxi.com) (minimax-cn)"
+                    - option "Regolo AI (regolo-ai)"
+                    - option "Xiaomi Token Plan (Europe) (xiaomi-token-plan-ams)"
+                    - option "Zhipu AI (zhipuai)"
+                    - option "Nova (nova)"
+                - generic [ref=e361]:
+                  - generic [ref=e362]: Auth method
+                  - combobox "Auth method" [ref=e363]:
+                    - option "API key" [selected]
+                - generic [ref=e364]:
+                  - generic [ref=e365]: API key
+                  - textbox "API key" [ref=e366]:
+                    - /placeholder: sk-...
+              - button "Connect" [disabled] [ref=e368]
+              - generic [ref=e369]:
+                - generic [ref=e370]:
+                  - generic [ref=e371]:
+                    - generic [ref=e374]: OpenAI
+                    - generic [ref=e375]: Saved connection.
+                  - generic [ref=e376]:
+                    - button "Disconnect" [ref=e377] [cursor=pointer]
+                    - button "Delete" [ref=e378] [cursor=pointer]
+                - generic [ref=e379]:
+                  - generic [ref=e380]:
+                    - generic [ref=e383]: Google
+                    - generic [ref=e384]: Saved in Forge settings.
+                  - generic [ref=e385]:
+                    - button "Disconnect" [ref=e386] [cursor=pointer]
+                    - button "Delete" [ref=e387] [cursor=pointer]
+  - alert [ref=e7]

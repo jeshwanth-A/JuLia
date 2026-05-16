@@ -13,6 +13,7 @@ from dev.backend.services.persistence_service import (
     PersistenceService,
     clear_local_persistence_state,
 )
+from dev.backend.services.plugin_service import PackageService
 
 
 client = TestClient(app)
@@ -298,6 +299,105 @@ def test_phase5_verified_reviews_can_be_reported_and_hidden_by_moderation() -> N
     package_after = client.get(f"/api/packages/{plugin_id}", headers=buyer_headers)
     assert package_after.status_code == 200
     assert package_after.json()["trust_signals"]["review_count"] == 0
+
+
+def test_phase5_reviews_require_completed_purchase() -> None:
+    persistence = PersistenceService()
+    service = PackageService()
+    buyer_id = "phase5-pending-review-buyer"
+    plugin_id = f"phase5-pending-review-{uuid.uuid4().hex[:8]}"
+
+    persistence.upsert_plugin_marketplace_item(
+        plugin_id,
+        {
+            "plugin_id": plugin_id,
+            "name": "Pending Review Package",
+            "description": "Paid package review gate fixture.",
+            "version": "0.1.0",
+            "type": "tool",
+            "entry": "main.py",
+            "price_cents": 1500,
+            "currency": "usd",
+            "visibility": "public",
+            "approval_state": "published",
+            "seller_user_id": "phase5-review-seller",
+            "seller_display_name": "Review Seller",
+            "moderation_state": {"state": "approved"},
+        },
+    )
+    pending_order_id = f"order_pending_review_{uuid.uuid4().hex[:8]}"
+    persistence.upsert_marketplace_order(
+        pending_order_id,
+        {
+            "buyer_user_id": buyer_id,
+            "seller_user_id": "phase5-review-seller",
+            "primary_listing_plugin_id": plugin_id,
+            "plugin_id": plugin_id,
+            "status": "pending",
+            "currency": "usd",
+            "total_cents": 1500,
+            "pending_checkout_session_id": "cs_pending_review",
+        },
+    )
+
+    with pytest.raises(PermissionError, match="completed purchases"):
+        service.submit_review(
+            buyer_id,
+            plugin_id,
+            {
+                "order_id": pending_order_id,
+                "rating": 5,
+                "title": "Unpaid review",
+                "body": "This should not be accepted before payment completion.",
+            },
+        )
+
+    completed_order_id = f"order_completed_review_{uuid.uuid4().hex[:8]}"
+    persistence.upsert_marketplace_order(
+        completed_order_id,
+        {
+            "buyer_user_id": buyer_id,
+            "seller_user_id": "phase5-review-seller",
+            "primary_listing_plugin_id": plugin_id,
+            "plugin_id": plugin_id,
+            "status": "completed",
+            "currency": "usd",
+            "total_cents": 1500,
+        },
+    )
+
+    with pytest.raises(PermissionError, match="active entitlement"):
+        service.submit_review(
+            buyer_id,
+            plugin_id,
+            {
+                "order_id": completed_order_id,
+                "rating": 5,
+                "title": "Missing entitlement",
+                "body": "A completed order still needs the matching entitlement.",
+            },
+        )
+
+    persistence.upsert_entitlement(
+        buyer_id,
+        plugin_id,
+        {
+            "order_id": completed_order_id,
+            "status": "active",
+        },
+    )
+    review_response = service.submit_review(
+        buyer_id,
+        plugin_id,
+        {
+            "order_id": completed_order_id,
+            "rating": 5,
+            "title": "Verified review",
+            "body": "Completed purchases with active entitlement can review.",
+        },
+    )
+    assert review_response["review"]["moderation_state"] == "visible"
+    assert service.list_plugin_reviews(plugin_id)["total"] == 1
 
 
 def test_phase5_rejected_listing_can_request_appeal() -> None:

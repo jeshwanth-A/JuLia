@@ -1,22 +1,59 @@
-import type { Metadata } from "next";
+import Script from "next/script";
 
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { ToastViewport } from "@/components/common/ToastViewport";
 import { workspaceFontVariables } from "@/app/fonts";
 import { ThemePreferenceController } from "@/components/layout/ThemePreferenceController";
 import { WorkspaceAppearanceController } from "@/components/layout/WorkspaceAppearanceController";
+import { metadata } from "./appMetadata";
 
 import "./globals.css";
 
-export const metadata: Metadata = {
-  title: "Forge — AI Workspace",
-  description: "Collaborative workspace powered by conversational AI",
-};
+export { metadata };
+
+const stripExtensionHydrationAttributes = `
+(() => {
+  const attributes = ["bis_skin_checked"];
+  const strip = (root = document) => {
+    for (const attribute of attributes) {
+      if (root.nodeType === Node.ELEMENT_NODE && root.hasAttribute(attribute)) {
+        root.removeAttribute(attribute);
+      }
+      if ("querySelectorAll" in root) {
+        root.querySelectorAll(\`[\${attribute}]\`).forEach((node) => node.removeAttribute(attribute));
+      }
+    }
+  };
+
+  strip();
+
+  const observer = new MutationObserver((mutations) => {
+    for (const mutation of mutations) {
+      if (mutation.type === "attributes" && attributes.includes(mutation.attributeName || "")) {
+        mutation.target.removeAttribute(mutation.attributeName);
+      }
+      mutation.addedNodes.forEach((node) => strip(node));
+    }
+  });
+
+  observer.observe(document.documentElement, {
+    attributes: true,
+    attributeFilter: attributes,
+    childList: true,
+    subtree: true,
+  });
+
+  window.addEventListener("load", () => window.setTimeout(() => observer.disconnect(), 5000), { once: true });
+})();
+`;
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html className={workspaceFontVariables} lang="en" suppressHydrationWarning>
+    <html className={workspaceFontVariables} data-theme="dark" lang="en" suppressHydrationWarning>
       <body className="app-bg font-body antialiased" suppressHydrationWarning>
+        <Script id="strip-extension-hydration-attributes" strategy="beforeInteractive">
+          {stripExtensionHydrationAttributes}
+        </Script>
         <ThemePreferenceController />
         <WorkspaceAppearanceController />
         <nav aria-label="Skip links" className="skip-links">

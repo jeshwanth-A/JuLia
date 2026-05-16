@@ -38,6 +38,28 @@ Run the repository verification gate:
 python dev/scripts/verify.py
 ```
 
+Run the local Forge beta release gate for workspace launch readiness:
+
+```bash
+python dev/scripts/verify.py --only-forge-beta-release-gate
+```
+
+Use this as the local "is Forge beta safe enough to launch?" check. It warns on
+dirty state, scans diffs for accidental secrets, probes local service health
+when services are already running, runs focused workspace frontend tests,
+focused Files/Programs/Tools launch-path tests, provider setup recovery,
+focused backend agent/provider/project/runtime tests, direct agent tool scoping,
+scoped Ruff on touched
+Python runtime files, deterministic `/workspace` Playwright smoke coverage with
+project-scoped tool/work-item boot checks, and a live provider response smoke
+only when local credentials are visible.
+
+Run the Forge memory Phase 10 security/evaluation gate:
+
+```bash
+python dev/scripts/verify.py --only-forge-memory-gate
+```
+
 ## Notes
 
 - Tests are organized around product boundaries rather than a single monolithic

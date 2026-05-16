@@ -4,12 +4,13 @@ from __future__ import annotations
 
 from typing import Any, Dict
 
-from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel, Field
+from fastapi import APIRouter, Depends, HTTPException, Query
+from pydantic import BaseModel, ConfigDict, Field
 
 from dev.backend.routers.deps import ErrorHandlingRoute, get_current_user
 from dev.backend.services.container import (
     get_agent_service,
+    get_memory_service,
     get_personalization_service,
     get_project_service,
     get_runtime_backbone_service,
@@ -17,6 +18,7 @@ from dev.backend.services.container import (
 )
 from dev.backend.services.contracts import (
     AgentServicePort,
+    MemoryServicePort,
     PersonalizationServicePort,
     ProjectServicePort,
     RuntimeBackboneServicePort,
@@ -24,6 +26,7 @@ from dev.backend.services.contracts import (
 )
 from system.kernel.logging import get_logger, log_event
 from system.kernel.query_scope import resolve_query_scopes
+from tools.runtime.tool_payload_safety import strip_internal_tool_approval_flags
 
 
 router = APIRouter(
@@ -128,6 +131,100 @@ class ScopedMemoryCreateRequest(BaseModel):
     metadata: Dict[str, Any] = Field(default_factory=dict)
 
 
+def _legacy_memory_scope(value: str | None) -> str:
+    token = str(value or "").strip().lower()
+    if token in {"workspace", "project", "conversation"}:
+        return token
+    return "conversation"
+
+
+def _source_kind(value: Any, fallback: str = "forge_memory") -> str:
+    if isinstance(value, dict):
+        kind = str(value.get("kind") or "").strip()
+        if kind:
+            return kind
+    kind = str(value or "").strip()
+    return kind or fallback
+
+
+def _legacy_record_from_saved_note(note: Dict[str, Any]) -> Dict[str, Any]:
+    source = note.get("source")
+    return {
+        "id": str(note.get("id") or ""),
+        "user_id": str(note.get("user_id") or ""),
+        "scope": "conversation",
+        "project_id": note.get("project_id"),
+        "session_id": note.get("session_id"),
+        "text": str(note.get("content") or ""),
+        "source": _source_kind(source, "forge_saved_context_note"),
+        "anchor_message_id": note.get("assistant_message_id"),
+        "metadata": {
+            "compatibility_source": "forge_saved_context_note",
+            "schema_version": note.get("schema_version"),
+            "status": note.get("status"),
+            "source": source,
+        },
+        "created_at": str(note.get("created_at") or ""),
+        "updated_at": str(note.get("updated_at") or ""),
+    }
+
+
+def _legacy_record_from_durable_memory(memory: Dict[str, Any]) -> Dict[str, Any]:
+    source = memory.get("source")
+    scope = "workspace" if memory.get("scope") == "all_projects" else "project"
+    metadata = dict(memory.get("metadata") if isinstance(memory.get("metadata"), dict) else {})
+    metadata.update(
+        {
+            "compatibility_source": "forge_durable_memory",
+            "schema_version": memory.get("schema_version"),
+            "status": memory.get("status"),
+            "kind": memory.get("kind"),
+            "tags": list(memory.get("tags") or []),
+            "confidence": memory.get("confidence"),
+            "importance": memory.get("importance"),
+            "source": source,
+        }
+    )
+    return {
+        "id": str(memory.get("id") or ""),
+        "user_id": str(memory.get("user_id") or ""),
+        "scope": scope,
+        "project_id": memory.get("project_id"),
+        "session_id": None,
+        "text": str(memory.get("content") or ""),
+        "source": _source_kind(source, "forge_durable_memory"),
+        "anchor_message_id": None,
+        "metadata": metadata,
+        "created_at": str(memory.get("created_at") or ""),
+        "updated_at": str(memory.get("updated_at") or ""),
+    }
+
+
+def _sort_legacy_memory_records(records: list[Dict[str, Any]]) -> list[Dict[str, Any]]:
+    return sorted(
+        records,
+        key=lambda row: str(row.get("updated_at") or row.get("created_at") or ""),
+        reverse=True,
+    )
+
+
+def _legacy_memory_kind(scope: str, metadata: Dict[str, Any]) -> str:
+    requested = str(metadata.get("kind") or "").strip()
+    allowed = {
+        "project_fact",
+        "user_preference",
+        "project_rule",
+        "workflow_rule",
+        "tooling_fact",
+        "correction",
+        "decision",
+        "constraint",
+    }
+    if requested in allowed:
+        return requested
+    return "workflow_rule" if scope == "workspace" else "project_fact"
+
+
 class SelectionProposalRequest(BaseModel):
     session_id: str = Field(min_length=1)
     turn_id: str | None = None
@@ -157,6 +254,7 @@ class ResponseInteractionRequest(BaseModel):
     session_id: str = Field(min_length=1)
     turn_id: str | None = None
     work_item_id: str | None = None
+    project_id: str | None = None
     action_id: str | None = None
     state: Dict[str, Any] = Field(default_factory=dict)
     state_patch: Dict[str, Any] = Field(default_factory=dict)
@@ -170,12 +268,58 @@ class ResponseInteractionRequest(BaseModel):
 
 
 class ResponseInteractionEnvelopeResponse(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    schema_: str | None = Field(default=None, alias="schema")
+    project_id: str | None = None
     session_id: str
     turn_id: str | None = None
     work_item_id: str | None = None
     work_item_ref: str | None = None
     action_id: str | None = None
+    irb: Dict[str, Any] | None = None
+    continuation: Dict[str, Any] | None = None
+    error: Dict[str, Any] | None = None
     response_interaction: Dict[str, Any] | None = None
+
+
+class IrbActionRequest(BaseModel):
+    irb_id: str | None = None
+    project_id: str | None = None
+    session_id: str = Field(min_length=1)
+    turn_id: str | None = None
+    work_item_id: str | None = None
+    action_id: str | None = None
+    action_type: str | None = None
+    state: Dict[str, Any] = Field(default_factory=dict)
+    state_patch: Dict[str, Any] = Field(default_factory=dict)
+    values: Dict[str, Any] = Field(default_factory=dict)
+    selection: Dict[str, Any] = Field(default_factory=dict)
+    resource_id: str | None = None
+    approval: Dict[str, Any] = Field(default_factory=dict)
+    client_context: Dict[str, Any] = Field(default_factory=dict)
+    prompt: str | None = None
+    field_id: str | None = None
+    state_key: str | None = None
+    value: Any | None = None
+
+
+def _scoped_response_interaction_payload(
+    payload: ResponseInteractionRequest,
+    current_user: Dict[str, Any],
+) -> Dict[str, Any]:
+    data = payload.model_dump(exclude_none=True)
+    data["user_id"] = str(current_user.get("id", "") or "")
+    return data
+
+
+def _scoped_irb_payload(
+    payload: IrbActionRequest,
+    current_user: Dict[str, Any],
+) -> Dict[str, Any]:
+    data = payload.model_dump(exclude_none=True)
+    data["user_id"] = str(current_user.get("id", "") or "")
+    return data
 
 
 class RegisterAgentRequest(BaseModel):
@@ -287,8 +431,10 @@ def _run_query_request(
         context_payload["attachment_parts"] = [
             dict(part) for part in payload.parts if isinstance(part, dict)
         ]
+    project_id = str(context_payload.get("project_id") or "").strip()
+    if project_id:
+        project_service.get_project(current_user["id"], project_id)
     result = service.query(payload.text, context_payload)
-    project_id = str(payload.project_id or "").strip()
     if payload.persist and project_id:
         conversation = project_service.record_agent_exchange(
             user_id=current_user["id"],
@@ -305,6 +451,29 @@ def _run_query_request(
         steps=len(result.get("steps", [])) if isinstance(result, dict) else 0,
     )
     return result
+
+
+def _direct_tool_scope(args: Dict[str, Any] | None) -> tuple[str | None, str | None]:
+    payload = args if isinstance(args, dict) else {}
+    context = payload.get("context")
+    context_payload = context if isinstance(context, dict) else {}
+    project_id = str(
+        payload.get("project_id")
+        or payload.get("projectId")
+        or context_payload.get("project_id")
+        or ""
+    ).strip()
+    access_scope = str(
+        payload.get("access_scope")
+        or payload.get("accessScope")
+        or context_payload.get("access_scope")
+        or ""
+    ).strip()
+    return project_id or None, access_scope or None
+
+
+def _direct_tool_args(args: Dict[str, Any] | None) -> Dict[str, Any]:
+    return strip_internal_tool_approval_flags(args)
 
 
 @router.get("/adapters", response_model=AdapterManifestListResponse)
@@ -332,12 +501,16 @@ def get_adapter_settings_schema(
 @router.get("/tools")
 def list_tool_schemas(
     project_id: str | None = None,
+    capability_selection: list[str] | None = Query(default=None),
+    execution_mode: str | None = Query(default=None),
     current_user: Dict[str, Any] = Depends(get_current_user),
     service: ToolsServicePort = Depends(get_tools_service),
 ) -> Dict[str, Any]:
     payload = service.list_tool_schemas(
         user_id=str(current_user.get("id", "")).strip() or None,
         project_id=project_id,
+        capability_selection=capability_selection,
+        execution_mode=execution_mode,
     )
     payload["protocol"] = JULIA_AGENT_CONNECTOR_PROTOCOL
     payload["tool_execution"] = "julia_managed"
@@ -615,11 +788,50 @@ def lock_selection_proposal_alias(
         raise HTTPException(status_code=404, detail=str(exc)) from exc
 
 
+@router.get("/irb/current", response_model=ResponseInteractionEnvelopeResponse)
+def get_current_irb(
+    session_id: str,
+    turn_id: str | None = None,
+    work_item_id: str | None = None,
+    project_id: str | None = None,
+    current_user: Dict[str, Any] = Depends(get_current_user),
+    service: AgentServicePort = Depends(get_agent_service),
+) -> Dict[str, Any]:
+    try:
+        return service.get_irb(
+            session_id,
+            turn_id=turn_id,
+            work_item_id=work_item_id,
+            user_id=current_user.get("id"),
+            project_id=project_id,
+        )
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.post("/irb/actions", response_model=ResponseInteractionEnvelopeResponse)
+def apply_irb_action(
+    payload: IrbActionRequest,
+    current_user: Dict[str, Any] = Depends(get_current_user),
+    service: AgentServicePort = Depends(get_agent_service),
+) -> Dict[str, Any]:
+    try:
+        return service.apply_irb_action(_scoped_irb_payload(payload, current_user))
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
 @router.get("/response-interaction", response_model=ResponseInteractionEnvelopeResponse)
 def get_response_interaction(
     session_id: str,
     turn_id: str | None = None,
     work_item_id: str | None = None,
+    project_id: str | None = None,
+    current_user: Dict[str, Any] = Depends(get_current_user),
     service: AgentServicePort = Depends(get_agent_service),
 ) -> Dict[str, Any]:
     try:
@@ -627,6 +839,8 @@ def get_response_interaction(
             session_id,
             turn_id=turn_id,
             work_item_id=work_item_id,
+            user_id=current_user.get("id"),
+            project_id=project_id,
         )
     except KeyError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
@@ -637,6 +851,8 @@ def get_response_interaction_alias(
     session_id: str,
     turn_id: str | None = None,
     work_item_id: str | None = None,
+    project_id: str | None = None,
+    current_user: Dict[str, Any] = Depends(get_current_user),
     service: AgentServicePort = Depends(get_agent_service),
 ) -> Dict[str, Any]:
     try:
@@ -644,6 +860,8 @@ def get_response_interaction_alias(
             session_id,
             turn_id=turn_id,
             work_item_id=work_item_id,
+            user_id=current_user.get("id"),
+            project_id=project_id,
         )
     except KeyError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
@@ -654,10 +872,13 @@ def get_response_interaction_alias(
 )
 def apply_response_interaction(
     payload: ResponseInteractionRequest,
+    current_user: Dict[str, Any] = Depends(get_current_user),
     service: AgentServicePort = Depends(get_agent_service),
 ) -> Dict[str, Any]:
     try:
-        return service.apply_response_interaction(payload.model_dump(exclude_none=True))
+        return service.apply_response_interaction(
+            _scoped_response_interaction_payload(payload, current_user)
+        )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except KeyError as exc:
@@ -667,10 +888,13 @@ def apply_response_interaction(
 @router.post("/interactions/apply", response_model=ResponseInteractionEnvelopeResponse)
 def apply_response_interaction_alias(
     payload: ResponseInteractionRequest,
+    current_user: Dict[str, Any] = Depends(get_current_user),
     service: AgentServicePort = Depends(get_agent_service),
 ) -> Dict[str, Any]:
     try:
-        return service.apply_response_interaction(payload.model_dump(exclude_none=True))
+        return service.apply_response_interaction(
+            _scoped_response_interaction_payload(payload, current_user)
+        )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except KeyError as exc:
@@ -680,11 +904,12 @@ def apply_response_interaction_alias(
 @router.post("/response-interaction/continue")
 def continue_response_interaction(
     payload: ResponseInteractionRequest,
+    current_user: Dict[str, Any] = Depends(get_current_user),
     service: AgentServicePort = Depends(get_agent_service),
 ) -> Dict[str, Any]:
     try:
         return service.continue_response_interaction(
-            payload.model_dump(exclude_none=True)
+            _scoped_response_interaction_payload(payload, current_user)
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
@@ -695,11 +920,12 @@ def continue_response_interaction(
 @router.post("/interactions/continue")
 def continue_response_interaction_alias(
     payload: ResponseInteractionRequest,
+    current_user: Dict[str, Any] = Depends(get_current_user),
     service: AgentServicePort = Depends(get_agent_service),
 ) -> Dict[str, Any]:
     try:
         return service.continue_response_interaction(
-            payload.model_dump(exclude_none=True)
+            _scoped_response_interaction_payload(payload, current_user)
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
@@ -756,11 +982,23 @@ def respond(
 @router.post("/tool")
 def run_tool(
     payload: ToolRequest,
+    current_user: Dict[str, Any] = Depends(get_current_user),
     service: AgentServicePort = Depends(get_agent_service),
+    project_service: ProjectServicePort = Depends(get_project_service),
 ) -> Dict[str, Any]:
     try:
+        args = _direct_tool_args(payload.args)
+        project_id, access_scope = _direct_tool_scope(args)
+        if project_id:
+            project_service.get_project(current_user["id"], project_id)
         log_event(logger, "agent_tool_start", tool_name=payload.name)
-        result = service.run_tool(payload.name, payload.args)
+        result = service.run_tool(
+            payload.name,
+            args,
+            user_id=current_user["id"],
+            project_id=project_id,
+            access_scope=access_scope,
+        )
         log_event(logger, "agent_tool_complete", tool_name=payload.name)
         return {"result": result}
     except KeyError as exc:
@@ -772,10 +1010,22 @@ def run_tool(
 @router.post("/tool-call")
 def tool_call(
     payload: ToolRequest,
+    current_user: Dict[str, Any] = Depends(get_current_user),
     service: AgentServicePort = Depends(get_agent_service),
+    project_service: ProjectServicePort = Depends(get_project_service),
 ) -> Dict[str, Any]:
     try:
-        result = service.run_tool(payload.name, payload.args)
+        args = _direct_tool_args(payload.args)
+        project_id, access_scope = _direct_tool_scope(args)
+        if project_id:
+            project_service.get_project(current_user["id"], project_id)
+        result = service.run_tool(
+            payload.name,
+            args,
+            user_id=current_user["id"],
+            project_id=project_id,
+            access_scope=access_scope,
+        )
         return {
             "protocol": JULIA_AGENT_CONNECTOR_PROTOCOL,
             "tool_name": payload.name,
@@ -805,21 +1055,105 @@ def list_scoped_memory(
     include_inherited: bool = False,
     limit: int = 50,
     current_user: Dict[str, Any] = Depends(get_current_user),
+    memory_service: MemoryServicePort = Depends(get_memory_service),
     personalization_service: PersonalizationServicePort = Depends(
         get_personalization_service
     ),
 ) -> Dict[str, Any]:
     try:
-        return personalization_service.list_scoped_memory(
-            current_user["id"],
-            scope=scope,
-            project_id=str(project_id or ""),
-            session_id=str(session_id or ""),
-            include_inherited=include_inherited,
-            limit=limit,
-        )
+        user_id = current_user["id"]
+        scope_token = _legacy_memory_scope(scope)
+        project_token = str(project_id or "").strip() or None
+        session_token = str(session_id or "").strip() or None
+        records: list[Dict[str, Any]] = []
+
+        if scope_token == "project" and not project_token:
+            raise ValueError("project_id is required for project memory.")
+
+        if scope_token == "conversation":
+            notes = memory_service.list_saved_context_notes(
+                user_id,
+                project_id=project_token,
+                session_id=session_token,
+                status="active",
+            )
+            records.extend(
+                _legacy_record_from_saved_note(row)
+                for row in list(notes.get("records") or [])
+                if isinstance(row, dict)
+            )
+            if include_inherited and project_token:
+                project_memories = memory_service.list_durable_memories(
+                    user_id,
+                    project_id=project_token,
+                    scope="project",
+                    status="active",
+                )
+                records.extend(
+                    _legacy_record_from_durable_memory(row)
+                    for row in list(project_memories.get("records") or [])
+                    if isinstance(row, dict)
+                )
+
+        if scope_token == "project":
+            project_memories = memory_service.list_durable_memories(
+                user_id,
+                project_id=project_token,
+                scope="project",
+                status="active",
+            )
+            records.extend(
+                _legacy_record_from_durable_memory(row)
+                for row in list(project_memories.get("records") or [])
+                if isinstance(row, dict)
+            )
+
+        if scope_token == "workspace" or include_inherited:
+            workspace_memories = memory_service.list_durable_memories(
+                user_id,
+                scope="all_projects",
+                status="active",
+            )
+            records.extend(
+                _legacy_record_from_durable_memory(row)
+                for row in list(workspace_memories.get("records") or [])
+                if isinstance(row, dict)
+            )
+
+        records = _sort_legacy_memory_records(records)
+        row_limit = max(1, min(int(limit or 50), 200))
+        try:
+            shadow = personalization_service.list_scoped_memory(
+                user_id,
+                scope=scope_token,
+                project_id=str(project_token or ""),
+                session_id=str(session_token or ""),
+                include_inherited=include_inherited,
+                limit=row_limit,
+            )
+            shadow_count = int(shadow.get("count") or 0)
+            if shadow_count:
+                log_event(
+                    logger,
+                    "memory.legacy_agent_memory.shadow_read",
+                    legacy_count=shadow_count,
+                    forge_count=len(records),
+                    scope=scope_token,
+                )
+        except Exception:
+            pass
+        return {
+            "count": len(records[:row_limit]),
+            "records": records[:row_limit],
+            "compatibility": {
+                "source": "forge_memory_service",
+                "legacy_endpoint": "/api/agent/memory",
+            },
+        }
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
     except RuntimeError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
 
@@ -828,17 +1162,66 @@ def list_scoped_memory(
 def create_scoped_memory(
     payload: ScopedMemoryCreateRequest,
     current_user: Dict[str, Any] = Depends(get_current_user),
-    personalization_service: PersonalizationServicePort = Depends(
-        get_personalization_service
-    ),
+    memory_service: MemoryServicePort = Depends(get_memory_service),
 ) -> Dict[str, Any]:
     try:
-        return personalization_service.create_scoped_memory(
-            current_user["id"],
-            payload.model_dump(exclude_none=True),
+        user_id = current_user["id"]
+        data = payload.model_dump(exclude_none=True)
+        scope_token = _legacy_memory_scope(payload.scope)
+        metadata = dict(payload.metadata or {})
+        text = " ".join(str(payload.text or "").split())
+        if scope_token == "conversation":
+            note = memory_service.create_saved_context_note(
+                user_id,
+                {
+                    "project_id": payload.project_id,
+                    "session_id": payload.session_id,
+                    "assistant_message_id": (
+                        payload.anchor_message_id
+                        or str(metadata.get("assistant_message_id") or "").strip()
+                        or "legacy-agent-memory"
+                    ),
+                    "content": text,
+                    "order_index": int(metadata.get("order_index") or 0),
+                    "source": {
+                        "kind": "legacy_agent_memory",
+                        "project_id": payload.project_id,
+                        "session_id": payload.session_id,
+                        "message_id": payload.anchor_message_id,
+                    },
+                },
+            )
+            return {"record": _legacy_record_from_saved_note(note)}
+
+        memory = memory_service.create_durable_memory(
+            user_id,
+            {
+                "project_id": payload.project_id,
+                "session_id": payload.session_id,
+                "scope": "all_projects" if scope_token == "workspace" else "project",
+                "kind": _legacy_memory_kind(scope_token, metadata),
+                "content": text,
+                "confidence": 1.0,
+                "importance": metadata.get("importance", 0.5),
+                "source": {
+                    "kind": "legacy_agent_memory",
+                    "project_id": payload.project_id,
+                    "session_id": payload.session_id,
+                    "message_id": payload.anchor_message_id,
+                },
+                "metadata": {
+                    **metadata,
+                    "legacy_agent_memory": True,
+                    "legacy_scope": scope_token,
+                    "legacy_source": data.get("source"),
+                },
+            },
         )
+        return {"record": _legacy_record_from_durable_memory(memory)}
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
     except RuntimeError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
 
@@ -847,14 +1230,25 @@ def create_scoped_memory(
 def delete_scoped_memory(
     memory_id: str,
     current_user: Dict[str, Any] = Depends(get_current_user),
-    personalization_service: PersonalizationServicePort = Depends(
-        get_personalization_service
-    ),
+    memory_service: MemoryServicePort = Depends(get_memory_service),
 ) -> Dict[str, Any]:
     try:
-        return personalization_service.delete_scoped_memory(
-            current_user["id"], memory_id
-        )
+        try:
+            memory_service.delete_durable_memory(
+                current_user["id"], memory_id, reason="user_forget"
+            )
+        except KeyError:
+            memory_service.delete_saved_context_note(
+                current_user["id"], memory_id, reason="user_forget"
+            )
+        return {
+            "memory_id": str(memory_id),
+            "deleted": True,
+            "compatibility": {
+                "source": "forge_memory_service",
+                "legacy_endpoint": "/api/agent/memory/{memory_id}",
+            },
+        }
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except KeyError as exc:

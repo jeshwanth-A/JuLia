@@ -1,0 +1,57 @@
+- generic [active] [ref=e1]:
+  - navigation "Skip links":
+    - link "Skip to main content" [ref=e2] [cursor=pointer]:
+      - /url: "#main-content"
+    - link "Skip to chat" [ref=e3] [cursor=pointer]:
+      - /url: "#workspace-chat"
+  - generic [ref=e9]:
+    - tablist "Workspace panels" [ref=e10]:
+      - tab "Workspace" [ref=e11] [cursor=pointer]:
+        - img [ref=e12]
+        - generic [ref=e14]: Workspace
+      - tab "Chat" [selected] [ref=e15] [cursor=pointer]:
+        - img [ref=e16]
+        - generic [ref=e18]: Chat
+      - tab "Context" [ref=e19] [cursor=pointer]:
+        - img [ref=e20]
+        - generic [ref=e22]: Context
+    - region "chat panel" [ref=e473]:
+      - generic [ref=e475]:
+        - generic [ref=e527]:
+          - generic [ref=e528]:
+            - generic [ref=e529]: Me
+            - generic [ref=e530]:
+              - generic [ref=e531]: 4:31 AM
+              - button "Continue from this message in a new session" [ref=e532] [cursor=pointer]:
+                - img [ref=e533]
+          - generic [ref=e538]: "UI polish smoke: reply OK."
+        - generic [ref=e491]:
+          - generic [ref=e545]:
+            - generic [ref=e546]: Generating
+            - generic [ref=e547]: Analyzing request...
+          - generic [ref=e493]:
+            - generic [ref=e495]:
+              - button [ref=e497] [cursor=pointer]: Build
+              - generic [ref=e498]:
+                - generic [ref=e499]: Model
+                - generic "workspace-query-input-model" [ref=e500]:
+                  - button "workspace-query-input-model" [ref=e501] [cursor=pointer]:
+                    - generic [ref=e502]: gpt-5 · OpenAI · Tools (default)
+                    - img [ref=e504]
+              - generic "workspace-query-input-thinking-level" [ref=e507]:
+                - button "workspace-query-input-thinking-level" [ref=e508] [cursor=pointer]:
+                  - generic [ref=e509]: medium (default)
+                  - img [ref=e511]
+            - generic [ref=e513]:
+              - generic [ref=e514]:
+                - button "Attach file" [ref=e515] [cursor=pointer]:
+                  - img [ref=e516]
+                - button "Open drawing tool" [ref=e517] [cursor=pointer]:
+                  - img [ref=e518]
+              - textbox "Agent query input" [ref=e521]:
+                - /placeholder: "Tab mode - / commands - @ files - # tools"
+              - generic [ref=e522]:
+                - button "Options" [ref=e523] [cursor=pointer]
+                - button "Send query" [disabled] [ref=e524]:
+                  - generic [ref=e525]: "->"
+  - alert [ref=e74]

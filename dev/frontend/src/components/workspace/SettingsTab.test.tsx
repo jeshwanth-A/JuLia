@@ -22,6 +22,7 @@ type MockProviderDirectory = {
 const openCodeContextMock = vi.hoisted(() => ({
   state: {
     connected: true,
+    currentModel: "nvidia/z-ai/glm5",
   },
   refreshRuntimeConnection: vi.fn(async () => true),
   listAvailableProviders: vi.fn(async (): Promise<MockProviderDirectory> => ({
@@ -32,10 +33,10 @@ const openCodeContextMock = vi.hoisted(() => ({
     default: {},
     connected: ["nvidia"],
   })),
-  listProviderAuthMethods: vi.fn(async () => ({
+  listProviderAuthMethods: vi.fn(async (): Promise<MockAuthMethods> => ({
     nvidia: [{ type: "api" as "api" | "oauth", label: "API key" }],
     openai: [{ type: "api" as "api" | "oauth", label: "API key" }],
-  } satisfies MockAuthMethods)),
+  })),
   connectProviderApiKey: vi.fn(async () => {}),
   reconnectProvider: vi.fn(async () => {}),
   authorizeProviderOAuth: vi.fn(async () => ({
@@ -49,6 +50,10 @@ const openCodeContextMock = vi.hoisted(() => ({
 }));
 
 const updateUserProfileMock = vi.hoisted(() => vi.fn(async () => {}));
+const workspaceStateMock = vi.hoisted(() => ({
+  state: { autoScrollEnabled: true },
+  setAutoScrollEnabled: vi.fn(),
+}));
 
 vi.mock("next/link", () => ({
   default: ({
@@ -103,6 +108,10 @@ vi.mock("@/lib/api", () => ({
   updateSettings: vi.fn(async () => ({})),
 }));
 
+vi.mock("@/components/workspace/WorkspaceStateContext", () => ({
+  useWorkspaceState: () => workspaceStateMock,
+}));
+
 vi.mock("@/lib/utils", async () => {
   const actual = await vi.importActual<typeof import("@/lib/utils")>("@/lib/utils");
   return {
@@ -111,12 +120,23 @@ vi.mock("@/lib/utils", async () => {
   };
 });
 
+import { getSettings, updateSettings } from "@/lib/api";
 import { SettingsTab } from "./SettingsTab";
+
+const getSettingsMock = vi.mocked(getSettings);
+const updateSettingsMock = vi.mocked(updateSettings);
 
 describe("SettingsTab — Forge-first contract", () => {
   beforeEach(() => {
+    getSettingsMock.mockReset();
+    getSettingsMock.mockResolvedValue({});
+    updateSettingsMock.mockReset();
+    updateSettingsMock.mockImplementation(async (patch) => patch);
     updateUserProfileMock.mockReset();
+    workspaceStateMock.state.autoScrollEnabled = true;
+    workspaceStateMock.setAutoScrollEnabled.mockReset();
     openCodeContextMock.state.connected = true;
+    openCodeContextMock.state.currentModel = "nvidia/z-ai/glm5";
     openCodeContextMock.refreshRuntimeConnection.mockReset();
     openCodeContextMock.refreshRuntimeConnection.mockResolvedValue(true);
     openCodeContextMock.listAvailableProviders.mockResolvedValue({
@@ -205,11 +225,93 @@ describe("SettingsTab — Forge-first contract", () => {
     });
   });
 
+  it("shows settings load failures without trapping composer options in a loading state", async () => {
+    getSettingsMock.mockRejectedValueOnce(new Error("timeout"));
+
+    render(<SettingsTab surface="composerToggles" />);
+
+    expect(await screen.findByText("Failed to load settings.")).toBeInTheDocument();
+    expect(screen.getByText("Auto summarize old context")).toBeInTheDocument();
+    expect(screen.queryByText("IRB")).not.toBeInTheDocument();
+    expect(screen.queryByText("Loading settings...")).not.toBeInTheDocument();
+  });
+
+  it("shows impact-focused action policies instead of raw tool permission rows", async () => {
+    getSettingsMock.mockResolvedValueOnce({
+      plugin: {
+        tools: {
+          permissions: {
+            "*": "ask",
+            capture_viewport: "deny",
+            list_files: "allow",
+            read_file: "allow",
+          },
+        },
+      },
+    });
+
+    render(<SettingsTab surface="forge" />);
+
+    expect(await screen.findByRole("heading", { name: "Action Policy" })).toBeInTheDocument();
+    expect(screen.getByText("Read workspace context")).toBeInTheDocument();
+    expect(screen.getByText("Change workspace records")).toBeInTheDocument();
+    expect(screen.queryByText("Capture viewport")).not.toBeInTheDocument();
+
+    const workspaceWriteRow = screen.getByText("Change workspace records").closest(".settings-permission-row");
+    expect(workspaceWriteRow).not.toBeNull();
+    fireEvent.click(
+      within(workspaceWriteRow as HTMLElement).getByRole("button", {
+        name: "Set Change workspace records action policy to deny",
+      }),
+    );
+
+    await waitFor(() => {
+      expect(updateSettingsMock).toHaveBeenCalled();
+    });
+    expect(updateSettingsMock.mock.calls.at(-1)?.[0]).toMatchObject({
+      plugin: {
+        tools: {
+          permissions: {
+            create_item: "deny",
+            delete_file: "deny",
+            delete_item: "deny",
+            write_file: "deny",
+          },
+        },
+      },
+    });
+  });
+
   it("shows both disconnect and delete actions for connected model connections", async () => {
     render(<SettingsTab />);
 
     expect(await screen.findByRole("button", { name: "Disconnect" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Delete" })).toBeInTheDocument();
+  });
+
+  it("opens the provider setup form on the active chat model provider when available", async () => {
+    openCodeContextMock.state.currentModel = "openai/gpt-5";
+    openCodeContextMock.listAvailableProviders.mockResolvedValue({
+      all: [
+        { id: "302ai", name: "302.AI", source: "custom", disconnected: false, env: [], models: { "gpt-5": {} } },
+        { id: "google", name: "Google", source: "custom", disconnected: false, env: [], models: { "gemma-4-31b-it": {} } },
+        { id: "openai", name: "OpenAI", source: "custom", disconnected: false, env: [], models: { "gpt-5": {} } },
+      ],
+      default: {},
+      connected: ["google", "openai"],
+    });
+    openCodeContextMock.listProviderAuthMethods.mockResolvedValue({
+      "302ai": [{ type: "api", label: "API key" }],
+      google: [{ type: "api", label: "API key" }],
+      openai: [{ type: "api", label: "API key" }],
+    } satisfies MockAuthMethods);
+
+    render(<SettingsTab surface="models" />);
+
+    const providerSelect = await screen.findByRole("button", { name: "Provider" });
+    await waitFor(() => {
+      expect(providerSelect).toHaveTextContent("OpenAI");
+    });
   });
 
   it("routes connect through the provider handler with the entered API key", async () => {
@@ -248,7 +350,20 @@ describe("SettingsTab — Forge-first contract", () => {
   });
 
   it("supports browser-based OAuth connections from settings", async () => {
-    const openSpy = vi.spyOn(window, "open").mockImplementation(() => null);
+    const popup = {
+      closed: false,
+      close: vi.fn(),
+      document: { title: "" },
+      location: { href: "" },
+      opener: null,
+    } as unknown as Window;
+    const openSpy = vi.spyOn(window, "open").mockImplementation(() => popup);
+    let resolveComplete: (() => void) | undefined;
+    openCodeContextMock.completeProviderOAuth.mockImplementationOnce(
+      () => new Promise<void>((resolve) => {
+        resolveComplete = resolve;
+      }),
+    );
     openCodeContextMock.listProviderAuthMethods.mockResolvedValue({
       nvidia: [{ type: "api", label: "API key" }],
       openai: [{ type: "oauth", label: "ChatGPT Pro/Plus (browser)" }],
@@ -256,15 +371,21 @@ describe("SettingsTab — Forge-first contract", () => {
 
     render(<SettingsTab />);
 
-    fireEvent.change(await screen.findByLabelText("Provider"), {
-      target: { value: "openai" },
+    fireEvent.click(await screen.findByRole("button", { name: "Provider" }));
+    fireEvent.click(await screen.findByRole("option", { name: /openai/i }));
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "Provider" })).toHaveTextContent("OpenAI");
     });
     fireEvent.click(screen.getByRole("button", { name: "Continue in browser" }));
 
     await waitFor(() => {
       expect(openCodeContextMock.authorizeProviderOAuth).toHaveBeenCalledWith("openai", 0);
     });
-    expect(openSpy).toHaveBeenCalledWith("https://auth.example/openai", "_blank", "noopener,noreferrer");
+    expect(openSpy).toHaveBeenCalledWith("about:blank", "_blank");
+    expect(popup.location.href).toBe("https://auth.example/openai");
+    expect(screen.getByRole("button", { name: "Open in this browser" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Open new tab" })).toBeInTheDocument();
+    resolveComplete?.();
     await waitFor(() => {
       expect(openCodeContextMock.completeProviderOAuth).toHaveBeenCalledWith("openai", 0, undefined);
     });
@@ -276,6 +397,8 @@ describe("SettingsTab — Forge-first contract", () => {
     render(<SettingsTab />);
 
     fireEvent.click(await screen.findByRole("button", { name: "Disconnect" }));
+    expect(await screen.findByRole("dialog", { name: "Disconnect provider?" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Disconnect provider" }));
     await waitFor(() => {
       expect(openCodeContextMock.disconnectProvider).toHaveBeenCalledWith("nvidia");
     });
@@ -291,8 +414,12 @@ describe("SettingsTab — Forge-first contract", () => {
   it("saves workspace instructions through the personalization profile", async () => {
     render(<SettingsTab />);
 
-    fireEvent.change(await screen.findByLabelText("Workspace instructions"), {
+    const instructions = await screen.findByLabelText("Workspace instructions");
+    fireEvent.change(instructions, {
       target: { value: "Prefer small, well-explained edits." },
+    });
+    await waitFor(() => {
+      expect(instructions).toHaveValue("Prefer small, well-explained edits.");
     });
     fireEvent.click(await screen.findByRole("button", { name: "Save workspace instructions" }));
 
@@ -301,5 +428,75 @@ describe("SettingsTab — Forge-first contract", () => {
         coding_style: { extra_notes: "Prefer small, well-explained edits." },
       });
     });
+  });
+
+  it("keeps response style, transcript toggles, and workspace instructions in personalization controls", async () => {
+    render(<SettingsTab surface="personalization" />);
+
+    expect(await screen.findByLabelText("Response style")).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Personalization" })).not.toBeInTheDocument();
+    expect(screen.getByText("Auto-scroll to bottom on new messages")).toBeInTheDocument();
+    expect(screen.getByText("Show follow-up prompt on every response")).toBeInTheDocument();
+    expect(screen.getByLabelText("Workspace instructions")).toBeInTheDocument();
+    expect(screen.queryByLabelText("Autonomy level")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Clarification frequency")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Validation mode")).not.toBeInTheDocument();
+    expect(screen.queryByText("Ask before irreversible actions")).not.toBeInTheDocument();
+    expect(screen.queryByText("Prefer inferring over asking")).not.toBeInTheDocument();
+    expect(screen.queryByText("Show tool usage")).not.toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText("Response style"), {
+      target: { value: "concise" },
+    });
+    await waitFor(() => {
+      expect(updateUserProfileMock).toHaveBeenCalledWith({
+        communication: { response_length: "concise" },
+      });
+    });
+
+    fireEvent.click(screen.getByLabelText("Auto-scroll to bottom on new messages"));
+    expect(workspaceStateMock.setAutoScrollEnabled).toHaveBeenCalledWith(false);
+
+    fireEvent.click(screen.getByLabelText("Show follow-up prompt on every response"));
+    await waitFor(() => {
+      expect(updateSettingsMock).toHaveBeenCalledWith({
+        plugin: { loop: { show_followup_prompt: false } },
+      });
+    }, { timeout: 1500 });
+  });
+
+  it("does not expose retired response-control mode toggles in composer settings", async () => {
+    render(<SettingsTab surface="composerToggles" />);
+
+    expect(await screen.findByLabelText("Auto summarize old context")).toBeInTheDocument();
+    expect(screen.queryByLabelText("IRB")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Show IRB")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Simple mode")).not.toBeInTheDocument();
+    expect(screen.queryByText("Response Bar")).not.toBeInTheDocument();
+  });
+
+  it("routes compaction controls to the agent memory settings that runtime reads", async () => {
+    render(<SettingsTab surface="compaction" />);
+
+    fireEvent.change(await screen.findByLabelText("Auto summarize old context"), {
+      target: { value: "false" },
+    });
+
+    await waitFor(() => {
+      expect(updateSettingsMock).toHaveBeenCalled();
+    }, { timeout: 1500 });
+    expect(updateSettingsMock.mock.calls.at(-1)?.[0]).toMatchObject({
+      plugin: {
+        tools: {
+          compaction: { auto: false },
+          summarize_memory: false,
+        },
+        memory: {
+          strategy: "sliding_window",
+        },
+      },
+    });
+
+    expect(screen.queryByLabelText("Recent turns before summary")).not.toBeInTheDocument();
   });
 });

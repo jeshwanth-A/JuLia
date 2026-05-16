@@ -1,6 +1,6 @@
 "use client";
 
-import type { InteractionAction, ResponseInteractionCanvas } from "@/types/interaction";
+import type { ForgeIrbActionHandler, ForgeIrbCanvas } from "@/types/forgeIrb";
 
 export type Trigger = "/" | "@" | "#";
 export type AttachmentTrigger = "@" | "#";
@@ -46,16 +46,6 @@ export interface SuggestionOption {
   reference?: AttachedReference;
 }
 
-export interface DockPreviewChip {
-  key: string;
-  label: string;
-  detail?: string;
-  tone: "neutral" | "interactive";
-  path?: string;
-  programId?: string;
-  eventName?: string;
-}
-
 export interface QueryBarProps {
   disabled?: boolean;
   submitDisabled?: boolean;
@@ -69,30 +59,35 @@ export interface QueryBarProps {
   mode?: string;
   model?: string;
   thinking?: string;
-  queryMode?: string;
-  executionMode?: string;
+  controlPolicy?: string;
+  continuationMode?: string;
+  capabilitySelection?: string[];
   modelOptions?: string[];
   thinkingOptions?: string[];
-  queryModeOptions?: Array<{ label: string; value: string; description?: string }>;
-  executionModeOptions?: Array<{ label: string; value: string; description?: string }>;
+  controlPolicyOptions?: Array<{ label: string; value: string; description?: string }>;
+  continuationModeOptions?: Array<{ label: string; value: string; description?: string }>;
+  capabilitySelectionOptions?: Array<{ label: string; value: string; description?: string }>;
+  taskationModeOptions?: Array<{ label: string; value: string; description?: string; disabled?: boolean }>;
   accessScopeOptions?: Array<{ label: string; value: string; description?: string }>;
   memoryScopeOptions?: Array<{ label: string; value: string; description?: string }>;
   accessScope?: string;
   memoryScope?: string;
+  taskationMode?: string;
   thinkingDisabled?: boolean;
   onChangeMode?: (mode: string) => void;
   onChangeModel?: (model: string) => void;
   onChangeThinking?: (thinking: string) => void;
-  onChangeQueryMode?: (mode: string) => void;
-  onChangeExecutionMode?: (mode: string) => void;
+  onChangeControlPolicy?: (mode: string) => void;
+  onChangeContinuationMode?: (mode: string) => void;
+  onChangeCapabilitySelection?: (selection: string[]) => void;
+  onChangeTaskationMode?: (mode: string) => void;
   onChangeAccessScope?: (scope: string) => void;
   onChangeMemoryScope?: (scope: string) => void;
+  onOpenViews?: () => void;
   projectId?: string | null;
+  workspaceReady?: boolean;
   showModeTabs?: boolean;
-  activeInteraction?: ResponseInteractionCanvas | null;
-  onInteractionSubmit?: (
-    canvas: ResponseInteractionCanvas,
-    action: InteractionAction,
-    state: Record<string, unknown>,
-  ) => void;
+  submitLabel?: string;
+  activeIrb?: ForgeIrbCanvas | null;
+  onIrbAction?: ForgeIrbActionHandler;
 }

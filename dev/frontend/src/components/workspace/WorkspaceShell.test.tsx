@@ -4,6 +4,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const loadProjectMock = vi.hoisted(() => vi.fn(async () => ({})));
 const saveProjectMock = vi.hoisted(() => vi.fn(async () => ({})));
+const navigationMock = vi.hoisted(() => ({
+  searchParams: new URLSearchParams(),
+}));
 const workspaceStateMock = vi.hoisted(() => ({
   state: {
     splitRatio: 0.5,
@@ -14,19 +17,30 @@ const workspaceStateMock = vi.hoisted(() => ({
     currentProjectId: null,
     isLoading: false,
     error: null,
+    sessionsOverlayOpen: false,
   },
   setIsLoading: vi.fn(),
   setError: vi.fn(),
   setSplitRatio: vi.fn(),
   setChatOpen: vi.fn(),
   setContextOpen: vi.fn(),
+  setResourceSubTab: vi.fn(),
   setSidebarOpen: vi.fn(),
+  setSidebarTab: vi.fn(),
   setSidebarWidth: vi.fn(),
+  setMemoryOverlayOpen: vi.fn(),
+  setSessionsOverlayOpen: vi.fn(),
+  setSettingsOverlayOpen: vi.fn(),
+  setStoreOverlayOpen: vi.fn(),
 }));
 const openCodeContextMock = vi.hoisted(() => ({
   state: {
     session: { id: "session-1" },
   },
+}));
+
+vi.mock("next/navigation", () => ({
+  useSearchParams: () => navigationMock.searchParams,
 }));
 
 vi.mock("@/components/ErrorBoundary", () => ({
@@ -48,7 +62,12 @@ vi.mock("@/lib/api", () => ({
 }));
 
 vi.mock("./AgentChatPanel", () => ({
-  AgentChatPanel: () => <div>Chat Panel Stub</div>,
+  AgentChatPanel: () => (
+    <div>
+      <span>Chat Panel Stub</span>
+      <input aria-label="Chat sentinel" />
+    </div>
+  ),
 }));
 
 vi.mock("./ContextPanel", () => ({
@@ -69,6 +88,18 @@ vi.mock("./AboutOverlay", () => ({
 
 vi.mock("./StoreOverlay", () => ({
   StoreOverlay: () => null,
+}));
+
+vi.mock("./MemoryOverlay", () => ({
+  MemoryOverlay: () => null,
+}));
+
+vi.mock("./SessionsOverlay", () => ({
+  SessionsOverlay: () => null,
+}));
+
+vi.mock("./ViewsOverlay", () => ({
+  ViewsOverlay: () => null,
 }));
 
 vi.mock("./WorkspaceEventContexts", () => ({
@@ -114,13 +145,22 @@ describe("WorkspaceShell", () => {
     workspaceStateMock.state.currentProjectId = null;
     workspaceStateMock.state.isLoading = false;
     workspaceStateMock.state.error = null;
+    workspaceStateMock.state.sessionsOverlayOpen = false;
     workspaceStateMock.setIsLoading.mockReset();
     workspaceStateMock.setError.mockReset();
     workspaceStateMock.setSplitRatio.mockReset();
     workspaceStateMock.setChatOpen.mockReset();
     workspaceStateMock.setContextOpen.mockReset();
+    workspaceStateMock.setResourceSubTab.mockReset();
     workspaceStateMock.setSidebarOpen.mockReset();
+    workspaceStateMock.setSidebarTab.mockReset();
     workspaceStateMock.setSidebarWidth.mockReset();
+    workspaceStateMock.setMemoryOverlayOpen.mockReset();
+    workspaceStateMock.setSessionsOverlayOpen.mockReset();
+    workspaceStateMock.setSettingsOverlayOpen.mockReset();
+    workspaceStateMock.setStoreOverlayOpen.mockReset();
+    navigationMock.searchParams = new URLSearchParams();
+    openCodeContextMock.state.session = { id: "session-1" };
     loadProjectMock.mockClear();
     saveProjectMock.mockClear();
     installMatchMedia(false);
@@ -154,6 +194,8 @@ describe("WorkspaceShell", () => {
     render(<WorkspaceShell />);
 
     expect(await screen.findByText("Chat Panel Stub")).toBeInTheDocument();
+    expect(screen.getByText("Workspace")).toBeInTheDocument();
+    expect(screen.getByText("Context")).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("tab", { name: "Workspace" }));
     expect(await screen.findByText("Workspace Sidebar Stub")).toBeInTheDocument();
@@ -172,10 +214,33 @@ describe("WorkspaceShell", () => {
     });
   });
 
+  it("routes legacy items panel links to sessions", async () => {
+    navigationMock.searchParams = new URLSearchParams("panel=work-items");
+
+    render(<WorkspaceShell />);
+
+    await waitFor(() => {
+      expect(workspaceStateMock.setSidebarOpen).toHaveBeenCalledWith(true);
+      expect(workspaceStateMock.setSidebarTab).toHaveBeenCalledWith("sessions");
+    });
+  });
+
   it("resets sidebar width from the resize handle", async () => {
     render(<WorkspaceShell />);
 
     fireEvent.doubleClick(screen.getByTitle("Drag to resize sidebar, double-click to reset"));
     expect(workspaceStateMock.setSidebarWidth).toHaveBeenCalledWith(252);
+  });
+
+  it("keeps the chat panel mounted when the active runtime session changes", async () => {
+    const { rerender } = render(<WorkspaceShell />);
+
+    const sentinel = await screen.findByLabelText("Chat sentinel");
+    fireEvent.change(sentinel, { target: { value: "in-flight query" } });
+
+    openCodeContextMock.state.session = { id: "session-2" };
+    rerender(<WorkspaceShell />);
+
+    expect(screen.getByLabelText("Chat sentinel")).toHaveValue("in-flight query");
   });
 });

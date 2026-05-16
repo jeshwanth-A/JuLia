@@ -9,11 +9,11 @@ from typing import Any, Dict, List, Optional
 
 from system import ProvenanceMetadata
 from system.kernel.paths import USER_STATE_ROOT, ensure_canonical_roots
+from system.kernel.scope_tokens import normalize_project_scope_token
 
 
 def _normalize_project_id(project_id: Optional[str]) -> Optional[str]:
-    token = str(project_id or "").strip()
-    return token or None
+    return normalize_project_scope_token(project_id)
 
 
 class ToolPersistence:
@@ -78,6 +78,7 @@ class ToolPersistence:
             "output_schema": output_schema.to_json_schema() if output_schema else None,
             "compute": compute.to_dict() if compute else None,
             "provenance": self._serialize_provenance(getattr(tool, "provenance", None)),
+            "metadata": self._public_metadata(getattr(tool, "metadata", {})),
         }
         (tool_dir / "tool.json").write_text(
             json.dumps(payload, indent=2), encoding="utf-8"
@@ -186,6 +187,7 @@ class ToolPersistence:
                 source="store_package",
                 parent_id=str(package_id or "").strip() or None,
             ).to_dict(),
+            "metadata": self._public_metadata(capability.get("metadata", {})),
         }
         (tool_dir / "tool.json").write_text(
             json.dumps(payload, indent=2), encoding="utf-8"
@@ -208,6 +210,57 @@ class ToolPersistence:
         shutil.rmtree(target, ignore_errors=True)
         return True
 
+    def save_secrets(
+        self,
+        name: str,
+        secrets: Dict[str, Any],
+        *,
+        project_id: Optional[str] = None,
+    ) -> Path:
+        """Persist raw dynamic-tool secret values outside the public definition."""
+        token = str(name or "").strip()
+        if not token:
+            raise ValueError("Tool name is required.")
+        secret_payload = {
+            str(key): str(value)
+            for key, value in dict(secrets or {}).items()
+            if str(key).strip() and value is not None
+        }
+        tool_dir = self._scope_root(self._effective_project_id(project_id)) / token
+        tool_dir.mkdir(parents=True, exist_ok=True)
+        secret_path = tool_dir / "secrets.json"
+        secret_path.write_text(json.dumps(secret_payload, indent=2), encoding="utf-8")
+        return secret_path
+
+    def load_secrets(
+        self,
+        name: str,
+        *,
+        project_id: Optional[str] = None,
+    ) -> Dict[str, str]:
+        """Load raw secret values for execution-time environment injection."""
+        token = str(name or "").strip()
+        if not token:
+            return {}
+        secret_path = (
+            self._scope_root(self._effective_project_id(project_id))
+            / token
+            / "secrets.json"
+        )
+        if not secret_path.exists():
+            return {}
+        try:
+            payload = json.loads(secret_path.read_text(encoding="utf-8"))
+        except Exception:
+            return {}
+        if not isinstance(payload, dict):
+            return {}
+        return {
+            str(key): str(value)
+            for key, value in payload.items()
+            if str(key).strip() and value is not None
+        }
+
     def _serialize_provenance(self, payload: Any) -> Dict[str, Any]:
         if isinstance(payload, ProvenanceMetadata):
             return payload.to_dict()
@@ -223,3 +276,18 @@ class ToolPersistence:
         return ProvenanceMetadata(
             created_by="tools.runtime", source="dynamic"
         ).to_dict()
+
+    def _public_metadata(self, payload: Any) -> Dict[str, Any]:
+        if not isinstance(payload, dict):
+            return {}
+        public = dict(payload)
+        for key in (
+            "secret_values",
+            "secrets",
+            "api_key",
+            "apiKey",
+            "token",
+            "password",
+        ):
+            public.pop(key, None)
+        return public

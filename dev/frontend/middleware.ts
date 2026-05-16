@@ -88,11 +88,38 @@ function buildLoginRedirect(request: NextRequest, pathname: string, search: stri
   return NextResponse.redirect(loginUrl);
 }
 
+function setDevBypassCookie(response: NextResponse, persona: "developer" | "buyer" = "developer"): NextResponse {
+  response.cookies.set(DEV_BYPASS_COOKIE_NAME, persona, {
+    path: "/",
+    maxAge: 60 * 60 * 24 * 30,
+    sameSite: "lax",
+  });
+  return response;
+}
+
 function clearAuthCookies(response: NextResponse): NextResponse {
   response.cookies.set("julia_access_token", "", { path: "/", expires: new Date(0) });
   response.cookies.set("julia_refresh_token", "", { path: "/", expires: new Date(0) });
   response.cookies.set(TOKEN_VALIDATED_COOKIE_NAME, "", { path: "/", expires: new Date(0) });
   return response;
+}
+
+function clearValidationCache(response: NextResponse): NextResponse {
+  response.cookies.set(TOKEN_VALIDATED_COOKIE_NAME, "", { path: "/", expires: new Date(0) });
+  return response;
+}
+
+function buildUnavailableValidationResponse(
+  request: NextRequest,
+  pathname: string,
+  search: string,
+  isAuthRoute: boolean,
+  isPublicRoute: boolean,
+): NextResponse {
+  const response = isAuthRoute || isPublicRoute
+    ? NextResponse.next()
+    : buildLoginRedirect(request, pathname, search);
+  return clearValidationCache(response);
 }
 
 function buildValidationCookieValue(token: string, nowSeconds: number): string {
@@ -191,6 +218,9 @@ export async function middleware(request: NextRequest) {
   }
 
   if (!token && !isAuthRoute && !isPublicRoute) {
+    if (devModeEnabled) {
+      return setDevBypassCookie(NextResponse.next());
+    }
     return buildLoginRedirect(request, pathname, search);
   }
 
@@ -206,9 +236,13 @@ export async function middleware(request: NextRequest) {
       ? { status: "valid" as const }
       : await validateTokenServerSide(token, devBypassEnabled);
   if (tokenValidation.status === "unavailable") {
-    const response = NextResponse.next();
-    response.cookies.set(TOKEN_VALIDATED_COOKIE_NAME, "", { path: "/", expires: new Date(0) });
-    return response;
+    return buildUnavailableValidationResponse(
+      request,
+      pathname,
+      search,
+      isAuthRoute,
+      isPublicRoute,
+    );
   }
   if (tokenValidation.status === "invalid") {
     if (isAuthRoute || isPublicRoute) {

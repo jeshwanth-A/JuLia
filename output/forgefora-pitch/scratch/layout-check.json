@@ -1,0 +1,77 @@
+{
+  "layout_dir": "C:\\Users\\jeshw\\Downloads\\dev\\JuLia\\output\\forgefora-pitch\\scratch\\layouts",
+  "slide_count": 10,
+  "slides": [
+    {
+      "slide": 1,
+      "elements": 12,
+      "textBoxes": 7,
+      "offSlide": 0,
+      "placeholders": 0
+    },
+    {
+      "slide": 2,
+      "elements": 15,
+      "textBoxes": 12,
+      "offSlide": 0,
+      "placeholders": 0
+    },
+    {
+      "slide": 3,
+      "elements": 19,
+      "textBoxes": 14,
+      "offSlide": 0,
+      "placeholders": 0
+    },
+    {
+      "slide": 4,
+      "elements": 14,
+      "textBoxes": 10,
+      "offSlide": 0,
+      "placeholders": 0
+    },
+    {
+      "slide": 5,
+      "elements": 15,
+      "textBoxes": 9,
+      "offSlide": 0,
+      "placeholders": 0
+    },
+    {
+      "slide": 6,
+      "elements": 13,
+      "textBoxes": 9,
+      "offSlide": 0,
+      "placeholders": 0
+    },
+    {
+      "slide": 7,
+      "elements": 12,
+      "textBoxes": 11,
+      "offSlide": 0,
+      "placeholders": 0
+    },
+    {
+      "slide": 8,
+      "elements": 23,
+      "textBoxes": 18,
+      "offSlide": 0,
+      "placeholders": 0
+    },
+    {
+      "slide": 9,
+      "elements": 14,
+      "textBoxes": 12,
+      "offSlide": 0,
+      "placeholders": 0
+    },
+    {
+      "slide": 10,
+      "elements": 14,
+      "textBoxes": 10,
+      "offSlide": 0,
+      "placeholders": 0
+    }
+  ],
+  "failures": []
+}

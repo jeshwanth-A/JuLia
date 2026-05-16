@@ -1,0 +1,130 @@
+- generic [active] [ref=e1]:
+  - navigation "Skip links":
+    - link "Skip to main content" [ref=e2] [cursor=pointer]:
+      - /url: "#main-content"
+    - link "Skip to chat" [ref=e3] [cursor=pointer]:
+      - /url: "#workspace-chat"
+  - generic [ref=e9]:
+    - complementary "Workspace navigation" [ref=e10]:
+      - generic [ref=e12]:
+        - generic [ref=e14]:
+          - button "Open About" [ref=e15] [cursor=pointer]:
+            - generic [ref=e16]: F
+          - generic [ref=e18]: Forge for 331
+        - tablist "Workspace navigation" [ref=e19]:
+          - tab "Projects" [selected] [ref=e20] [cursor=pointer]:
+            - img [ref=e21]
+            - generic [ref=e23]: Projects
+          - tab "Sessions" [ref=e24] [cursor=pointer]:
+            - img [ref=e25]
+            - generic [ref=e27]: Sessions
+          - tab "Items" [ref=e28] [cursor=pointer]:
+            - img [ref=e29]
+            - generic [ref=e32]: Items
+        - generic [ref=e910]:
+          - generic [ref=e911]:
+            - heading "Projects" [level=3] [ref=e912]
+            - generic [ref=e913]:
+              - button "New project" [ref=e914] [cursor=pointer]:
+                - img [ref=e915]
+              - button "Refresh projects" [ref=e916] [cursor=pointer]:
+                - img [ref=e917]
+          - textbox "Search projects…" [ref=e921]
+          - generic [ref=e923]:
+            - button "Project beta" [ref=e924] [cursor=pointer]:
+              - generic [ref=e925]:
+                - generic [ref=e926]:
+                  - img [ref=e928]
+                  - text: beta
+                - generic [ref=e930]: 1 session · updated 2d
+            - button "Open settings for beta" [ref=e931] [cursor=pointer]:
+              - img [ref=e932]
+      - button "Collapse workspace sidebar" [ref=e48] [cursor=pointer]:
+        - img [ref=e49]
+      - generic "Drag to resize sidebar, double-click to reset" [ref=e51]
+    - complementary "Chat panel" [ref=e52]:
+      - generic [ref=e55]:
+        - status [ref=e57]:
+          - paragraph [ref=e58]: Workspace ready
+          - heading "No response in this project yet" [level=2] [ref=e174]
+          - paragraph [ref=e60]: Send the first request to start a session. Forge will keep the response, files, work items, and follow-ups tied to this project.
+          - generic "What this project keeps" [ref=e61]:
+            - generic [ref=e62]: Project session
+            - generic [ref=e63]: Files
+            - generic [ref=e64]: Work items
+        - generic [ref=e67]:
+          - generic [ref=e69]:
+            - button [ref=e71] [cursor=pointer]: Build
+            - generic [ref=e72]:
+              - generic [ref=e73]: Model
+              - generic "workspace-query-input-model" [ref=e74]:
+                - button "workspace-query-input-model" [ref=e75] [cursor=pointer]:
+                  - generic [ref=e76]: gpt-5 · OpenAI
+                  - img [ref=e78]
+            - generic "workspace-query-input-thinking-level" [ref=e81]:
+              - button "workspace-query-input-thinking-level" [ref=e82] [cursor=pointer]:
+                - generic [ref=e83]: medium
+                - img [ref=e85]
+          - generic [ref=e87]:
+            - generic [ref=e88]:
+              - button "Attach file" [ref=e89] [cursor=pointer]:
+                - img [ref=e90]
+              - button "Open drawing tool" [ref=e91] [cursor=pointer]:
+                - img [ref=e92]
+            - textbox "Agent query input" [ref=e95]:
+              - /placeholder: "Tab mode - / commands - @ files - # tools"
+            - generic [ref=e96]:
+              - button "Options" [ref=e97] [cursor=pointer]
+              - button "Send query" [disabled] [ref=e98]:
+                - generic [ref=e99]: "->"
+    - complementary "Context panel" [ref=e105]:
+      - button "Collapse context panel" [ref=e106] [cursor=pointer]:
+        - img [ref=e107]
+      - generic [ref=e110]:
+        - generic [ref=e111]:
+          - generic [ref=e112]:
+            - tab "Models" [ref=e113] [cursor=pointer]:
+              - generic [ref=e114]: Models
+            - tab "Forge" [ref=e115] [cursor=pointer]:
+              - generic [ref=e116]: Forge
+            - generic "Workspace utilities" [ref=e117]:
+              - button "Store" [ref=e118] [cursor=pointer]:
+                - img [ref=e119]
+              - button "Settings" [ref=e122] [cursor=pointer]:
+                - img [ref=e123]
+          - generic [ref=e126]:
+            - tab "Files" [selected] [ref=e127] [cursor=pointer]:
+              - generic [ref=e128]: Files
+            - tab "Programs" [ref=e129] [cursor=pointer]:
+              - generic [ref=e130]: Programs
+            - tab "Tools" [ref=e131] [cursor=pointer]:
+              - generic [ref=e132]: Tools
+        - tabpanel "Files" [ref=e134]:
+          - generic [ref=e135]:
+            - generic [ref=e136]:
+              - generic [ref=e137]:
+                - button "All" [ref=e138] [cursor=pointer]:
+                  - img [ref=e139]
+                  - generic [ref=e141]: All
+                - generic [ref=e175]: "|"
+                - button "beta" [pressed] [ref=e176] [cursor=pointer]:
+                  - img [ref=e177]
+                  - generic [ref=e179]: beta
+              - generic [ref=e142]:
+                - generic [ref=e143]:
+                  - img [ref=e144]
+                  - textbox "Search files…" [ref=e147]
+                - button "Add file to beta" [ref=e180]:
+                  - img [ref=e149]
+                - button "Open draw canvas" [ref=e150]:
+                  - img [ref=e151]
+                - button "Refresh file list" [ref=e153]:
+                  - img [ref=e154]
+              - generic [ref=e157]:
+                - button "Tree" [pressed] [ref=e158] [cursor=pointer]
+                - button "Grid" [ref=e159] [cursor=pointer]
+            - button "beta 0" [ref=e183]:
+              - img [ref=e184]
+              - generic [ref=e186]: beta
+              - generic [ref=e187]: "0"
+  - alert [ref=e7]

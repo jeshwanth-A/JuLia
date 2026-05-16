@@ -4,6 +4,7 @@ import argparse
 import os
 import shlex
 import shutil
+import signal
 import subprocess
 import sys
 from dataclasses import dataclass, field
@@ -14,12 +15,37 @@ from typing import Callable
 ROOT = Path(__file__).resolve().parents[2]
 WEB_ROOT = ROOT / "dev" / "frontend"
 ENGINE_ROOT = ROOT / "dev" / "engine"
+FRONTEND_PORT = 3000
+BACKEND_PORT = 8000
+ENGINE_PORT = 4096
 DEFAULT_FRONTEND_ENV = {
-    "NEXT_PUBLIC_API_BASE_URL": "http://localhost:8000",
-    "NEXT_PUBLIC_API_URL": "http://localhost:8000",
-    "NEXT_PUBLIC_WS_URL": "ws://localhost:8000",
-    "NEXT_PUBLIC_OPENCODE_URL": "http://localhost:4096",
+    "NEXT_PUBLIC_API_BASE_URL": f"http://localhost:{BACKEND_PORT}",
+    "NEXT_PUBLIC_API_URL": f"http://localhost:{BACKEND_PORT}",
+    "NEXT_PUBLIC_WS_URL": f"ws://localhost:{BACKEND_PORT}",
+    "NEXT_PUBLIC_OPENCODE_URL": (
+        f"http://localhost:{BACKEND_PORT}/api/runtime/opencode"
+    ),
+    "PORT": str(FRONTEND_PORT),
 }
+DEFAULT_DEV_API_ENV = {
+    "JULIA_TRUSTED_DEV_EXECUTION": "1",
+    "JULIA_DEV_MAX_ACTIVE_PROJECTS": "50",
+}
+DEFAULT_ENGINE_ENV = {
+    "JULIA_OPENCODE_PORT": str(ENGINE_PORT),
+}
+
+BACKEND_RELOAD_ARGS = (
+    "--reload",
+    "--reload-dir",
+    "dev/backend",
+    "--reload-dir",
+    "agents",
+    "--reload-dir",
+    "system",
+    "--reload-dir",
+    "tools",
+)
 
 
 @dataclass(frozen=True)
@@ -29,6 +55,7 @@ class CommandSpec:
     display_command: tuple[str, ...]
     command_factory: Callable[[], tuple[str, ...]]
     extra_env: dict[str, str] = field(default_factory=dict)
+    preflight: Callable[[], None] | None = None
 
 
 def _resolve_executable(*candidates: str) -> str:
@@ -54,6 +81,141 @@ def _bun() -> str:
 
 def _docker() -> str:
     return _resolve_executable("docker.exe", "docker") if os.name == "nt" else _resolve_executable("docker")
+
+
+def _port_listener_pids(port: int) -> list[int]:
+    if os.name == "nt":
+        powershell = shutil.which("powershell.exe") or shutil.which("powershell")
+        if not powershell:
+            return []
+        command = (
+            "Get-NetTCPConnection -LocalPort "
+            f"{int(port)} -State Listen -ErrorAction SilentlyContinue "
+            "| Select-Object -ExpandProperty OwningProcess"
+        )
+        completed = subprocess.run(
+            [powershell, "-NoProfile", "-Command", command],
+            check=False,
+            capture_output=True,
+            text=True,
+        )
+        pids: list[int] = []
+        for line in (completed.stdout or "").splitlines():
+            token = line.strip()
+            if token.isdigit():
+                pids.append(int(token))
+        return sorted(set(pids))
+
+    lsof = shutil.which("lsof")
+    if lsof:
+        completed = subprocess.run(
+            [lsof, "-ti", f"tcp:{int(port)}"],
+            check=False,
+            capture_output=True,
+            text=True,
+        )
+        return sorted(
+            {
+                int(line.strip())
+                for line in (completed.stdout or "").splitlines()
+                if line.strip().isdigit()
+            }
+        )
+    return []
+
+
+def _stop_process(pid: int) -> bool:
+    if pid <= 0 or pid == os.getpid():
+        return False
+    if os.name == "nt":
+        completed = subprocess.run(
+            ["taskkill", "/PID", str(pid), "/F"],
+            check=False,
+            capture_output=True,
+            text=True,
+        )
+        return completed.returncode == 0
+    try:
+        os.kill(pid, signal.SIGTERM)
+        return True
+    except OSError:
+        return False
+
+
+def _stop_frontend_listeners() -> None:
+    pids = _port_listener_pids(FRONTEND_PORT)
+    if not pids:
+        print(f"frontend port {FRONTEND_PORT}: no existing listener")
+        return
+    print(
+        f"frontend port {FRONTEND_PORT}: stopping existing listener pid(s) "
+        + ", ".join(str(pid) for pid in pids)
+    )
+    for pid in pids:
+        _stop_process(pid)
+
+
+def _clear_next_cache() -> None:
+    target = (WEB_ROOT / ".next").resolve()
+    if not target.exists():
+        print("frontend .next: already clean")
+        return
+    if WEB_ROOT.resolve() not in target.parents:
+        raise RuntimeError(f"Refusing to remove unexpected path: {target}")
+    print(f"frontend .next: removing {target}")
+    shutil.rmtree(target, ignore_errors=True)
+
+
+def _prepare_web_dev() -> None:
+    _stop_frontend_listeners()
+    if os.getenv("JULIA_CLEAN_NEXT_ON_START", "").strip().lower() in {
+        "1",
+        "true",
+        "yes",
+        "on",
+    }:
+        _clear_next_cache()
+
+
+def _run_doctor() -> int:
+    print("Forge dev doctor")
+    print(f"  frontend: http://localhost:{FRONTEND_PORT}")
+    print(f"  backend:  http://localhost:{BACKEND_PORT}")
+    print(f"  engine:   http://localhost:{ENGINE_PORT}")
+    for label, port in (
+        ("frontend", FRONTEND_PORT),
+        ("backend", BACKEND_PORT),
+        ("engine", ENGINE_PORT),
+    ):
+        pids = _port_listener_pids(port)
+        status = ", ".join(str(pid) for pid in pids) if pids else "none"
+        duplicate = " duplicate-listeners" if len(pids) > 1 else ""
+        print(f"  {label} port {port}: {status}{duplicate}")
+    next_path = WEB_ROOT / ".next"
+    print(f"  frontend .next exists: {next_path.exists()}")
+    trusted = os.getenv("JULIA_TRUSTED_DEV_EXECUTION", "").strip() in {
+        "1",
+        "true",
+        "yes",
+        "on",
+    }
+    paused = os.getenv("JULIA_DISABLE_TRUSTED_DEV_EXECUTION", "").strip() in {
+        "1",
+        "true",
+        "yes",
+        "on",
+    }
+    print(
+        "  trusted dev execution profile: "
+        + ("paused" if paused else "active" if trusted else "disabled")
+    )
+    return 0
+
+
+def _run_clean_web() -> int:
+    _stop_frontend_listeners()
+    _clear_next_cache()
+    return 0
 
 
 def _command_specs() -> dict[str, list[CommandSpec]]:
@@ -111,7 +273,7 @@ def _command_specs() -> dict[str, list[CommandSpec]]:
                     "-m",
                     "uvicorn",
                     "dev.backend.main:app",
-                    "--reload",
+                    *BACKEND_RELOAD_ARGS,
                     "--host",
                     "0.0.0.0",
                     "--port",
@@ -122,21 +284,41 @@ def _command_specs() -> dict[str, list[CommandSpec]]:
                     "-m",
                     "uvicorn",
                     "dev.backend.main:app",
-                    "--reload",
+                    *BACKEND_RELOAD_ARGS,
                     "--host",
                     "0.0.0.0",
                     "--port",
-                    "8000",
+                    str(BACKEND_PORT),
                 ),
+                extra_env=DEFAULT_DEV_API_ENV,
             )
         ],
         "web": [
             CommandSpec(
                 label="Start JuLia web app",
                 cwd=WEB_ROOT,
-                display_command=("npm", "run", "dev"),
-                command_factory=lambda: (_npm(), "run", "dev"),
+                display_command=(
+                    "npm",
+                    "run",
+                    "dev",
+                    "--",
+                    "--hostname",
+                    "0.0.0.0",
+                    "--port",
+                    str(FRONTEND_PORT),
+                ),
+                command_factory=lambda: (
+                    _npm(),
+                    "run",
+                    "dev",
+                    "--",
+                    "--hostname",
+                    "0.0.0.0",
+                    "--port",
+                    str(FRONTEND_PORT),
+                ),
                 extra_env=DEFAULT_FRONTEND_ENV,
+                preflight=_prepare_web_dev,
             )
         ],
         "engine": [
@@ -145,6 +327,7 @@ def _command_specs() -> dict[str, list[CommandSpec]]:
                 cwd=ENGINE_ROOT,
                 display_command=("bun", "run", "serve.ts"),
                 command_factory=lambda: (_bun(), "run", "serve.ts"),
+                extra_env=DEFAULT_ENGINE_ENV,
             )
         ],
         "contracts": [
@@ -227,6 +410,38 @@ def _command_specs() -> dict[str, list[CommandSpec]]:
                 ),
             )
         ],
+        "forge-beta-release-gate": [
+            CommandSpec(
+                label="Run local Forge beta release gate",
+                cwd=ROOT,
+                display_command=(
+                    "python",
+                    "dev/scripts/verify.py",
+                    "--only-forge-beta-release-gate",
+                ),
+                command_factory=lambda: (
+                    _python(),
+                    "dev/scripts/verify.py",
+                    "--only-forge-beta-release-gate",
+                ),
+            )
+        ],
+        "forge-memory-gate": [
+            CommandSpec(
+                label="Run Forge memory Phase 10 gate",
+                cwd=ROOT,
+                display_command=(
+                    "python",
+                    "dev/scripts/verify.py",
+                    "--only-forge-memory-gate",
+                ),
+                command_factory=lambda: (
+                    _python(),
+                    "dev/scripts/verify.py",
+                    "--only-forge-memory-gate",
+                ),
+            )
+        ],
         "compose-up": [
             CommandSpec(
                 label="Start the supported docker compose stack",
@@ -261,10 +476,12 @@ def _run_command(spec: CommandSpec, *, dry_run: bool) -> int:
     print(f"    {_render_command(spec.display_command)} (cwd={spec.cwd})")
     if dry_run:
         return 0
+    if spec.preflight is not None:
+        spec.preflight()
     command = spec.command_factory()
     env = dict(os.environ)
     for key, value in spec.extra_env.items():
-        env.setdefault(key, value)
+        env[key] = value
     completed = subprocess.run(command, cwd=str(spec.cwd), check=False, env=env)
     if completed.returncode != 0:
         print(f"FAILED: {_render_command(command)}")
@@ -282,8 +499,9 @@ def main(argv: list[str] | None = None) -> int:
             "install, install-backend, install-frontend, install-engine, "
             "api, web, engine, contracts, verify, focused-hardening, "
             "phase7-integration, forge-launch-gate, forge-cutover, "
-            "forge-monetization-freeze, "
-            "compose-up, compose-down."
+            "forge-monetization-freeze, forge-beta-release-gate, "
+            "forge-memory-gate, "
+            "doctor, clean-web, compose-up, compose-down."
         ),
     )
     parser.add_argument(
@@ -295,6 +513,14 @@ def main(argv: list[str] | None = None) -> int:
 
     specs = _command_specs()
     _expand_aliases(specs)
+
+    if args.task == "doctor":
+        return _run_doctor()
+    if args.task == "clean-web":
+        if args.dry_run:
+            print("Would stop frontend listeners and remove dev/frontend/.next.")
+            return 0
+        return _run_clean_web()
 
     if args.task not in specs:
         parser.error(f"Unknown task '{args.task}'.")

@@ -71,6 +71,86 @@
         "group": "OpenAI"
       },
       {
+        "key": "groq.api_key",
+        "type": "secret",
+        "label": "Groq API key",
+        "description": "API key for Groq OpenAI-compatible inference",
+        "default": "",
+        "group": "Groq"
+      },
+      {
+        "key": "groq.base_url",
+        "type": "string",
+        "label": "Groq base URL",
+        "description": "Optional custom endpoint for Groq",
+        "default": "",
+        "group": "Groq"
+      },
+      {
+        "key": "mistral.api_key",
+        "type": "secret",
+        "label": "Mistral API key",
+        "description": "API key for Mistral OpenAI-compatible inference",
+        "default": "",
+        "group": "Mistral"
+      },
+      {
+        "key": "mistral.base_url",
+        "type": "string",
+        "label": "Mistral base URL",
+        "description": "Optional custom endpoint for Mistral",
+        "default": "",
+        "group": "Mistral"
+      },
+      {
+        "key": "openrouter.api_key",
+        "type": "secret",
+        "label": "OpenRouter API key",
+        "description": "API key for OpenRouter OpenAI-compatible inference",
+        "default": "",
+        "group": "OpenRouter"
+      },
+      {
+        "key": "openrouter.base_url",
+        "type": "string",
+        "label": "OpenRouter base URL",
+        "description": "Optional custom endpoint for OpenRouter",
+        "default": "",
+        "group": "OpenRouter"
+      },
+      {
+        "key": "xai.api_key",
+        "type": "secret",
+        "label": "xAI API key",
+        "description": "API key for xAI OpenAI-compatible inference",
+        "default": "",
+        "group": "xAI"
+      },
+      {
+        "key": "xai.base_url",
+        "type": "string",
+        "label": "xAI base URL",
+        "description": "Optional custom endpoint for xAI",
+        "default": "",
+        "group": "xAI"
+      },
+      {
+        "key": "together.api_key",
+        "type": "secret",
+        "label": "Together API key",
+        "description": "API key for Together OpenAI-compatible inference",
+        "default": "",
+        "group": "Together"
+      },
+      {
+        "key": "together.base_url",
+        "type": "string",
+        "label": "Together base URL",
+        "description": "Optional custom endpoint for Together",
+        "default": "",
+        "group": "Together"
+      },
+      {
         "key": "anthropic.api_key",
         "type": "secret",
         "label": "Anthropic API key",

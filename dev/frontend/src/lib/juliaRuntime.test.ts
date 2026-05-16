@@ -4,12 +4,14 @@ import {
   filterJuLiaCompatibleProviders,
   filterJuLiaCompatibleModels,
   formatModelLabel,
+  formatModelLabelWithToolCapability,
   isJuLiaCompatibleModel,
   isJuLiaSupportedProviderID,
   JULIA_RUNTIME_COPY,
   parseModelToken,
   pickPreferredModelToken,
   resolveJuLiaProviderConnectionState,
+  resolveModelToolCapability,
 } from "./juliaRuntime";
 
 describe("juliaRuntime", () => {
@@ -25,36 +27,104 @@ describe("juliaRuntime", () => {
     expect(formatModelLabel("nvidia/openai/gpt-oss-120b")).toBe("openai/gpt-oss-120b · NVIDIA");
   });
 
-  it("filters to the current Forge-compatible providers", () => {
+  it("keeps engine-advertised providers as Forge-compatible models", () => {
     expect(
       filterJuLiaCompatibleModels([
         { id: "gpt-5", providerID: "openai" },
         { id: "gemini-2.5-pro", providerID: "google" },
+        { id: "claude-sonnet-4-5", providerID: "anthropic" },
         { id: "openai/gpt-oss-120b", providerID: "nvidia" },
+        { id: "llama-3.3-70b-versatile", providerID: "groq" },
+        { id: "mistral-large-latest", providerID: "mistral" },
+        { id: "openai/gpt-4o-mini", providerID: "openrouter" },
+        { id: "grok-4", providerID: "xai" },
+        { id: "meta-llama/Llama-3.3-70B-Instruct-Turbo", providerID: "together" },
+        { id: "meta-llama/Llama-3.3-70B-Instruct-Turbo", providerID: "togetherai" },
+        { id: "anthropic.claude-sonnet-4-5-v1:0", providerID: "amazon-bedrock" },
+        { id: "minimaxai/minimax-m2", providerID: "nvidia" },
+        { id: "minimaxai/minimax-m2.7", providerID: "nvidia" },
       ]),
     ).toEqual([
       { id: "gpt-5", providerID: "openai" },
+      { id: "gemini-2.5-pro", providerID: "google" },
+      { id: "claude-sonnet-4-5", providerID: "anthropic" },
       { id: "openai/gpt-oss-120b", providerID: "nvidia" },
+      { id: "llama-3.3-70b-versatile", providerID: "groq" },
+      { id: "mistral-large-latest", providerID: "mistral" },
+      { id: "openai/gpt-4o-mini", providerID: "openrouter" },
+      { id: "grok-4", providerID: "xai" },
+      { id: "meta-llama/Llama-3.3-70B-Instruct-Turbo", providerID: "together" },
+      { id: "meta-llama/Llama-3.3-70B-Instruct-Turbo", providerID: "togetherai" },
+      { id: "anthropic.claude-sonnet-4-5-v1:0", providerID: "amazon-bedrock" },
+      { id: "minimaxai/minimax-m2.7", providerID: "nvidia" },
     ]);
-    expect(isJuLiaCompatibleModel("google/gemini-2.5-pro")).toBe(false);
+    expect(isJuLiaCompatibleModel("google/gemini-2.5-pro")).toBe(true);
+    expect(isJuLiaCompatibleModel("anthropic/claude-sonnet-4-5")).toBe(true);
+    expect(isJuLiaCompatibleModel("amazon-bedrock/anthropic.claude-sonnet-4-5-v1:0")).toBe(true);
+    expect(isJuLiaCompatibleModel("nvidia/minimaxai/minimax-m2")).toBe(false);
   });
 
-  it("filters Forge-compatible provider entries", () => {
+  it("labels model tool execution capability", () => {
+    expect(formatModelLabelWithToolCapability("openai/gpt-5")).toBe("gpt-5 · OpenAI · Tools");
+    expect(resolveModelToolCapability("nvidia/google/gemma-4-31b-it").label).toBe("Text tools");
+    expect(resolveModelToolCapability("google/gemini-2.5-pro").label).toBe("Chat only");
+    expect(
+      resolveModelToolCapability({
+        providerID: "google",
+        id: "gemini-2.5-pro",
+        capabilities: { toolcall: true },
+      }).label,
+    ).toBe("Text tools");
+    expect(
+      resolveModelToolCapability({
+        providerID: "anthropic",
+        id: "claude-haiku",
+        tool_call: false,
+      }).label,
+    ).toBe("Chat only");
+    expect(
+      formatModelLabelWithToolCapability({
+        providerID: "openai",
+        id: "gpt-5",
+        capabilities: { toolcall: true },
+      }),
+    ).toBe("gpt-5 · OpenAI · Tools");
+  });
+
+  it("keeps engine-advertised provider entries", () => {
     expect(
       filterJuLiaCompatibleProviders([
         { id: "openai", name: "OpenAI" },
         { id: "nvidia", name: "NVIDIA" },
         { id: "nvidia 2", name: "NVIDIA 2" },
+        { id: "groq", name: "Groq" },
+        { id: "mistral", name: "Mistral" },
+        { id: "openrouter", name: "OpenRouter" },
+        { id: "xai", name: "xAI" },
+        { id: "together", name: "Together" },
         { id: "anthropic", name: "Anthropic" },
+        { id: "amazon-bedrock", name: "Amazon Bedrock" },
+        { id: "", name: "Empty" },
       ]),
     ).toEqual([
       { id: "openai", name: "OpenAI" },
       { id: "nvidia", name: "NVIDIA" },
       { id: "nvidia 2", name: "NVIDIA 2" },
+      { id: "groq", name: "Groq" },
+      { id: "mistral", name: "Mistral" },
+      { id: "openrouter", name: "OpenRouter" },
+      { id: "xai", name: "xAI" },
+      { id: "together", name: "Together" },
+      { id: "anthropic", name: "Anthropic" },
+      { id: "amazon-bedrock", name: "Amazon Bedrock" },
     ]);
     expect(isJuLiaSupportedProviderID("openai")).toBe(true);
     expect(isJuLiaSupportedProviderID("nvidia 2")).toBe(true);
-    expect(isJuLiaSupportedProviderID("anthropic")).toBe(false);
+    expect(isJuLiaSupportedProviderID("openrouter")).toBe(true);
+    expect(isJuLiaSupportedProviderID("together")).toBe(true);
+    expect(isJuLiaSupportedProviderID("anthropic")).toBe(true);
+    expect(isJuLiaSupportedProviderID("sap-ai-core")).toBe(true);
+    expect(isJuLiaSupportedProviderID("")).toBe(false);
   });
 
   it("prefers the default Forge model when available", () => {
@@ -171,7 +241,6 @@ describe("juliaRuntime — Forge-first contract assertions", () => {
     "runtimeStreamDisconnected",
     "runtimeStreamConnectFailed",
     "connectRuntimeProvider",
-    "runtimeSkills",
     "runtimeInventory",
     "providerSelectionRequired",
     "providerAuthMethodRequired",
@@ -198,6 +267,10 @@ describe("juliaRuntime — Forge-first contract assertions", () => {
     expect(JULIA_RUNTIME_COPY.providerSetupDescription).not.toMatch(/OpenCode is online/i);
   });
 
+  it("help text advertises the draw slash command", () => {
+    expect(JULIA_RUNTIME_COPY.helpText).toContain("/draw");
+  });
+
   it("settings offline copy references Forge runtime, not OpenCode engine", () => {
     expect(JULIA_RUNTIME_COPY.providerSettingsOffline).toContain("Forge");
     expect(JULIA_RUNTIME_COPY.providerSettingsOffline).not.toMatch(/OpenCode engine/i);
@@ -206,6 +279,7 @@ describe("juliaRuntime — Forge-first contract assertions", () => {
   it("dynamic copy factories produce Forge-first messages", () => {
     const unsupported = JULIA_RUNTIME_COPY.chatModelUnsupported("google/gemini-3-pro");
     expect(unsupported).toContain("Forge");
+    expect(unsupported).toContain("embedded runtime");
     expect(unsupported).not.toMatch(/\bOpenCode\b/i);
 
     const healthFailed = JULIA_RUNTIME_COPY.runtimeHealthCheckFailed(503);

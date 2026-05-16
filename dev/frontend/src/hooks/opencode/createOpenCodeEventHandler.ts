@@ -3,6 +3,7 @@
 import type { Dispatch, MutableRefObject, SetStateAction } from "react";
 
 import { JULIA_RUNTIME_COPY } from "@/lib/juliaRuntime";
+import type { SessionStatusInfo } from "@/hooks/useOpenCode";
 import type { Event, Message, Part, Permission, Session, Todo } from "@/types/opencode";
 
 import { sortById, upsertById } from "./openCodeProviderUtils";
@@ -18,7 +19,12 @@ interface CreateOpenCodeEventHandlerOptions {
   setTodos: Dispatch<SetStateAction<Todo[]>>;
   setError: Dispatch<SetStateAction<string | null>>;
   setSessions: Dispatch<SetStateAction<Session[]>>;
+  setSessionStatuses: Dispatch<SetStateAction<Record<string, SessionStatusInfo>>>;
   setSession: Dispatch<SetStateAction<Session | null>>;
+}
+
+function isRunningStatus(status: SessionStatusInfo | undefined): boolean {
+  return Boolean(status && status.type !== "idle");
 }
 
 export function createOpenCodeEventHandler({
@@ -32,11 +38,13 @@ export function createOpenCodeEventHandler({
   setTodos,
   setError,
   setSessions,
+  setSessionStatuses,
   setSession,
 }: CreateOpenCodeEventHandlerOptions) {
   return (event: Event) => {
     if (event.type === "server.connected") {
       setConnected(true);
+      setError(null);
       return;
     }
     if (event.type === "server.instance.disposed") {
@@ -110,21 +118,50 @@ export function createOpenCodeEventHandler({
       return;
     }
     if (event.type === "session.status") {
-      if (event.properties.sessionID !== activeSessionIdRef.current) {
-        return;
+      const sessionID = event.properties.sessionID;
+      const status = event.properties.status as SessionStatusInfo;
+      setSessionStatuses((current) => {
+        const next = { ...current };
+        if (status.type === "idle") {
+          delete next[sessionID];
+        } else {
+          next[sessionID] = status;
+        }
+        return next;
+      });
+      if (sessionID === activeSessionIdRef.current) {
+        setStreaming(isRunningStatus(status));
       }
-      setStreaming(event.properties.status.type !== "idle");
       return;
     }
     if (event.type === "session.idle") {
-      if (event.properties.sessionID !== activeSessionIdRef.current) {
-        return;
+      const sessionID = event.properties.sessionID;
+      setSessionStatuses((current) => {
+        if (!(sessionID in current)) {
+          return current;
+        }
+        const next = { ...current };
+        delete next[sessionID];
+        return next;
+      });
+      if (sessionID === activeSessionIdRef.current) {
+        setStreaming(false);
       }
-      setStreaming(false);
       return;
     }
     if (event.type === "session.error") {
-      if (event.properties.sessionID && event.properties.sessionID !== activeSessionIdRef.current) {
+      const sessionID = event.properties.sessionID;
+      if (sessionID) {
+        setSessionStatuses((current) => {
+          if (!(sessionID in current)) {
+            return current;
+          }
+          const next = { ...current };
+          delete next[sessionID];
+          return next;
+        });
+      }
+      if (sessionID && sessionID !== activeSessionIdRef.current) {
         return;
       }
       const details = event.properties.error?.data;
@@ -149,8 +186,17 @@ export function createOpenCodeEventHandler({
     }
     if (event.type === "session.deleted") {
       setSessions((current) => current.filter((entry) => entry.id !== event.properties.info.id));
+      setSessionStatuses((current) => {
+        if (!(event.properties.info.id in current)) {
+          return current;
+        }
+        const next = { ...current };
+        delete next[event.properties.info.id];
+        return next;
+      });
       if (event.properties.info.id === activeSessionIdRef.current) {
         setSession(null);
+        setStreaming(false);
         setMessages([]);
         setParts(new Map());
         setPermissions([]);

@@ -31,7 +31,10 @@ from dev.backend.routers.billing import (
 from dev.backend.routers.compute import router as compute_router
 from dev.backend.routers.connectors import router as connectors_router
 from dev.backend.routers.items import router as items_router
+from dev.backend.routers.memory import router as memory_router
 from dev.backend.routers.models import router as models_router
+from dev.backend.routers.nonstop import router as nonstop_router
+from dev.backend.routers.opencode_runtime import router as opencode_runtime_router
 from dev.backend.routers.plugins import (
     legacy_router as plugins_legacy_router,
     router as packages_router,
@@ -42,6 +45,7 @@ from dev.backend.routers.runtime_backbone import router as runtime_backbone_rout
 from dev.backend.routers.seller import router as seller_router
 from dev.backend.routers.admin import router as admin_router
 from dev.backend.routers.settings import router as settings_router
+from dev.backend.routers.super_multi_agent import router as super_multi_agent_router
 from dev.backend.routers.tests import router as tests_router
 from dev.backend.routers.tools import router as tools_router
 from dev.backend.routers.visions import router as visions_router
@@ -78,6 +82,9 @@ _LOCAL_DEV_CORS_ALLOW_ORIGINS: List[str] = [
     "http://localhost:3001",
     "http://127.0.0.1:3001",
 ]
+_LOCAL_DEV_CORS_ALLOW_ORIGIN_REGEX = (
+    r"^https?://(localhost|127\.0\.0\.1)(:\d+)?$"
+)
 
 
 def _is_production_mode() -> bool:
@@ -112,6 +119,18 @@ def _allowed_origins() -> List[str]:
             )
         return list(_LOCAL_DEV_CORS_ALLOW_ORIGINS)
     return origins
+
+
+def _allowed_origin_regex() -> str | None:
+    raw = str(os.getenv("CORS_ALLOW_ORIGINS", "")).strip()
+    if _is_production_mode():
+        return None
+    if raw == "*" or not raw:
+        return _LOCAL_DEV_CORS_ALLOW_ORIGIN_REGEX
+    origins = [item.strip() for item in raw.split(",") if item.strip()]
+    if "*" in origins:
+        return _LOCAL_DEV_CORS_ALLOW_ORIGIN_REGEX
+    return None
 
 
 def _allowed_cors_headers() -> List[str]:
@@ -186,9 +205,11 @@ async def request_logging_middleware(request: Request, call_next):
 
 
 origins = _allowed_origins()
+origin_regex = _allowed_origin_regex()
 app.add_middleware(
     CORSMiddleware,
     allow_origins=origins,
+    allow_origin_regex=origin_regex,
     allow_credentials=True,
     allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
     allow_headers=_allowed_cors_headers(),
@@ -291,6 +312,8 @@ async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONR
 
 app.include_router(agent_router)
 app.include_router(models_router)
+app.include_router(nonstop_router)
+app.include_router(super_multi_agent_router)
 app.include_router(packages_router)
 app.include_router(plugins_legacy_router, deprecated=True)
 app.include_router(compute_router)
@@ -299,12 +322,14 @@ app.include_router(billing_webhook_router)
 app.include_router(preferences_router)
 app.include_router(projects_router)
 app.include_router(runtime_backbone_router)
+app.include_router(opencode_runtime_router)
 app.include_router(seller_router)
 app.include_router(admin_router)
 app.include_router(settings_router)
 app.include_router(tools_router)
 app.include_router(visions_router)
 app.include_router(items_router)
+app.include_router(memory_router)
 app.include_router(connectors_router)
 app.include_router(tests_router)
 app.include_router(auth_router)

@@ -17,6 +17,12 @@ FORGE_PHASE7_RUNNER_PATH = ROOT / "dev" / "scripts" / "forge_phase7_cutover_runn
 FORGE_PHASE8_RUNNER_PATH = (
     ROOT / "dev" / "scripts" / "forge_phase8_monetization_runner.py"
 )
+FORGE_BETA_RELEASE_GATE_RUNNER_PATH = (
+    ROOT / "dev" / "scripts" / "forge_beta_release_gate.py"
+)
+FORGE_MEMORY_PHASE10_GATE_RUNNER_PATH = (
+    ROOT / "dev" / "scripts" / "forge_memory_phase10_gate.py"
+)
 
 
 def _is_frontend_spawn_restricted(command: list[str], cwd: Path, output: str) -> bool:
@@ -88,6 +94,8 @@ def _build_steps(
     only_forge_launch_gate: bool,
     only_forge_cutover: bool,
     only_forge_monetization_freeze: bool,
+    only_forge_beta_release_gate: bool,
+    only_forge_memory_gate: bool,
 ):
     if only_phase7_integration:
         return [([sys.executable, str(PHASE7_RUNNER_PATH.relative_to(ROOT))], ROOT)]
@@ -102,6 +110,26 @@ def _build_steps(
     if only_forge_monetization_freeze:
         return [
             ([sys.executable, str(FORGE_PHASE8_RUNNER_PATH.relative_to(ROOT))], ROOT)
+        ]
+    if only_forge_beta_release_gate:
+        return [
+            (
+                [
+                    sys.executable,
+                    str(FORGE_BETA_RELEASE_GATE_RUNNER_PATH.relative_to(ROOT)),
+                ],
+                ROOT,
+            )
+        ]
+    if only_forge_memory_gate:
+        return [
+            (
+                [
+                    sys.executable,
+                    str(FORGE_MEMORY_PHASE10_GATE_RUNNER_PATH.relative_to(ROOT)),
+                ],
+                ROOT,
+            )
         ]
     if focused_runtime_spine:
         return [
@@ -182,6 +210,16 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="Run only the Forge Phase 8 monetization-freeze runner.",
     )
+    parser.add_argument(
+        "--only-forge-beta-release-gate",
+        action="store_true",
+        help="Run only the local Forge beta release gate.",
+    )
+    parser.add_argument(
+        "--only-forge-memory-gate",
+        action="store_true",
+        help="Run only the Forge memory Phase 10 security/evaluation gate.",
+    )
     args = parser.parse_args(argv)
 
     selected_modes = sum(
@@ -192,6 +230,8 @@ def main(argv: list[str] | None = None) -> int:
             args.only_forge_launch_gate,
             args.only_forge_cutover,
             args.only_forge_monetization_freeze,
+            args.only_forge_beta_release_gate,
+            args.only_forge_memory_gate,
         )
     )
     if selected_modes > 1:
@@ -203,6 +243,8 @@ def main(argv: list[str] | None = None) -> int:
         only_forge_launch_gate=bool(args.only_forge_launch_gate),
         only_forge_cutover=bool(args.only_forge_cutover),
         only_forge_monetization_freeze=bool(args.only_forge_monetization_freeze),
+        only_forge_beta_release_gate=bool(args.only_forge_beta_release_gate),
+        only_forge_memory_gate=bool(args.only_forge_memory_gate),
     )
     for command, cwd in steps:
         code = run_step(command, cwd)

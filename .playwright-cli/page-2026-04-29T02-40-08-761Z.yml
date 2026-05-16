@@ -1,0 +1,56 @@
+- generic [ref=e1]:
+  - navigation "Skip links":
+    - link "Skip to main content" [ref=e2] [cursor=pointer]:
+      - /url: "#main-content"
+    - link "Skip to chat" [ref=e3] [cursor=pointer]:
+      - /url: "#workspace-chat"
+  - generic [ref=e9]:
+    - tablist "Workspace panels" [ref=e10]:
+      - tab "Workspace" [ref=e11] [cursor=pointer]:
+        - img [ref=e12]
+      - tab "Chat" [selected] [ref=e14] [cursor=pointer]:
+        - img [ref=e15]
+      - tab "Context" [ref=e17] [cursor=pointer]:
+        - img [ref=e18]
+    - region "chat panel" [ref=e157]:
+      - generic [ref=e159]:
+        - generic [ref=e161]:
+          - generic [ref=e162]:
+            - generic [ref=e163]:
+              - generic [ref=e164]: Me
+              - generic [ref=e165]: 8:07 AM
+            - generic [ref=e168]: hi forge how are u
+          - generic [ref=e169]:
+            - generic [ref=e170]:
+              - generic [ref=e171]: Forge
+              - generic [ref=e172]: 8:07 AM
+            - generic [ref=e175]: "OpenAI unavailable: The 'gpt-5' model is not supported when using Codex with a ChatGPT account. Open Models to choose another model connection or connect a supported provider."
+            - button "+ Add a follow-up" [ref=e178] [cursor=pointer]:
+              - generic [ref=e179]: +
+              - generic [ref=e180]: Add a follow-up
+        - generic [ref=e183]:
+          - generic [ref=e185]:
+            - button [ref=e187] [cursor=pointer]: Build
+            - generic [ref=e188]:
+              - generic [ref=e189]: Model
+              - generic "workspace-query-input-model" [ref=e190]:
+                - button "workspace-query-input-model" [ref=e191] [cursor=pointer]:
+                  - generic [ref=e192]: gpt-5 · OpenAI (default)
+                  - img [ref=e194]
+            - generic "workspace-query-input-thinking-level" [ref=e197]:
+              - button "workspace-query-input-thinking-level" [ref=e198] [cursor=pointer]:
+                - generic [ref=e199]: medium (default)
+                - img [ref=e201]
+          - generic [ref=e203]:
+            - generic [ref=e204]:
+              - button "Attach file" [ref=e205] [cursor=pointer]:
+                - img [ref=e206]
+              - button "Open drawing tool" [ref=e207] [cursor=pointer]:
+                - img [ref=e208]
+            - textbox "Agent query input" [active] [ref=e211]:
+              - /placeholder: "Tab mode - / commands - @ files - # tools"
+            - generic [ref=e212]:
+              - button "Options" [ref=e213] [cursor=pointer]
+              - button "Send query" [disabled] [ref=e214]:
+                - generic [ref=e215]: "->"
+  - alert [ref=e67]

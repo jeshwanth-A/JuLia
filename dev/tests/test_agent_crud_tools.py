@@ -81,6 +81,7 @@ def _definition(
 
 def test_spawn_agent_respects_capability_inheritance(tmp_path) -> None:
     manager = ToolManager(working_dir=tmp_path)
+    manager.settings_registry.set("plugin.tools.permissions", {"*": "allow"})
     controller = AgentManager(default_agent_id="agent.parent", fallback_agent_id="agent.parent")
     controller.register_agent(
         _definition(
@@ -129,6 +130,7 @@ def test_list_agents_is_ungated_and_disable_agent_updates_active_agent(tmp_path)
 
 def test_delete_agent_cannot_delete_last_enabled_agent(tmp_path) -> None:
     manager = ToolManager(working_dir=tmp_path)
+    manager.settings_registry.set("plugin.tools.permissions", {"*": "allow"})
     controller = AgentManager(default_agent_id="agent.solo", fallback_agent_id="agent.solo")
     controller.register_agent(_definition("agent.solo", "react"), adapter=_AdapterStub("react"))
     manager.bind_management_context(agent_controller=controller)
@@ -139,6 +141,7 @@ def test_delete_agent_cannot_delete_last_enabled_agent(tmp_path) -> None:
 
 def test_update_and_delete_dynamic_tools_roundtrip(tmp_path) -> None:
     manager = ToolManager(working_dir=tmp_path)
+    manager.settings_registry.set("plugin.tools.permissions", {"*": "allow"})
     manager.execute(
         "register_tool",
         {
@@ -179,6 +182,7 @@ def test_update_and_delete_dynamic_tools_roundtrip(tmp_path) -> None:
 
 def test_delete_tool_cannot_delete_builtins(tmp_path) -> None:
     manager = ToolManager(working_dir=tmp_path)
+    manager.settings_registry.set("plugin.tools.permissions", {"*": "allow"})
 
     with pytest.raises(ValueError, match="Cannot delete builtin tool"):
         manager.execute("delete_tool", {"tool_name": "read_file"})

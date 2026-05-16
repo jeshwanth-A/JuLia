@@ -79,7 +79,10 @@ function applyCors(req, res) {
     res.setHeader("Vary", "Origin");
   }
   res.setHeader("Access-Control-Allow-Credentials", "true");
-  res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Julia-Dev-Bypass");
+  res.setHeader(
+    "Access-Control-Allow-Headers",
+    "Content-Type, Authorization, X-Julia-Dev-Bypass, X-OpenCode-Directory, Last-Event-ID",
+  );
   res.setHeader("Access-Control-Allow-Methods", "GET, POST, PATCH, DELETE, OPTIONS");
 }
 
@@ -203,6 +206,59 @@ const seedProjects = () => [
   },
 ];
 
+const seedRuntimeFiles = () => [
+  {
+    schema: "runtime_file_v1",
+    file_id: "file-main",
+    title: "main.py",
+    location: "files/src/main.py",
+    source: "manual",
+    role: "code",
+    description: "Demo runnable Python file",
+    notes: "",
+    preview: "print('hello from Forge')",
+    tags: ["demo"],
+    favorite: false,
+    archived: false,
+    media_type: "text/x-python",
+    size_bytes: 27,
+    query_id: null,
+    related_vision_ids: [],
+    source_tool_name: "mock",
+    project_id: "project-space",
+    storage_mode: "managed",
+    storage_ref: "files/src/main.py",
+    created_at: withOffset(-20),
+    updated_at: withOffset(-5),
+    provenance: {},
+  },
+  {
+    schema: "runtime_file_v1",
+    file_id: "file-notes",
+    title: "notes.md",
+    location: "files/docs/notes.md",
+    source: "manual",
+    role: "document",
+    description: "Demo notes file",
+    notes: "",
+    preview: "# Notes",
+    tags: ["docs"],
+    favorite: true,
+    archived: false,
+    media_type: "text/markdown",
+    size_bytes: 7,
+    query_id: null,
+    related_vision_ids: [],
+    source_tool_name: "mock",
+    project_id: "project-alpha",
+    storage_mode: "managed",
+    storage_ref: "files/docs/notes.md",
+    created_at: withOffset(-15),
+    updated_at: withOffset(-4),
+    provenance: {},
+  },
+];
+
 const installedPlugins = [
   {
     id: "starter-kit",
@@ -260,8 +316,16 @@ function createState() {
     oauthExchanges: new Map(),
     challenges: new Map(),
     projects: seedProjects(),
+    runtimeFiles: seedRuntimeFiles(),
     opencodeSessions: [],
+    nonstopRuns: new Map(),
+    superRuns: new Map(),
+    agentQueries: [],
     projectLoads: [],
+    projectSensitiveRequests: {
+      tools: [],
+      workItems: [],
+    },
     counters: {
       auth_refresh: 0,
       auth_logout: 0,
@@ -467,6 +531,11 @@ function buildDebugState() {
       title: session.title,
       project_id: session.projectID,
     })),
+    project_sensitive_requests: {
+      tools: clone(state.projectSensitiveRequests.tools),
+      work_items: clone(state.projectSensitiveRequests.workItems),
+    },
+    agent_queries: clone(state.agentQueries),
     users: Object.fromEntries(
       [...state.users.entries()].map(([email, user]) => [
         email,
@@ -509,6 +578,617 @@ function buildOpencodeSession(title = "") {
   };
 }
 
+function buildSuperMultiAgentGateGraph({
+  projectId = "project-space",
+  sessionId = "session-1",
+} = {}) {
+  const runId = "smar-phase-26-browser";
+  const rootOwnerId = "owner-phase26-root";
+  const deliveryOwnerId = "owner-phase26-delivery";
+  const reviewOwnerId = "owner-phase26-review";
+  const graph = {
+    schema: "super_multi_agent_run_graph_v1",
+    run_id: runId,
+    user_id: "workspace-owner",
+    project_id: projectId,
+    session_id: sessionId,
+    turn_id: "turn-phase26-browser",
+    nonstop_run_id: "nsr-phase-26",
+    taskation_mode: "super_multi_agent",
+    status: "blocked",
+    root_owner_id: rootOwnerId,
+    owner_nodes: [
+      {
+        schema: "super_multi_agent_owner_node_v1",
+        agent_id: rootOwnerId,
+        run_id: runId,
+        parent_agent_id: null,
+        owner_path: [rootOwnerId],
+        spawn_depth: 0,
+        heading: "Phase 26 Root Owner",
+        objective: "Own the visible Super Multi Agent gate.",
+        assignment_reason: "The gate requires recursive command governance.",
+        model_token: "openai/gpt-5.5-owner",
+        model_selection_source: "selected_default",
+        status: "active",
+        authority_scope_id: `${rootOwnerId}.scope`,
+        active_command_ids: ["cmd-phase26-spawn-delivery"],
+        child_agent_ids: [deliveryOwnerId],
+        budget_slice: { max_model_calls: 6 },
+        action_truth: {
+          schema: "action_truth_v1",
+          states: [
+            { state: "planned", description: "Created the root owner lane." },
+            { state: "attempted", description: "Issued recursive owner commands." },
+          ],
+          summary: "Root owner command lane opened.",
+        },
+      },
+      {
+        schema: "super_multi_agent_owner_node_v1",
+        agent_id: deliveryOwnerId,
+        run_id: runId,
+        parent_agent_id: rootOwnerId,
+        owner_path: [rootOwnerId, deliveryOwnerId],
+        spawn_depth: 1,
+        heading: "Phase 26 Delivery Owner",
+        objective: "Coordinate worker and nested verification lanes.",
+        assignment_reason: "Recursive delivery needs a bounded sub-owner.",
+        model_token: "openai/gpt-5.5-child",
+        model_selection_source: "owner_choice",
+        status: "active",
+        authority_scope_id: `${deliveryOwnerId}.scope`,
+        active_command_ids: ["cmd-phase26-worker", "cmd-phase26-spawn-review"],
+        child_agent_ids: ["worker-phase26", reviewOwnerId],
+        budget_slice: { max_model_calls: 4 },
+        action_truth: {
+          schema: "action_truth_v1",
+          states: [{ state: "changed", description: "Accepted bounded worker evidence." }],
+          summary: "Delivery owner produced inspectable work.",
+        },
+      },
+      {
+        schema: "super_multi_agent_owner_node_v1",
+        agent_id: reviewOwnerId,
+        run_id: runId,
+        parent_agent_id: deliveryOwnerId,
+        owner_path: [rootOwnerId, deliveryOwnerId, reviewOwnerId],
+        spawn_depth: 2,
+        heading: "Phase 26 Review Owner",
+        objective: "Own the nested verification lane.",
+        assignment_reason: "Super mode proves deeper owner recursion.",
+        model_token: "openai/gpt-5.5-review",
+        model_selection_source: "owner_choice",
+        status: "complete",
+        authority_scope_id: `${reviewOwnerId}.scope`,
+        active_command_ids: ["cmd-phase26-reviewer"],
+        child_agent_ids: ["reviewer-phase26"],
+        budget_slice: { max_model_calls: 2 },
+        action_truth: {
+          schema: "action_truth_v1",
+          states: [{ state: "verified", description: "Nested reviewer accepted the evidence." }],
+          summary: "Review owner verified the lane.",
+        },
+      },
+    ],
+    worker_nodes: [
+      {
+        schema: "super_multi_agent_worker_node_v1",
+        agent_id: "worker-phase26",
+        run_id: runId,
+        parent_agent_id: deliveryOwnerId,
+        owner_path: [rootOwnerId, deliveryOwnerId],
+        role: "worker",
+        heading: "Phase 26 Evidence Worker",
+        task: "Produce inspectable recursive orchestration evidence.",
+        command_id: "cmd-phase26-worker",
+        status: "complete",
+        model_token: "openai/gpt-5.5-worker",
+        output: {
+          status: "complete",
+          summary: "Worker produced the Phase 26 visible evidence report.",
+          reports: [
+            {
+              resource_id: "report.phase26.worker",
+              kind: "report",
+              label: "Phase 26 worker report",
+              status: "available",
+            },
+          ],
+          action_truth: {
+            schema: "action_truth_v1",
+            states: [{ state: "changed", description: "Produced the worker report." }],
+            summary: "Worker evidence is available.",
+          },
+        },
+      },
+    ],
+    reviewer_nodes: [
+      {
+        schema: "super_multi_agent_worker_node_v1",
+        agent_id: "reviewer-phase26",
+        run_id: runId,
+        parent_agent_id: reviewOwnerId,
+        owner_path: [rootOwnerId, deliveryOwnerId, reviewOwnerId],
+        role: "reviewer",
+        heading: "Phase 26 Verification Reviewer",
+        task: "Verify recursive evidence and command governance.",
+        command_id: "cmd-phase26-reviewer",
+        status: "complete",
+        model_token: "openai/gpt-5.5-reviewer",
+        output: {
+          status: "complete",
+          summary: "Reviewer verified recursive owner evidence.",
+          verification_results: [
+            {
+              resource_id: "verification.phase26.browser",
+              kind: "verification",
+              label: "Phase 26 browser verification",
+              status: "passed",
+              result: "passed",
+            },
+          ],
+        },
+      },
+    ],
+    command_ledger: [
+      {
+        schema: "super_multi_agent_command_v1",
+        command_id: "cmd-phase26-spawn-delivery",
+        run_id: runId,
+        issuer_agent_id: rootOwnerId,
+        target_agent_id: deliveryOwnerId,
+        target_scope_id: `${deliveryOwnerId}.scope`,
+        kind: "spawn_owner",
+        status: "complete",
+        priority: 80,
+        objective: "Spawn the delivery owner.",
+        rationale: "Recursive ownership is required.",
+        required_capabilities: ["use_existing_tools"],
+        required_tool_ids: [],
+        resource_read_refs: [{ ref: "files/phase26-input.md", kind: "file" }],
+        resource_write_refs: [],
+        budget_reservation: { max_model_calls: 1 },
+        idempotency_key: "phase26-spawn-delivery",
+      },
+      {
+        schema: "super_multi_agent_command_v1",
+        command_id: "cmd-phase26-spawn-review",
+        run_id: runId,
+        root_command_id: "cmd-phase26-spawn-delivery",
+        parent_command_id: "cmd-phase26-spawn-delivery",
+        issuer_agent_id: deliveryOwnerId,
+        target_agent_id: reviewOwnerId,
+        target_scope_id: `${reviewOwnerId}.scope`,
+        kind: "spawn_owner",
+        status: "complete",
+        priority: 70,
+        objective: "Spawn the nested review owner.",
+        rationale: "A second owner level proves recursion.",
+        required_capabilities: ["use_existing_tools"],
+        required_tool_ids: [],
+        resource_read_refs: [{ ref: "files/phase26-input.md", kind: "file" }],
+        resource_write_refs: [],
+        budget_reservation: { max_model_calls: 1 },
+        idempotency_key: "phase26-spawn-review",
+      },
+      {
+        schema: "super_multi_agent_command_v1",
+        command_id: "cmd-phase26-expired",
+        run_id: runId,
+        issuer_agent_id: deliveryOwnerId,
+        target_scope_id: `${deliveryOwnerId}.scope`,
+        kind: "mutate_resource",
+        status: "expired",
+        priority: 55,
+        objective: "Hold an expired lease on the shared plan.",
+        rationale: "The gate must show lease expiry honestly.",
+        required_capabilities: ["use_existing_tools"],
+        required_tool_ids: ["write_file"],
+        resource_read_refs: [],
+        resource_write_refs: [{ ref: "files/phase26-shared-plan.md", kind: "file" }],
+        budget_reservation: { max_model_calls: 1 },
+        lease_id: "lease-phase26-expired",
+        idempotency_key: "phase26-expired",
+        expires_at: withOffset(-1),
+      },
+      {
+        schema: "super_multi_agent_command_v1",
+        command_id: "cmd-phase26-conflict",
+        run_id: runId,
+        issuer_agent_id: reviewOwnerId,
+        target_scope_id: `${reviewOwnerId}.scope`,
+        kind: "mutate_resource",
+        status: "blocked",
+        priority: 30,
+        objective: "Write the shared plan while a higher-priority command owns it.",
+        rationale: "The lower-priority write must not run silently.",
+        required_capabilities: ["use_existing_tools"],
+        required_tool_ids: ["write_file"],
+        resource_read_refs: [],
+        resource_write_refs: [{ ref: "files/phase26-shared-plan.md", kind: "file" }],
+        budget_reservation: { max_model_calls: 1 },
+        idempotency_key: "phase26-conflict",
+        rejection: {
+          schema: "super_multi_agent_command_rejection_v1",
+          code: "conflict_blocked",
+          message: "Active command cmd-phase26-expired already held files/phase26-shared-plan.md.",
+          safe_to_show: true,
+          recoverable: true,
+          required_user_action: "Recover the lease or retry after the lock clears.",
+          created_at: isoNow(),
+        },
+      },
+      {
+        schema: "super_multi_agent_command_v1",
+        command_id: "cmd-phase26-boundary",
+        run_id: runId,
+        issuer_agent_id: reviewOwnerId,
+        target_scope_id: `${reviewOwnerId}.scope`,
+        kind: "create_tool",
+        status: "rejected",
+        priority: 40,
+        objective: "Create a tool outside the inherited capability boundary.",
+        rationale: "Capability expansion must be rejected.",
+        required_capabilities: ["create_tools"],
+        required_tool_ids: ["register_tool"],
+        resource_read_refs: [],
+        resource_write_refs: [],
+        budget_reservation: { max_model_calls: 1 },
+        idempotency_key: "phase26-boundary",
+        rejection: {
+          schema: "super_multi_agent_command_rejection_v1",
+          code: "capability_not_selected",
+          message: "Command requires unselected capability: create_tools.",
+          safe_to_show: true,
+          recoverable: true,
+          required_user_action: "Enable the missing capability or edit the command.",
+          created_at: isoNow(),
+        },
+      },
+    ],
+    leases: [
+      {
+        schema: "super_multi_agent_command_lease_v1",
+        lease_id: "lease-phase26-expired",
+        command_id: "cmd-phase26-expired",
+        run_id: runId,
+        agent_id: deliveryOwnerId,
+        scope_id: `${deliveryOwnerId}.scope`,
+        status: "expired",
+        resource_locks: [
+          {
+            resource_ref: "files/phase26-shared-plan.md",
+            mode: "write",
+            reason: "mutate_resource",
+          },
+        ],
+        budget_reserved: { max_model_calls: 1 },
+        heartbeat_at: withOffset(-2),
+        expires_at: withOffset(-1),
+        created_at: withOffset(-3),
+        released_at: withOffset(-1),
+      },
+    ],
+    conflicts: [
+      {
+        schema: "super_multi_agent_command_conflict_v1",
+        conflict_id: "conflict-phase26-write",
+        run_id: runId,
+        kind: "same_resource_write",
+        command_ids: ["cmd-phase26-expired", "cmd-phase26-conflict"],
+        resource_refs: [{ ref: "files/phase26-shared-plan.md", kind: "write" }],
+        severity: "blocking",
+        resolution: "reject_lower_priority",
+        reason: "The lower-priority write cannot run while the shared plan lock is active.",
+        resolved_by_command_id: null,
+        created_at: isoNow(),
+      },
+    ],
+    authority_scopes: [
+      {
+        schema: "super_multi_agent_authority_scope_v1",
+        scope_id: `${rootOwnerId}.scope`,
+        run_id: runId,
+        agent_id: rootOwnerId,
+        parent_scope_id: null,
+        user_id: "workspace-owner",
+        project_id: projectId,
+        session_id: sessionId,
+        turn_id: "turn-phase26-browser",
+        nonstop_run_id: "nsr-phase-26",
+        owner_path: [rootOwnerId],
+        spawn_depth: 0,
+        capability_selection: ["use_existing_tools", "create_tools"],
+        allowed_tool_ids: ["read_file", "write_file", "register_tool"],
+        memory_scope: "workspace",
+        access_scope: "workspace",
+        control_policy: "forge_chooses",
+        resource_read_refs: [{ ref: "files/phase26-input.md", kind: "file" }],
+        resource_write_refs: [{ ref: "files/phase26-shared-plan.md", kind: "file" }],
+        package_refs: [],
+        budget_slice: { max_model_calls: 6 },
+        confirmation_required: false,
+        created_at: isoNow(),
+      },
+      {
+        schema: "super_multi_agent_authority_scope_v1",
+        scope_id: `${deliveryOwnerId}.scope`,
+        run_id: runId,
+        agent_id: deliveryOwnerId,
+        parent_scope_id: `${rootOwnerId}.scope`,
+        user_id: "workspace-owner",
+        project_id: projectId,
+        session_id: sessionId,
+        turn_id: "turn-phase26-browser",
+        nonstop_run_id: "nsr-phase-26",
+        owner_path: [rootOwnerId, deliveryOwnerId],
+        spawn_depth: 1,
+        capability_selection: ["use_existing_tools"],
+        allowed_tool_ids: ["read_file", "write_file"],
+        memory_scope: "workspace",
+        access_scope: "workspace",
+        control_policy: "forge_chooses",
+        resource_read_refs: [{ ref: "files/phase26-input.md", kind: "file" }],
+        resource_write_refs: [{ ref: "files/phase26-shared-plan.md", kind: "file" }],
+        package_refs: [],
+        budget_slice: { max_model_calls: 4 },
+        confirmation_required: false,
+        created_at: isoNow(),
+      },
+      {
+        schema: "super_multi_agent_authority_scope_v1",
+        scope_id: `${reviewOwnerId}.scope`,
+        run_id: runId,
+        agent_id: reviewOwnerId,
+        parent_scope_id: `${deliveryOwnerId}.scope`,
+        user_id: "workspace-owner",
+        project_id: projectId,
+        session_id: sessionId,
+        turn_id: "turn-phase26-browser",
+        nonstop_run_id: "nsr-phase-26",
+        owner_path: [rootOwnerId, deliveryOwnerId, reviewOwnerId],
+        spawn_depth: 2,
+        capability_selection: ["use_existing_tools"],
+        allowed_tool_ids: ["read_file"],
+        memory_scope: "workspace",
+        access_scope: "workspace",
+        control_policy: "forge_chooses",
+        resource_read_refs: [{ ref: "files/phase26-input.md", kind: "file" }],
+        resource_write_refs: [],
+        package_refs: [],
+        budget_slice: { max_model_calls: 2 },
+        confirmation_required: false,
+        created_at: isoNow(),
+      },
+    ],
+    runtime_limits: {
+      max_owner_depth: 2,
+      max_owner_nodes_total: 5,
+      max_owner_nodes_active: 3,
+      max_worker_nodes_total: 8,
+      max_worker_nodes_active: 4,
+      max_commands_total: 16,
+      max_active_leases: 4,
+      max_graph_iterations: 1,
+      max_model_calls: 10,
+      max_tool_calls: null,
+      max_cost_usd: null,
+      max_consecutive_failures: 2,
+      max_no_progress_commands: 3,
+    },
+    budget: {
+      model_calls_reserved: 0,
+      model_calls_used: 3,
+      tool_calls_reserved: 0,
+      tool_calls_used: 0,
+      cost_reserved_usd: 0,
+      cost_used_usd: 0,
+      blocked_reason: null,
+    },
+    capability_selection: ["use_existing_tools", "create_tools"],
+    continuation_mode: "nonstop",
+    control_policy: "forge_chooses",
+    memory_scope: "workspace",
+    access_scope: "workspace",
+    synthesis: {
+      schema: "super_multi_agent_synthesis_v1",
+      summary: "Phase 26 Super graph proved recursive owners, expiry, conflict blocking, and authority rejection.",
+      user_visible_result: "Super Multi Agent is visible and governed for the Phase 26 gate.",
+      command_refs: [
+        "cmd-phase26-spawn-delivery",
+        "cmd-phase26-spawn-review",
+        "cmd-phase26-expired",
+        "cmd-phase26-conflict",
+        "cmd-phase26-boundary",
+      ],
+      owner_refs: [rootOwnerId, deliveryOwnerId, reviewOwnerId],
+      worker_refs: ["worker-phase26", "reviewer-phase26"],
+      accepted_outputs: ["Phase 26 worker report", "Phase 26 browser verification"],
+      rejected_outputs: ["cmd-phase26-boundary"],
+      blocked_paths: ["cmd-phase26-conflict", "Command requires unselected capability: create_tools."],
+      failed_paths: [],
+      expired_paths: ["cmd-phase26-expired"],
+      unverified_claims: [],
+      next_recommendation: "Recover expired leases or retry the blocked command after the lock clears.",
+      requires_user_choice: true,
+    },
+    verification: {
+      schema: "super_multi_agent_verification_summary_v1",
+      passed_count: 1,
+      failed_count: 0,
+      blocked_count: 2,
+      unverified_count: 0,
+      evidence_refs: ["verification.phase26.browser"],
+      notes: "Derived from browser mock graph for Phase 26 proof.",
+    },
+    action_truth: {
+      schema: "action_truth_v1",
+      turn_id: "turn-phase26-browser",
+      session_id: sessionId,
+      project_id: projectId,
+      states: [
+        { state: "planned", description: "Opened a recursive Super Multi Agent graph." },
+        { state: "attempted", description: "Adjudicated command ledger entries." },
+        { state: "changed", description: "Accepted bounded worker evidence." },
+        { state: "verified", description: "Recorded reviewer verification." },
+        { state: "blocked", description: "Blocked conflict and capability-boundary commands." },
+        { state: "next", description: "Recover expired leases or retry after the lock clears." },
+      ],
+      summary: "Phase 26 Super graph is visible and governed.",
+    },
+    response_resources: [
+      {
+        resource_id: `super_multi_agent.${runId}`,
+        kind: "super_multi_agent_graph",
+        label: "Super Multi Agent graph",
+        status: "blocked",
+      },
+      {
+        resource_id: `super_commands.${runId}`,
+        kind: "command_ledger",
+        label: "Command ledger",
+        status: "blocked",
+      },
+      {
+        resource_id: `super_conflicts.${runId}`,
+        kind: "command_conflicts",
+        label: "Command conflicts",
+        status: "blocked",
+      },
+      {
+        resource_id: `super_leases.${runId}`,
+        kind: "command_leases",
+        label: "Command leases",
+        status: "expired",
+      },
+    ],
+    created_at: isoNow(),
+    updated_at: isoNow(),
+  };
+  state.superRuns.set(runId, graph);
+  return graph;
+}
+
+function superRunResponse(graph, extra = {}) {
+  return {
+    run: graph,
+    controls: [
+      { action_id: "pause", action_type: "pause", label: "Pause" },
+      { action_id: "stop", action_type: "stop", label: "Stop" },
+      { action_id: "recover", action_type: "recover", label: "Recover" },
+    ],
+    ...extra,
+  };
+}
+
+function getOrCreateSuperRun(runId) {
+  return state.superRuns.get(runId) ?? buildSuperMultiAgentGateGraph();
+}
+
+function buildNonstopGateRun({
+  objective = "Phase 26 Super Multi Agent gate proof.",
+  projectId = "project-space",
+  sessionId = "session-1",
+} = {}) {
+  const graph = buildSuperMultiAgentGateGraph({ projectId, sessionId });
+  const run = {
+    schema: "nonstop_run_state_v1",
+    run_id: "nsr-phase-26",
+    project_id: projectId,
+    session_id: sessionId,
+    user_id: "workspace-owner",
+    status: "active",
+    objective,
+    iteration: 1,
+    budget: {
+      max_iterations: 3,
+      iterations_used: 1,
+      max_consecutive_failures: 2,
+      max_no_progress_iterations: 2,
+    },
+    paused: false,
+    pause_requested: false,
+    stopped: false,
+    stop_reason: null,
+    last_action_truth: graph.action_truth,
+    next_intent: {
+      intent_id: "intent-phase26-next",
+      kind: "recover",
+      summary: "Recover expired leases or retry the blocked Super command.",
+    },
+    continuation_state: {
+      source: "workspace",
+      captured_turn_context: {
+        taskation_mode: "super_multi_agent",
+        continuation_mode: "nonstop",
+      },
+    },
+    selected_model_token: "openai/gpt-5",
+    agent_structure: "super_multi_agent",
+    capability_selection: ["use_existing_tools", "create_tools"],
+    continuation_mode: "nonstop",
+    control_policy: "forge_chooses",
+    memory_scope: "workspace",
+    access_scope: "workspace",
+    checkpoints: [
+      {
+        checkpoint_id: "cp-phase26-1",
+        run_id: "nsr-phase-26",
+        iteration: 1,
+        summary: graph.synthesis.summary,
+        action_truth: graph.action_truth,
+      },
+    ],
+    started_at: isoNow(),
+    updated_at: isoNow(),
+  };
+  state.nonstopRuns.set(run.run_id, run);
+  return { run, graph };
+}
+
+function nonstopControlsFor(run) {
+  if (run.status === "paused") {
+    return [
+      { action_id: "nonstop.resume", action_type: "resume", label: "Resume" },
+      { action_id: "nonstop.stop", action_type: "stop", label: "Stop" },
+      { action_id: "nonstop.recover", action_type: "recover", label: "Recover" },
+    ];
+  }
+  return [
+    { action_id: "nonstop.pause", action_type: "pause", label: "Pause" },
+    { action_id: "nonstop.stop", action_type: "stop", label: "Stop" },
+    { action_id: "nonstop.recover", action_type: "recover", label: "Recover" },
+  ];
+}
+
+function nonstopRunResponse(run, graph = getOrCreateSuperRun("smar-phase-26-browser")) {
+  return {
+    run,
+    controls: nonstopControlsFor(run),
+    iterations: [
+      {
+        iteration: run.iteration,
+        public_text: "Phase 26 Super Multi Agent gate graph ready.",
+        response: "Phase 26 Super Multi Agent gate graph ready.",
+        super_multi_agent_run_id: graph.run_id,
+        super_multi_agent_run_graph: graph,
+        action_truth: graph.action_truth,
+        response_resources: graph.response_resources,
+        public_steps: [],
+      },
+    ],
+  };
+}
+
+function getOrCreateNonstopRun(runId) {
+  const existing = state.nonstopRuns.get(runId);
+  if (existing) {
+    return existing;
+  }
+  return buildNonstopGateRun().run;
+}
+
 function sendSseEvent(res, payload) {
   res.write(`data: ${JSON.stringify(payload)}\n\n`);
 }
@@ -523,6 +1203,11 @@ const server = createServer(async (req, res) => {
 
   const requestUrl = new URL(req.url ?? "/", `http://${req.headers.host ?? `127.0.0.1:${PORT}`}`);
   const { pathname, searchParams } = requestUrl;
+  const opencodeProxyPrefix = "/api/runtime/opencode";
+  const isOpencodeProxyRoute = pathname.startsWith(`${opencodeProxyPrefix}/`);
+  const enginePathname = isOpencodeProxyRoute
+    ? pathname.slice(opencodeProxyPrefix.length) || "/"
+    : pathname;
 
   try {
     if (pathname === "/__mock/health" && req.method === "GET") {
@@ -902,6 +1587,52 @@ const server = createServer(async (req, res) => {
       return;
     }
 
+    if (pathname === "/api/runtime/opencode/scope" && req.method === "GET") {
+      const auth = requireAuth(req, res, pathname);
+      if (!auth) return;
+      writeJson(res, 200, { directory: "C:\\mock-workspace" });
+      return;
+    }
+
+    if (pathname === "/api/runtime/opencode/health" && req.method === "GET") {
+      const auth = requireAuth(req, res, pathname);
+      if (!auth) return;
+      writeJson(res, 200, { ok: true });
+      return;
+    }
+
+    if (pathname === "/api/runtime/opencode/provider" && req.method === "GET") {
+      const auth = requireAuth(req, res, pathname);
+      if (!auth) return;
+      writeJson(res, 200, {
+        all: [
+          {
+            id: "openai",
+            name: "OpenAI",
+            env: [],
+            source: "api",
+            models: {
+              "gpt-5": {
+                id: "gpt-5",
+                providerID: "openai",
+                name: "GPT-5",
+              },
+            },
+          },
+        ],
+        default: { openai: "gpt-5" },
+        connected: ["openai"],
+      });
+      return;
+    }
+
+    if (pathname === "/api/runtime/opencode/provider/auth" && req.method === "GET") {
+      const auth = requireAuth(req, res, pathname);
+      if (!auth) return;
+      writeJson(res, 200, { openai: [{ type: "api", label: "API key" }] });
+      return;
+    }
+
     if (pathname === "/api/agent/budget" && req.method === "GET") {
       const auth = requireAuth(req, res, pathname);
       if (!auth) return;
@@ -928,14 +1659,139 @@ const server = createServer(async (req, res) => {
     if (pathname === "/api/runtime/files" && req.method === "GET") {
       const auth = requireAuth(req, res, pathname);
       if (!auth) return;
-      writeJson(res, 200, { count: 0, files: [] });
+      const projectId = searchParams.get("project_id");
+      const rows = projectId
+        ? state.runtimeFiles.filter((file) => file.project_id === projectId)
+        : state.runtimeFiles;
+      writeJson(res, 200, { count: rows.length, files: rows });
+      return;
+    }
+
+    const filePreviewMatch = pathname.match(/^\/api\/runtime\/files\/([^/]+)\/preview$/);
+    if (filePreviewMatch && req.method === "GET") {
+      const auth = requireAuth(req, res, pathname);
+      if (!auth) return;
+      const file = state.runtimeFiles.find((row) => row.file_id === decodeURIComponent(filePreviewMatch[1]));
+      if (!file) {
+        writeJson(res, 404, { detail: "File not found." });
+        return;
+      }
+      writeJson(res, 200, {
+        schema: "runtime_file_preview_v1",
+        file,
+        preview_kind: file.location.endsWith(".py") ? "code" : "text",
+        media_type: file.media_type,
+        editable: true,
+        text_excerpt: file.preview,
+        image_url: null,
+        pdf_page_count: null,
+        size_bytes: file.size_bytes,
+        warnings: [],
+      });
+      return;
+    }
+
+    const fileContentMatch = pathname.match(/^\/api\/runtime\/files\/([^/]+)\/content$/);
+    if (fileContentMatch && req.method === "GET") {
+      const auth = requireAuth(req, res, pathname);
+      if (!auth) return;
+      const file = state.runtimeFiles.find((row) => row.file_id === decodeURIComponent(fileContentMatch[1]));
+      if (!file) {
+        writeJson(res, 404, { detail: "File not found." });
+        return;
+      }
+      writeJson(res, 200, {
+        schema: "runtime_file_content_v1",
+        file,
+        content: file.preview,
+        encoding: "utf-8",
+        editable: true,
+        truncated: false,
+        size_bytes: file.size_bytes,
+        line_count: file.preview.split("\n").length,
+        error: null,
+      });
+      return;
+    }
+
+    if (pathname === "/api/runtime/runnable-files" && req.method === "GET") {
+      const auth = requireAuth(req, res, pathname);
+      if (!auth) return;
+      const projectId = searchParams.get("project_id") || "project-space";
+      const rows = state.runtimeFiles
+        .filter((file) => file.project_id === projectId && file.location.endsWith(".py"))
+        .map((file) => ({
+          schema: "runtime_runnable_file_v1",
+          runnable_file_id: `run-${file.file_id}`,
+          file_id: file.file_id,
+          project_id: projectId,
+          title: file.title,
+          location: file.location,
+          extension: ".py",
+          runner: "python",
+          media_type: file.media_type,
+          size_bytes: file.size_bytes,
+          updated_at: file.updated_at,
+          source_editable: true,
+          run_requires_confirmation: false,
+        }));
+      writeJson(res, 200, {
+        schema: "runtime_runnable_files_v1",
+        project_id: projectId,
+        count: rows.length,
+        runnable_files: rows,
+      });
+      return;
+    }
+
+    const runnableRunMatch = pathname.match(/^\/api\/runtime\/runnable-files\/([^/]+)\/run$/);
+    if (runnableRunMatch && req.method === "POST") {
+      const auth = requireAuth(req, res, pathname);
+      if (!auth) return;
+      const runnableFileId = decodeURIComponent(runnableRunMatch[1]);
+      const fileId = runnableFileId.replace(/^run-/, "");
+      const file = state.runtimeFiles.find((row) => row.file_id === fileId);
+      if (!file) {
+        writeJson(res, 404, { detail: "Runnable file not found." });
+        return;
+      }
+      writeJson(res, 200, {
+        schema: "runtime_runnable_file_run_v1",
+        project_id: file.project_id,
+        runnable_file_id: runnableFileId,
+        file_id: file.file_id,
+        status: "completed",
+        exit_code: 0,
+        stdout: "hello from Forge",
+        stderr: "",
+        started_at: isoNow(),
+        completed_at: isoNow(),
+        action_log_id: "action-run-main",
+        irb: null,
+        error: null,
+      });
       return;
     }
 
     if (pathname === "/api/runtime/work-items" && req.method === "GET") {
       const auth = requireAuth(req, res, pathname);
       if (!auth) return;
+      state.projectSensitiveRequests.workItems.push({
+        project_id: searchParams.get("project_id"),
+        path: `${pathname}${requestUrl.search}`,
+      });
       writeJson(res, 200, { count: 0, work_items: [] });
+      return;
+    }
+
+    if (pathname === "/api/tools" && req.method === "GET") {
+      const auth = requireAuth(req, res, pathname);
+      if (!auth) return;
+      state.projectSensitiveRequests.tools.push({
+        project_id: searchParams.get("project_id"),
+        path: `${pathname}${requestUrl.search}`,
+      });
+      writeJson(res, 200, { tools: [] });
       return;
     }
 
@@ -959,6 +1815,115 @@ const server = createServer(async (req, res) => {
         total: marketplacePlugins.length,
         items,
       });
+      return;
+    }
+
+    if (pathname === "/api/nonstop/runs" && req.method === "GET") {
+      const auth = requireAuth(req, res, pathname);
+      if (!auth) return;
+      const projectId = searchParams.get("project_id");
+      const sessionId = searchParams.get("session_id");
+      const runs = [...state.nonstopRuns.values()].filter((run) => {
+        if (projectId && run.project_id !== projectId) return false;
+        if (sessionId && run.session_id !== sessionId) return false;
+        return true;
+      });
+      writeJson(res, 200, { count: runs.length, runs });
+      return;
+    }
+
+    if (pathname === "/api/nonstop/runs" && req.method === "POST") {
+      const auth = requireAuth(req, res, pathname);
+      if (!auth) return;
+      const body = await readBody(req);
+      const result = buildNonstopGateRun({
+        objective: String(body.objective ?? "Phase 26 Super Multi Agent gate proof."),
+        projectId: String(body.project_id ?? "project-space"),
+        sessionId: String(body.session_id ?? "session-1"),
+      });
+      writeJson(res, 200, nonstopRunResponse(result.run, result.graph));
+      return;
+    }
+
+    const nonstopRunMatch = pathname.match(/^\/api\/nonstop\/runs\/([^/]+)$/);
+    if (nonstopRunMatch && req.method === "GET") {
+      const auth = requireAuth(req, res, pathname);
+      if (!auth) return;
+      const run = getOrCreateNonstopRun(decodeURIComponent(nonstopRunMatch[1]));
+      writeJson(res, 200, nonstopRunResponse(run));
+      return;
+    }
+
+    const nonstopControlMatch = pathname.match(/^\/api\/nonstop\/runs\/([^/]+)\/(pause|resume|stop|retry|recover|iterations)$/);
+    if (nonstopControlMatch && req.method === "POST") {
+      const auth = requireAuth(req, res, pathname);
+      if (!auth) return;
+      const runId = decodeURIComponent(nonstopControlMatch[1]);
+      const action = nonstopControlMatch[2];
+      const run = getOrCreateNonstopRun(runId);
+      if (action === "pause") {
+        run.status = "paused";
+        run.paused = true;
+        run.pause_requested = true;
+        run.paused_at = isoNow();
+        run.stop_reason = "user_paused";
+      } else if (action === "resume" || action === "recover" || action === "retry" || action === "iterations") {
+        run.status = "active";
+        run.paused = false;
+        run.pause_requested = false;
+      } else if (action === "stop") {
+        run.status = "stopped";
+        run.stopped = true;
+        run.stopped_at = isoNow();
+        run.stop_reason = "user_stopped";
+      }
+      run.updated_at = isoNow();
+      state.nonstopRuns.set(run.run_id, run);
+      writeJson(res, 200, nonstopRunResponse(run));
+      return;
+    }
+
+    const superRunMatch = pathname.match(/^\/api\/super-multi-agent\/runs\/([^/]+)$/);
+    if (superRunMatch && req.method === "GET") {
+      const auth = requireAuth(req, res, pathname);
+      if (!auth) return;
+      const runId = decodeURIComponent(superRunMatch[1]);
+      writeJson(res, 200, superRunResponse(getOrCreateSuperRun(runId)));
+      return;
+    }
+
+    const superRunControlMatch = pathname.match(/^\/api\/super-multi-agent\/runs\/([^/]+)\/(pause|stop|recover)$/);
+    if (superRunControlMatch && req.method === "POST") {
+      const auth = requireAuth(req, res, pathname);
+      if (!auth) return;
+      const runId = decodeURIComponent(superRunControlMatch[1]);
+      const action = superRunControlMatch[2];
+      const graph = getOrCreateSuperRun(runId);
+      if (action === "pause") {
+        graph.status = "blocked";
+      } else if (action === "stop") {
+        graph.status = "policy_stopped";
+      } else {
+        graph.status = "blocked";
+      }
+      graph.updated_at = isoNow();
+      state.superRuns.set(runId, graph);
+      writeJson(res, 200, superRunResponse(graph));
+      return;
+    }
+
+    const superRetryMatch = pathname.match(/^\/api\/super-multi-agent\/runs\/([^/]+)\/commands\/([^/]+)\/retry$/);
+    if (superRetryMatch && req.method === "POST") {
+      const auth = requireAuth(req, res, pathname);
+      if (!auth) return;
+      const runId = decodeURIComponent(superRetryMatch[1]);
+      const commandId = decodeURIComponent(superRetryMatch[2]);
+      const graph = getOrCreateSuperRun(runId);
+      const command = graph.command_ledger.find((row) => row.command_id === commandId) ?? null;
+      writeJson(res, 200, superRunResponse(graph, {
+        retry_candidate: command,
+        safe_to_replay: Boolean(command && ["blocked", "failed", "expired"].includes(command.status)),
+      }));
       return;
     }
 
@@ -1073,7 +2038,12 @@ const server = createServer(async (req, res) => {
       return;
     }
 
-    if (pathname === "/config/providers" && req.method === "GET") {
+    if (isOpencodeProxyRoute) {
+      const auth = requireAuth(req, res, pathname);
+      if (!auth) return;
+    }
+
+    if (enginePathname === "/config/providers" && req.method === "GET") {
       writeJson(res, 200, {
         providers: [
           {
@@ -1097,12 +2067,12 @@ const server = createServer(async (req, res) => {
       return;
     }
 
-    if (pathname === "/experimental/tool/ids" && req.method === "GET") {
+    if (enginePathname === "/experimental/tool/ids" && req.method === "GET") {
       writeJson(res, 200, ["read_file", "run_terminal"]);
       return;
     }
 
-    if (pathname === "/agent" && req.method === "GET") {
+    if (enginePathname === "/agent" && req.method === "GET") {
       writeJson(res, 200, [
         { id: "build", name: "build" },
         { id: "plan", name: "plan" },
@@ -1110,12 +2080,22 @@ const server = createServer(async (req, res) => {
       return;
     }
 
-    if (pathname === "/session" && req.method === "GET") {
+    if (enginePathname === "/command" && req.method === "GET") {
+      writeJson(res, 200, ["thinking", "toggle-thinking"]);
+      return;
+    }
+
+    if (enginePathname === "/find/file" && req.method === "GET") {
+      writeJson(res, 200, ["src/main.py"]);
+      return;
+    }
+
+    if (enginePathname === "/session" && req.method === "GET") {
       writeJson(res, 200, state.opencodeSessions);
       return;
     }
 
-    if (pathname === "/session" && req.method === "POST") {
+    if (enginePathname === "/session" && req.method === "POST") {
       const body = await readBody(req);
       const session = buildOpencodeSession(String(body.title ?? "").trim());
       state.opencodeSessions.push(session);
@@ -1124,8 +2104,8 @@ const server = createServer(async (req, res) => {
       return;
     }
 
-    if (/^\/session\/[^/]+$/.test(pathname) && req.method === "GET") {
-      const sessionId = pathname.split("/")[2];
+    if (/^\/session\/[^/]+$/.test(enginePathname) && req.method === "GET") {
+      const sessionId = enginePathname.split("/")[2];
       const session = state.opencodeSessions.find((item) => item.id === sessionId);
       if (!session) {
         writeJson(res, 404, { message: "Session not found." });
@@ -1135,8 +2115,8 @@ const server = createServer(async (req, res) => {
       return;
     }
 
-    if (/^\/session\/[^/]+$/.test(pathname) && req.method === "PATCH") {
-      const sessionId = pathname.split("/")[2];
+    if (/^\/session\/[^/]+$/.test(enginePathname) && req.method === "PATCH") {
+      const sessionId = enginePathname.split("/")[2];
       const session = state.opencodeSessions.find((item) => item.id === sessionId);
       if (!session) {
         writeJson(res, 404, { message: "Session not found." });
@@ -1149,33 +2129,33 @@ const server = createServer(async (req, res) => {
       return;
     }
 
-    if (/^\/session\/[^/]+$/.test(pathname) && req.method === "DELETE") {
-      const sessionId = pathname.split("/")[2];
+    if (/^\/session\/[^/]+$/.test(enginePathname) && req.method === "DELETE") {
+      const sessionId = enginePathname.split("/")[2];
       state.opencodeSessions = state.opencodeSessions.filter((item) => item.id !== sessionId);
       writeJson(res, 200, true);
       return;
     }
 
-    if (/^\/session\/[^/]+\/message$/.test(pathname) && req.method === "GET") {
+    if (/^\/session\/[^/]+\/message$/.test(enginePathname) && req.method === "GET") {
       writeJson(res, 200, []);
       return;
     }
 
     if (
-      (/^\/session\/[^/]+\/prompt_async$/.test(pathname) ||
-        /^\/session\/[^/]+\/command$/.test(pathname) ||
-        /^\/session\/[^/]+\/shell$/.test(pathname) ||
-        /^\/session\/[^/]+\/revert$/.test(pathname) ||
-        /^\/session\/[^/]+\/unrevert$/.test(pathname) ||
-        /^\/session\/[^/]+\/abort$/.test(pathname) ||
-        /^\/session\/[^/]+\/permission\/[^/]+$/.test(pathname)) &&
+      (/^\/session\/[^/]+\/prompt_async$/.test(enginePathname) ||
+        /^\/session\/[^/]+\/command$/.test(enginePathname) ||
+        /^\/session\/[^/]+\/shell$/.test(enginePathname) ||
+        /^\/session\/[^/]+\/revert$/.test(enginePathname) ||
+        /^\/session\/[^/]+\/unrevert$/.test(enginePathname) ||
+        /^\/session\/[^/]+\/abort$/.test(enginePathname) ||
+        /^\/session\/[^/]+\/permission\/[^/]+$/.test(enginePathname)) &&
       req.method === "POST"
     ) {
       writeJson(res, 200, true);
       return;
     }
 
-    if (pathname === "/event" && req.method === "GET") {
+    if (enginePathname === "/event" && req.method === "GET") {
       state.counters.opencode_event_subscribe += 1;
       res.writeHead(200, {
         "content-type": "text/event-stream",
@@ -1221,6 +2201,48 @@ wss.on("connection", (socket, request) => {
       const payload = JSON.parse(String(raw));
       if (String(payload.type ?? "").trim().toLowerCase() === "ping") {
         socket.send(JSON.stringify({ type: "pong", timestamp: Date.now() }));
+        return;
+      }
+      if (String(payload.type ?? "").trim().toLowerCase() === "query") {
+        const requestId = String(payload.request_id ?? "");
+        const context = payload.context && typeof payload.context === "object" ? payload.context : {};
+        state.agentQueries.push({
+          text: String(payload.text ?? ""),
+          project_id: payload.project_id ?? null,
+          session_id: payload.session_id ?? null,
+          memory_scope: context.memory_scope ?? null,
+          access_scope: context.access_scope ?? null,
+          taskation_mode: context.taskation_mode ?? null,
+          continuation_mode: context.continuation_mode ?? null,
+          received_at: isoNow(),
+        });
+        const graph = buildSuperMultiAgentGateGraph({
+          projectId: String(payload.project_id ?? "project-space"),
+          sessionId: String(payload.session_id ?? "session-1"),
+        });
+        socket.send(JSON.stringify({
+          type: "status",
+          request_id: requestId,
+          text: "Running Super Multi Agent command governance...",
+        }));
+        setTimeout(() => {
+          if (socket.readyState !== 1) {
+            return;
+          }
+          socket.send(JSON.stringify({
+            type: "response",
+            request_id: requestId,
+            output: {
+              public_text: "Phase 26 Super Multi Agent gate graph ready.",
+              response: "Phase 26 Super Multi Agent gate graph ready.",
+              super_multi_agent_run_id: graph.run_id,
+              super_multi_agent_run_graph: graph,
+              action_truth: graph.action_truth,
+              response_resources: graph.response_resources,
+              public_steps: [],
+            },
+          }));
+        }, 25);
       }
     } catch {
       socket.send(JSON.stringify({ type: "error", message: "Invalid agent payload." }));

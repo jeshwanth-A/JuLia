@@ -8,6 +8,9 @@ from fastapi.testclient import TestClient
 
 from dev.backend import main as backend_main
 from dev.backend.main import app
+from dev.backend.routers import account as account_router
+from dev.backend.routers import auth as auth_router
+from dev.backend.routers import settings as settings_router
 
 
 client = TestClient(app)
@@ -140,6 +143,36 @@ def test_auth_me_ignores_dev_bypass_header_and_cookie_in_production(
     response = client.get("/api/auth/me", headers={"X-Julia-Dev-Bypass": "1"})
 
     assert response.status_code == 401
+
+
+def test_bootstrap_auth_routes_fail_fast_without_credentials(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("JULIA_ENV", raising=False)
+    monkeypatch.delenv("JULIA_DEV_MODE", raising=False)
+    monkeypatch.setenv("JULIA_AUTH_MODE", "mock")
+
+    def unexpected_service_resolution():
+        raise AssertionError("protected bootstrap route resolved a service before auth")
+
+    app.dependency_overrides[account_router.get_marketplace_account_service] = (
+        unexpected_service_resolution
+    )
+    app.dependency_overrides[settings_router.get_settings_service] = (
+        unexpected_service_resolution
+    )
+    monkeypatch.setattr(auth_router, "get_auth_service", unexpected_service_resolution)
+    try:
+        for path in ("/api/account/profile", "/api/settings", "/api/auth/me"):
+            response = client.get(path)
+            assert response.status_code == 401
+            assert response.json().get("detail") == "Missing Authorization header."
+    finally:
+        app.dependency_overrides.pop(
+            account_router.get_marketplace_account_service,
+            None,
+        )
+        app.dependency_overrides.pop(settings_router.get_settings_service, None)
 
 
 def test_openapi_does_not_expose_dev_bypass_header() -> None:

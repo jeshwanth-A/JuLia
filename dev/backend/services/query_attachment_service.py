@@ -4,11 +4,15 @@ from __future__ import annotations
 
 import base64
 import io
+import mimetypes
 import re
 import zipfile
 from defusedxml import ElementTree as ET
+from pathlib import Path
 from typing import Any, Dict, Tuple
 from urllib.parse import unquote_to_bytes
+
+from system.storage.context_store import ContextStore
 
 
 _DATA_URL_RE = re.compile(
@@ -93,8 +97,54 @@ _TEXT_MIME_TYPES = {
 _PDF_MIME = "application/pdf"
 _DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
 _MAX_ATTACHMENT_PARTS = 8
+_MAX_REFERENCE_ATTACHMENT_BYTES = 8 * 1024 * 1024
 _MAX_TEXT_CHARS_PER_FILE = 12000
 _MAX_TOTAL_TEXT_CHARS = 32000
+
+
+def _normalize_scope_token(value: Any) -> str | None:
+    token = str(value or "").strip()
+    return token or None
+
+
+def _string_list(value: Any) -> list[str]:
+    if isinstance(value, str):
+        return [value]
+    if not isinstance(value, list):
+        return []
+    return [str(item or "").strip() for item in value if str(item or "").strip()]
+
+
+def _dedupe_preserving_order(values: list[str]) -> list[str]:
+    seen: set[str] = set()
+    rows: list[str] = []
+    for value in values:
+        token = _clean_reference_token(value)
+        key = token.lower().replace("\\", "/")
+        if not token or key in seen:
+            continue
+        seen.add(key)
+        rows.append(token)
+    return rows
+
+
+def _clean_reference_token(value: Any) -> str:
+    return (
+        str(value or "")
+        .strip()
+        .removeprefix("@")
+        .strip()
+        .strip('"')
+        .strip()
+    )
+
+
+def _is_relative_to(path: Path, root: Path) -> bool:
+    try:
+        path.relative_to(root)
+        return True
+    except ValueError:
+        return False
 
 
 def _normalize_text(value: str) -> str:
@@ -249,82 +299,378 @@ def _extract_docx_text(raw: bytes) -> str:
     return "\n\n".join(sections)
 
 
+def _get_runtime_for_scope(user_id: str | None, project_id: str | None) -> Any:
+    from dev.backend.runtime import get_runtime
+
+    try:
+        return get_runtime(user_id=user_id, project_id=project_id)
+    except TypeError as exc:
+        detail = str(exc)
+        if "unexpected keyword" not in detail and "positional argument" not in detail:
+            raise
+        return get_runtime()
+
+
+def _runtime_reference_scope(
+    context: Dict[str, Any],
+) -> tuple[ContextStore | None, Path | None]:
+    user_id = _normalize_scope_token(context.get("user_id"))
+    project_id = _normalize_scope_token(context.get("project_id"))
+    try:
+        runtime = _get_runtime_for_scope(user_id, project_id)
+    except Exception:
+        return None, None
+
+    manager = getattr(runtime, "tool_manager", None)
+    base_store = getattr(manager, "context_store", None)
+    store: ContextStore | None = None
+    if isinstance(base_store, ContextStore):
+        if _normalize_scope_token(getattr(base_store, "project_id", None)) == project_id:
+            store = base_store
+        else:
+            try:
+                store = ContextStore(root=base_store.root, project_id=project_id)
+            except Exception:
+                store = None
+
+    raw_working_dir = (
+        getattr(manager, "working_dir", None)
+        or getattr(runtime, "workspace_root", None)
+    )
+    working_dir: Path | None = None
+    if raw_working_dir is not None:
+        try:
+            working_dir = Path(raw_working_dir).resolve()
+        except (OSError, RuntimeError, ValueError):
+            working_dir = None
+    return store, working_dir
+
+
+def _file_record_candidates(record: Any) -> set[str]:
+    values = {
+        str(getattr(record, "file_id", "") or ""),
+        str(getattr(record, "title", "") or ""),
+        str(getattr(record, "location", "") or ""),
+    }
+    location_name = Path(str(getattr(record, "location", "") or "")).name
+    if location_name:
+        values.add(location_name)
+    return {value.strip().replace("\\", "/").lower() for value in values if value.strip()}
+
+
+def _find_file_record(store: ContextStore, token: str) -> Any | None:
+    cleaned = _clean_reference_token(token)
+    if not cleaned:
+        return None
+    record = store.get_file_record(cleaned) or store.get_file_record_by_location(cleaned)
+    if record is not None:
+        return record
+
+    normalized = cleaned.replace("\\", "/").lower()
+    matches = [
+        item
+        for item in store.get_files()
+        if normalized in _file_record_candidates(item)
+    ]
+    return matches[0] if len(matches) == 1 else None
+
+
+def _resolve_path_under_root(token: str, root: Path | None) -> Path | None:
+    if root is None:
+        return None
+    cleaned = _clean_reference_token(token)
+    if not cleaned:
+        return None
+    try:
+        boundary = root.resolve()
+        candidate = Path(cleaned).expanduser()
+        resolved = (
+            candidate.resolve()
+            if candidate.is_absolute()
+            else (boundary / candidate).resolve()
+        )
+    except (OSError, RuntimeError, ValueError):
+        return None
+    if not _is_relative_to(resolved, boundary):
+        return None
+    if not resolved.exists() or not resolved.is_file():
+        return None
+    return resolved
+
+
+def _reference_payload_from_path(
+    path: Path,
+    *,
+    filename: str = "",
+    media_type: str = "",
+) -> Dict[str, Any] | None:
+    display_name = str(filename or path.name).strip() or path.name
+    guessed_mime, _encoding = mimetypes.guess_type(str(path))
+    mime = str(media_type or guessed_mime or "").strip().lower()
+    extension = _attachment_extension(display_name or path.name)
+    try:
+        size_bytes = int(path.stat().st_size)
+    except OSError:
+        return None
+
+    is_text_like = (
+        _is_text_attachment(mime, extension)
+        or _is_pdf_attachment(mime, extension)
+        or _is_docx_attachment(mime, extension)
+    )
+    if size_bytes > _MAX_REFERENCE_ATTACHMENT_BYTES and not is_text_like:
+        return None
+
+    try:
+        with path.open("rb") as handle:
+            raw = handle.read(_MAX_REFERENCE_ATTACHMENT_BYTES + 1)
+    except OSError:
+        return None
+
+    truncated = len(raw) > _MAX_REFERENCE_ATTACHMENT_BYTES
+    if truncated:
+        raw = raw[:_MAX_REFERENCE_ATTACHMENT_BYTES]
+    if not raw:
+        return None
+    return {
+        "filename": display_name,
+        "media_type": mime,
+        "raw": raw,
+        "truncated": truncated,
+    }
+
+
+def _resolve_reference_payload(
+    token: str,
+    *,
+    store: ContextStore | None,
+    working_dir: Path | None,
+) -> Dict[str, Any] | None:
+    if store is not None:
+        record = _find_file_record(store, token)
+        if record is not None:
+            resolved = store.resolve_file_location(record)
+            if resolved is not None:
+                return _reference_payload_from_path(
+                    Path(resolved),
+                    filename=(
+                        str(getattr(record, "title", "") or "").strip()
+                        or Path(str(getattr(record, "location", "") or "")).name
+                    ),
+                    media_type=str(getattr(record, "media_type", "") or ""),
+                )
+
+        for root in (store.storage_root, store.root):
+            resolved = _resolve_path_under_root(token, Path(root))
+            if resolved is not None:
+                return _reference_payload_from_path(resolved)
+
+    resolved = _resolve_path_under_root(token, working_dir)
+    if resolved is not None:
+        return _reference_payload_from_path(resolved)
+    return None
+
+
+def _append_attachment_payload(
+    *,
+    raw: bytes,
+    filename: str,
+    media_type: str,
+    image_bytes: list[bytes],
+    attachment_documents: list[Dict[str, Any]],
+    total_chars: int,
+    source: str = "",
+    reference: str = "",
+    force_truncated: bool = False,
+) -> tuple[int, bool]:
+    extension = _attachment_extension(filename)
+    effective_mime = str(media_type or "").strip().lower()
+
+    if _is_image_attachment(effective_mime, extension):
+        image_bytes.append(raw)
+        return total_chars, True
+
+    if total_chars >= _MAX_TOTAL_TEXT_CHARS:
+        return total_chars, False
+
+    if _is_pdf_attachment(effective_mime, extension):
+        extracted = _extract_pdf_text(raw)
+        file_format = "pdf"
+    elif _is_docx_attachment(effective_mime, extension):
+        extracted = _extract_docx_text(raw)
+        file_format = "docx"
+    elif _is_text_attachment(effective_mime, extension):
+        extracted = _extract_text_attachment(raw)
+        file_format = "text"
+    else:
+        return total_chars, False
+
+    if not extracted.strip():
+        return total_chars, False
+
+    remaining = max(0, _MAX_TOTAL_TEXT_CHARS - total_chars)
+    content, truncated = _truncate_text(
+        extracted, min(_MAX_TEXT_CHARS_PER_FILE, remaining)
+    )
+    if not content:
+        return total_chars, False
+
+    document: Dict[str, Any] = {
+        "filename": filename,
+        "media_type": effective_mime,
+        "format": file_format,
+        "content": content,
+        "truncated": bool(truncated or force_truncated),
+    }
+    if source:
+        document["source"] = source
+    if reference:
+        document["reference"] = reference
+    attachment_documents.append(document)
+    return total_chars + len(content), True
+
+
+def _append_attachment_annotation(
+    annotations: list[Dict[str, Any]],
+    *,
+    status: str,
+    reason: str,
+    source: str,
+    reference: str = "",
+    filename: str = "",
+    media_type: str = "",
+) -> None:
+    row: Dict[str, Any] = {
+        "status": status,
+        "reason": reason,
+        "source": source,
+    }
+    if reference:
+        row["reference"] = reference
+    if filename:
+        row["filename"] = filename
+    if media_type:
+        row["media_type"] = media_type
+    annotations.append(row)
+
+
 def enrich_query_context_with_attachment_parts(
     context_payload: Dict[str, Any] | None,
 ) -> Dict[str, Any]:
     context = dict(context_payload or {})
     raw_parts = context.get("attachment_parts")
-    if not isinstance(raw_parts, list) or not raw_parts:
-        return context
 
     image_bytes = [
         bytes(blob)
         for blob in list(context.get("image_bytes") or [])
         if isinstance(blob, (bytes, bytearray))
     ]
-    attachment_documents: list[Dict[str, Any]] = []
-    total_chars = 0
+    attachment_documents: list[Dict[str, Any]] = [
+        dict(item)
+        for item in list(context.get("attachment_documents") or [])
+        if isinstance(item, dict)
+    ]
+    attachment_annotations: list[Dict[str, Any]] = [
+        dict(item)
+        for item in list(context.get("attachment_annotations") or [])
+        if isinstance(item, dict)
+    ]
+    total_chars = sum(
+        len(str(item.get("content", "") or ""))
+        for item in attachment_documents
+    )
+    direct_attachment_names: set[str] = set()
 
-    for index, candidate in enumerate(raw_parts[:_MAX_ATTACHMENT_PARTS]):
-        if not isinstance(candidate, dict):
-            continue
-        supplied_mime = str(candidate.get("mime", "") or "").strip().lower()
-        filename = (
-            str(candidate.get("filename", "") or "").strip()
-            or f"attachment-{index + 1}"
-        )
-        mime, raw = _decode_data_url(str(candidate.get("url", "") or ""), supplied_mime)
-        if not raw:
-            continue
+    if isinstance(raw_parts, list):
+        for index, candidate in enumerate(raw_parts[:_MAX_ATTACHMENT_PARTS]):
+            if not isinstance(candidate, dict):
+                continue
+            supplied_mime = str(candidate.get("mime", "") or "").strip().lower()
+            filename = (
+                str(candidate.get("filename", "") or "").strip()
+                or f"attachment-{index + 1}"
+            )
+            direct_attachment_names.add(filename.lower())
+            mime, raw = _decode_data_url(
+                str(candidate.get("url", "") or ""), supplied_mime
+            )
+            if not raw:
+                _append_attachment_annotation(
+                    attachment_annotations,
+                    status="failed",
+                    reason="empty_or_invalid_data_url",
+                    source="attachment_part",
+                    filename=filename,
+                    media_type=supplied_mime,
+                )
+                continue
+            total_chars, included = _append_attachment_payload(
+                raw=raw,
+                filename=filename,
+                media_type=mime or supplied_mime,
+                image_bytes=image_bytes,
+                attachment_documents=attachment_documents,
+                total_chars=total_chars,
+            )
+            if not included:
+                _append_attachment_annotation(
+                    attachment_annotations,
+                    status="failed",
+                    reason="unsupported_or_binary",
+                    source="attachment_part",
+                    filename=filename,
+                    media_type=mime or supplied_mime,
+                )
 
-        extension = _attachment_extension(filename)
-        effective_mime = mime or supplied_mime
-
-        if _is_image_attachment(effective_mime, extension):
-            image_bytes.append(raw)
-            continue
-
-        if total_chars >= _MAX_TOTAL_TEXT_CHARS:
-            break
-
-        if _is_pdf_attachment(effective_mime, extension):
-            extracted = _extract_pdf_text(raw)
-            file_format = "pdf"
-        elif _is_docx_attachment(effective_mime, extension):
-            extracted = _extract_docx_text(raw)
-            file_format = "docx"
-        elif _is_text_attachment(effective_mime, extension):
-            extracted = _extract_text_attachment(raw)
-            file_format = "text"
-        else:
-            continue
-
-        if not extracted.strip():
-            continue
-
-        remaining = max(0, _MAX_TOTAL_TEXT_CHARS - total_chars)
-        content, truncated = _truncate_text(
-            extracted, min(_MAX_TEXT_CHARS_PER_FILE, remaining)
-        )
-        if not content:
-            continue
-
-        attachment_documents.append(
-            {
-                "filename": filename,
-                "media_type": effective_mime,
-                "format": file_format,
-                "content": content,
-                "truncated": truncated,
-            }
-        )
-        total_chars += len(content)
+    reference_tokens = _dedupe_preserving_order(_string_list(context.get("attachment_paths")))
+    if reference_tokens:
+        store, working_dir = _runtime_reference_scope(context)
+        for token in reference_tokens[:_MAX_ATTACHMENT_PARTS]:
+            if token.lower() in direct_attachment_names:
+                continue
+            payload = _resolve_reference_payload(
+                token,
+                store=store,
+                working_dir=working_dir,
+            )
+            if not payload:
+                _append_attachment_annotation(
+                    attachment_annotations,
+                    status="failed",
+                    reason="missing_or_out_of_scope",
+                    source="runtime_file_reference",
+                    reference=token,
+                )
+                continue
+            total_chars, included = _append_attachment_payload(
+                raw=bytes(payload["raw"]),
+                filename=str(payload["filename"]),
+                media_type=str(payload.get("media_type", "") or ""),
+                image_bytes=image_bytes,
+                attachment_documents=attachment_documents,
+                total_chars=total_chars,
+                source="runtime_file_reference",
+                reference=token,
+                force_truncated=bool(payload.get("truncated")),
+            )
+            if not included:
+                _append_attachment_annotation(
+                    attachment_annotations,
+                    status="failed",
+                    reason="unsupported_or_binary",
+                    source="runtime_file_reference",
+                    reference=token,
+                    filename=str(payload["filename"]),
+                    media_type=str(payload.get("media_type", "") or ""),
+                )
 
     if image_bytes:
         context["image_bytes"] = image_bytes
         context["has_images"] = True
     if attachment_documents:
         context["attachment_documents"] = attachment_documents
+    if attachment_annotations:
+        context["attachment_annotations"] = attachment_annotations
     return context
 
 

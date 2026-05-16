@@ -2,16 +2,23 @@
 
 import React, { useState } from "react";
 import type { Message, Part } from "@/types/opencode";
-import { ToolPartCard } from "./ToolPartCard";
 import { ProposalCard } from "./ProposalCard";
 import { HighlightedCode } from "@/components/common/HighlightedCode";
 import { isHiddenSyntheticTextPart, sanitizeVisibleText } from "@/lib/publicText";
 import { normalizeCodeLanguage } from "@/lib/syntax";
-import type { InteractionAction, ResponseInteractionCanvas } from "@/types/interaction";
-import { Brain, ChevronRight, CheckCircle2 } from "lucide-react";
+import type { ForgeIrbActionHandler } from "@/types/forgeIrb";
+import { normalizeForgeIrbCanvas } from "@/types/forgeIrb";
+import { normalizeMultiAgentRunGraph } from "@/types/multiAgentGraph";
+import { normalizeSuperMultiAgentRunGraph } from "@/types/superMultiAgentGraph";
+import { CheckCircle2 } from "lucide-react";
 import { clsx, type ClassValue } from "clsx";
 import { twMerge } from "tailwind-merge";
 import { WorkspaceSigil } from "./WorkspaceSigil";
+import { ThinkingDisplay } from "./ThinkingDisplay";
+import { ToolExecutionDisplay } from "./ToolExecutionDisplay";
+import { ForgeIrbInline } from "./irb/ForgeIrbInline";
+import { MultiAgentGraphView } from "./MultiAgentGraphView";
+import { SuperMultiAgentGraphView } from "./SuperMultiAgentGraphView";
 
 function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
@@ -19,9 +26,95 @@ function cn(...inputs: ClassValue[]) {
 
 const CODE_BLOCK_PATTERN = /```([\w+-]*)\n?([\s\S]*?)```/g;
 
-function renderTextWithCodeBlocks(text: string) {
+type LegacyToolCallSummary = {
+  count: number;
+  names: string[];
+};
+
+function getLegacyToolCallSummary(text: string): LegacyToolCallSummary | null {
+  const sanitized = sanitizeVisibleText(text);
+  if (!sanitized || !sanitized.startsWith("[") || !sanitized.endsWith("]")) {
+    return null;
+  }
+
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(sanitized);
+  } catch {
+    return null;
+  }
+
+  if (!Array.isArray(parsed) || parsed.length === 0) {
+    return null;
+  }
+
+  const names: string[] = [];
+  for (const item of parsed) {
+    if (typeof item !== "object" || item === null || Array.isArray(item)) {
+      return null;
+    }
+    const record = item as Record<string, unknown>;
+    const name = typeof record.name === "string" ? record.name.trim() : "";
+    const args = record.arguments;
+    if (!name || (args !== undefined && (typeof args !== "object" || args === null || Array.isArray(args)))) {
+      return null;
+    }
+    names.push(name);
+  }
+
+  return { count: names.length, names: names.slice(0, 3) };
+}
+
+function LegacyToolCallNotice({ summary }: { summary: LegacyToolCallSummary }) {
+  const overflowCount = summary.count - summary.names.length;
+  const toolList = summary.names.join(", ");
+  const detail = toolList
+    ? `Requested ${toolList}${overflowCount > 0 ? ` and ${overflowCount} more` : ""}.`
+    : "Requested workspace tools.";
+
+  return (
+    <div className="chat-msg__legacy-tool-call" role="note" aria-label="Legacy tool request captured">
+      <WorkspaceSigil kind="tool" size={16} tone="accent" />
+      <span className="chat-msg__legacy-tool-call-copy">
+        <strong>Tool request captured</strong>
+        <span>{detail} This older transcript entry was an internal tool call, not a user-facing reply.</span>
+      </span>
+    </div>
+  );
+}
+
+function dedupeIrbAnnotations(
+  annotations?: Record<string, unknown>[],
+): Record<string, unknown>[] | undefined {
+  if (!Array.isArray(annotations) || annotations.length === 0) {
+    return undefined;
+  }
+  const seenIrbIds = new Set<string>();
+  const rows = annotations.filter((annotation) => {
+    const canvas = normalizeForgeIrbCanvas(annotation);
+    if (!canvas) {
+      return true;
+    }
+    const key = canvas.irb_id || `${canvas.session_id}:${canvas.turn_id || canvas.title}`;
+    if (seenIrbIds.has(key)) {
+      return false;
+    }
+    seenIrbIds.add(key);
+    return true;
+  });
+  return rows.length > 0 ? rows : undefined;
+}
+
+function renderTextWithCodeBlocks(text: string, options?: { collapseLegacyToolJson?: boolean }) {
   const sanitized = sanitizeVisibleText(text);
   if (!sanitized) return [];
+
+  if (options?.collapseLegacyToolJson) {
+    const legacyToolCall = getLegacyToolCallSummary(sanitized);
+    if (legacyToolCall) {
+      return [<LegacyToolCallNotice key="legacy-tool-call" summary={legacyToolCall} />];
+    }
+  }
 
   const segments: Array<{ kind: "text"; value: string } | { kind: "code"; value: string; language: string }> = [];
   let lastIndex = 0;
@@ -67,33 +160,32 @@ function renderTextWithCodeBlocks(text: string) {
 export interface MessageRendererProps {
   message: Message;
   parts: Part[];
+  defaultIrbExpanded?: boolean;
   showReasoning?: boolean;
   thinkingDisplay?: "collapsible" | "expanded" | "hidden";
   showToolDetails?: boolean;
   showGovernedProgress?: boolean;
   annotations?: Record<string, unknown>[];
   onProposalApproved?: () => void;
-  onInteractionSubmit?: (
-    canvas: ResponseInteractionCanvas,
-    action: InteractionAction,
-    state: Record<string, unknown>,
-  ) => void;
+  onIrbAction?: ForgeIrbActionHandler;
 }
 
 export function MessageRenderer({
+  message,
   parts,
+  defaultIrbExpanded,
   showReasoning = true,
   thinkingDisplay = "collapsible",
   showToolDetails = true,
   showGovernedProgress = false,
   annotations,
   onProposalApproved,
-  onInteractionSubmit,
+  onIrbAction,
 }: MessageRendererProps) {
-  void onInteractionSubmit;
   const [reasoningExpanded, setReasoningExpanded] = useState<Record<string, boolean>>({});
+  const visibleAnnotations = dedupeIrbAnnotations(annotations);
   const hasPendingProposal = Boolean(
-    annotations?.some((anno) => {
+    visibleAnnotations?.some((anno) => {
       const proposal =
         typeof anno.proposal_selection === "object" &&
         anno.proposal_selection !== null &&
@@ -105,7 +197,7 @@ export function MessageRenderer({
   );
 
   const hasInteractionCanvas = Boolean(
-    annotations?.some((anno) => anno.schema === "response_interaction_v1"),
+    visibleAnnotations?.some((anno) => normalizeForgeIrbCanvas(anno) !== null),
   );
 
   const toggleReasoning = (id: string) => {
@@ -114,9 +206,9 @@ export function MessageRenderer({
 
   return (
     <div className="flex flex-col gap-2 relative z-10">
-      {annotations && annotations.length > 0 && (
+      {visibleAnnotations && visibleAnnotations.length > 0 && (
         <div className={cn("flex flex-col gap-2", parts.length > 0 ? "mb-2" : "mb-0")}>
-          {annotations.map((anno, idx) => {
+          {visibleAnnotations.map((anno, idx) => {
             /* ─ Proposal / scope card ─ */
             if (
               anno._type === "selection_state" ||
@@ -147,9 +239,39 @@ export function MessageRenderer({
               return <GovernedProgressView key={`anno-${idx}`} state={anno} />;
             }
 
+            /* - Multi Agent run graph - */
+            const multiAgentGraph = normalizeMultiAgentRunGraph(anno);
+            if (multiAgentGraph) {
+              return (
+                <MultiAgentGraphView
+                  graph={multiAgentGraph}
+                  key={`anno-${idx}`}
+                />
+              );
+            }
+
+            /* - Super Multi Agent recursive run graph - */
+            const superMultiAgentGraph = normalizeSuperMultiAgentRunGraph(anno);
+            if (superMultiAgentGraph) {
+              return (
+                <SuperMultiAgentGraphView
+                  graph={superMultiAgentGraph}
+                  key={`anno-${idx}`}
+                />
+              );
+            }
+
             /* ─ Canonical interaction canvas ─ */
-            if (anno.schema === "response_interaction_v1") {
-              return null;
+            const canvas = normalizeForgeIrbCanvas(anno);
+            if (canvas) {
+              return (
+                <ForgeIrbInline
+                  canvas={canvas}
+                  defaultExpanded={defaultIrbExpanded}
+                  key={`anno-${idx}`}
+                  onAction={onIrbAction}
+                />
+              );
             }
 
             /* ─ Unknown annotation — skip ─ */
@@ -157,14 +279,18 @@ export function MessageRenderer({
           })}
         </div>
       )}
-      {parts.length === 0 && (!annotations || annotations.length === 0) && <div className="chat-msg__body opacity-50 italic">Empty message.</div>}
+      {parts.length === 0 && (!visibleAnnotations || visibleAnnotations.length === 0) && <div className="chat-msg__body opacity-50 italic">Empty message.</div>}
       {parts.map((part) => {
         if (isHiddenSyntheticTextPart(part)) {
           return null;
         }
         switch (part.type) {
           case "text":
-            return <div key={part.id} className="part-text text-app-text">{renderTextWithCodeBlocks(part.text)}</div>;
+            return (
+              <div key={part.id} className="part-text text-app-text">
+                {renderTextWithCodeBlocks(part.text, { collapseLegacyToolJson: message.role === "assistant" })}
+              </div>
+            );
           case "reasoning":
             if (!showReasoning || thinkingDisplay === "hidden") {
               return null;
@@ -172,43 +298,19 @@ export function MessageRenderer({
             const isCollapsible = thinkingDisplay === "collapsible";
             const isExpanded = thinkingDisplay === "expanded" || Boolean(reasoningExpanded[part.id]);
             return (
-              <div key={part.id} className="my-3 rounded-r-xl border-l-[3px] border-app-accent bg-gradient-to-r from-app-surface-muted/60 to-transparent transition-all duration-300">
-                <button
-                  className={cn(
-                    "flex items-center gap-2.5 w-full text-left p-3 outline-none transition-colors",
-                    isCollapsible ? "cursor-pointer hover:bg-app-surface-muted/40" : "cursor-default",
-                    isExpanded ? "pb-2" : ""
-                  )}
-                  onClick={isCollapsible ? () => toggleReasoning(part.id) : undefined}
-                >
-                  {isCollapsible ? (
-                    <ChevronRight className={cn("w-4 h-4 text-app-accent transition-transform duration-300", isExpanded ? "rotate-90" : "")} />
-                  ) : (
-                    <div className="w-1.5 h-1.5 rounded-full bg-app-accent ml-1" />
-                  )}
-                  <Brain className="w-5 h-5 text-app-accent opacity-90" />
-                  <span className="font-semibold text-app-accent text-[13.5px] tracking-wide">Thinking Process</span>
-                </button>
-                
-                <div 
-                  className={cn(
-                    "grid transition-all duration-300 ease-in-out",
-                    isExpanded ? "grid-rows-[1fr] opacity-100 mb-3" : "grid-rows-[0fr] opacity-0"
-                  )}
-                >
-                  <div className="overflow-hidden">
-                    <div className="px-10 pb-2 text-[13.5px] text-app-text-muted whitespace-pre-wrap leading-[1.65]">
-                      {part.text}
-                    </div>
-                  </div>
-                </div>
-              </div>
+              <ThinkingDisplay
+                key={part.id}
+                collapsible={isCollapsible}
+                expanded={isExpanded}
+                text={part.text}
+                onToggle={() => toggleReasoning(part.id)}
+              />
             );
           case "tool":
             if (!showToolDetails) {
               return null;
             }
-            return <ToolPartCard key={part.id} part={part} />;
+            return <ToolExecutionDisplay key={part.id} part={part} />;
           case "step-start":
             return <div key={part.id} className="my-4 h-px w-full bg-gradient-to-r from-transparent via-app-border to-transparent opacity-60"></div>;
           case "step-finish":

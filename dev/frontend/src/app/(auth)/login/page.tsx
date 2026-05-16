@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 
 import { useAuth } from "@/hooks/useAuth";
+import { enableDevBypassMode, isDevModeEnabled } from "@/lib/api";
 import {
   buildPendingEmailChallenge,
   hasAuthenticatedSession,
@@ -38,6 +39,18 @@ export default function LoginPage() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busyAction, setBusyAction] = useState<"login" | "google" | null>(null);
+
+  useEffect(() => {
+    if (isLoading || hasServerSession || user || typeof window === "undefined") {
+      return;
+    }
+    const hostname = window.location.hostname.trim().toLowerCase();
+    if (!isDevModeEnabled() || (hostname !== "localhost" && hostname !== "127.0.0.1")) {
+      return;
+    }
+    enableDevBypassMode("developer");
+    router.replace(nextPath);
+  }, [hasServerSession, isLoading, nextPath, router, user]);
 
   useEffect(() => {
     if (!isLoading && hasServerSession && user) {

@@ -12,6 +12,12 @@ import {
   resolveJuLiaProviderConnectionState,
 } from "@/lib/juliaRuntime";
 import { getErrorMessage } from "@/lib/utils";
+import {
+  closeProviderAuthorizationWindow,
+  openProviderAuthorizationInCurrentTab,
+  openProviderAuthorizationUrl,
+  preopenProviderAuthorizationWindow,
+} from "@/components/workspace/settings/providerAuthorizationWindow";
 
 interface ProviderSetupDialogProps {
   onDismiss: () => void;
@@ -30,6 +36,7 @@ function iconForProvider(providerID: string): string {
   if (id.includes("mistral")) return "MI";
   if (id.includes("groq")) return "GQ";
   if (id.includes("xai")) return "XA";
+  if (id.includes("together")) return "TG";
   return providerID.slice(0, 2).toUpperCase();
 }
 
@@ -77,7 +84,19 @@ export function ProviderSetupDialog({ onDismiss, onOpenSettings }: ProviderSetup
   const [submitting, setSubmitting] = useState(false);
 
   const providerChoices = useMemo(() => {
-    const preferred = ["nvidia", "openai"];
+    const preferred = [
+      "openai",
+      "anthropic",
+      "google",
+      "nvidia",
+      "openrouter",
+      "groq",
+      "mistral",
+      "xai",
+      "together",
+      "togetherai",
+      "github-copilot",
+    ];
     const compatible = filterJuLiaCompatibleProviders(providers);
     return [...compatible].sort((a, b) => {
       const aIdx = preferred.indexOf(a.id);
@@ -205,6 +224,7 @@ export function ProviderSetupDialog({ onDismiss, onOpenSettings }: ProviderSetup
     }
 
     setSubmitting(true);
+    const authWindow = preopenProviderAuthorizationWindow();
     try {
       const authorization = await authorizeProviderOAuth(selectedProvider.id, index);
       setOauthInstructions(authorization?.instructions ?? "");
@@ -212,12 +232,15 @@ export function ProviderSetupDialog({ onDismiss, onOpenSettings }: ProviderSetup
       const nextMode = authorization?.method ?? "code";
       setOauthMode(nextMode);
       if (authorization?.url) {
-        window.open(authorization.url, "_blank", "noopener,noreferrer");
+        openProviderAuthorizationUrl(authorization.url, authWindow);
+      } else {
+        closeProviderAuthorizationWindow(authWindow);
       }
       if (nextMode === "auto") {
         await completeOAuthConnection(selectedProvider.id, index);
       }
     } catch (cause) {
+      closeProviderAuthorizationWindow(authWindow);
       setError(getErrorMessage(cause, JULIA_RUNTIME_COPY.providerSetupOauthFailed));
     } finally {
       setSubmitting(false);
@@ -382,14 +405,22 @@ export function ProviderSetupDialog({ onDismiss, onOpenSettings }: ProviderSetup
                         </div>
                       )}
                       {oauthUrl && (
-                        <a
-                          href={oauthUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="text-[var(--app-accent)] text-sm underline underline-offset-2 break-all"
-                        >
-                          Open authorization link
-                        </a>
+                        <div className="route-inline" style={{ gap: 8, flexWrap: "wrap" }}>
+                          <button
+                            className="route-btn route-btn--secondary route-btn--small"
+                            onClick={() => openProviderAuthorizationInCurrentTab(oauthUrl)}
+                            type="button"
+                          >
+                            Open in this browser
+                          </button>
+                          <button
+                            className="route-chip"
+                            onClick={() => openProviderAuthorizationUrl(oauthUrl)}
+                            type="button"
+                          >
+                            Open new tab
+                          </button>
+                        </div>
                       )}
                       {oauthMode === "code" ? (
                         <label className="route-field">

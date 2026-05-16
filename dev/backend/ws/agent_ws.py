@@ -20,6 +20,7 @@ from dev.backend.services.container import (
     get_agent_service,
     get_auth_service,
     get_model_service,
+    get_project_service,
 )
 from system.kernel.logging import (
     REQUEST_ID_HEADER,
@@ -148,6 +149,7 @@ async def agent_ws_endpoint(websocket: WebSocket) -> None:
     log_event(logger, "ws_connected", protocol=protocol, request_id=request_id)
     agent_service = get_agent_service()
     model_service = get_model_service()
+    project_service = get_project_service()
     last_mesh_revision = -1
 
     while True:
@@ -175,6 +177,8 @@ async def agent_ws_endpoint(websocket: WebSocket) -> None:
             continue
 
         message_type = str(payload.get("type", "query")).strip().lower()
+        request_id = str(payload.get("request_id") or "").strip()
+        request_event: dict[str, str] = {"request_id": request_id} if request_id else {}
         if message_type == "ping":
             await _send_event(
                 websocket,
@@ -206,16 +210,18 @@ async def agent_ws_endpoint(websocket: WebSocket) -> None:
                 protocol=protocol,
                 event_type="error",
                 message=f"Unsupported message type: {message_type}",
+                **request_event,
             )
             continue
 
-        text = " ".join(str(payload.get("text", "")).split())
+        text = str(payload.get("text", "")).strip()
         if not text:
             await _send_event(
                 websocket,
                 protocol=protocol,
                 event_type="error",
                 message="Query text is required.",
+                **request_event,
             )
             continue
 
@@ -253,6 +259,7 @@ async def agent_ws_endpoint(websocket: WebSocket) -> None:
         )
         context["memory_scope"] = memory_scope
         context["access_scope"] = access_scope
+        context["persist_session_exchange"] = True
         session_overrides["memory_scope"] = memory_scope
         session_overrides["access_scope"] = access_scope
         raw_parts = payload.get("parts")
@@ -260,12 +267,45 @@ async def agent_ws_endpoint(websocket: WebSocket) -> None:
             context["attachment_parts"] = [
                 dict(part) for part in raw_parts if isinstance(part, dict)
             ]
+        project_id = str(context.get("project_id") or "").strip()
+        user_id = str((current_user or {}).get("id", "") or "").strip()
+        if project_id:
+            try:
+                project_service.get_project(user_id, project_id)
+            except KeyError as exc:
+                await _send_event(
+                    websocket,
+                    protocol=protocol,
+                    event_type="error",
+                    message=f"Project scope is unavailable: {exc}",
+                    **request_event,
+                )
+                continue
+            except ValueError as exc:
+                await _send_event(
+                    websocket,
+                    protocol=protocol,
+                    event_type="error",
+                    message=f"Project scope is invalid: {exc}",
+                    **request_event,
+                )
+                continue
+            except RuntimeError as exc:
+                await _send_event(
+                    websocket,
+                    protocol=protocol,
+                    event_type="error",
+                    message=f"Project scope could not be verified: {exc}",
+                    **request_event,
+                )
+                continue
 
         await _send_event(
             websocket,
             protocol=protocol,
             event_type="status",
             text="Analyzing request...",
+            **request_event,
         )
         try:
             log_event(logger, "ws_query_start", text_length=len(text))
@@ -277,6 +317,7 @@ async def agent_ws_endpoint(websocket: WebSocket) -> None:
                 protocol=protocol,
                 event_type="error",
                 message=str(exc),
+                **request_event,
             )
             continue
 
@@ -287,9 +328,13 @@ async def agent_ws_endpoint(websocket: WebSocket) -> None:
                 protocol=protocol,
                 event_type="step",
                 step=step,
+                **request_event,
             )
 
-        runtime = get_runtime()
+        runtime = get_runtime(
+            user_id=user_id or None,
+            project_id=project_id or None,
+        )
         if runtime.model_revision != last_mesh_revision:
             mesh_payload: Dict[str, Any] = {"vertices": [], "normals": [], "faces": []}
             try:
@@ -311,5 +356,6 @@ async def agent_ws_endpoint(websocket: WebSocket) -> None:
             protocol=protocol,
             event_type="response",
             output=output,
+            **request_event,
         )
         log_event(logger, "ws_query_complete", steps=len(streamed_steps))

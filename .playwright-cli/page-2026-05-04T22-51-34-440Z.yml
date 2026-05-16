@@ -1,0 +1,207 @@
+- generic [active] [ref=e1]:
+  - navigation "Skip links":
+    - link "Skip to main content" [ref=e2] [cursor=pointer]:
+      - /url: "#main-content"
+    - link "Skip to chat" [ref=e3] [cursor=pointer]:
+      - /url: "#workspace-chat"
+  - generic [ref=e9]:
+    - complementary "Workspace navigation" [ref=e72]:
+      - generic [ref=e74]:
+        - generic [ref=e76]:
+          - button "Open About" [ref=e77] [cursor=pointer]:
+            - generic [ref=e78]: F
+          - generic [ref=e80]: Forge for 331
+        - tablist "Workspace navigation" [ref=e81]:
+          - tab "Projects" [selected] [ref=e82] [cursor=pointer]:
+            - img [ref=e83]
+            - generic [ref=e85]: Projects
+          - tab "Sessions" [ref=e86] [cursor=pointer]:
+            - img [ref=e87]
+            - generic [ref=e89]: Sessions
+        - generic [ref=e91]:
+          - generic [ref=e92]:
+            - heading "Projects" [level=3] [ref=e93]
+            - generic [ref=e94]:
+              - button "New project" [ref=e95] [cursor=pointer]:
+                - img [ref=e96]
+              - button "Refresh projects" [ref=e97] [cursor=pointer]:
+                - img [ref=e98]
+          - textbox "Search projects…" [ref=e102]
+          - generic [ref=e103]:
+            - generic [ref=e223]:
+              - button "Project test 3" [ref=e224] [cursor=pointer]:
+                - generic [ref=e225]:
+                  - generic [ref=e226]:
+                    - img [ref=e228]
+                    - generic [ref=e230]: test 3
+                    - generic [ref=e231]: Current
+                  - generic [ref=e232]: No sessions · updated 6d
+              - button "Open settings for test 3" [ref=e233] [cursor=pointer]:
+                - img [ref=e234]
+            - generic [ref=e237]:
+              - button "Project beta" [ref=e238] [cursor=pointer]:
+                - generic [ref=e239]:
+                  - generic [ref=e240]:
+                    - img [ref=e242]
+                    - generic [ref=e244]: beta
+                  - generic [ref=e245]: No sessions · updated Apr 25
+              - button "Open settings for beta" [ref=e246] [cursor=pointer]:
+                - img [ref=e247]
+      - button "Collapse workspace sidebar" [ref=e105] [cursor=pointer]:
+        - img [ref=e106]
+      - generic "Drag to resize sidebar, double-click to reset" [ref=e108]
+    - complementary "Chat panel" [ref=e109]:
+      - generic [ref=e112]:
+        - status [ref=e114]:
+          - paragraph [ref=e115]: Workspace ready
+          - heading "No response in this project yet" [level=2] [ref=e250]
+          - paragraph [ref=e117]: Send the first request to start a session. Forge will keep the response, files, and follow-ups tied to this project.
+          - generic "What this project keeps" [ref=e118]:
+            - generic [ref=e119]: Project session
+            - generic [ref=e120]: Files
+            - generic [ref=e121]: Follow-ups
+          - button "Open Files" [ref=e251] [cursor=pointer]:
+            - img [ref=e252]
+            - generic [ref=e125]: Open Files
+        - generic [ref=e128]:
+          - generic [ref=e130]:
+            - button [ref=e132] [cursor=pointer]: Build
+            - generic [ref=e133]:
+              - generic [ref=e134]: Model
+              - generic "workspace-query-input-model" [ref=e135]:
+                - button "workspace-query-input-model" [ref=e136] [cursor=pointer]:
+                  - generic [ref=e137]: gpt-5 · OpenAI · Tools (default)
+                  - img [ref=e139]
+            - generic "workspace-query-input-thinking-level" [ref=e142]:
+              - button "workspace-query-input-thinking-level" [ref=e143] [cursor=pointer]:
+                - generic [ref=e144]: medium (default)
+                - img [ref=e146]
+          - generic [ref=e148]:
+            - generic [ref=e149]:
+              - button "Attach file" [ref=e150] [cursor=pointer]:
+                - img [ref=e151]
+              - button "Open drawing tool" [ref=e152] [cursor=pointer]:
+                - img [ref=e153]
+            - textbox "Agent query input" [ref=e156]:
+              - /placeholder: "Tab mode - / commands - @ files - # tools"
+            - generic [ref=e157]:
+              - button "Options" [ref=e158] [cursor=pointer]
+              - button "Send query" [disabled] [ref=e159]:
+                - generic [ref=e160]: "->"
+    - complementary "Context panel" [ref=e166]:
+      - button "Collapse context panel" [ref=e167] [cursor=pointer]:
+        - img [ref=e168]
+      - generic [ref=e171]:
+        - generic [ref=e172]:
+          - generic [ref=e173]:
+            - tab "Models" [ref=e174] [cursor=pointer]:
+              - generic [ref=e175]: Models
+            - tab "Forge" [ref=e176] [cursor=pointer]:
+              - generic [ref=e177]: Forge
+            - generic "Workspace utilities" [ref=e178]:
+              - button "Store" [ref=e179] [cursor=pointer]:
+                - img [ref=e180]
+              - button "Settings" [ref=e183] [cursor=pointer]:
+                - img [ref=e184]
+          - generic [ref=e187]:
+            - tab "Files" [ref=e188] [cursor=pointer]:
+              - generic [ref=e189]: Files
+            - tab "Programs" [selected] [ref=e190] [cursor=pointer]:
+              - generic [ref=e191]: Programs
+            - tab "Tools" [ref=e192] [cursor=pointer]:
+              - generic [ref=e193]: Tools
+        - tabpanel "Programs" [ref=e359]:
+          - generic [ref=e360]:
+            - generic [ref=e361]:
+              - generic [ref=e362]:
+                - generic [ref=e363]: Programs
+                - generic [ref=e364]: Programs are runnable files, not Forge tools.
+              - generic [ref=e365]:
+                - button "Add program" [ref=e366] [cursor=pointer]:
+                  - img [ref=e367]
+                - button "Refresh" [ref=e368] [cursor=pointer]:
+                  - img [ref=e369]
+                  - text: Refresh
+            - generic [ref=e374]:
+              - button "All Projects 3" [ref=e375] [cursor=pointer]:
+                - img [ref=e376]
+                - generic [ref=e378]: All Projects
+                - generic [ref=e379]: "3"
+              - generic [ref=e380]: "|"
+              - button "beta 0" [ref=e381] [cursor=pointer]:
+                - img [ref=e382]
+                - generic [ref=e384]: beta
+                - generic [ref=e385]: "0"
+              - generic [ref=e386]: "|"
+              - button "test 3 3" [pressed] [ref=e387] [cursor=pointer]:
+                - img [ref=e388]
+                - generic [ref=e390]: test 3
+                - generic [ref=e391]: "3"
+            - generic [ref=e392]:
+              - generic [ref=e393]:
+                - button "index.html simple-form · html · Preview .html" [pressed] [ref=e394]:
+                  - img [ref=e395]
+                  - generic [ref=e400]:
+                    - strong [ref=e401]: index.html
+                    - generic [ref=e402]: simple-form · html · Preview
+                  - generic [ref=e403]: .html
+                - button "index.html basic-html-project · html · Preview .html" [ref=e404]:
+                  - img [ref=e405]
+                  - generic [ref=e410]:
+                    - strong [ref=e411]: index.html
+                    - generic [ref=e412]: basic-html-project · html · Preview
+                  - generic [ref=e413]: .html
+                - button "script.js basic-html-project · node · Run .js" [ref=e414]:
+                  - img [ref=e415]
+                  - generic [ref=e420]:
+                    - strong [ref=e421]: script.js
+                    - generic [ref=e422]: basic-html-project · node · Run
+                  - generic [ref=e423]: .js
+              - generic [ref=e424]:
+                - generic [ref=e425]:
+                  - generic [ref=e426]: Run overview
+                  - strong [ref=e427]: index.html
+                  - generic [ref=e428]: simple-form/index.html
+                - generic [ref=e429]:
+                  - generic [ref=e430]: html
+                  - generic [ref=e431]: 3.3 KB
+                  - generic [ref=e432]: Sandboxed preview
+                - generic [ref=e433]:
+                  - button "Preview" [ref=e434] [cursor=pointer]:
+                    - img [ref=e435]
+                    - text: Preview
+                  - button "Open source" [ref=e437] [cursor=pointer]:
+                    - img [ref=e438]
+                    - text: Open source
+                - generic [ref=e443]:
+                  - generic [ref=e444]:
+                    - generic [ref=e445]: completed
+                    - generic [ref=e446]: exit 0
+                  - generic [ref=e447]: HTML preview is ready for simple-form/index.html. Forge opens it through the Files overview instead of executing terminal code.
+                - region "HTML preview" [ref=e448]:
+                  - generic [ref=e449]:
+                    - generic [ref=e450]: Preview
+                    - generic [ref=e451]: ready
+                  - iframe [ref=e452]:
+                    - main [ref=f1e2]:
+                      - heading "Contact Form" [level=1] [ref=f1e3]
+                      - paragraph [ref=f1e4]: Please fill out the details below.
+                      - generic [ref=f1e5]:
+                        - generic [ref=f1e6]: Name
+                        - textbox "Name" [ref=f1e7]:
+                          - /placeholder: Enter your name
+                        - generic [ref=f1e8]: Email
+                        - textbox "Email" [ref=f1e9]:
+                          - /placeholder: Enter your email
+                        - generic [ref=f1e10]: Subject
+                        - combobox "Subject" [ref=f1e11]:
+                          - option "Choose a subject" [selected]
+                          - option "General Inquiry"
+                          - option "Support"
+                          - option "Feedback"
+                        - generic [ref=f1e12]: Message
+                        - textbox "Message" [ref=f1e13]:
+                          - /placeholder: Write your message
+                        - button "Submit" [ref=f1e14] [cursor=pointer]
+  - alert [ref=e7]
+  - status [ref=e454]: index.html completed.
