@@ -9,7 +9,7 @@ const AUTH_ROUTES = new Set([
   "/auth/callback",
   "/auth/verify-email-code",
 ]);
-const PUBLIC_ROUTES = new Set(["/", "/welcome"]);
+const PUBLIC_ROUTES = new Set(["/", "/welcome", "/fora"]);
 const DEV_BYPASS_COOKIE_NAME = "julia_dev_bypass";
 const TOKEN_VALIDATED_COOKIE_NAME = "julia_token_validated_at";
 const TOKEN_VALIDATION_CACHE_SECONDS = 45;

@@ -121,4 +121,12 @@ describe("middleware auth validation", () => {
     expect(response.headers.get("location")).toBeNull();
     expect(response.cookies.get("julia_dev_bypass")?.value).toBe("developer");
   });
+
+  it("allows the public Fora product page without auth", async () => {
+    const response = await middleware(buildRequest("/fora"));
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get("location")).toBeNull();
+    expect(fetch).not.toHaveBeenCalled();
+  });
 });
