@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
-from typing import Any, Dict, List
 import json
+import os
+from typing import Any, Dict, List
 
 from system import RUNTIME_CONTRACT_VOCABULARY_V1, RUNTIME_SCHEMA_NAMES_V1, TurnInjectionPayload
 from system.collaboration import CollaborationPolicyEngine
@@ -55,6 +56,9 @@ class PromptBuilderMixin:
 
     def _system_prompt_blocks(self, context: AgentContext) -> List[str]:
         blocks = [self._identity_prompt_block()]
+        forge_self_development_block = self._forge_self_development_prompt_block()
+        if forge_self_development_block:
+            blocks.append(forge_self_development_block)
         blocks.append(self._context_authority_prompt_block(context))
         blocks.append(self._work_mode_prompt_block(context))
         serious_mission_block = self._serious_mission_prompt_block(context)
@@ -339,6 +343,25 @@ class PromptBuilderMixin:
                 "Convert user intent into bounded local actions and durable outputs.",
                 "Inspect first, act locally when intent is clear, and stop at destructive, external, or policy boundaries.",
                 "Prefer current local state, exact paths, and concrete runtime facts over generic advice.",
+            ]
+        )
+
+    def _forge_self_development_prompt_block(self) -> str:
+        julia_env = str(os.getenv("JULIA_ENV", "")).strip().lower()
+        explicit = str(os.getenv("JULIA_FORGE_SELF_DEV_MODE", "")).strip().lower()
+        if julia_env != "forge" and explicit not in {"1", "true", "yes", "on"}:
+            return ""
+        return "\n".join(
+            [
+                "FORGE_SELF_DEVELOPMENT_BLOCK:",
+                "The Forgefora self-development toggle is active. You are helping develop Forge/Forgefora from inside its own local development stack.",
+                "Prefer the JuLia creator-home project pattern: project instructions + `creator/` pack (ourmemory, open-threads, memory/about) over toggle-only continuity.",
+                "Treat `GLANCE.md` and `AGENTS.md` as the product-truth entrypoints before meaningful code changes; treat `creator/` as creator/relationship continuity.",
+                "When the task affects project truth, update `GLANCE.md` in the same pass instead of leaving the repo's self-description stale.",
+                "When the creator shares durable personal facts, file them under `creator/memory/about/` and index in `creator/ourmemory.md`.",
+                "Prefer durable repo improvements, focused verification, and documented contracts over one-off executor behavior.",
+                "Do not assume uploaded code alone is enough context; inspect live files, plans, tests, and current runtime state before acting.",
+                "FORGE_SELF_DEVELOPMENT_JSON:{\"mode\":\"forgefora_toggle\",\"truth_files\":[\"GLANCE.md\",\"AGENTS.md\"],\"creator_pack\":[\"creator/ourmemory.md\",\"creator/open-threads.md\",\"creator/PROJECT_INSTRUCTIONS.md\"],\"doctrine_files\":[\"extra/docs/hopeofjulia.md\",\"extra/docs/forgefora-creator-project-contract.md\"]}",
             ]
         )
 

@@ -20,6 +20,14 @@ from dev.backend.services.persistence_service import PersistenceService
 from dev.backend.services.vision_source_service import (
     resolve_managed_vision_location,
 )
+from system.kernel.project_workspace import (
+    WORKSPACE_FILE_ID_PREFIX,
+    list_workspace_files,
+    workspace_file_content,
+    workspace_file_record,
+    workspace_path_from_project,
+    write_workspace_file_content,
+)
 from system.kernel.sandbox import local_execution_profile_status
 from system.storage.context_store import ContextStore
 from tools.runtime.tool_manager import ToolManager
@@ -182,6 +190,34 @@ class RuntimeBackboneService:
         owner_id = self._persistence.find_project_owner(effective_project_id)
         if owner_id is not None and owner_id != effective_user_id:
             raise KeyError(f"Unknown project '{effective_project_id}'")
+
+    def _load_project(
+        self,
+        *,
+        user_id: str | None,
+        project_id: str | None,
+    ) -> Dict[str, Any] | None:
+        effective_user_id = _normalize_user_id(user_id)
+        effective_project_id = _normalize_project_id(project_id)
+        if effective_user_id is None or effective_project_id is None:
+            return None
+        try:
+            project = self._persistence.get_project(
+                effective_user_id, effective_project_id
+            )
+        except Exception:
+            return None
+        return project if isinstance(project, dict) else None
+
+    def _project_workspace_path(
+        self,
+        *,
+        user_id: str | None,
+        project_id: str | None,
+    ) -> Path | None:
+        return workspace_path_from_project(
+            self._load_project(user_id=user_id, project_id=project_id)
+        )
 
     def _context_store(
         self,
@@ -758,12 +794,29 @@ class RuntimeBackboneService:
                 user_id=user_id,
                 project_id=project_id,
             )
+            cap = max(1, min(int(limit or 50), 500))
             rows = store.list_file_records(
-                limit=max(1, min(int(limit or 50), 200)),
+                limit=cap,
                 role=role,
                 favorite=favorite,
             )
-            return {"count": len(rows), "files": [row.to_dict() for row in rows]}
+            files = [row.to_dict() for row in rows]
+            # Project bound to a real directory → Files shows that tree.
+            workspace = self._project_workspace_path(
+                user_id=user_id, project_id=project_id
+            )
+            if workspace is not None and favorite is not True:
+                if role is None or str(role).strip().lower() in {"", "file", "repo"}:
+                    remaining = max(0, cap - len(files))
+                    if remaining > 0:
+                        files.extend(
+                            list_workspace_files(
+                                workspace,
+                                project_id=project_id,
+                                limit=remaining,
+                            )
+                        )
+            return {"count": len(files), "files": files}
 
     def create_file(
         self,
@@ -881,6 +934,20 @@ class RuntimeBackboneService:
         token = str(file_id).strip()
         if not token:
             raise ValueError("file_id is required.")
+        if token.startswith(WORKSPACE_FILE_ID_PREFIX):
+            self._ensure_project_access(user_id=user_id, project_id=project_id)
+            workspace = self._project_workspace_path(
+                user_id=user_id, project_id=project_id
+            )
+            if workspace is None:
+                raise KeyError(f"Unknown file '{token}'")
+            from system.kernel.project_workspace import rel_from_file_id
+
+            return workspace_file_record(
+                workspace,
+                rel_from_file_id(token),
+                project_id=project_id,
+            )
         runtime = self._runtime(user_id=user_id, project_id=project_id)
         with runtime.lock:
             self._ensure_project_access(user_id=user_id, project_id=project_id)
@@ -904,6 +971,14 @@ class RuntimeBackboneService:
         token = str(file_id).strip()
         if not token:
             raise ValueError("file_id is required.")
+        if token.startswith(WORKSPACE_FILE_ID_PREFIX):
+            self._ensure_project_access(user_id=user_id, project_id=project_id)
+            workspace = self._project_workspace_path(
+                user_id=user_id, project_id=project_id
+            )
+            if workspace is None:
+                raise KeyError(f"Unknown file '{token}'")
+            return workspace_file_content(workspace, token)
         runtime = self._runtime(user_id=user_id, project_id=project_id)
         with runtime.lock:
             self._ensure_project_access(user_id=user_id, project_id=project_id)
@@ -926,6 +1001,20 @@ class RuntimeBackboneService:
         project_id: str | None = None,
     ) -> Dict[str, Any]:
         token = str(file_id).strip()
+        if token.startswith(WORKSPACE_FILE_ID_PREFIX):
+            self._ensure_project_access(user_id=user_id, project_id=project_id)
+            workspace = self._project_workspace_path(
+                user_id=user_id, project_id=project_id
+            )
+            if workspace is None:
+                raise KeyError(f"Unknown file '{token}'")
+            request = payload if isinstance(payload, dict) else {}
+            return write_workspace_file_content(
+                workspace,
+                token,
+                content=request.get("content"),
+                content_base64=request.get("content_base64"),
+            )
         if not token:
             raise ValueError("file_id is required.")
         request = payload if isinstance(payload, dict) else {}

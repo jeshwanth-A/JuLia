@@ -54,10 +54,19 @@ extra/tmp_*.py
 # Local agent/browser run artifacts
 .codex-runlogs/
 .opencode/
+temp_scripts/*.db
+temp_scripts/*.db-*
+temp_scripts/server-logs/
 
 # Runtime-generated marketplace packages
 system/packages/available/
 system/packages/installed/
+
+# Creator personal continuity mirrors (keep pack templates; ignore live logs/uploads)
+creator/memory/chat-log/*.md
+!creator/memory/chat-log/README.md
+creator/memory/uploads/*
+!creator/memory/uploads/.gitkeep
 
 # Local JuLia runtime state
 user/active_profile.json

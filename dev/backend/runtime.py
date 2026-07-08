@@ -401,6 +401,33 @@ def list_cached_runtimes() -> list[APIRuntime]:
         return list(runtimes)
 
 
+def _apply_project_workspace(
+    runtime: APIRuntime,
+    *,
+    user_id: str | None,
+    project_id: str | None,
+) -> None:
+    """Bind tool file scope to the project's real directory when set."""
+    if not user_id or not project_id:
+        return
+    try:
+        from dev.backend.services.persistence_service import PersistenceService
+        from system.kernel.project_workspace import workspace_path_from_project
+
+        project = PersistenceService().get_project(user_id, project_id)
+        path = workspace_path_from_project(project)
+    except Exception:
+        return
+    if path is None:
+        return
+    try:
+        tool_manager = getattr(runtime, "tool_manager", None)
+        if tool_manager is not None:
+            tool_manager.project_workspace = path
+    except Exception:
+        return
+
+
 def get_runtime(
     *,
     user_id: str | None = None,
@@ -423,4 +450,9 @@ def get_runtime(
                 project_id=normalized_project_id,
             )
             _scoped_runtimes[key] = runtime
+        _apply_project_workspace(
+            runtime,
+            user_id=normalized_user_id,
+            project_id=normalized_project_id,
+        )
         return runtime

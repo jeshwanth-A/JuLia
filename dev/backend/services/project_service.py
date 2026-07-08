@@ -11,6 +11,13 @@ from zipfile import ZIP_DEFLATED, BadZipFile, ZipFile
 from dev.backend.runtime import SUPPORTED_MODELS, get_runtime
 from dev.backend.services.marketplace_account_service import MarketplaceAccountService
 from dev.backend.services.persistence_service import PersistenceService
+from system.kernel.project_workspace import (
+    ensure_workspace_path_in_state,
+    extract_workspace_path_raw,
+    is_locked_project,
+    normalize_workspace_path,
+    workspace_path_from_project,
+)
 from system.kernel.utils import resolve_safe_path
 
 
@@ -187,25 +194,6 @@ class ProjectService:
             )
         return state
 
-    def list_projects(
-        self, user_id: str, include_archived: bool = False
-    ) -> Dict[str, Any]:
-        self._dedupe_default_space_projects(user_id)
-        projects = [
-            self._migrate_project_runtime_config(user_id, project)
-            for project in self.persistence.list_projects(
-                user_id, include_archived=include_archived
-            )
-        ]
-        projects.sort(
-            key=lambda project: str(project.get("updated_at", "")), reverse=True
-        )
-        projects.sort(
-            key=lambda project: bool(str(project.get("archived_at") or "").strip())
-        )
-        projects.sort(key=lambda project: 0 if self._is_default_space(project) else 1)
-        return {"projects": projects}
-
     def create_project(
         self,
         user_id: str,
@@ -239,6 +227,7 @@ class ProjectService:
                 if isinstance(state, dict) and state
                 else self._runtime_state(runtime, model_id, param_payload)
             )
+            state_payload = self._normalize_workspace_state(state_payload)
 
         project = self.persistence.create_project(
             user_id=user_id,
@@ -258,11 +247,7 @@ class ProjectService:
                 },
             )
         self.account_service.refresh_quota_snapshot(user_id)
-        return project
-
-    def get_project(self, user_id: str, project_id: str) -> Dict[str, Any]:
-        project = self.persistence.get_project(user_id, project_id)
-        return self._migrate_project_runtime_config(user_id, project)
+        return self._with_workspace_fields(project)
 
     def update_project(
         self,
@@ -278,9 +263,21 @@ class ProjectService:
                     f"model_type must be one of: {', '.join(SUPPORTED_MODELS)}"
                 )
             payload["model_type"] = model_type
-        return self.persistence.update_project(user_id, project_id, payload)
+        if "state" in payload and isinstance(payload.get("state"), dict):
+            payload["state"] = self._normalize_workspace_state(dict(payload["state"]))
+        if "workspace_path" in payload:
+            # Allow top-level workspace_path convenience field.
+            path = normalize_workspace_path(payload.pop("workspace_path"))
+            state = dict(payload.get("state") or {})
+            if path is not None:
+                state["workspace_path"] = str(path)
+            payload["state"] = self._normalize_workspace_state(state)
+        project = self.persistence.update_project(user_id, project_id, payload)
+        return self._with_workspace_fields(project)
 
     def delete_project(self, user_id: str, project_id: str) -> Dict[str, Any]:
+        project = self.persistence.get_project(user_id, project_id)
+        self._assert_project_not_locked(project, action="delete")
         result = self.persistence.delete_project(user_id, project_id)
         self.persistence.append_usage_metering_event(
             user_id,
@@ -296,12 +293,69 @@ class ProjectService:
         return result
 
     def archive_project(self, user_id: str, project_id: str) -> Dict[str, Any]:
+        project = self.persistence.get_project(user_id, project_id)
+        self._assert_project_not_locked(project, action="archive")
         project = self.persistence.update_project(
             user_id, project_id, {"archived_at": _utc_now()}
         )
         self.account_service.refresh_quota_snapshot(user_id)
         self._ensure_active_project(user_id)
         return project
+
+    @staticmethod
+    def _normalize_workspace_state(state: Dict[str, Any]) -> Dict[str, Any]:
+        payload = ensure_workspace_path_in_state(state)
+        raw = extract_workspace_path_raw(payload)
+        if raw and normalize_workspace_path(raw) is None:
+            raise ValueError(
+                f"workspace_path must be an existing directory (got '{raw}')."
+            )
+        return payload
+
+    @staticmethod
+    def _assert_project_not_locked(project: Dict[str, Any], *, action: str) -> None:
+        if is_locked_project(project):
+            raise ValueError(
+                f"Project '{project.get('title') or project.get('name') or project.get('id')}' "
+                f"is locked and cannot be {action}d."
+            )
+
+    def get_project(self, user_id: str, project_id: str) -> Dict[str, Any]:
+        project = self.persistence.get_project(user_id, project_id)
+        project = self._migrate_project_runtime_config(user_id, project)
+        return self._with_workspace_fields(project)
+
+    def list_projects(
+        self, user_id: str, include_archived: bool = False
+    ) -> Dict[str, Any]:
+        self._dedupe_default_space_projects(user_id)
+        projects = self.persistence.list_projects(
+            user_id, include_archived=include_archived
+        )
+        projects = [
+            self._with_workspace_fields(self._migrate_project_runtime_config(user_id, p))
+            for p in projects
+        ]
+        projects.sort(
+            key=lambda project: str(project.get("updated_at", "")), reverse=True
+        )
+        projects.sort(
+            key=lambda project: bool(str(project.get("archived_at") or "").strip())
+        )
+        projects.sort(key=lambda project: 0 if self._is_default_space(project) else 1)
+        return {"projects": projects}
+
+    @staticmethod
+    def _with_workspace_fields(project: Dict[str, Any]) -> Dict[str, Any]:
+        payload = dict(project or {})
+        path = workspace_path_from_project(payload)
+        if path is not None:
+            payload["workspace_path"] = str(path)
+            state = dict(payload.get("state") or {})
+            state["workspace_path"] = str(path)
+            payload["state"] = state
+        payload["locked"] = is_locked_project(payload)
+        return payload
 
     def duplicate_project(self, user_id: str, project_id: str) -> Dict[str, Any]:
         source = self.persistence.get_project(user_id, project_id)

@@ -28,10 +28,17 @@ import { ConfirmDialog } from "@/components/common/ConfirmDialog";
 import { useWorkspaceState } from "../WorkspaceStateContext";
 import { PROJECTS_CHANGED_EVENT } from "../WorkspaceEventContexts";
 import { ProjectSettingsDialog } from "./ProjectSettingsDialog";
+import { getProjectWorkspacePath, isProjectLocked } from "@/lib/projectLock";
 
 const PlusIcon = () => (
   <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
     <line x1="12" y1="5" x2="12" y2="19" /><line x1="5" y1="12" x2="19" y2="12" />
+  </svg>
+);
+const LockIcon = () => (
+  <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <rect x="5" y="11" width="14" height="10" rx="2" />
+    <path d="M8 11V8a4 4 0 0 1 8 0v3" />
   </svg>
 );
 const RefreshIcon = () => (
@@ -170,13 +177,24 @@ export function ProjectsPanel() {
   }, [refreshProjects]);
 
   useEffect(() => {
+    if (loading) {
+      return;
+    }
     if (projects.length === 0) {
+      if (currentProjectId) {
+        clearPersistedProjectSelection(currentProjectId);
+        setCurrentProjectId(null);
+        setSidebarTab("projects");
+      }
       return;
     }
     if (!currentProjectId || !projects.some((project) => project.id === currentProjectId)) {
+      if (currentProjectId) {
+        clearPersistedProjectSelection(currentProjectId);
+      }
       setCurrentProjectId(projects[0].id);
     }
-  }, [currentProjectId, projects, setCurrentProjectId]);
+  }, [currentProjectId, loading, projects, setCurrentProjectId, setSidebarTab]);
 
   useEffect(() => {
     if (searchParams?.get("projectSettings") !== "1") {
@@ -346,16 +364,32 @@ export function ProjectsPanel() {
   // Archive
   const handleArchive = useCallback((projectId: string, name: string) => {
     setContextMenu(null);
+    const target = projects.find((row) => row.id === projectId);
+    if (isProjectLocked(target)) {
+      toast.error("JuLia is locked and cannot be archived.");
+      return;
+    }
     setDeleteDialog({ id: projectId, name, mode: "archive" });
-  }, []);
+  }, [projects]);
 
   const handleDelete = useCallback((projectId: string, name: string) => {
     setContextMenu(null);
+    const target = projects.find((row) => row.id === projectId);
+    if (isProjectLocked(target)) {
+      toast.error("JuLia is locked and cannot be deleted.");
+      return;
+    }
     setDeleteDialog({ id: projectId, name, mode: "delete" });
-  }, []);
+  }, [projects]);
 
   const confirmDeleteDialog = useCallback(async () => {
     if (!deleteDialog || isDeleting) return;
+    const target = projects.find((row) => row.id === deleteDialog.id);
+    if (isProjectLocked(target)) {
+      toast.error("JuLia is locked and cannot be deleted or archived.");
+      setDeleteDialog(null);
+      return;
+    }
     setIsDeleting(true);
     try {
       if (deleteDialog.mode === "delete") {
@@ -452,7 +486,11 @@ export function ProjectsPanel() {
             const isActive = currentProjectId === project.id;
             const sessionCount = sessionCountByProject.get(project.id) ?? 0;
             const projectTitle = project.name || "Untitled project";
+            const workspacePath = getProjectWorkspacePath(project);
             const metaParts = [formatProjectSessionLabel(sessionCount)];
+            if (workspacePath) {
+              metaParts.push(workspacePath);
+            }
             const updatedLabel = formatTimestamp(project.updated_at);
             if (updatedLabel) {
               metaParts.push(`updated ${updatedLabel}`);
@@ -472,9 +510,12 @@ export function ProjectsPanel() {
                   aria-busy={busyProjectId === project.id}
                   aria-current={isActive ? "true" : undefined}
                   onClick={() => void handleSelectProject(project)}
-                  onDoubleClick={() => beginRename(project.id, project.name || "")}
+                  onDoubleClick={() => {
+                    if (isProjectLocked(project)) return;
+                    beginRename(project.id, project.name || "");
+                  }}
                   onContextMenu={(e) => handleOpenContextMenu(e, project.id)}
-                  title="Double-click to rename"
+                  title={isProjectLocked(project) ? "Locked creator home" : "Double-click to rename"}
                   type="button"
                 >
                   <div className="sidebar-list-item-main">
@@ -497,10 +538,17 @@ export function ProjectsPanel() {
                           <FolderIcon />
                         </span>
                         <span className="sidebar-list-item-title-text">{projectTitle}</span>
+                        {isProjectLocked(project) ? (
+                          <span className="sidebar-list-item-current-badge" title="Locked">
+                            <LockIcon /> Locked
+                          </span>
+                        ) : null}
                         {isActive ? <span className="sidebar-list-item-current-badge">Current</span> : null}
                       </span>
                     )}
-                    <span className="sidebar-list-item-meta">{metaParts.join(" · ")}</span>
+                    <span className="sidebar-list-item-meta">
+                      {[...(isProjectLocked(project) ? ["creator home"] : []), ...metaParts].join(" · ")}
+                    </span>
                   </div>
                 </button>
                 <button
@@ -525,34 +573,45 @@ export function ProjectsPanel() {
       {contextMenu && (() => {
         const project = projects.find((p) => p.id === contextMenu.projectId);
         if (!project) return null;
+        const locked = isProjectLocked(project);
         return (
           <div
             className="context-menu"
             style={{ left: contextMenu.x, top: contextMenu.y }}
             onClick={(e) => e.stopPropagation()}
           >
-            <button className="context-menu-item" onClick={() => beginRename(project.id, project.name || "")} type="button">
-              Rename
-            </button>
+            {!locked ? (
+              <button className="context-menu-item" onClick={() => beginRename(project.id, project.name || "")} type="button">
+                Rename
+              </button>
+            ) : (
+              <button className="context-menu-item" disabled type="button" title="Locked creator home">
+                Locked (JuLia)
+              </button>
+            )}
             <button className="context-menu-item" onClick={() => void handleDuplicate(project.id)} type="button">
               Duplicate
             </button>
-            <button
-              aria-label="Delete project"
-              className="context-menu-item context-menu-item--danger"
-              onClick={() => handleDelete(project.id, project.name || "Untitled project")}
-              type="button"
-            >
-              Delete
-            </button>
-            <button
-              aria-label="Archive project"
-              className="context-menu-item"
-              onClick={() => handleArchive(project.id, project.name || "Untitled project")}
-              type="button"
-            >
-              Archive
-            </button>
+            {!locked ? (
+              <>
+                <button
+                  aria-label="Delete project"
+                  className="context-menu-item context-menu-item--danger"
+                  onClick={() => handleDelete(project.id, project.name || "Untitled project")}
+                  type="button"
+                >
+                  Delete
+                </button>
+                <button
+                  aria-label="Archive project"
+                  className="context-menu-item"
+                  onClick={() => handleArchive(project.id, project.name || "Untitled project")}
+                  type="button"
+                >
+                  Archive
+                </button>
+              </>
+            ) : null}
           </div>
         );
       })()}

@@ -121,17 +121,34 @@ def ensure_opencode_running(*, logger) -> bool:
         if os.name == "nt":
             creationflags = subprocess.CREATE_NEW_PROCESS_GROUP
 
+        # Capture stderr so startup crashes (e.g. Windows EEXIST mkdir) are visible.
+        log_dir = Path.home() / ".forge" / "logs"
+        try:
+            log_dir.mkdir(parents=True, exist_ok=True)
+        except Exception:
+            log_dir = Path.cwd()
+        engine_log = log_dir / "opencode-engine.log"
+        try:
+            log_handle = open(engine_log, "ab", buffering=0)
+        except Exception:
+            log_handle = subprocess.DEVNULL
+
         try:
             _MANAGED_PROCESS = subprocess.Popen(
                 command,
                 cwd=str(opencode_root),
                 env=_opencode_env(),
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
+                stdout=log_handle,
+                stderr=subprocess.STDOUT,
                 creationflags=creationflags,
             )
         except Exception:
             logger.exception("Failed to start OpenCode engine")
+            if log_handle is not subprocess.DEVNULL:
+                try:
+                    log_handle.close()
+                except Exception:
+                    pass
             _MANAGED_PROCESS = None
             return False
 
@@ -142,10 +159,25 @@ def ensure_opencode_running(*, logger) -> bool:
             return True
         with _PROCESS_LOCK:
             if _MANAGED_PROCESS is not None and _MANAGED_PROCESS.poll() is not None:
-                logger.warning(
-                    "OpenCode engine exited during startup (code=%s)",
-                    _MANAGED_PROCESS.returncode,
-                )
+                tail = ""
+                try:
+                    log_path = Path.home() / ".forge" / "logs" / "opencode-engine.log"
+                    if log_path.is_file():
+                        raw = log_path.read_bytes()[-2000:]
+                        tail = raw.decode("utf-8", errors="replace").strip()
+                except Exception:
+                    tail = ""
+                if tail:
+                    logger.warning(
+                        "OpenCode engine exited during startup (code=%s). Last log:\n%s",
+                        _MANAGED_PROCESS.returncode,
+                        tail,
+                    )
+                else:
+                    logger.warning(
+                        "OpenCode engine exited during startup (code=%s)",
+                        _MANAGED_PROCESS.returncode,
+                    )
                 _MANAGED_PROCESS = None
                 return False
         time.sleep(0.25)

@@ -25,7 +25,7 @@ export function useRuntimeFiles(projectId?: string | null) {
     }
     try {
       setLoading(true);
-      const response = await listRuntimeFiles({ limit: 200, projectId }, signal);
+      const response = await listRuntimeFiles({ limit: 500, projectId }, signal);
       setFiles(response.files ?? []);
       setError(null);
     } catch (cause) {

@@ -192,6 +192,24 @@ describe("ProjectsPanel", () => {
     });
   });
 
+  it("clears a stale active project when no projects exist locally", async () => {
+    window.localStorage.setItem("julia-active-project-id", "project-1");
+    window.localStorage.setItem(
+      "julia-workspace-state-v1",
+      JSON.stringify({ currentProjectId: "project-1", sidebarTab: "projects" }),
+    );
+    listProjectsMock.mockResolvedValueOnce({ projects: [] });
+
+    render(<ProjectsPanel />);
+
+    await waitFor(() => {
+      expect(setCurrentProjectIdMock).toHaveBeenCalledWith(null);
+      expect(setSidebarTabMock).toHaveBeenCalledWith("projects");
+    });
+    expect(window.localStorage.getItem("julia-active-project-id")).toBeNull();
+    expect(JSON.parse(window.localStorage.getItem("julia-workspace-state-v1") ?? "{}")).not.toHaveProperty("currentProjectId");
+  });
+
   it("opens project settings from the left projects list", async () => {
     listProjectsMock.mockResolvedValueOnce({
       projects: [

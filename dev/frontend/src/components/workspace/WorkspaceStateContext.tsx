@@ -11,6 +11,8 @@ import {
   type SetStateAction,
 } from "react";
 
+import { listProjects } from "@/lib/api";
+
 export const WORKSPACE_STATE_STORAGE_KEY = "julia-workspace-state-v1";
 const ACTIVE_PROJECT_STORAGE_KEY = "julia-active-project-id";
 const LEGACY_CONTEXT_TAB_STORAGE_KEY = "julia-context-active-tab-v1";
@@ -109,6 +111,21 @@ function normalizeSidebarWidth(value: unknown): number {
   return Math.max(MIN_SIDEBAR_WIDTH, Math.min(MAX_SIDEBAR_WIDTH, parsed));
 }
 
+async function resolveHydratedProjectId(projectId: string | null, signal: AbortSignal): Promise<string | null> {
+  if (!projectId) {
+    return null;
+  }
+  try {
+    const response = await listProjects(signal);
+    return (response.projects ?? []).some((project) => project.id === projectId) ? projectId : null;
+  } catch (cause) {
+    if (cause instanceof Error && cause.name === "AbortError") {
+      throw cause;
+    }
+    return projectId;
+  }
+}
+
 export interface DurableWorkspaceState {
   splitRatio: number;
   chatOpen: boolean;
@@ -202,9 +219,13 @@ export function WorkspaceStateProvider({ children }: { children: React.ReactNode
 
   useEffect(() => {
     if (typeof window === "undefined") return;
+    const controller = new AbortController();
+    let cancelled = false;
     const fallbackProjectId = window.localStorage.getItem(ACTIVE_PROJECT_STORAGE_KEY);
     const normalizedFallbackProjectId = fallbackProjectId && fallbackProjectId.trim() ? fallbackProjectId : null;
     const legacyContextTab = window.localStorage.getItem(LEGACY_CONTEXT_TAB_STORAGE_KEY);
+    let candidateProjectId = normalizedFallbackProjectId;
+    let preferredResourceSubTab: unknown = legacyContextTab;
     try {
       const raw = window.localStorage.getItem(WORKSPACE_STATE_STORAGE_KEY);
       if (!raw) {
@@ -214,49 +235,73 @@ export function WorkspaceStateProvider({ children }: { children: React.ReactNode
         setSidebarOpen(true);
         setSidebarWidth(DEFAULT_SIDEBAR_WIDTH);
         setSidebarTab("projects");
-        setCurrentProjectId(normalizedFallbackProjectId);
+        setCurrentProjectId(null);
         setContextTab(normalizeLegacyContextTab(legacyContextTab));
-        setResourceSubTab(resolveInitialResourceSubTab(normalizedFallbackProjectId, legacyContextTab));
+        setResourceSubTab(resolveInitialResourceSubTab(candidateProjectId, legacyContextTab));
         setAutoScrollEnabled(true);
-        return;
+      } else {
+        const payload = JSON.parse(raw) as Partial<DurableWorkspaceState>;
+        candidateProjectId =
+          typeof payload.currentProjectId === "string" && payload.currentProjectId.trim()
+            ? payload.currentProjectId
+            : normalizedFallbackProjectId;
+        preferredResourceSubTab = payload.resourceSubTab ?? payload.contextTab ?? legacyContextTab;
+        setSplitRatio(
+          typeof payload.splitRatio === "number" && payload.splitRatio > 0 && payload.splitRatio < 1
+            ? payload.splitRatio
+            : DEFAULT_SPLIT_RATIO,
+        );
+        setChatOpen(payload.chatOpen !== false);
+        setContextOpen(payload.contextOpen !== false);
+        setSidebarOpen(payload.sidebarOpen !== false);
+        setSidebarWidth(normalizeSidebarWidth(payload.sidebarWidth));
+        setSidebarTab(normalizeSidebarTab(payload.sidebarTab));
+        setCurrentProjectId(null);
+        setAutoScrollEnabled(payload.autoScrollEnabled !== false);
+        setContextTab(
+          isContextPanelTab(payload.contextTab)
+            ? payload.contextTab
+            : normalizeLegacyContextTab(legacyContextTab),
+        );
+        setResourceSubTab(resolveInitialResourceSubTab(candidateProjectId, preferredResourceSubTab));
       }
-      const payload = JSON.parse(raw) as Partial<DurableWorkspaceState>;
-      const nextProjectId =
-        typeof payload.currentProjectId === "string" && payload.currentProjectId.trim()
-          ? payload.currentProjectId
-          : normalizedFallbackProjectId;
-      setSplitRatio(
-        typeof payload.splitRatio === "number" && payload.splitRatio > 0 && payload.splitRatio < 1
-          ? payload.splitRatio
-          : DEFAULT_SPLIT_RATIO,
-      );
-      setChatOpen(payload.chatOpen !== false);
-      setContextOpen(payload.contextOpen !== false);
-      setSidebarOpen(payload.sidebarOpen !== false);
-      setSidebarWidth(normalizeSidebarWidth(payload.sidebarWidth));
-      setSidebarTab(normalizeSidebarTab(payload.sidebarTab));
-      setCurrentProjectId(nextProjectId);
-      setAutoScrollEnabled(payload.autoScrollEnabled !== false);
-      setContextTab(
-        isContextPanelTab(payload.contextTab)
-          ? payload.contextTab
-          : normalizeLegacyContextTab(legacyContextTab),
-      );
-      setResourceSubTab(resolveInitialResourceSubTab(nextProjectId, payload.resourceSubTab ?? payload.contextTab ?? legacyContextTab));
     } catch {
+      candidateProjectId = normalizedFallbackProjectId;
+      preferredResourceSubTab = legacyContextTab;
       setSplitRatio(DEFAULT_SPLIT_RATIO);
       setChatOpen(true);
       setContextOpen(true);
       setSidebarOpen(true);
       setSidebarWidth(DEFAULT_SIDEBAR_WIDTH);
       setSidebarTab("projects");
-      setCurrentProjectId(normalizedFallbackProjectId);
+      setCurrentProjectId(null);
       setContextTab(normalizeLegacyContextTab(legacyContextTab));
-      setResourceSubTab(resolveInitialResourceSubTab(normalizedFallbackProjectId, legacyContextTab));
+      setResourceSubTab(resolveInitialResourceSubTab(candidateProjectId, legacyContextTab));
       setAutoScrollEnabled(true);
-    } finally {
-      setIsHydrated(true);
     }
+
+    void resolveHydratedProjectId(candidateProjectId, controller.signal)
+      .then((resolvedProjectId) => {
+        if (cancelled || controller.signal.aborted) {
+          return;
+        }
+        setCurrentProjectId(resolvedProjectId);
+        setResourceSubTab(resolveInitialResourceSubTab(resolvedProjectId, preferredResourceSubTab));
+        setIsHydrated(true);
+      })
+      .catch((cause) => {
+        if (cancelled || controller.signal.aborted || (cause instanceof Error && cause.name === "AbortError")) {
+          return;
+        }
+        setCurrentProjectId(candidateProjectId);
+        setResourceSubTab(resolveInitialResourceSubTab(candidateProjectId, preferredResourceSubTab));
+        setIsHydrated(true);
+      });
+
+    return () => {
+      cancelled = true;
+      controller.abort();
+    };
   }, []);
 
   useEffect(() => {

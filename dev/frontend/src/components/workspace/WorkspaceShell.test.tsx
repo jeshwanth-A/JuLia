@@ -14,7 +14,7 @@ const workspaceStateMock = vi.hoisted(() => ({
     contextOpen: true,
     sidebarOpen: true,
     sidebarWidth: 252,
-    currentProjectId: null,
+    currentProjectId: null as string | null,
     isLoading: false,
     error: null,
     sessionsOverlayOpen: false,
@@ -28,6 +28,7 @@ const workspaceStateMock = vi.hoisted(() => ({
   setSidebarOpen: vi.fn(),
   setSidebarTab: vi.fn(),
   setSidebarWidth: vi.fn(),
+  setCurrentProjectId: vi.fn(),
   setMemoryOverlayOpen: vi.fn(),
   setSessionsOverlayOpen: vi.fn(),
   setSettingsOverlayOpen: vi.fn(),
@@ -155,6 +156,7 @@ describe("WorkspaceShell", () => {
     workspaceStateMock.setSidebarOpen.mockReset();
     workspaceStateMock.setSidebarTab.mockReset();
     workspaceStateMock.setSidebarWidth.mockReset();
+    workspaceStateMock.setCurrentProjectId.mockReset();
     workspaceStateMock.setMemoryOverlayOpen.mockReset();
     workspaceStateMock.setSessionsOverlayOpen.mockReset();
     workspaceStateMock.setSettingsOverlayOpen.mockReset();
@@ -242,5 +244,19 @@ describe("WorkspaceShell", () => {
     rerender(<WorkspaceShell />);
 
     expect(screen.getByLabelText("Chat sentinel")).toHaveValue("in-flight query");
+  });
+
+  it("clears a stale remembered project when loading it returns missing", async () => {
+    workspaceStateMock.state.currentProjectId = "project-missing";
+    loadProjectMock.mockRejectedValueOnce(new Error("Unknown project 'project-missing'"));
+
+    render(<WorkspaceShell />);
+
+    await waitFor(() => {
+      expect(loadProjectMock).toHaveBeenCalledWith("project-missing");
+      expect(workspaceStateMock.setCurrentProjectId).toHaveBeenCalledWith(null);
+      expect(workspaceStateMock.setSidebarTab).toHaveBeenCalledWith("projects");
+      expect(workspaceStateMock.setError).toHaveBeenCalledWith(null);
+    });
   });
 });

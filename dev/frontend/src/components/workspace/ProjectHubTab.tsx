@@ -28,6 +28,7 @@ import {
   type ProjectRecord,
   type ProjectSettingsRecord,
 } from "@/lib/api";
+import { isProjectLocked } from "@/lib/projectLock";
 import {
   bindSessionToProject,
   getLastSessionForProject,
@@ -419,18 +420,34 @@ export function ProjectHubTab() {
   }, [notifyProjectsChanged]);
 
   const handleArchiveProject = useCallback((projectId: string, projectName: string) => {
+    const target = projects.find((row) => row.id === projectId);
+    if (isProjectLocked(target)) {
+      toast.error("JuLia is locked and cannot be archived.");
+      return;
+    }
     setDeleteDialog({ id: projectId, name: projectName, mode: "archive" });
-  }, []);
+  }, [projects]);
 
   const handleDeleteProject = useCallback((projectId: string, projectName: string) => {
+    const target = projects.find((row) => row.id === projectId);
+    if (isProjectLocked(target)) {
+      toast.error("JuLia is locked and cannot be deleted.");
+      return;
+    }
     setDeleteDialog({ id: projectId, name: projectName, mode: "delete" });
-  }, []);
+  }, [projects]);
 
   const confirmDeleteProject = useCallback(async () => {
     if (!deleteDialog) {
       return;
     }
     const projectId = deleteDialog.id;
+    const target = projects.find((row) => row.id === projectId);
+    if (isProjectLocked(target)) {
+      toast.error("JuLia is locked and cannot be deleted or archived.");
+      setDeleteDialog(null);
+      return;
+    }
     setBusyProjectAction(`${deleteDialog.mode}:${projectId}`);
     setError(null);
     try {

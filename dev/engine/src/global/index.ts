@@ -46,14 +46,31 @@ function currentProfileRoot() {
   }
 }
 
+/**
+ * Bun on Windows can throw EEXIST for recursive mkdir when the target
+ * directory already exists (especially with ReadOnly directory attrs).
+ * Node's recursive mkdir treats that as success; mirror that here.
+ */
+async function ensureDir(dir: string) {
+  try {
+    await fs.mkdir(dir, { recursive: true })
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException | undefined)?.code
+    if (code === "EEXIST") {
+      const stat = await fs.stat(dir).catch(() => null)
+      if (stat?.isDirectory()) return
+    }
+    throw error
+  }
+}
+
 async function ensureProfileRoot(root: string) {
-  await Promise.all([
-    fs.mkdir(path.join(root, "state", app), { recursive: true }),
-    fs.mkdir(path.join(root, "settings", app), { recursive: true }),
-    fs.mkdir(path.join(root, "cache", app), { recursive: true }),
-    fs.mkdir(path.join(root, "state", app, "log"), { recursive: true }),
-    fs.mkdir(path.join(root, "state", app, "bin"), { recursive: true }),
-  ])
+  // Sequential on purpose: parallel recursive mkdir races on Windows/Bun.
+  await ensureDir(path.join(root, "state", app))
+  await ensureDir(path.join(root, "settings", app))
+  await ensureDir(path.join(root, "cache", app))
+  await ensureDir(path.join(root, "state", app, "log"))
+  await ensureDir(path.join(root, "state", app, "bin"))
 }
 
 export namespace Global {
@@ -99,13 +116,12 @@ export namespace Global {
   }
 }
 
-await Promise.all([
-  fs.mkdir(Global.Path.data, { recursive: true }),
-  fs.mkdir(Global.Path.config, { recursive: true }),
-  fs.mkdir(Global.Path.state, { recursive: true }),
-  fs.mkdir(Global.Path.log, { recursive: true }),
-  fs.mkdir(Global.Path.bin, { recursive: true }),
-])
+// Sequential ensureDir avoids Windows/Bun EEXIST races on existing profile dirs.
+await ensureDir(Global.Path.data)
+await ensureDir(Global.Path.config)
+await ensureDir(Global.Path.state)
+await ensureDir(Global.Path.log)
+await ensureDir(Global.Path.bin)
 
 const CACHE_VERSION = "21"
 

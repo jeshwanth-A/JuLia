@@ -9,6 +9,7 @@ import {
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { getAccountProfile, type AccountProfile } from "@/lib/api";
+import { isDesktopMode } from "@/lib/desktopMode";
 import { isPublicOrAuthPathname } from "@/lib/authRoutes";
 import { getErrorMessage } from "@/lib/utils";
 
@@ -41,6 +42,8 @@ function isUnauthenticatedMessage(message: string): boolean {
   );
 }
 
+const DESKTOP_MODE = isDesktopMode();
+
 export function useForgeAccountProfile(
   options: UseForgeAccountProfileOptions = {},
 ) {
@@ -50,7 +53,7 @@ export function useForgeAccountProfile(
   const searchParams = useSearchParams();
 
   const [profile, setProfile] = useState<AccountProfile | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(!DESKTOP_MODE);
   const [error, setError] = useState<string | null>(null);
   const [redirecting, setRedirecting] = useState(false);
 
@@ -61,12 +64,16 @@ export function useForgeAccountProfile(
 
   const refresh = useCallback(
     async (signal?: AbortSignal) => {
+      // Desktop mode: getAccountProfile() returns synthetic data immediately,
+      // so this works without any special handling.
       setLoading(true);
       setRedirecting(false);
       try {
         const payload = await getAccountProfile(signal);
         setProfile(payload);
         setError(null);
+        // Desktop mode: forge_name is always set in the synthetic profile,
+        // so redirectIfMissing never triggers.
         if (redirectIfMissing && !String(payload.forge_name ?? "").trim()) {
           setRedirecting(true);
           const setupPath = nextPath && nextPath !== "/forge/setup"
@@ -82,7 +89,8 @@ export function useForgeAccountProfile(
         }
         const message = getErrorMessage(cause, "Failed to load Forge account details.");
         setProfile(null);
-        if (redirectIfMissing && isUnauthenticatedMessage(message)) {
+        // Desktop mode: never redirect to login.
+        if (!DESKTOP_MODE && redirectIfMissing && isUnauthenticatedMessage(message)) {
           setError(null);
           setRedirecting(true);
           router.replace(buildLoginPath(nextPath));

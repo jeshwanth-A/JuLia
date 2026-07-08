@@ -15,6 +15,11 @@ import {
 import { useOpenCodeContext } from "@/hooks/OpenCodeProvider";
 import type { OpenCodePartInput } from "@/hooks/useOpenCode";
 import { useAgent } from "@/hooks/useAgent";
+import {
+  getResponseSurfaceMode,
+  isIrbSurfaceEnabled,
+  RESPONSE_SURFACE_MODE_CHANGED_EVENT,
+} from "@/lib/responseSurfaceMode";
 import { useDrawModal } from "./useDrawModal";
 import { useChatKeyboardNav } from "./useChatKeyboardNav";
 import {
@@ -435,6 +440,7 @@ export function useAgentChatController({
   const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
   const [controlPolicyOverride, setControlPolicyOverride] = useState<ControlPolicy | null>(null);
   const [activeIrb, setActiveIrb] = useState<ForgeIrbCanvas | null>(null);
+  const [showIrbSurface, setShowIrbSurface] = useState(() => isIrbSurfaceEnabled());
   const [nonstopRun, setNonstopRun] = useState<NonstopRunState | null>(null);
   const [nonstopControls, setNonstopControls] = useState<NonstopRunControl[]>([]);
   const [nonstopBusyAction, setNonstopBusyAction] = useState<string | null>(null);
@@ -970,7 +976,19 @@ export function useAgentChatController({
     }
     return activeIrb ?? selectedTaskIrb;
   }, [activeIrb, selectedTask]);
-  const visibleIrb = activeIrb;
+  const visibleIrb = showIrbSurface ? activeIrb : null;
+
+  useEffect(() => {
+    const refresh = () => setShowIrbSurface(isIrbSurfaceEnabled());
+    refresh();
+    window.addEventListener(RESPONSE_SURFACE_MODE_CHANGED_EVENT, refresh);
+    return () => window.removeEventListener(RESPONSE_SURFACE_MODE_CHANGED_EVENT, refresh);
+  }, []);
+
+  // Keep localStorage mode hydrated once for SSR/client parity readers.
+  useEffect(() => {
+    void getResponseSurfaceMode();
+  }, []);
 
   const {
     showDrawModal,
@@ -2088,6 +2106,7 @@ export function useAgentChatController({
     showDrawModal,
     showFollowUpPrompt,
     showGovernedProgress,
+    showIrbSurface,
     showProviderSetupDialog,
     showReasoning,
     showToolDetails,

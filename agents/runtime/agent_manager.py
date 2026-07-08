@@ -1567,6 +1567,35 @@ class AgentManager:
             or _optional_text(session_overrides.get("memory_scope"))
             or "conversation"
         )
+        project_instructions = (
+            _optional_text(project_conventions.get("description")) or ""
+        )
+        # Creator-home projects get on-disk continuity pack bootstrap in instructions.
+        try:
+            from system.kernel.creator_home import (
+                creator_bootstrap_prompt_block,
+                is_creator_home_project,
+            )
+
+            project_title = _optional_text(
+                _context_value(context, "project_title")
+                or _context_value(context, "project_name")
+            )
+            project_state = _mapping_to_dict(_context_value(context, "project_state", {}))
+            if is_creator_home_project(
+                title=project_title,
+                project_instructions=project_instructions,
+                state=project_state,
+            ):
+                bootstrap = creator_bootstrap_prompt_block()
+                if bootstrap:
+                    project_instructions = (
+                        f"{project_instructions.rstrip()}\n\n{bootstrap}"
+                        if project_instructions
+                        else bootstrap
+                    )
+        except Exception:
+            pass
         request = {
             "project_id": project_id,
             "session_id": session_id,
@@ -1580,10 +1609,7 @@ class AgentManager:
                 coding_style.get("extra_notes")
             )
             or "",
-            "project_instructions": _optional_text(
-                project_conventions.get("description")
-            )
-            or "",
+            "project_instructions": project_instructions,
             "access_scope": _optional_text(_context_value(context, "access_scope"))
             or _optional_text(session_overrides.get("access_scope"))
             or "project",

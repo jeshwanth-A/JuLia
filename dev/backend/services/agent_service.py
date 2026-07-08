@@ -2613,6 +2613,93 @@ class AgentService:
             ]
             if missing:
                 append_messages(user_id, session_id, missing)
+            # Markdown chat-log mirror for JuLia creator-home project.
+            self._append_creator_home_chat_log(
+                user_id=user_id,
+                project_id=project_id,
+                session_id=session_id,
+                user_text=str(text),
+                assistant_text=str(response_text or ""),
+                persistence=persistence,
+            )
+        except Exception:
+            return
+
+    def _append_creator_home_chat_log(
+        self,
+        *,
+        user_id: str,
+        project_id: str,
+        session_id: str,
+        user_text: str,
+        assistant_text: str,
+        persistence: Any,
+    ) -> None:
+        try:
+            from system.kernel.creator_home import (
+                append_creator_chat_log,
+                is_creator_home_project,
+            )
+        except Exception:
+            return
+
+        title = ""
+        description = ""
+        state: Dict[str, Any] = {}
+        instructions = ""
+        try:
+            get_project = getattr(persistence, "get_project", None)
+            if callable(get_project):
+                project = get_project(user_id, project_id) or {}
+                if isinstance(project, dict):
+                    title = str(project.get("title") or project.get("name") or "")
+                    description = str(project.get("description") or "")
+                    raw_state = project.get("state") or project.get("state_json") or {}
+                    if isinstance(raw_state, dict):
+                        state = raw_state
+                    elif isinstance(raw_state, str) and raw_state.strip():
+                        try:
+                            import json as _json
+
+                            parsed = _json.loads(raw_state)
+                            if isinstance(parsed, dict):
+                                state = parsed
+                        except Exception:
+                            state = {}
+            # Project instructions live on personalization profile when present.
+            get_profile = getattr(persistence, "get_project_profile", None)
+            if callable(get_profile):
+                profile = get_profile(user_id, project_id) or {}
+                if isinstance(profile, dict):
+                    conventions = profile.get("project_conventions") or {}
+                    if isinstance(conventions, dict):
+                        instructions = str(conventions.get("description") or "")
+                    # Some stores wrap profile_json
+                    if not instructions and isinstance(profile.get("profile_json"), dict):
+                        conventions = (
+                            profile["profile_json"].get("project_conventions") or {}
+                        )
+                        if isinstance(conventions, dict):
+                            instructions = str(conventions.get("description") or "")
+        except Exception:
+            return
+
+        if not is_creator_home_project(
+            title=title,
+            description=description,
+            state=state,
+            project_instructions=instructions,
+        ):
+            return
+
+        try:
+            append_creator_chat_log(
+                session_id=session_id,
+                user_text=user_text,
+                assistant_text=assistant_text,
+                project_id=project_id,
+                user_id=user_id,
+            )
         except Exception:
             return
 

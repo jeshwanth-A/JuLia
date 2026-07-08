@@ -134,6 +134,8 @@ class ToolManager(
             Path(working_dir) if working_dir is not None else USER_STATE_ROOT
         )
         self.working_dir.mkdir(parents=True, exist_ok=True)
+        # Real project directory (optional). File tools prefer this over working_dir.
+        self.project_workspace: Optional[Path] = None
         self.viewport_capturer = viewport_capturer
         self.codegen_callback = codegen_callback
 

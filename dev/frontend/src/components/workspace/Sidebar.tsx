@@ -6,6 +6,7 @@ import { useForgeAccountProfile } from "@/hooks/useForgeAccountProfile";
 import { useWorkspaceState, type SidebarTab } from "./WorkspaceStateContext";
 import { ProjectsPanel } from "@/components/workspace/sidebar/ProjectsPanel";
 import { SessionsPanel } from "@/components/workspace/sidebar/SessionsPanel";
+import { WorkspaceModeSwitcher } from "./WorkspaceModeSwitcher";
 
 interface SidebarTabDefinition {
   id: SidebarTab;
@@ -111,6 +112,7 @@ export function Sidebar({ onCollapse }: SidebarProps) {
           </button>
         ))}
       </nav>
+      <WorkspaceModeSwitcher />
 
       <div className="sidebar-content">
         {sidebarTab === "projects" && <ProjectsPanel />}

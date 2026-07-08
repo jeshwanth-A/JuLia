@@ -69,6 +69,17 @@ DEV_BYPASS_HEADER_NAME = "X-Julia-Dev-Bypass"
 DEV_BYPASS_COOKIE_NAME = "julia_dev_bypass"
 DEV_BYPASS_QUERY_PARAM = "dev_bypass"
 
+LOCAL_OWNER_USER = {
+    "id": "local-owner",
+    "email": "owner@forge.local",
+    "name": "Forge User",
+    "roles": ["admin", "buyer"],
+    "is_admin": True,
+    "is_seller": False,
+    "is_local_owner": True,
+    "auth_mode": "none",
+}
+
 
 def _load_auth_state() -> None:
     # Auth state no longer persists to local JSON files.
@@ -125,6 +136,8 @@ def _is_production_mode() -> bool:
         .strip()
         .lower()
     )
+    if token == "desktop":
+        return False
     return token in {"prod", "production"}
 
 
@@ -132,8 +145,18 @@ def is_production_mode() -> bool:
     return _is_production_mode()
 
 
+def is_desktop_mode() -> bool:
+    return os.getenv("JULIA_ENV", "").strip().lower() == "desktop"
+
+
+def is_auth_mode_none() -> bool:
+    return str(os.getenv("JULIA_AUTH_MODE", "")).strip().lower() == "none"
+
+
 def is_dev_bypass_enabled() -> bool:
     if _is_production_mode():
+        return False
+    if is_desktop_mode():
         return False
     return is_dev_mode_enabled() or _auth_mode() == "mock"
 
@@ -209,6 +232,17 @@ def _shared_auth_state_enabled() -> bool:
 
 def validate_auth_guardrails() -> None:
     """Reject unsafe auth configuration in production-like environments."""
+    if is_desktop_mode():
+        if not is_auth_mode_none():
+            raise RuntimeError(
+                "Desktop mode requires JULIA_AUTH_MODE=none. "
+                "Do not set JULIA_AUTH_MODE to another value when JULIA_ENV=desktop."
+            )
+        return
+    if is_auth_mode_none():
+        raise RuntimeError(
+            "JULIA_AUTH_MODE=none is only valid in desktop mode (JULIA_ENV=desktop)."
+        )
     if not _is_production_mode():
         return
     if _is_dev_mode():

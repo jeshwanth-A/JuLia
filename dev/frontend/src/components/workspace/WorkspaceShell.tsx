@@ -34,6 +34,11 @@ const COMPACT_BREAKPOINT = 1120;
 
 type CompactPanel = "sidebar" | "chat" | "context";
 
+function isMissingProjectLoadError(cause: unknown): boolean {
+  const message = getErrorMessage(cause, "").toLowerCase();
+  return message.includes("unknown project") || (message.includes("project") && message.includes("not found"));
+}
+
 function CompactWorkspaceIcon() {
   return (
     <svg aria-hidden="true" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
@@ -115,6 +120,7 @@ function WorkspaceShellInner() {
     setSidebarOpen,
     setSidebarTab,
     setSidebarWidth,
+    setCurrentProjectId,
     setSettingsOverlayOpen,
     setStoreOverlayOpen,
     setMemoryOverlayOpen,
@@ -246,6 +252,7 @@ function WorkspaceShellInner() {
   useEffect(() => {
     if (!currentProjectId) {
       loadedProjectIdRef.current = null;
+      setError(null);
       setIsLoading(false);
       return;
     }
@@ -266,6 +273,13 @@ function WorkspaceShellInner() {
         loadedProjectIdRef.current = currentProjectId;
       } catch (cause) {
         if (!cancelled && !controller.signal.aborted) {
+          if (isMissingProjectLoadError(cause)) {
+            loadedProjectIdRef.current = null;
+            setCurrentProjectId(null);
+            setSidebarTab("projects");
+            setError(null);
+            return;
+          }
           setError(getErrorMessage(cause, "Unable to load project into workspace."));
         }
       } finally {
@@ -279,7 +293,7 @@ function WorkspaceShellInner() {
       cancelled = true;
       controller.abort();
     };
-  }, [currentProjectId, setError, setIsLoading]);
+  }, [currentProjectId, setCurrentProjectId, setError, setIsLoading, setSidebarTab]);
 
   useEffect(() => {
     if (typeof document === "undefined" || !(isResizingContext || isResizingSidebar)) {

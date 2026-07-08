@@ -12,6 +12,8 @@ import {
   type AuthUser,
   type SubscriptionStatus,
 } from "@/lib/api";
+import { useForgeRuntimeMode } from "@/hooks/useForgeRuntimeMode";
+import { getForgeRuntimeModeLabel, shouldShowCloudSurfaces } from "@/lib/forgeRuntimeMode";
 
 interface AppHeaderProps {
   title: string;
@@ -46,6 +48,8 @@ function getAccessLabel(user: AuthUser | null): string {
 export function AppHeader({ title, subtitle, backLink, children }: AppHeaderProps) {
   const pathname = usePathname() ?? "";
   const menuRef = useRef<HTMLDivElement | null>(null);
+  const runtimeMode = useForgeRuntimeMode();
+  const showCloudSurfaces = shouldShowCloudSurfaces(runtimeMode);
 
   const [user, setUser] = useState<AuthUser | null>(null);
   const [subscription, setSubscription] = useState<SubscriptionStatus | null>(null);
@@ -97,14 +101,21 @@ export function AppHeader({ title, subtitle, backLink, children }: AppHeaderProp
     }
   };
 
-  const navLinks = useMemo(() => [
-    { href: "/workspace", label: "Workspace" },
-    { href: "/projects", label: "Projects" },
-    { href: "/plugins", label: "Store" },
-  ], []);
+  const navLinks = useMemo(() => {
+    const links = [
+      { href: "/workspace", label: "Workspace" },
+      { href: "/projects", label: "Projects" },
+    ];
+    // Store nav link is cloud-only (packages router not mounted in desktop).
+    if (showCloudSurfaces) {
+      links.push({ href: "/plugins", label: "Store" });
+    }
+    return links;
+  }, [showCloudSurfaces]);
 
   const planName = subscription?.plan_id ? subscription.plan_id.toUpperCase() : "FREE";
   const accessLabel = getAccessLabel(user);
+  const runtimeModeLabel = getForgeRuntimeModeLabel(runtimeMode);
   const userInitial = user?.name
     ? user.name.charAt(0).toUpperCase()
     : user?.email
@@ -156,10 +167,14 @@ export function AppHeader({ title, subtitle, backLink, children }: AppHeaderProp
         })}
 
         <div className="route-inline app-header-meta">
-          <span className="route-chip" title="Current plan">
-            {planName}
-          </span>
-          <span className="route-chip">{accessLabel}</span>
+          {/* Plan/subscription chip is cloud-only */}
+          {showCloudSurfaces ? (
+            <span className="route-chip" title="Current plan">
+              {planName}
+            </span>
+          ) : null}
+          <span className="route-chip">{runtimeModeLabel}</span>
+          {showCloudSurfaces ? <span className="route-chip">{accessLabel}</span> : null}
 
           <div className="app-header-menu" ref={menuRef}>
             <button
@@ -190,19 +205,22 @@ export function AppHeader({ title, subtitle, backLink, children }: AppHeaderProp
                   <Link className="app-header-menu-link" href="/settings">
                     Settings
                   </Link>
-                  {user?.is_seller ? (
+                  {/* Seller, Admin, and Log Out are cloud-only */}
+                  {showCloudSurfaces && user?.is_seller ? (
                     <Link className="app-header-menu-link" href="/seller">
                       Seller Console
                     </Link>
                   ) : null}
-                  {user?.is_admin ? (
+                  {showCloudSurfaces && user?.is_admin ? (
                     <Link className="app-header-menu-link" href="/admin">
                       Admin Backoffice
                     </Link>
                   ) : null}
-                  <button type="button" className="app-header-menu-link app-header-menu-link--button" onClick={handleLogout}>
-                    Log Out
-                  </button>
+                  {showCloudSurfaces ? (
+                    <button type="button" className="app-header-menu-link app-header-menu-link--button" onClick={handleLogout}>
+                      Log Out
+                    </button>
+                  ) : null}
                 </div>
               </div>
             ) : null}

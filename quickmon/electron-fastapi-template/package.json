@@ -1,0 +1,36 @@
+{
+  "name": "electron-fastapi-template",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Production-grade Electron + FastAPI + Next.js + Bun desktop boilerplate with robust multi-process lifecycle, dynamic port resolution, and cross-platform zombie-free shutdown.",
+  "license": "MIT",
+  "author": "QuickMon",
+  "keywords": [
+    "electron",
+    "fastapi",
+    "nextjs",
+    "bun",
+    "desktop",
+    "boilerplate",
+    "template",
+    "process-management",
+    "local-ai",
+    "monorepo"
+  ],
+  "workspaces": [
+    "apps/desktop",
+    "apps/frontend",
+    "apps/engine"
+  ],
+  "scripts": {
+    "desktop": "npm run start -w @quickmon/desktop",
+    "frontend:dev": "npm run dev -w @quickmon/frontend",
+    "engine:dev": "npm run dev -w @quickmon/engine",
+    "verify": "node scripts/verify-template.mjs",
+    "check": "npm run verify && npm run check -w @quickmon/frontend"
+  },
+  "engines": {
+    "node": ">=20.11.0",
+    "npm": ">=10.0.0"
+  }
+}

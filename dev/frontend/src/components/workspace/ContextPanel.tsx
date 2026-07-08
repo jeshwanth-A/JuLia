@@ -3,6 +3,8 @@
 import { useEffect, useState } from "react";
 import { Settings as SettingsIcon } from "lucide-react";
 
+import { useForgeRuntimeMode } from "@/hooks/useForgeRuntimeMode";
+import { shouldShowCloudSurfaces } from "@/lib/forgeRuntimeMode";
 import { FilesPanel } from "./FilesPanel";
 import { ProgramsPanel } from "./ProgramsPanel";
 import { SettingsTab } from "./SettingsTab";
@@ -46,6 +48,8 @@ function StoreIcon() {
 
 
 export function ContextPanel({ onCollapse: _onCollapse }: ContextPanelProps) {
+  const runtimeMode = useForgeRuntimeMode();
+  const showCloudSurfaces = shouldShowCloudSurfaces(runtimeMode);
   const {
     state: { currentProjectId, resourceSubTab },
     setResourceSubTab,
@@ -90,15 +94,17 @@ export function ContextPanel({ onCollapse: _onCollapse }: ContextPanelProps) {
             );
           })}
           <div className="context-panel-utility-grid" aria-label="Workspace utilities">
-            <button
-              aria-label="Store"
-              className="sidebar-nav-btn context-panel-nav-btn context-panel-nav-btn--utility"
-              onClick={() => setStoreOverlayOpen(true)}
-              title="Store"
-              type="button"
-            >
-              <StoreIcon />
-            </button>
+            {showCloudSurfaces ? (
+              <button
+                aria-label="Store"
+                className="sidebar-nav-btn context-panel-nav-btn context-panel-nav-btn--utility"
+                onClick={() => setStoreOverlayOpen(true)}
+                title="Store"
+                type="button"
+              >
+                <StoreIcon />
+              </button>
+            ) : null}
             <button
               aria-label="Settings"
               className="sidebar-nav-btn context-panel-nav-btn context-panel-nav-btn--utility"

@@ -1,12 +1,15 @@
 import React from "react";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ContextPanel } from "./ContextPanel";
 import { WorkspaceEventsProvider } from "./WorkspaceEventContexts";
 import { WorkspaceStateProvider } from "./WorkspaceStateContext";
 
 const getSettingsMock = vi.hoisted(() => vi.fn(async () => ({})));
+const listProjectsMock = vi.hoisted(() =>
+  vi.fn(async () => ({ projects: [{ id: "project-1", name: "Project 1" }] })),
+);
 
 vi.mock("./ProjectHubTab", () => ({
   ProjectHubTab: () => <div>Projects body</div>,
@@ -52,7 +55,7 @@ vi.mock("@/lib/api", async () => {
     ...actual,
     getSettings: getSettingsMock,
     getSettingsSchema: vi.fn(async () => ({ schema: [] })),
-    listProjects: vi.fn(async () => ({ projects: [] })),
+    listProjects: listProjectsMock,
     listTools: vi.fn(async () => ({ tools: [] })),
     updateSettings: vi.fn(async () => ({})),
     updateTool: vi.fn(async () => ({})),
@@ -91,6 +94,15 @@ vi.mock("./WorkspaceEventContexts", async () => {
 });
 
 describe("ContextPanel", () => {
+  beforeEach(() => {
+    listProjectsMock.mockResolvedValue({ projects: [{ id: "project-1", name: "Project 1" }] });
+    window.localStorage.clear();
+  });
+
+  afterEach(() => {
+    window.localStorage.clear();
+  });
+
   it("shows the two-row right-rail launcher with store/settings utility actions", async () => {
     getSettingsMock.mockClear();
     window.localStorage.setItem("julia-workspace-state-v1", JSON.stringify({
@@ -126,6 +138,21 @@ describe("ContextPanel", () => {
     expect(screen.getByRole("button", { name: "Add File" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Draw Canvas" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Refresh" })).toBeInTheDocument();
+  });
+
+  it("hides the store utility in desktop runtime view", async () => {
+    window.localStorage.setItem("forge.runtimeMode", "desktop");
+
+    render(
+      <WorkspaceEventsProvider>
+        <WorkspaceStateProvider>
+          <ContextPanel />
+        </WorkspaceStateProvider>
+      </WorkspaceEventsProvider>,
+    );
+
+    expect(screen.queryByRole("button", { name: "Store" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Settings" })).toBeInTheDocument();
   });
 
   it("maps restored project hub state to the Models tab", async () => {
@@ -190,6 +217,14 @@ describe("ContextPanel", () => {
         </WorkspaceStateProvider>
       </WorkspaceEventsProvider>,
     );
+
+    await waitFor(() => {
+      const persisted = JSON.parse(window.localStorage.getItem("julia-workspace-state-v1") ?? "{}");
+      expect(persisted).toMatchObject({
+        currentProjectId: "project-1",
+        resourceSubTab: "files",
+      });
+    });
 
     fireEvent.click(screen.getByRole("tab", { name: "Tools" }));
 

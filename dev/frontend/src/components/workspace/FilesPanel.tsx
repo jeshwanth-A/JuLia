@@ -495,7 +495,7 @@ export function FilesPanel({ projectId }: { projectId?: string | null }) {
         return left.name.localeCompare(right.name, undefined, { sensitivity: "base" });
       });
       setProjects(rows);
-      const filePayloads = await Promise.all(rows.map((project) => listRuntimeFiles({ limit: 200, projectId: project.id }, signal)));
+      const filePayloads = await Promise.all(rows.map((project) => listRuntimeFiles({ limit: 500, projectId: project.id }, signal)));
       setWorkspaceFiles(
         filePayloads.flatMap((payload, index) =>
           (payload.files ?? []).map((file) => ({

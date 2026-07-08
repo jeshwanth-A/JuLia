@@ -565,6 +565,79 @@ textarea:focus-visible,
   cursor: pointer;
 }
 
+.workspace-mode-switcher {
+  margin: 0 12px 12px;
+  padding: 8px;
+  border: 1px solid var(--app-border-subtle);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--app-surface-raised) 86%, transparent 14%);
+  display: grid;
+  gap: 8px;
+}
+
+.workspace-mode-switcher__heading {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--app-text-muted);
+  font-size: 0.73rem;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+
+.workspace-mode-switcher__options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.workspace-mode-switcher__button {
+  min-height: 30px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: var(--app-surface);
+  color: var(--app-text-muted);
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.76rem;
+  font-weight: 700;
+  text-align: center;
+  transition: background 140ms ease, border-color 140ms ease, color 140ms ease, transform 140ms ease;
+}
+
+.workspace-mode-switcher__button:hover {
+  border-color: color-mix(in srgb, var(--app-accent) 30%, var(--app-border) 70%);
+  color: var(--app-text);
+  transform: translateY(-1px);
+}
+
+.workspace-mode-switcher__button--active {
+  border-color: color-mix(in srgb, var(--app-accent) 68%, var(--app-border) 32%);
+  background: color-mix(in srgb, var(--app-accent) 18%, var(--app-surface) 82%);
+  color: var(--app-accent);
+}
+
+.workspace-mode-switcher__toggle {
+  min-height: 30px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 8px;
+  border: 1px solid var(--app-border-subtle);
+  border-radius: 7px;
+  background: color-mix(in srgb, var(--app-surface) 88%, transparent 12%);
+  color: var(--app-text-muted);
+  font-size: 0.76rem;
+  font-weight: 700;
+}
+
+.workspace-mode-switcher__toggle input {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--app-accent);
+}
+
 .route-title {
   margin: 0;
   font-family: var(--font-display), "Space Grotesk", sans-serif;

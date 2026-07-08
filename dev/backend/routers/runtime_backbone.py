@@ -342,7 +342,7 @@ def apply_saved_view(
 
 @router.get("/files")
 def list_files(
-    limit: int = Query(default=50, ge=1, le=200),
+    limit: int = Query(default=50, ge=1, le=500),
     project_id: str | None = Query(default=None),
     role: str | None = Query(default=None),
     favorite: bool | None = Query(default=None),

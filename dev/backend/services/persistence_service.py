@@ -7,6 +7,7 @@ from types import ModuleType
 from typing import Any
 
 from dev.backend.services.stores import (
+    DesktopFeatureDisabled,
     IdentityStore,
     MarketplaceListingsStore,
     MarketplaceOpsStore,
@@ -18,6 +19,7 @@ from dev.backend.services.stores import (
     PersonalizationStore,
     ProjectStore,
     SettingsStore,
+    SQLitePersistenceStore,
     SuperMultiAgentStore,
 )
 from dev.backend.services.stores import _base
@@ -113,24 +115,46 @@ class PersistenceService:
     )
 
     def __init__(self) -> None:
-        mode = _base._persistence_mode()
+        requested_mode = _base._persistence_mode()
         client = _base._get_supabase_client()
 
-        if mode == "memory":
+        if requested_mode == "memory":
             client = None
-        elif mode == "supabase" and client is None:
+            mode = "memory"
+        elif requested_mode == "sqlite":
+            client = None
+            mode = "sqlite"
+        elif requested_mode == "supabase":
+            mode = "supabase"
+        elif client is not None:
+            mode = "supabase"
+        else:
+            mode = "sqlite"
+
+        if requested_mode == "supabase" and client is None:
             raise RuntimeError(
                 "JULIA_PERSISTENCE_MODE=supabase requires SUPABASE_URL and key configuration."
             )
 
-        if _base._is_production_mode() and client is None:
+        if _base._is_production_mode() and mode != "supabase":
             raise RuntimeError(
                 "Supabase persistence is required in production. Configure SUPABASE_URL and keys."
             )
 
         self.mode = mode
         self._client = client
-        if self._client is None:
+        if mode == "sqlite":
+            _base._ensure_local_state_loaded()
+            _base._ensure_local_account_defaults()
+            self._stores = [
+                SQLitePersistenceStore(None),
+                *[store_class(None) for store_class in self._store_classes],
+            ]
+            for store in self._stores:
+                store.bind_service(self)
+            return
+
+        if mode == "memory":
             _base._ensure_local_state_loaded()
             _base._ensure_local_account_defaults()
 
@@ -150,6 +174,7 @@ class PersistenceService:
 
 
 __all__ = [
+    "DesktopFeatureDisabled",
     "PersistenceService",
     *_COMPAT_MUTABLE_NAMES,
     *_PersistenceModule._forwarded_names,

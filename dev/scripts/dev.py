@@ -7,6 +7,7 @@ import shutil
 import signal
 import subprocess
 import sys
+import time
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable
@@ -33,6 +34,9 @@ DEFAULT_DEV_API_ENV = {
 }
 DEFAULT_ENGINE_ENV = {
     "JULIA_OPENCODE_PORT": str(ENGINE_PORT),
+}
+RUNTIME_MODE_SWITCHER_ENV = {
+    "NEXT_PUBLIC_FORGE_MODE_SWITCHER": "true",
 }
 BACKEND_RELOAD_EXCLUDE_DIRS = (
     str(ROOT / "user"),
@@ -70,6 +74,93 @@ class CommandSpec:
     command_factory: Callable[[], tuple[str, ...]]
     extra_env: dict[str, str] = field(default_factory=dict)
     preflight: Callable[[], None] | None = None
+
+
+@dataclass(frozen=True)
+class RuntimeModeProfile:
+    label: str
+    api_env: dict[str, str]
+    frontend_env: dict[str, str]
+    engine_env: dict[str, str] = field(default_factory=dict)
+
+
+def _frontend_mode_env(
+    mode: str,
+    *,
+    dev_mode: bool,
+    desktop_mode: bool,
+    forgefora_self_dev: bool = False,
+) -> dict[str, str]:
+    return {
+        **DEFAULT_FRONTEND_ENV,
+        **RUNTIME_MODE_SWITCHER_ENV,
+        "NEXT_PUBLIC_FORGE_RUNTIME_MODE": mode,
+        "NEXT_PUBLIC_JULIA_DEV_MODE": "true" if dev_mode else "false",
+        "NEXT_PUBLIC_JULIA_DESKTOP_MODE": "true" if desktop_mode else "false",
+        "NEXT_PUBLIC_FORGEFORA_SELF_DEV": "true" if forgefora_self_dev else "false",
+    }
+
+
+def _runtime_mode_profiles() -> dict[str, RuntimeModeProfile]:
+    dev_api_env = {
+        **DEFAULT_DEV_API_ENV,
+        "JULIA_ENV": "dev",
+        "JULIA_PERSISTENCE_MODE": "sqlite",
+    }
+    publish_api_env = {
+        "JULIA_ENV": "desktop",
+        "JULIA_AUTH_MODE": "none",
+        "JULIA_PERSISTENCE_MODE": "sqlite",
+        "JULIA_TRUSTED_DEV_EXECUTION": "1",
+        "JULIA_AUTOSTART_OPENCODE": "true",
+        "JULIA_CORS_ALLOW_LOCALHOST": "true",
+    }
+    publish_frontend_env = _frontend_mode_env(
+        "publish",
+        dev_mode=False,
+        desktop_mode=True,
+    )
+    profiles = {
+        "dev": RuntimeModeProfile(
+            label="Forgefora dev stack",
+            api_env=dev_api_env,
+            frontend_env=_frontend_mode_env("dev", dev_mode=True, desktop_mode=False),
+            engine_env=DEFAULT_ENGINE_ENV,
+        ),
+        "publish": RuntimeModeProfile(
+            label="Forgefora publish browser-preview stack",
+            api_env=publish_api_env,
+            frontend_env=publish_frontend_env,
+            engine_env=DEFAULT_ENGINE_ENV,
+        ),
+        "forge": RuntimeModeProfile(
+            label="Forgefora self-development alias",
+            api_env={
+                **dev_api_env,
+                "JULIA_FORGE_SELF_DEV_MODE": "1",
+            },
+            frontend_env=_frontend_mode_env(
+                "dev",
+                dev_mode=True,
+                desktop_mode=False,
+                forgefora_self_dev=True,
+            ),
+            engine_env=DEFAULT_ENGINE_ENV,
+        ),
+        "production": RuntimeModeProfile(
+            label="Forgefora publish legacy production-preview alias",
+            api_env=publish_api_env,
+            frontend_env=publish_frontend_env,
+            engine_env=DEFAULT_ENGINE_ENV,
+        ),
+        "desktop": RuntimeModeProfile(
+            label="Forgefora publish legacy desktop alias",
+            api_env=publish_api_env,
+            frontend_env=publish_frontend_env,
+            engine_env=DEFAULT_ENGINE_ENV,
+        ),
+    }
+    return profiles
 
 
 def _resolve_executable(*candidates: str) -> str:
@@ -167,6 +258,17 @@ def _stop_frontend_listeners() -> None:
     )
     for pid in pids:
         _stop_process(pid)
+    deadline = time.monotonic() + 5
+    while time.monotonic() < deadline:
+        if not _port_listener_pids(FRONTEND_PORT):
+            return
+        time.sleep(0.2)
+    remaining = _port_listener_pids(FRONTEND_PORT)
+    if remaining:
+        print(
+            f"frontend port {FRONTEND_PORT}: listener still present after stop request: "
+            + ", ".join(str(pid) for pid in remaining)
+        )
 
 
 def _clear_next_cache() -> None:
@@ -232,8 +334,92 @@ def _run_clean_web() -> int:
     return 0
 
 
+def _api_command_spec(*, label: str = "Start JuLia API", extra_env: dict[str, str] | None = None) -> CommandSpec:
+    return CommandSpec(
+        label=label,
+        cwd=ROOT,
+        display_command=(
+            "python",
+            "-m",
+            "uvicorn",
+            "dev.backend.main:app",
+            *BACKEND_RELOAD_ARGS,
+            "--host",
+            "0.0.0.0",
+            "--port",
+            "8000",
+        ),
+        command_factory=lambda: (
+            _python(),
+            "-m",
+            "uvicorn",
+            "dev.backend.main:app",
+            *BACKEND_RELOAD_ARGS,
+            "--host",
+            "0.0.0.0",
+            "--port",
+            str(BACKEND_PORT),
+        ),
+        extra_env=extra_env or DEFAULT_DEV_API_ENV,
+    )
+
+
+def _web_command_spec(*, label: str = "Start JuLia web app", extra_env: dict[str, str] | None = None) -> CommandSpec:
+    return CommandSpec(
+        label=label,
+        cwd=WEB_ROOT,
+        display_command=(
+            "npm",
+            "run",
+            "dev",
+            "--",
+            "--hostname",
+            "0.0.0.0",
+            "--port",
+            str(FRONTEND_PORT),
+        ),
+        command_factory=lambda: (
+            _npm(),
+            "run",
+            "dev",
+            "--",
+            "--hostname",
+            "0.0.0.0",
+            "--port",
+            str(FRONTEND_PORT),
+        ),
+        extra_env=extra_env or DEFAULT_FRONTEND_ENV,
+        preflight=_prepare_web_dev,
+    )
+
+
+def _engine_command_spec(*, label: str = "Start OpenCode engine", extra_env: dict[str, str] | None = None) -> CommandSpec:
+    return CommandSpec(
+        label=label,
+        cwd=ENGINE_ROOT,
+        display_command=("bun", "run", "serve.ts"),
+        command_factory=lambda: (_bun(), "run", "serve.ts"),
+        extra_env=extra_env or DEFAULT_ENGINE_ENV,
+    )
+
+
+def _stack_command_specs(profile: RuntimeModeProfile) -> list[CommandSpec]:
+    # Backend autostarts OpenCode in these local profiles; keep `engine` as a
+    # focused standalone task for debugging instead of launching a duplicate.
+    return [
+        _api_command_spec(
+            label=f"{profile.label}: API",
+            extra_env=profile.api_env,
+        ),
+        _web_command_spec(
+            label=f"{profile.label}: web",
+            extra_env=profile.frontend_env,
+        ),
+    ]
+
+
 def _command_specs() -> dict[str, list[CommandSpec]]:
-    return {
+    specs = {
         "install-backend": [
             CommandSpec(
                 label="Install backend and test dependencies",
@@ -278,72 +464,9 @@ def _command_specs() -> dict[str, list[CommandSpec]]:
             )
         ],
         "install": [],
-        "api": [
-            CommandSpec(
-                label="Start JuLia API",
-                cwd=ROOT,
-                display_command=(
-                    "python",
-                    "-m",
-                    "uvicorn",
-                    "dev.backend.main:app",
-                    *BACKEND_RELOAD_ARGS,
-                    "--host",
-                    "0.0.0.0",
-                    "--port",
-                    "8000",
-                ),
-                command_factory=lambda: (
-                    _python(),
-                    "-m",
-                    "uvicorn",
-                    "dev.backend.main:app",
-                    *BACKEND_RELOAD_ARGS,
-                    "--host",
-                    "0.0.0.0",
-                    "--port",
-                    str(BACKEND_PORT),
-                ),
-                extra_env=DEFAULT_DEV_API_ENV,
-            )
-        ],
-        "web": [
-            CommandSpec(
-                label="Start JuLia web app",
-                cwd=WEB_ROOT,
-                display_command=(
-                    "npm",
-                    "run",
-                    "dev",
-                    "--",
-                    "--hostname",
-                    "0.0.0.0",
-                    "--port",
-                    str(FRONTEND_PORT),
-                ),
-                command_factory=lambda: (
-                    _npm(),
-                    "run",
-                    "dev",
-                    "--",
-                    "--hostname",
-                    "0.0.0.0",
-                    "--port",
-                    str(FRONTEND_PORT),
-                ),
-                extra_env=DEFAULT_FRONTEND_ENV,
-                preflight=_prepare_web_dev,
-            )
-        ],
-        "engine": [
-            CommandSpec(
-                label="Start OpenCode engine",
-                cwd=ENGINE_ROOT,
-                display_command=("bun", "run", "serve.ts"),
-                command_factory=lambda: (_bun(), "run", "serve.ts"),
-                extra_env=DEFAULT_ENGINE_ENV,
-            )
-        ],
+        "api": [_api_command_spec()],
+        "web": [_web_command_spec()],
+        "engine": [_engine_command_spec()],
         "contracts": [
             CommandSpec(
                 label="Export OpenAPI contracts",
@@ -473,6 +596,9 @@ def _command_specs() -> dict[str, list[CommandSpec]]:
             )
         ],
     }
+    for mode, profile in _runtime_mode_profiles().items():
+        specs[mode] = _stack_command_specs(profile)
+    return specs
 
 
 def _expand_aliases(specs: dict[str, list[CommandSpec]]) -> None:
@@ -502,6 +628,77 @@ def _run_command(spec: CommandSpec, *, dry_run: bool) -> int:
     return completed.returncode
 
 
+def _start_background_command(spec: CommandSpec) -> subprocess.Popen:
+    print(f"\n==> {spec.label}")
+    print(f"    {_render_command(spec.display_command)} (cwd={spec.cwd})")
+    if spec.preflight is not None:
+        spec.preflight()
+    command = spec.command_factory()
+    env = dict(os.environ)
+    for key, value in spec.extra_env.items():
+        env[key] = value
+    return subprocess.Popen(command, cwd=str(spec.cwd), env=env)
+
+
+def _stop_background_process(process: subprocess.Popen) -> None:
+    if process.poll() is not None:
+        return
+    if os.name == "nt":
+        try:
+            subprocess.run(
+                ["taskkill", "/PID", str(process.pid), "/T", "/F"],
+                check=False,
+                capture_output=True,
+                text=True,
+            )
+            return
+        except OSError:
+            pass
+    try:
+        process.terminate()
+    except OSError:
+        return
+    try:
+        process.wait(timeout=5)
+    except subprocess.TimeoutExpired:
+        try:
+            process.kill()
+        except OSError:
+            pass
+
+
+def _run_stack(specs: list[CommandSpec], *, dry_run: bool) -> int:
+    if dry_run:
+        for spec in specs:
+            code = _run_command(spec, dry_run=True)
+            if code != 0:
+                return code
+        print("\nDry run complete.")
+        return 0
+
+    processes: list[tuple[CommandSpec, subprocess.Popen]] = []
+    try:
+        for spec in specs:
+            processes.append((spec, _start_background_command(spec)))
+        print("\nForge stack is starting.")
+        print(f"  workspace: http://localhost:{FRONTEND_PORT}/workspace")
+        print(f"  backend:   http://localhost:{BACKEND_PORT}/health")
+        print("Press Ctrl+C to stop the stack.")
+        while True:
+            for spec, process in processes:
+                code = process.poll()
+                if code is not None:
+                    print(f"\nFAILED: {spec.label} exited with code {code}")
+                    return int(code)
+            time.sleep(0.5)
+    except KeyboardInterrupt:
+        print("\nStopping Forge stack...")
+        return 130
+    finally:
+        for _spec, process in reversed(processes):
+            _stop_background_process(process)
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description="Thin developer task wrapper around JuLia's documented commands."
@@ -510,6 +707,8 @@ def main(argv: list[str] | None = None) -> int:
         "task",
         help=(
             "Task to run. Available tasks: "
+            "dev, publish, "
+            "forge, production, desktop (legacy aliases), "
             "install, install-backend, install-frontend, install-engine, "
             "api, web, engine, contracts, verify, focused-hardening, "
             "phase7-integration, forge-launch-gate, forge-cutover, "
@@ -527,6 +726,7 @@ def main(argv: list[str] | None = None) -> int:
 
     specs = _command_specs()
     _expand_aliases(specs)
+    runtime_mode_tasks = set(_runtime_mode_profiles())
 
     if args.task == "doctor":
         return _run_doctor()
@@ -538,6 +738,9 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.task not in specs:
         parser.error(f"Unknown task '{args.task}'.")
+
+    if args.task in runtime_mode_tasks:
+        return _run_stack(specs[args.task], dry_run=args.dry_run)
 
     for spec in specs[args.task]:
         code = _run_command(spec, dry_run=args.dry_run)

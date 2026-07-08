@@ -13,9 +13,14 @@ from dev.backend.services.stores.nonstop_store import NonstopStore
 from dev.backend.services.stores.personalization_store import PersonalizationStore
 from dev.backend.services.stores.project_store import ProjectStore
 from dev.backend.services.stores.settings_store import SettingsStore
+from dev.backend.services.stores.sqlite_store import (
+    DesktopFeatureDisabled,
+    SQLitePersistenceStore,
+)
 from dev.backend.services.stores.super_multi_agent_store import SuperMultiAgentStore
 
 __all__ = [
+    "DesktopFeatureDisabled",
     "IdentityStore",
     "MarketplaceListingsStore",
     "MarketplaceOpsStore",
@@ -27,5 +32,6 @@ __all__ = [
     "PersonalizationStore",
     "ProjectStore",
     "SettingsStore",
+    "SQLitePersistenceStore",
     "SuperMultiAgentStore",
 ]

@@ -1,5 +1,11 @@
 import { render, screen } from "@testing-library/react";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const listProjectsMock = vi.hoisted(() => vi.fn());
+
+vi.mock("@/lib/api", () => ({
+  listProjects: listProjectsMock,
+}));
 
 import {
   WORKSPACE_STATE_STORAGE_KEY,
@@ -20,6 +26,7 @@ function StateProbe({ seen }: { seen: string[] }) {
 describe("WorkspaceStateProvider", () => {
   beforeEach(() => {
     window.localStorage.clear();
+    listProjectsMock.mockReset();
   });
 
   it("hydrates a saved active project before exposing the workspace as ready", async () => {
@@ -40,6 +47,7 @@ describe("WorkspaceStateProvider", () => {
         autoScrollEnabled: true,
       }),
     );
+    listProjectsMock.mockResolvedValueOnce({ projects: [{ id: savedProjectId }] });
 
     const seen: string[] = [];
     render(
@@ -51,5 +59,26 @@ describe("WorkspaceStateProvider", () => {
     expect(await screen.findByText(savedProjectId)).toBeInTheDocument();
     expect(seen).not.toContain("ready:");
     expect(window.localStorage.getItem(ACTIVE_PROJECT_STORAGE_KEY)).toBe(savedProjectId);
+  });
+
+  it("drops a saved active project that no longer exists", async () => {
+    window.localStorage.setItem(ACTIVE_PROJECT_STORAGE_KEY, "project-stale");
+    window.localStorage.setItem(
+      WORKSPACE_STATE_STORAGE_KEY,
+      JSON.stringify({ currentProjectId: "project-stale", sidebarTab: "projects" }),
+    );
+    listProjectsMock.mockResolvedValueOnce({ projects: [] });
+
+    render(
+      <WorkspaceStateProvider>
+        <StateProbe seen={[]} />
+      </WorkspaceStateProvider>,
+    );
+
+    expect(await screen.findByText("none")).toBeInTheDocument();
+    expect(window.localStorage.getItem(ACTIVE_PROJECT_STORAGE_KEY)).toBeNull();
+    expect(JSON.parse(window.localStorage.getItem(WORKSPACE_STATE_STORAGE_KEY) ?? "{}")).toMatchObject({
+      currentProjectId: null,
+    });
   });
 });

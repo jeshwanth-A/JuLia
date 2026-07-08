@@ -1,4 +1,10 @@
 import { API_PROTOCOL_VERSION, type ApiErrorEnvelope, type ApiPath } from "./generated/contracts";
+import { isDesktopMode } from "./desktopMode";
+import {
+  FORGEFORA_SELF_DEV_HEADER_NAME,
+  getActiveForgeRuntimeMode,
+  getRuntimeModeRequestHeaders,
+} from "./forgeRuntimeMode";
 import {
   normalizeActionLogRecord,
   normalizeResponseInteractionResult,
@@ -651,6 +657,9 @@ export interface ProjectRecord {
   name: string;
   parameters: Record<string, unknown>;
   state: Record<string, unknown>;
+  /** Absolute path of the real project directory when bound. */
+  workspace_path?: string | null;
+  locked?: boolean;
   archived_at?: string | null;
   created_at: string;
   updated_at: string;
@@ -1162,6 +1171,10 @@ function persistDevBypassPersona(persona: DevBypassPersona): void {
 }
 
 function getDevBypassPersonaRuntime(): DevBypassPersona | null {
+  // Desktop mode must never use dev-bypass (contract requirement).
+  if (isDesktopMode()) {
+    return null;
+  }
   if (!isDevModeEnabled()) {
     return null;
   }
@@ -1252,6 +1265,10 @@ export function disableDevBypassMode(): void {
 }
 
 function redirectToLogin(): void {
+  // Desktop mode has no login page; never redirect.
+  if (isDesktopMode()) {
+    return;
+  }
   if (!isBrowserRuntime() || loginRedirectTriggered) {
     return;
   }
@@ -1349,6 +1366,10 @@ async function refreshAuthSession(): Promise<void> {
 }
 
 async function ensureFreshAuthSession(path: string): Promise<void> {
+  // Desktop mode has no auth tokens to refresh.
+  if (isDesktopMode()) {
+    return;
+  }
   if (!isBrowserRuntime() || isAuthPath(path)) {
     return;
   }
@@ -1372,6 +1393,10 @@ export function getApiBaseUrl(): string {
 }
 
 function applyApiAuthHeaders(headers: Headers): DevBypassPersona | null {
+  // Desktop mode: no Authorization header, no dev-bypass header.
+  if (isDesktopMode()) {
+    return null;
+  }
   if (!headers.has("Authorization")) {
     const token = resolveServerAuthToken();
     if (token) {
@@ -1385,12 +1410,21 @@ function applyApiAuthHeaders(headers: Headers): DevBypassPersona | null {
   return devBypassPersona;
 }
 
+function applyRuntimeModeHeaders(headers: Headers): void {
+  for (const [name, value] of Object.entries(getRuntimeModeRequestHeaders())) {
+    if (!headers.has(name)) {
+      headers.set(name, value);
+    }
+  }
+}
+
 export async function fetchApi(input: RequestInfo | URL, init: RequestInit = {}): Promise<Response> {
   const requestInput = input instanceof Request ? input : new Request(input, init);
   const requestUrl = new URL(requestInput.url, API_BASE_URL);
   await ensureFreshAuthSession(requestUrl.pathname);
 
   const headers = new Headers(requestInput.headers);
+  applyRuntimeModeHeaders(headers);
   applyApiAuthHeaders(headers);
 
   return fetchWithAbort(requestInput, {
@@ -1408,6 +1442,7 @@ export async function request<T>(path: ApiPath | string, init: RequestInit = {})
   if (init.body && !headers.has("Content-Type")) {
     headers.set("Content-Type", "application/json");
   }
+  applyRuntimeModeHeaders(headers);
   const devBypassPersona = applyApiAuthHeaders(headers);
 
   let unauthorizedRetried = false;
@@ -1679,7 +1714,13 @@ export async function getAgentWebSocketUrl(): Promise<string> {
   const basePath = socketUrl.pathname.replace(/\/$/, "");
   socketUrl.pathname = `${basePath}/ws/agent`;
   socketUrl.searchParams.set("protocol", API_PROTOCOL_VERSION);
-  if (isDevBypassEnabledRuntime()) {
+  const runtimeHeaders = getRuntimeModeRequestHeaders();
+  socketUrl.searchParams.set("forge_runtime_mode", getActiveForgeRuntimeMode());
+  if (runtimeHeaders[FORGEFORA_SELF_DEV_HEADER_NAME]) {
+    socketUrl.searchParams.set("forgefora_self_dev", runtimeHeaders[FORGEFORA_SELF_DEV_HEADER_NAME]);
+  }
+  // Desktop mode: no dev_bypass query param (contract requirement).
+  if (!isDesktopMode() && isDevBypassEnabledRuntime()) {
     socketUrl.searchParams.set("dev_bypass", "1");
   }
   return socketUrl.toString();
@@ -1790,11 +1831,54 @@ export function resendAuthEmailCode(challengeId: string) {
   });
 }
 
-export function getCurrentUser(signal?: AbortSignal) {
+export function getCurrentUser(signal?: AbortSignal): Promise<CurrentUserResponse> {
+  // Desktop mode: return synthetic local owner (auth routes not mounted).
+  if (isDesktopMode()) {
+    return Promise.resolve({
+      user: {
+        id: "local-owner",
+        email: "owner@forge.local",
+        name: "Forge User",
+        roles: ["admin", "buyer"],
+        is_admin: true,
+        is_seller: false,
+      },
+    });
+  }
   return request<CurrentUserResponse>("/api/auth/me", { signal });
 }
 
-export function getAccountProfile(signal?: AbortSignal) {
+export function getAccountProfile(signal?: AbortSignal): Promise<AccountProfile> {
+  // Desktop mode: return synthetic profile (account routes not mounted).
+  if (isDesktopMode()) {
+    const now = new Date().toISOString();
+    return Promise.resolve({
+      user_id: "local-owner",
+      email: "owner@forge.local",
+      username: "forge-user",
+      forge_name: "Forge User",
+      display_name: "Forge User",
+      avatar_url: "",
+      bio: "",
+      member_number: 1,
+      member_label: "Founding Member",
+      card_title: "Forge for forge-user",
+      plan_tier: "desktop",
+      storage_used_bytes: 0,
+      storage_cap_bytes: 0,
+      roles: ["admin", "buyer"],
+      is_admin: true,
+      is_seller: false,
+      auth_provider_hints: [],
+      forge_name_set_at: now,
+      needs_forge_name: false,
+      username_last_changed_at: null,
+      username_can_change_at: null,
+      username_change_cooldown_days: 0,
+      created_at: now,
+      updated_at: now,
+    });
+  }
   return request<AccountProfile>("/api/account/profile", { signal });
 }
 
@@ -1834,7 +1918,11 @@ export function getAccountLimits(signal?: AbortSignal) {
   return request<AccountLimitsResponse>("/api/account/limits", { signal });
 }
 
-export function logoutAuth() {
+export function logoutAuth(): Promise<{ logged_out: boolean }> {
+  // Desktop mode: no auth to log out from.
+  if (isDesktopMode()) {
+    return Promise.resolve({ logged_out: true });
+  }
   return request<{ logged_out: boolean }>("/api/auth/logout", {
     method: "POST",
   });
@@ -2268,7 +2356,19 @@ export function createSellerOnboarding(payload: { refresh_url?: string; return_u
   });
 }
 
-export function getSubscriptionStatus(signal?: AbortSignal) {
+export function getSubscriptionStatus(signal?: AbortSignal): Promise<SubscriptionStatus> {
+  // Desktop mode: return synthetic subscription (billing routes not mounted).
+  if (isDesktopMode()) {
+    return Promise.resolve({
+      user_id: "local-owner",
+      plan_id: "desktop",
+      status: "active",
+      provider: null,
+      started_at: null,
+      current_period_end: null,
+      purchased_plugin_ids: [],
+    });
+  }
   return request<SubscriptionStatus>("/api/billing/subscription", { signal });
 }
 

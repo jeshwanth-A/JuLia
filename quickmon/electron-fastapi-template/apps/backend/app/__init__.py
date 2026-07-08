@@ -1,0 +1,2 @@
+"""QuickMon template backend package."""
+

@@ -13,6 +13,8 @@ from fastapi.routing import APIRoute
 from dev.backend.services.container import get_auth_service
 from dev.backend.services.auth_service import (
     DEV_BYPASS_HEADER_NAME,
+    LOCAL_OWNER_USER,
+    is_auth_mode_none,
     is_production_mode,
     resolve_dev_bypass_user,
 )
@@ -130,6 +132,8 @@ def get_current_user(
         title="Forge Access Token",
     ),
 ) -> Dict[str, Any]:
+    if is_auth_mode_none():
+        return dict(LOCAL_OWNER_USER)
     resolved = authorization
     token = str(access_cookie or "").strip()
     if (not resolved or not resolved.strip()) and token:

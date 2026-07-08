@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import dev.backend.config.dynamic_env
 import os
 import time
 from typing import List
@@ -50,8 +51,16 @@ from dev.backend.routers.tests import router as tests_router
 from dev.backend.routers.tools import router as tools_router
 from dev.backend.routers.visions import router as visions_router
 from dev.backend.services.connector_service import CONNECTOR_WS_PATH
+from dev.backend.config.desktop_defaults import apply_desktop_defaults
+from dev.backend.config.dynamic_env import (
+    IS_PRODUCTION_DEPLOYMENT,
+    active_forgefora_self_dev,
+    active_runtime_mode,
+    resolve_runtime_controls,
+)
 from dev.backend.services.auth_service import (
     DEV_BYPASS_HEADER_NAME,
+    is_desktop_mode,
     validate_auth_guardrails,
 )
 from dev.backend.services.opencode_engine_service import (
@@ -72,6 +81,7 @@ from system.kernel.logging import (
 )
 
 
+apply_desktop_defaults()
 validate_auth_guardrails()
 configure_logging()
 initialize_observability()
@@ -85,6 +95,8 @@ _LOCAL_DEV_CORS_ALLOW_ORIGINS: List[str] = [
 _LOCAL_DEV_CORS_ALLOW_ORIGIN_REGEX = (
     r"^https?://(localhost|127\.0\.0\.1)(:\d+)?$"
 )
+RUNTIME_MODE_HEADER_NAME = "X-Forge-Runtime-Mode"
+FORGEFORA_SELF_DEV_HEADER_NAME = "X-Forgefora-Self-Dev"
 
 
 def _is_production_mode() -> bool:
@@ -99,6 +111,8 @@ def _is_production_mode() -> bool:
         .strip()
         .lower()
     )
+    if token == "desktop":
+        return False
     return token in {"prod", "production"}
 
 
@@ -139,8 +153,10 @@ def _allowed_cors_headers() -> List[str]:
         "Content-Type",
         "X-Julia-Connector-Protocol",
         "X-Julia-WS-Protocol",
+        RUNTIME_MODE_HEADER_NAME,
+        FORGEFORA_SELF_DEV_HEADER_NAME,
     ]
-    if not _is_production_mode():
+    if not _is_production_mode() and not is_desktop_mode():
         headers.append(DEV_BYPASS_HEADER_NAME)
     return headers
 
@@ -150,6 +166,46 @@ app = FastAPI(
     version="0.1.0",
     description="Production-stack backend wrapper around existing Forge core.",
 )
+
+
+@app.middleware("http")
+async def dynamic_mode_middleware(request: Request, call_next):
+    if IS_PRODUCTION_DEPLOYMENT:
+        mode, forgefora_self_dev = None, False
+    else:
+        mode, forgefora_self_dev = resolve_runtime_controls(
+            request.headers.get(RUNTIME_MODE_HEADER_NAME)
+            or request.query_params.get("forge_runtime_mode"),
+            request.headers.get(FORGEFORA_SELF_DEV_HEADER_NAME)
+            or request.query_params.get("forgefora_self_dev"),
+        )
+    mode_token = active_runtime_mode.set(mode)
+    self_dev_token = active_forgefora_self_dev.set(forgefora_self_dev)
+
+    try:
+        # Route gating: if dynamic mode is Publish, block gated cloud routes.
+        if mode == "publish":
+            gated_prefixes = (
+                "/api/auth",
+                "/api/account",
+                "/api/billing",
+                "/api/seller",
+                "/api/admin",
+                "/api/connectors",
+                "/api/packages",
+                "/api/plugins",
+                "/api/tests",
+                "/ws/connectors/external",
+            )
+            path = request.url.path
+            if any(path == prefix or path.startswith(prefix + "/") for prefix in gated_prefixes):
+                return JSONResponse(status_code=404, content={"detail": "Not Found"})
+
+        return await call_next(request)
+    finally:
+        active_forgefora_self_dev.reset(self_dev_token)
+        active_runtime_mode.reset(mode_token)
+
 
 
 @app.middleware("http")
@@ -314,28 +370,30 @@ app.include_router(agent_router)
 app.include_router(models_router)
 app.include_router(nonstop_router)
 app.include_router(super_multi_agent_router)
-app.include_router(packages_router)
-app.include_router(plugins_legacy_router, deprecated=True)
 app.include_router(compute_router)
-app.include_router(billing_router)
-app.include_router(billing_webhook_router)
 app.include_router(preferences_router)
 app.include_router(projects_router)
 app.include_router(runtime_backbone_router)
 app.include_router(opencode_runtime_router)
-app.include_router(seller_router)
-app.include_router(admin_router)
 app.include_router(settings_router)
 app.include_router(tools_router)
 app.include_router(visions_router)
 app.include_router(items_router)
 app.include_router(memory_router)
-app.include_router(connectors_router)
-app.include_router(tests_router)
-app.include_router(auth_router)
-app.include_router(account_router)
 app.add_api_websocket_route("/ws/agent", agent_ws_endpoint)
-app.add_api_websocket_route(CONNECTOR_WS_PATH, connector_ws_endpoint)
+
+if not is_desktop_mode():
+    app.include_router(auth_router)
+    app.include_router(account_router)
+    app.include_router(billing_router)
+    app.include_router(billing_webhook_router)
+    app.include_router(seller_router)
+    app.include_router(admin_router)
+    app.include_router(connectors_router)
+    app.include_router(packages_router)
+    app.include_router(plugins_legacy_router, deprecated=True)
+    app.include_router(tests_router)
+    app.add_api_websocket_route(CONNECTOR_WS_PATH, connector_ws_endpoint)
 
 
 @app.on_event("startup")

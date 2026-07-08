@@ -15,6 +15,18 @@ PERSONALIZATION_SCHEMA_NAMES_V1: Dict[str, str] = {
     "turn_injection_payload": "turn_injection_payload_v1",
 }
 
+
+def _safe_int(value: Any, default: int) -> int:
+    """Parse ints from profiles without crashing on bad strings."""
+    if value is None or value is False:
+        return int(default)
+    if isinstance(value, bool):
+        return int(default)
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return int(default)
+
 # ===========================================================================
 # Phase 1 — Canonical Personalization Contracts
 # ===========================================================================
@@ -459,7 +471,7 @@ class ProjectPlanningStyle:
     def from_dict(cls, data: Dict[str, Any]) -> "ProjectPlanningStyle":
         return cls(
             mode=str(data.get("mode", "auto")),
-            propose_plan_threshold=int(data.get("propose_plan_threshold", 3)),
+            propose_plan_threshold=_safe_int(data.get("propose_plan_threshold"), 3),
             include_rollback_note=bool(data.get("include_rollback_note", True)),
         )
 
@@ -595,9 +607,9 @@ class CollaborationPolicy:
         return cls(
             schema_version=str(data.get("schema_version", "collaboration_policy_v1")),
             ask_before_irreversible=bool(data.get("ask_before_irreversible", True)),
-            propose_plan_threshold=int(data.get("propose_plan_threshold", 3)),
-            max_unsolicited_questions_per_turn=int(
-                data.get("max_unsolicited_questions_per_turn", 0)
+            propose_plan_threshold=_safe_int(data.get("propose_plan_threshold"), 3),
+            max_unsolicited_questions_per_turn=_safe_int(
+                data.get("max_unsolicited_questions_per_turn"), 0
             ),
             prefer_infer_over_ask=bool(data.get("prefer_infer_over_ask", True)),
             inline_explanation_depth=str(data.get("inline_explanation_depth", "brief")),

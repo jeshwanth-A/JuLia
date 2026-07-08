@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import { SearchableDropdown } from "@/components/ui/SearchableDropdown";
 import { SettingsTab } from "@/components/workspace/SettingsTab";
@@ -11,6 +11,12 @@ import {
   type QueryKeyboardShortcutAction,
   type QueryKeyboardShortcuts,
 } from "@/components/workspace/queryBar/queryKeyboardShortcuts";
+import {
+  getResponseSurfaceMode,
+  RESPONSE_SURFACE_MODE_CHANGED_EVENT,
+  setResponseSurfaceMode,
+  type ResponseSurfaceMode,
+} from "@/lib/responseSurfaceMode";
 
 interface QueryOptionsPanelProps {
   inputId: string;
@@ -131,6 +137,16 @@ export function QueryOptionsPanel({
   onResetKeyboardShortcuts,
 }: QueryOptionsPanelProps) {
   const [activeSection, setActiveSection] = useState<OptionsSection>("toggles");
+  const [responseSurfaceMode, setResponseSurfaceModeState] = useState<ResponseSurfaceMode>(() =>
+    getResponseSurfaceMode(),
+  );
+
+  useEffect(() => {
+    const refresh = () => setResponseSurfaceModeState(getResponseSurfaceMode());
+    window.addEventListener(RESPONSE_SURFACE_MODE_CHANGED_EVENT, refresh);
+    return () => window.removeEventListener(RESPONSE_SURFACE_MODE_CHANGED_EVENT, refresh);
+  }, []);
+
   const styleOptions = controlPolicyOptions.length > 0 ? controlPolicyOptions : DEFAULT_STYLE_OPTIONS;
   const styleValue = controlPolicy ?? styleOptions[0]?.value ?? "forge_chooses";
   const runPolicyOptions = continuationModeOptions.length > 0 ? continuationModeOptions : DEFAULT_CONTINUATION_OPTIONS;
@@ -251,6 +267,35 @@ export function QueryOptionsPanel({
                     value={styleValue}
                   />
                 </label>
+
+                <div className="route-field">
+                  <span className="route-label">Response surface</span>
+                  <div className="route-stack" style={{ gap: 8 }} role="group" aria-label="Response surface mode">
+                    <label className="views-toggle">
+                      <input
+                        checked={responseSurfaceMode === "simple"}
+                        name={`${inputId}-response-surface`}
+                        onChange={() => setResponseSurfaceModeState(setResponseSurfaceMode("simple"))}
+                        type="radio"
+                        value="simple"
+                      />
+                      <span>Simple</span>
+                    </label>
+                    <label className="views-toggle">
+                      <input
+                        checked={responseSurfaceMode === "irb"}
+                        name={`${inputId}-response-surface`}
+                        onChange={() => setResponseSurfaceModeState(setResponseSurfaceMode("irb"))}
+                        type="radio"
+                        value="irb"
+                      />
+                      <span>IRB</span>
+                    </label>
+                  </div>
+                  <span className="route-copy query-options-field-help">
+                    Simple hides IRB control docks (recommended until IRB is fixed). IRB shows full response controls.
+                  </span>
+                </div>
 
                 {accessScopeOptions.length > 0 ? (
                   <label className="route-field">

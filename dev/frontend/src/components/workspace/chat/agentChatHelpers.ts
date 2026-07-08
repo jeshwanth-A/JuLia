@@ -875,11 +875,12 @@ export function getMessageRoleClassName(message: Message): string {
 
 export function filterTranscriptAnnotations(
   annotations?: Record<string, unknown>[],
-  _options?: { showIrb?: boolean },
+  options?: { showIrb?: boolean },
 ): Record<string, unknown>[] | undefined {
   if (!Array.isArray(annotations) || annotations.length === 0) {
     return undefined;
   }
+  const showIrb = options?.showIrb !== false;
   const hasInteractionCanvas = annotations.some(
     (annotation) =>
       typeof annotation === "object" &&
@@ -888,6 +889,17 @@ export function filterTranscriptAnnotations(
       annotation.schema === "forge_irb_v2",
   );
   const filtered = annotations.filter((annotation) => {
+    if (
+      !showIrb &&
+      typeof annotation === "object" &&
+      annotation !== null &&
+      !Array.isArray(annotation) &&
+      (annotation.schema === "forge_irb_v2" ||
+        annotation._type === "forge_irb" ||
+        annotation.type === "forge_irb")
+    ) {
+      return false;
+    }
     if (
       hasInteractionCanvas &&
       (

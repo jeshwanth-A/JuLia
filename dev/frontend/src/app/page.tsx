@@ -1,6 +1,8 @@
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 
+import { isDesktopMode } from "@/lib/desktopMode";
+
 function isTruthyFlag(value: string | undefined): boolean {
   const token = String(value ?? "").trim().toLowerCase();
   return token === "1" || token === "true" || token === "yes" || token === "on";
@@ -41,6 +43,11 @@ function isDevModeEnabled(host: string | undefined): boolean {
 
 // Start onboarding now routes through auth redirects.
 export default async function RootPage() {
+  // Desktop mode: go straight to workspace, no auth.
+  if (isDesktopMode()) {
+    redirect("/workspace");
+  }
+
   const cookieStore = await cookies();
   const headerStore = await headers();
   const token = cookieStore.get("julia_access_token");

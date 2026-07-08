@@ -263,6 +263,14 @@ class ToolSandboxMixin:
             return "workspace"
         return scope
     def _access_scope_root(self) -> Path:
+        project_workspace = getattr(self, "project_workspace", None)
+        if project_workspace is not None:
+            try:
+                resolved = Path(project_workspace).expanduser().resolve()
+                if resolved.is_dir():
+                    return resolved
+            except OSError:
+                pass
         if self._effective_access_scope() == "project":
             project_id = self._active_scope_project_id()
             if project_id:

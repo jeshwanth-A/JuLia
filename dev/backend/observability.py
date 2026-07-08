@@ -23,6 +23,7 @@ from dev.backend.services.auth_service import (
     _auth_mode,
     _smtp_from_email,
     _smtp_host,
+    is_desktop_mode,
     is_production_mode,
     validate_auth_guardrails,
 )
@@ -300,6 +301,8 @@ def _persistence_dependency() -> Dict[str, Any]:
         status = "fail"
     elif using_supabase:
         status = "ok"
+    elif is_desktop_mode() and persistence.mode == "sqlite":
+        status = "ok"
     else:
         status = "degraded"
     return _dependency_result(
@@ -340,7 +343,7 @@ def _smtp_dependency() -> Dict[str, Any]:
         status = "degraded"
     return _dependency_result(
         status=status,
-        critical=is_production_mode(),
+        critical=is_production_mode() and not is_desktop_mode(),
         configured=configured,
         host_configured=bool(_smtp_host()),
         from_email_configured=bool(_smtp_from_email()),
@@ -434,6 +437,7 @@ def build_liveness_payload() -> Dict[str, Any]:
         "status": "ok",
         "service": SERVICE_NAME,
         "signal": "liveness",
+        "mode": "desktop" if is_desktop_mode() else _environment_name(),
         "environment": _environment_name(),
         "release": _release_name(),
         "timestamp": _utc_now(),
@@ -450,6 +454,7 @@ def build_health_payload() -> Tuple[int, Dict[str, Any]]:
         "status": "ok" if ready else "fail",
         "service": SERVICE_NAME,
         "signal": "service",
+        "mode": "desktop" if is_desktop_mode() else _environment_name(),
         "environment": _environment_name(),
         "release": _release_name(),
         "timestamp": _utc_now(),

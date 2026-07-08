@@ -12,11 +12,13 @@ function buildRequest(pathname: string, cookie = ""): NextRequest {
 describe("middleware auth validation", () => {
   beforeEach(() => {
     delete process.env.NEXT_PUBLIC_JULIA_DEV_MODE;
+    delete process.env.NEXT_PUBLIC_JULIA_DESKTOP_MODE;
     vi.stubGlobal("fetch", vi.fn());
   });
 
   afterEach(() => {
     delete process.env.NEXT_PUBLIC_JULIA_DEV_MODE;
+    delete process.env.NEXT_PUBLIC_JULIA_DESKTOP_MODE;
     vi.unstubAllGlobals();
   });
 
@@ -127,6 +129,111 @@ describe("middleware auth validation", () => {
 
     expect(response.status).toBe(200);
     expect(response.headers.get("location")).toBeNull();
+    expect(fetch).not.toHaveBeenCalled();
+  });
+});
+
+describe("middleware desktop mode", () => {
+  beforeEach(() => {
+    process.env.NEXT_PUBLIC_JULIA_DESKTOP_MODE = "true";
+    delete process.env.NEXT_PUBLIC_JULIA_DEV_MODE;
+    vi.stubGlobal("fetch", vi.fn());
+  });
+
+  afterEach(() => {
+    delete process.env.NEXT_PUBLIC_JULIA_DESKTOP_MODE;
+    delete process.env.NEXT_PUBLIC_JULIA_DEV_MODE;
+    vi.unstubAllGlobals();
+  });
+
+  it("passes through protected routes without auth validation", async () => {
+    const response = await middleware(buildRequest("/workspace"));
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get("location")).toBeNull();
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it("redirects root path to /workspace", async () => {
+    const response = await middleware(buildRequest("/"));
+
+    expect(response.status).toBe(307);
+    expect(response.headers.get("location")).toBe("http://localhost/workspace");
+  });
+
+  it("redirects /login to /workspace", async () => {
+    const response = await middleware(buildRequest("/login"));
+
+    expect(response.status).toBe(307);
+    expect(response.headers.get("location")).toBe("http://localhost/workspace");
+  });
+
+  it("redirects /signup to /workspace", async () => {
+    const response = await middleware(buildRequest("/signup"));
+
+    expect(response.status).toBe(307);
+    expect(response.headers.get("location")).toBe("http://localhost/workspace");
+  });
+
+  it("does not set dev-bypass cookies", async () => {
+    const response = await middleware(buildRequest("/workspace"));
+
+    expect(response.cookies.get("julia_dev_bypass")).toBeUndefined();
+  });
+
+  it("does not validate tokens", async () => {
+    const response = await middleware(
+      buildRequest("/workspace", "julia_access_token=some-token;julia_refresh_token=refresh-token"),
+    );
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get("location")).toBeNull();
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it("passes through /settings without auth", async () => {
+    const response = await middleware(buildRequest("/settings"));
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get("location")).toBeNull();
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it("passes through /projects without auth", async () => {
+    const response = await middleware(buildRequest("/projects"));
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get("location")).toBeNull();
+    expect(fetch).not.toHaveBeenCalled();
+  });
+});
+
+describe("middleware publish view", () => {
+  beforeEach(() => {
+    delete process.env.NEXT_PUBLIC_JULIA_DESKTOP_MODE;
+    delete process.env.NEXT_PUBLIC_JULIA_DEV_MODE;
+    vi.stubGlobal("fetch", vi.fn());
+  });
+
+  afterEach(() => {
+    delete process.env.NEXT_PUBLIC_JULIA_DESKTOP_MODE;
+    delete process.env.NEXT_PUBLIC_JULIA_DEV_MODE;
+    vi.unstubAllGlobals();
+  });
+
+  it("treats the publish runtime cookie like literal publish mode", async () => {
+    const response = await middleware(buildRequest("/login", "forge_runtime_mode=publish"));
+
+    expect(response.status).toBe(307);
+    expect(response.headers.get("location")).toBe("http://localhost/workspace");
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it("normalizes the legacy desktop runtime cookie to publish behavior", async () => {
+    const response = await middleware(buildRequest("/", "forge_runtime_mode=desktop"));
+
+    expect(response.status).toBe(307);
+    expect(response.headers.get("location")).toBe("http://localhost/workspace");
     expect(fetch).not.toHaveBeenCalled();
   });
 });

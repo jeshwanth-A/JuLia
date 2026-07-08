@@ -1,6 +1,9 @@
 import type { NextRequest } from "next/server";
 import { NextResponse } from "next/server";
 
+import { isDesktopMode } from "./src/lib/desktopMode";
+import { FORGE_RUNTIME_MODE_COOKIE_NAME, normalizeRuntimeMode } from "./src/lib/forgeRuntimeMode";
+
 const AUTH_ROUTES = new Set([
   "/login",
   "/signup",
@@ -86,6 +89,13 @@ function buildLoginRedirect(request: NextRequest, pathname: string, search: stri
     loginUrl.searchParams.delete("next");
   }
   return NextResponse.redirect(loginUrl);
+}
+
+function isPublishRequest(request: NextRequest): boolean {
+  if (isDesktopMode()) {
+    return true;
+  }
+  return normalizeRuntimeMode(request.cookies.get(FORGE_RUNTIME_MODE_COOKIE_NAME)?.value) === "publish";
 }
 
 function setDevBypassCookie(response: NextResponse, persona: "developer" | "buyer" = "developer"): NextResponse {
@@ -193,6 +203,18 @@ async function validateTokenServerSide(
 export async function middleware(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
   if (isStaticPath(pathname)) {
+    return NextResponse.next();
+  }
+
+  // Publish mode: no auth, no token validation, no dev-bypass cookies.
+  // Root and auth routes redirect to /workspace; everything else passes through.
+  if (isPublishRequest(request)) {
+    if (pathname === "/" || AUTH_ROUTES.has(pathname)) {
+      const workspaceUrl = request.nextUrl.clone();
+      workspaceUrl.pathname = "/workspace";
+      workspaceUrl.search = "";
+      return NextResponse.redirect(workspaceUrl);
+    }
     return NextResponse.next();
   }
 

@@ -72,7 +72,7 @@ export function AgentChatPanel(props: AgentChatPanelProps) {
     submitDisabled: chat.isGenerating,
     onSubmit: (value: string) => void chat.handleSubmit(value),
     searchFiles: chat.opencode.connected ? chat.searchFiles : undefined,
-    activeIrb: chat.visibleIrb,
+    activeIrb: chat.showIrbSurface ? chat.visibleIrb : null,
     onIrbAction: chat.handleIrbAction,
     workspaceReady: chat.workspaceReady,
   };
@@ -141,7 +141,7 @@ export function AgentChatPanel(props: AgentChatPanelProps) {
           scrollContainerRef={chat.scrollContainerRef}
           showFollowUpPrompt={chat.showFollowUpPrompt}
           showGovernedProgress={chat.showGovernedProgress}
-          showIrb={true}
+          showIrb={chat.showIrbSurface}
           showReasoning={chat.showReasoning}
           showToolDetails={chat.showToolDetails}
           thinkingDisplay={chat.thinkingDisplay}

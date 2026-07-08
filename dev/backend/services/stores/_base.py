@@ -690,12 +690,14 @@ def _is_production_mode() -> bool:
         .strip()
         .lower()
     )
+    if token == "desktop":
+        return False
     return token in {"prod", "production"}
 
 
 def _persistence_mode() -> str:
     token = str(os.getenv("JULIA_PERSISTENCE_MODE", "")).strip().lower()
-    if token in {"memory", "supabase", "auto"}:
+    if token in {"memory", "sqlite", "supabase", "auto"}:
         return token
     return "auto"
 

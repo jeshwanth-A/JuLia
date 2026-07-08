@@ -52,3 +52,48 @@ def test_api_dev_reload_ignores_generated_runtime_and_package_paths() -> None:
     for pattern in excluded_patterns:
         assert pattern in display_command
         assert pattern in actual_command
+
+
+def test_dev_wrapper_exposes_dev_publish_stacks_and_legacy_aliases() -> None:
+    dev_wrapper = _load_dev_wrapper()
+
+    specs = dev_wrapper._command_specs()
+
+    for task in ("dev", "publish", "forge", "production", "desktop"):
+        assert task in specs
+        assert len(specs[task]) == 2
+
+    dev_api, dev_web = specs["dev"]
+    assert dev_api.extra_env["JULIA_ENV"] == "dev"
+    assert dev_api.extra_env["JULIA_PERSISTENCE_MODE"] == "sqlite"
+    assert dev_web.extra_env["NEXT_PUBLIC_FORGE_RUNTIME_MODE"] == "dev"
+    assert dev_web.extra_env["NEXT_PUBLIC_FORGE_MODE_SWITCHER"] == "true"
+    assert dev_web.extra_env["NEXT_PUBLIC_JULIA_DEV_MODE"] == "true"
+    assert dev_web.extra_env["NEXT_PUBLIC_JULIA_DESKTOP_MODE"] == "false"
+    assert dev_web.extra_env["NEXT_PUBLIC_FORGEFORA_SELF_DEV"] == "false"
+
+    publish_api, publish_web = specs["publish"]
+    assert publish_api.extra_env["JULIA_ENV"] == "desktop"
+    assert publish_api.extra_env["JULIA_AUTH_MODE"] == "none"
+    assert publish_api.extra_env["JULIA_PERSISTENCE_MODE"] == "sqlite"
+    assert publish_web.extra_env["NEXT_PUBLIC_FORGE_RUNTIME_MODE"] == "publish"
+    assert publish_web.extra_env["NEXT_PUBLIC_JULIA_DESKTOP_MODE"] == "true"
+    assert publish_web.extra_env["NEXT_PUBLIC_FORGEFORA_SELF_DEV"] == "false"
+
+    forge_api, forge_web = specs["forge"]
+    assert forge_api.extra_env["JULIA_ENV"] == "dev"
+    assert forge_api.extra_env["JULIA_FORGE_SELF_DEV_MODE"] == "1"
+    assert forge_web.extra_env["NEXT_PUBLIC_FORGE_RUNTIME_MODE"] == "dev"
+    assert forge_web.extra_env["NEXT_PUBLIC_FORGEFORA_SELF_DEV"] == "true"
+
+    production_api, production_web = specs["production"]
+    assert production_api.extra_env["JULIA_ENV"] == "desktop"
+    assert production_web.extra_env["NEXT_PUBLIC_FORGE_RUNTIME_MODE"] == "publish"
+    assert production_web.extra_env["NEXT_PUBLIC_JULIA_DEV_MODE"] == "false"
+
+    desktop_api, desktop_web = specs["desktop"]
+    assert desktop_api.extra_env["JULIA_ENV"] == "desktop"
+    assert desktop_api.extra_env["JULIA_AUTH_MODE"] == "none"
+    assert desktop_api.extra_env["JULIA_PERSISTENCE_MODE"] == "sqlite"
+    assert desktop_web.extra_env["NEXT_PUBLIC_FORGE_RUNTIME_MODE"] == "publish"
+    assert desktop_web.extra_env["NEXT_PUBLIC_JULIA_DESKTOP_MODE"] == "true"

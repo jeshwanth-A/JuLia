@@ -1001,6 +1001,23 @@ def test_build_prompt_includes_context_and_state(
     assert messages[-1] == {"role": "user", "content": "Design a small chair"}
 
 
+def test_forge_mode_prompt_includes_self_development_contract(
+    monkeypatch: pytest.MonkeyPatch, tmp_path
+) -> None:
+    monkeypatch.setenv("JULIA_ENV", "forge")
+    monkeypatch.setenv("JULIA_FORGE_SELF_DEV_MODE", "1")
+    agent = _build_agent(monkeypatch, tmp_path)
+
+    messages = agent._build_prompt("Improve Forge itself", AgentContext())
+
+    system_text = str(messages[0]["content"])
+    assert "FORGE_SELF_DEVELOPMENT_BLOCK:" in system_text
+    assert "develop Forge/Forgefora from inside its own local development stack" in system_text
+    assert "GLANCE.md" in system_text
+    assert "AGENTS.md" in system_text
+    assert "extra/docs/hopeofjulia.md" in system_text
+
+
 @pytest.mark.parametrize(
     "tool_name",
     [
