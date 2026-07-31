@@ -1796,6 +1796,10 @@ class TurnOrchestrator:
                         route_candidates=effective_route_candidates,
                     )
                 elif taskation_mode in {
+                    # Canonical product modes (child is single-agent path above)
+                    "parent",
+                    "god",
+                    # Legacy wire tokens (if anything bypasses normalize)
                     "multi_agent",
                     "super_multi_agent",
                 } and callable(self._multi_agent_runner):
@@ -1961,8 +1965,17 @@ class TurnOrchestrator:
         compat_steps = firewall.build_safe_compat_steps(raw_steps)
         response_text = payload.get("response", payload.get("public_text", ""))
         public_text = firewall.sanitize_text(response_text)
-        status = str(payload.get("status", "complete") or "complete")
         annotation_payload = _mapping_to_dict(payload.get("annotation"))
+        # Prefer explicit payload status, then annotation status from agent finish gate.
+        status = str(
+            payload.get("status")
+            or annotation_payload.get("status")
+            or "complete"
+        )
+        if not _optional_text(payload.get("status")) and _optional_text(
+            annotation_payload.get("status")
+        ):
+            payload["status"] = str(annotation_payload.get("status"))
         protocol_failure = _mapping_to_dict(
             payload.get("protocol_failure")
             or annotation_payload.get("protocol_failure")
@@ -1973,6 +1986,45 @@ class TurnOrchestrator:
             # a successful completion after Forge intentionally stopped.
             status = "blocked"
             payload["status"] = status
+        # Create finish honesty: failed/blocked/empty tool outcomes cannot ship as complete.
+        try:
+            from system.kernel.create_finish_gate import (
+                apply_create_finish_gate_to_payload,
+            )
+
+            payload["status"] = status
+            # Keep payload response/public_text aligned before gate rewrite.
+            if not _optional_text(payload.get("public_text")):
+                payload["public_text"] = public_text
+            if not _optional_text(payload.get("response")):
+                payload["response"] = public_text
+            finish_gate = apply_create_finish_gate_to_payload(payload)
+            status = str(payload.get("status", status) or status)
+            annotation_payload = _mapping_to_dict(payload.get("annotation"))
+            # Always re-read public surfaces after gate — do not keep stale success copy.
+            # BOTH public_text and response_text feed compose_response_envelope; re-sync both.
+            gated_public = _optional_text(
+                payload.get("public_text") or payload.get("response")
+            )
+            if not finish_gate.may_complete:
+                annotation_payload.setdefault(
+                    "blocker_reason", finish_gate.blocker_reason
+                )
+                payload["annotation"] = annotation_payload
+                if gated_public:
+                    public_text = firewall.sanitize_text(gated_public)
+                else:
+                    public_text = finish_gate.blocker_reason
+                payload["public_text"] = public_text
+                payload["response"] = public_text
+                response_text = public_text
+            elif gated_public:
+                public_text = firewall.sanitize_text(gated_public)
+                payload["public_text"] = public_text
+                payload["response"] = public_text
+                response_text = public_text
+        except Exception:
+            pass
         vision_ids, file_ids, action_ids, tool_ids = _collect_record_ids_from_steps(
             raw_steps
         )
@@ -2078,10 +2130,12 @@ class TurnOrchestrator:
             ),
         )
 
-        # Re-build the envelope with action truth included
+        # Re-build the envelope with action truth included.
+        # Prefer post-gate public_text/response_text (must match — both re-synced above).
+        envelope_response_text = public_text or response_text
         envelope = self.presentation_composer.compose_response_envelope(
             turn_id=started_turn.turn_id,
-            response_text=response_text,
+            response_text=envelope_response_text,
             raw_steps=raw_steps,
             status=status,
             work_item_id=getattr(work_item, "work_item_id", None),

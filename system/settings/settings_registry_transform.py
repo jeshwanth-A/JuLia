@@ -9,6 +9,7 @@ from typing import Any, Dict, List, Optional
 from system.contracts.runtime_axes_v1 import (
     DEFAULT_CAPABILITY_SELECTION,
     DEFAULT_CONTROL_POLICY,
+    normalize_agent_structure_mode,
     normalize_capability_selection,
     normalize_continuation_mode,
     normalize_control_policy,
@@ -456,6 +457,11 @@ class SettingsRegistryTransformMixin:
         self.set_payload_value(
             target, "plugin.tools.permissions", normalized_permissions
         )
+        self.set_payload_value(
+            target,
+            "plugin.tools.ultimate_access",
+            bool(self.get_payload_value(target, "plugin.tools.ultimate_access", False)),
+        )
 
         self.set_payload_value(
             target,
@@ -549,12 +555,54 @@ class SettingsRegistryTransformMixin:
                 self.get_payload_value(target, "plugin.loop.continuation_mode", None)
             ),
         )
+        # Prefer explicit agent_structure; fall back to legacy taskation_mode keys.
+        raw_agent_structure = self.get_payload_value(
+            target, "plugin.loop.agent_structure", None
+        )
+        if raw_agent_structure is None:
+            raw_agent_structure = self.get_payload_value(
+                target, "plugin.loop.taskation_mode", None
+            )
+        self.set_payload_value(
+            target,
+            "plugin.loop.agent_structure",
+            normalize_agent_structure_mode(raw_agent_structure),
+        )
+        raw_access_scope = str(
+            self.get_payload_value(target, "plugin.loop.access_scope", "project") or "project"
+        ).strip().lower()
+        if raw_access_scope not in {"project", "workspace"}:
+            raw_access_scope = "project"
+        self.set_payload_value(target, "plugin.loop.access_scope", raw_access_scope)
+        raw_memory_scope = str(
+            self.get_payload_value(target, "plugin.loop.memory_scope", "project") or "project"
+        ).strip().lower()
+        if raw_memory_scope not in {"conversation", "project", "workspace"}:
+            raw_memory_scope = "project"
+        self.set_payload_value(target, "plugin.loop.memory_scope", raw_memory_scope)
+        raw_work_mode = str(
+            self.get_payload_value(target, "plugin.loop.work_mode", "build") or "build"
+        ).strip().lower()
+        if raw_work_mode not in {"build", "plan"}:
+            raw_work_mode = "build"
+        self.set_payload_value(target, "plugin.loop.work_mode", raw_work_mode)
         loop_payload = target.get("plugin", {}).get("loop")
         if isinstance(loop_payload, dict):
             loop_payload.pop("query_mode", None)
             loop_payload.pop("simple_message_mode", None)
             loop_payload.pop("show_irb", None)
             loop_payload.pop("show_response_interaction_bar", None)
+            loop_payload.pop("taskation_mode", None)
+
+        # Dev Ultimate master last so full-power materialization wins over defaults.
+        # Publish/production: force the flag off so UI/API never present Ultimate as active.
+        from system.settings.ultimate_access import (
+            apply_ultimate_access_profile,
+            clamp_ultimate_for_publish,
+        )
+
+        clamp_ultimate_for_publish(target)
+        apply_ultimate_access_profile(target)
 
         routing_headings_payload = self.get_payload_value(
             target,
@@ -628,6 +676,79 @@ class SettingsRegistryTransformMixin:
             target,
             "plugin.loop.routing_headings",
             normalized_routing_headings,
+        )
+
+        # Model availability allowlists + specializations for parent/child nodes.
+        raw_model_availability = self.get_payload_value(
+            target,
+            "plugin.loop.model_availability",
+            {
+                "parent": [],
+                "child": [],
+                "parent_specializations": {},
+                "child_specializations": {},
+            },
+        )
+        if not isinstance(raw_model_availability, dict):
+            raw_model_availability = {}
+        normalized_model_availability: Dict[str, Any] = {
+            "parent": [],
+            "child": [],
+            "parent_specializations": {},
+            "child_specializations": {},
+        }
+        for role_key in ("parent", "child"):
+            role_raw = raw_model_availability.get(role_key)
+            tokens: List[str] = []
+            seen_tokens: set[str] = set()
+            if isinstance(role_raw, list):
+                for item in role_raw:
+                    if isinstance(item, dict):
+                        token = str(
+                            item.get("model_token")
+                            or item.get("model")
+                            or item.get("token")
+                            or ""
+                        ).strip()
+                    else:
+                        token = str(item or "").strip()
+                    if not token or token in seen_tokens:
+                        continue
+                    seen_tokens.add(token)
+                    tokens.append(token)
+            normalized_model_availability[role_key] = tokens
+            specs_key = f"{role_key}_specializations"
+            specs_raw = raw_model_availability.get(specs_key)
+            specs_out: Dict[str, str] = {}
+            if isinstance(specs_raw, dict):
+                for model_token, text in specs_raw.items():
+                    mt = str(model_token or "").strip()
+                    st = str(text or "").strip()
+                    if mt and st:
+                        specs_out[mt] = st
+            if isinstance(role_raw, list):
+                for item in role_raw:
+                    if not isinstance(item, dict):
+                        continue
+                    mt = str(
+                        item.get("model_token")
+                        or item.get("model")
+                        or item.get("token")
+                        or ""
+                    ).strip()
+                    st = str(
+                        item.get("specialization")
+                        or item.get("guidance")
+                        or item.get("heading")
+                        or ""
+                    ).strip()
+                    if mt and st:
+                        specs_out[mt] = st
+            normalized_model_availability[specs_key] = specs_out
+        self.set_payload_value(
+            target,
+            "plugin.loop.model_availability",
+            normalized_model_availability,
         )
 
         # Router defaults

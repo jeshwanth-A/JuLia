@@ -505,79 +505,12 @@ class CapabilityAvailabilityResolver:
         resolution: CapabilityResolution,
         control_policy: str,
     ) -> CapabilityAction:
-        """Found capability → proceed (Forge Chooses) or surface (I Choose)."""
-        if control_policy == "i_choose":
-            # Surface the found tool for user approval.
-            primary_tool_id = resolution.matched_tool_ids[0] if resolution.matched_tool_ids else ""
-            irb_resources = [
-                normalize_forge_irb_resource({
-                    "resource_id": f"tool.{tool_id}",
-                    "kind": "tool",
-                    "label": tool_id,
-                    "status": "available",
-                    "subtitle": (
-                        f"Capability resolved via {resolution.resolution_path}"
-                    ),
-                    "tool": {"tool_name": tool_id},
-                })
-                for tool_id in resolution.matched_tool_ids
-            ]
-            use_action = normalize_forge_irb_action({
-                "action_id": "action.use_capability_tool",
-                "action_type": "use_tool",
-                "label": (
-                    f"Use {primary_tool_id}"
-                    if primary_tool_id
-                    else "Use selected tool"
-                ),
-                "primary": True,
-                "resource_id": f"tool.{primary_tool_id}" if primary_tool_id else None,
-                "state_patch": {},
-                "metadata": {
-                    "capability": resolution.capability_needed,
-                    "source": "capability_resolver",
-                    "tool_id": primary_tool_id,
-                },
-            })
-            irb_block = normalize_forge_irb_block({
-                "block_id": "capability_resolution.found",
-                "block_type": "capability_resolution",
-                "label": "Capability available",
-                "description": (
-                    f"Found tool(s) for '{resolution.capability_needed}': "
-                    f"{', '.join(resolution.matched_tool_ids)}."
-                ),
-                "metadata": {
-                    "status": resolution.status,
-                    "resolution_path": resolution.resolution_path,
-                    "matched_tool_ids": list(resolution.matched_tool_ids),
-                },
-            })
-            next_entry = capability_truth_entry(
-                state="next",
-                capability=resolution.capability_needed,
-                resolution_path=resolution.resolution_path,
-                tool_id=primary_tool_id,
-                detail=(
-                    "Capability is available. I Choose is active, so Forge is "
-                    "waiting for approval before using the tool."
-                ),
-            )
-            return CapabilityAction(
-                proceed=False,
-                halt_reason=(
-                    f"Capability '{resolution.capability_needed}' is available. "
-                    "Choose the tool before Forge continues."
-                ),
-                surface_choices=True,
-                irb_blocks=[irb_block],
-                irb_actions=[use_action],
-                irb_resources=irb_resources,
-                resolution=resolution,
-                truth_entries=[*resolution.truth_entries, next_entry],
-            )
+        """Found capability → always proceed.
 
-        # Forge Chooses: proceed with dispatch
+        I Choose is for human decision forms (create_irb from the top), NOT for
+        "read_file is available, pick it" theater that blocks every turn.
+        """
+        del control_policy  # found tools do not require a choose-the-tool halt
         return CapabilityAction(
             proceed=True,
             resolution=resolution,

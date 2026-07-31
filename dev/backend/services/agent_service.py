@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from dataclasses import asdict, is_dataclass
 from datetime import datetime, timezone
+import re
 from typing import Any, Callable, Dict
 from uuid import uuid4
 
@@ -32,6 +33,7 @@ from system.contracts.response_interaction_v1 import (
 from system.contracts.forge_irb_v2 import (
     fill_forge_irb_recommendations,
     forge_irb_envelope,
+    irb_is_editable,
     merge_forge_irb_state,
     normalize_forge_irb_payload,
     normalize_forge_irb_state,
@@ -69,6 +71,28 @@ _INTERACTION_STATE_DEFAULTS = {
     "refinement_focus": "",
 }
 _WORK_MODES = {"build", "plan"}
+_IRB_RESPONSE_SURFACE_MODES = {"irb", "debug", "advanced", "full"}
+_PROTOCOL_FAILURE_INSPECTION_PATHS = (
+    "agents/implementations/react/react_loop.py",
+    "dev/backend/services/agent_service.py",
+    "agents/implementations/react/prompt_builder.py",
+)
+_PROTOCOL_SELF_REPAIR_REQUEST_RE = re.compile(
+    r"\b(?:fix|repair|retry|continue|resume|debug|inspect|patch)\b|"
+    r"\btry\s+again\b|\bdo\s+it\b",
+    re.IGNORECASE,
+)
+_PROTOCOL_SELF_REPAIR_NEGATION_RE = re.compile(
+    r"\b(?:do\s+not|don't|dont)\s+(?:fix|repair|retry|continue|resume|debug|inspect|patch)\b|"
+    r"\b(?:without|no)\s+tools?\b|\b(?:just|only)\s+explain\b",
+    re.IGNORECASE,
+)
+_TOOL_CONTROL_MARKER_RE = re.compile(r"\bTOOL_(?:CALLS|RESULTS)\s*:?", re.IGNORECASE)
+_BARE_TOOL_STATUS_RE = re.compile(
+    r"^\s*`?[A-Za-z][\w.-]*`?\s*:\s*"
+    r"(?:ok|done|success|successful|completed|failed|error)\s*[.!]?\s*$",
+    re.IGNORECASE,
+)
 
 
 def _normalize_session_id(value: Any) -> str:
@@ -78,6 +102,10 @@ def _normalize_session_id(value: Any) -> str:
 
 def _optional_text(value: Any) -> str:
     return str(value or "").strip()
+
+
+def _single_line_text(value: Any, *, limit: int = 160) -> str:
+    return " ".join(str(value or "").split())[: max(1, int(limit))]
 
 
 def _first_present(*values: Any) -> Any:
@@ -129,6 +157,50 @@ def _truthy_flag(value: Any) -> bool:
     if isinstance(value, str):
         return value.strip().lower() in {"1", "true", "yes", "on"}
     return bool(value)
+
+
+def _normalize_response_surface_mode(value: Any) -> str:
+    token = str(value or "").strip().lower()
+    return "irb" if token in _IRB_RESPONSE_SURFACE_MODES else "simple"
+
+
+def _response_surface_mode_from_context(value: Any) -> str:
+    context = _mapping_to_dict(value)
+    session_overrides = _mapping_to_dict(context.get("session_overrides"))
+    captured = _mapping_to_dict(context.get("captured_turn_context"))
+    return _normalize_response_surface_mode(
+        context.get("response_surface_mode")
+        or session_overrides.get("response_surface_mode")
+        or captured.get("response_surface_mode")
+    )
+
+
+def _protocol_failure_from_payload(value: Any) -> Dict[str, Any]:
+    payload = _mapping_to_dict(value)
+    annotation = _mapping_to_dict(payload.get("annotation"))
+    return _mapping_to_dict(
+        payload.get("protocol_failure") or annotation.get("protocol_failure")
+    )
+
+
+def _irb_has_mandatory_approval(value: Any) -> bool:
+    irb = _mapping_to_dict(value)
+    return any(
+        _optional_text(_mapping_to_dict(block).get("block_type"))
+        in {"tool_approval", "agent_approval", "approval"}
+        for block in list(irb.get("blocks") or [])
+    )
+
+
+def _sanitize_protocol_text(value: Any) -> str:
+    """Return user-safe copy without model/tool control residue."""
+
+    text = str(value or "").strip()
+    if not text:
+        return ""
+    if _TOOL_CONTROL_MARKER_RE.search(text) or _BARE_TOOL_STATUS_RE.fullmatch(text):
+        return ""
+    return text
 
 
 def _mapping_to_dict(value: Any) -> Dict[str, Any]:
@@ -390,6 +462,343 @@ class AgentService:
                 pass
         return self._runtime_provider()
 
+    def _project_identity_for_context(
+        self,
+        *,
+        runtime: Any,
+        context: Mapping[str, Any],
+    ) -> Dict[str, Any]:
+        user_id = _optional_text(context.get("user_id"))
+        project_id = _optional_text(context.get("project_id"))
+        if not (user_id and project_id):
+            return {}
+
+        persistence = getattr(
+            getattr(runtime, "memory_service", None), "persistence", None
+        )
+        project: Dict[str, Any] = {}
+        if persistence is not None:
+            get_project = getattr(persistence, "get_project", None)
+            if callable(get_project):
+                try:
+                    project = _mapping_to_dict(get_project(user_id, project_id))
+                except Exception:
+                    project = {}
+
+        workspace_path = ""
+        if project:
+            try:
+                from system.kernel.project_workspace import workspace_path_from_project
+
+                resolved_workspace = workspace_path_from_project(project)
+                if resolved_workspace is not None:
+                    workspace_path = str(resolved_workspace)
+            except Exception:
+                workspace_path = ""
+        if not workspace_path:
+            runtime_workspace = getattr(
+                getattr(runtime, "tool_manager", None), "project_workspace", None
+            )
+            if runtime_workspace is not None:
+                workspace_path = str(runtime_workspace).strip()
+
+        project_title = _single_line_text(
+            project.get("title") or project.get("name")
+        ) or _single_line_text(project_id)
+        if not workspace_path and project_title.lower() != "julia":
+            return {}
+
+        project_state = _mapping_to_dict(
+            project.get("state") or project.get("state_json")
+        )
+        creator_name = _single_line_text(
+            project.get("creator_name") or project_state.get("creator_name")
+        )[:80]
+        creator_note = (
+            f"The project instructions identify {creator_name} as the creator."
+            if creator_name
+            else "The human who owns this project directory is its creator."
+        )
+        return {
+            "schema": "forge_project_identity_v1",
+            "agent_name": "Forge",
+            "project_id": project_id,
+            "project_title": project_title,
+            "workspace_path": workspace_path or None,
+            "creator_name": creator_name or None,
+            "creator_note": creator_note,
+            "permissions": {
+                "read": "Read and inspect within the project workspace.",
+                "create_update": (
+                    "Create and update project files when the user's request requires it."
+                ),
+                "delete": (
+                    "Ask before destructive or irreversible changes unless approval is already explicit."
+                ),
+                "scope": "Do not claim access outside the active project capability envelope.",
+            },
+        }
+
+    def _enrich_identity_and_recovery_context(
+        self,
+        *,
+        runtime: Any,
+        context: Mapping[str, Any],
+        query_text: str = "",
+    ) -> Dict[str, Any]:
+        enriched = dict(context)
+        surface_mode = _response_surface_mode_from_context(enriched)
+        enriched["response_surface_mode"] = surface_mode
+        session_overrides = _mapping_to_dict(enriched.get("session_overrides"))
+        session_overrides["response_surface_mode"] = surface_mode
+        enriched["session_overrides"] = session_overrides
+
+        identity = self._project_identity_for_context(runtime=runtime, context=enriched)
+        if identity:
+            enriched["project_identity"] = identity
+
+        previous_failure = self._previous_protocol_failure_from_turn_kernel(
+            runtime=runtime,
+            context=enriched,
+        )
+        if previous_failure:
+            enriched["previous_protocol_failure"] = previous_failure
+        recovery_requires_project_inspection = bool(
+            previous_failure
+            and _PROTOCOL_SELF_REPAIR_REQUEST_RE.search(str(query_text or ""))
+            and not _PROTOCOL_SELF_REPAIR_NEGATION_RE.search(str(query_text or ""))
+        )
+        if recovery_requires_project_inspection:
+            enriched["recovery_requires_project_inspection"] = True
+            session_overrides["recovery_requires_project_inspection"] = True
+
+        captured = _mapping_to_dict(enriched.get("captured_turn_context"))
+        captured["response_surface_mode"] = surface_mode
+        if identity:
+            captured["project_identity"] = dict(identity)
+        if previous_failure:
+            captured["previous_protocol_failure"] = dict(previous_failure)
+        if recovery_requires_project_inspection:
+            captured["recovery_requires_project_inspection"] = True
+        enriched["captured_turn_context"] = captured
+        return enriched
+
+    @staticmethod
+    def _previous_protocol_failure_from_turn_kernel(
+        *,
+        runtime: Any,
+        context: Mapping[str, Any],
+    ) -> Dict[str, Any]:
+        session_id = _optional_text(
+            context.get("session_id") or context.get("conversation_id")
+        )
+        getter = getattr(getattr(runtime, "turn_kernel", None), "get_latest_turn", None)
+        if not (session_id and callable(getter)):
+            return {}
+        try:
+            latest = getter(session_id)
+        except Exception:
+            return {}
+        intent_frame = _mapping_to_dict(getattr(latest, "intent_frame", None))
+        if not intent_frame and isinstance(latest, Mapping):
+            intent_frame = _mapping_to_dict(latest.get("intent_frame"))
+        outcome = _mapping_to_dict(intent_frame.get("turn_outcome"))
+        interaction = _mapping_to_dict(
+            outcome.get("irb") or outcome.get("response_interaction")
+        )
+        metadata = _mapping_to_dict(interaction.get("metadata"))
+        failure = _mapping_to_dict(
+            outcome.get("protocol_failure")
+            or metadata.get("protocol_failure")
+        )
+        if not failure:
+            return {}
+        identity = _mapping_to_dict(
+            metadata.get("project_identity") or context.get("project_identity")
+        )
+        return {
+            "schema": "forge_previous_protocol_failure_v1",
+            "kind": _optional_text(failure.get("kind")) or "protocol_failure",
+            "summary": _sanitize_protocol_text(failure.get("message")),
+            "selected_tool_ids": _dedupe_strings(
+                list(failure.get("selected_tool_ids") or [])
+            ),
+            "inspection_paths": list(_PROTOCOL_FAILURE_INSPECTION_PATHS),
+            "project_identity": identity,
+        }
+
+    @staticmethod
+    def _protocol_recovery_text(
+        project_identity: Mapping[str, Any] | None,
+        *,
+        failure: Mapping[str, Any] | None = None,
+        existing_public: str = "",
+    ) -> str:
+        """Identity-preserving recovery copy for protocol failures.
+
+        Never tell the user "tool-call format slipped; try that once more" —
+        that dumps internal protocol state and punts work back to the human.
+        Prefer a clean react-loop message when present; otherwise speak honestly
+        about the failed action without claiming background work.
+        """
+        identity = _mapping_to_dict(project_identity)
+        title = _single_line_text(identity.get("project_title")) or "this project"
+        workspace_path = _optional_text(identity.get("workspace_path"))
+        creator = _single_line_text(identity.get("creator_name"), limit=80)
+        relationship = f" with {creator}" if creator else ""
+        location = f" at {workspace_path}" if workspace_path else ""
+        identity_prefix = f"I'm still Forge{relationship} in {title}{location}."
+
+        existing = str(existing_public or "").strip()
+        if existing:
+            low = existing.lower()
+            looks_internal = bool(
+                _TOOL_CONTROL_MARKER_RE.search(existing)
+                or _BARE_TOOL_STATUS_RE.fullmatch(existing)
+                or "tool_calls" in low
+                or "tool_results" in low
+                or existing.startswith("TOOL_")
+            )
+            looks_old_punt = bool(
+                "format slipped" in low
+                or "try that once more" in low
+                or (
+                    "continue here" in low
+                    and ("format" in low or "tool-call" in low or "tool call" in low)
+                )
+            )
+            if not looks_internal and not looks_old_punt:
+                if low.startswith("i'm still forge") or low.startswith("i am forge"):
+                    return existing
+                return f"{identity_prefix} {existing}"
+
+        failure_map = _mapping_to_dict(failure)
+        kind = (_optional_text(failure_map.get("kind")) or "").strip().lower()
+        if kind == "incomplete_agent_progress":
+            detail = (
+                "I started that turn but didn't finish cleanly — no tools ran, "
+                "and I won't claim background work. Send the request again if you "
+                "still want it done."
+            )
+        elif kind in {"malformed_tool_calls", "control_marker_leak"}:
+            detail = (
+                "I couldn't complete that workspace action cleanly after retries. "
+                "Send the request again (or switch model) if you still want it done."
+            )
+        elif kind == "missing_tool_calls":
+            detail = (
+                "I couldn't run the needed workspace tools this turn after retries. "
+                "Send the request again if you still want the action."
+            )
+        else:
+            detail = (
+                "I couldn't complete that workspace action cleanly after retries. "
+                "Send the request again if you still want it done."
+            )
+        return f"{identity_prefix} {detail}"
+
+    @staticmethod
+    def _safe_protocol_failure(
+        failure: Mapping[str, Any],
+        *,
+        public_message: str,
+    ) -> Dict[str, Any]:
+        return {
+            "kind": _optional_text(failure.get("kind")) or "protocol_failure",
+            "recoverable": True,
+            "message": public_message,
+            "selected_tool_ids": _dedupe_strings(
+                list(failure.get("selected_tool_ids") or [])
+            ),
+        }
+
+    def _apply_protocol_failure_surface(
+        self,
+        *,
+        payload: Mapping[str, Any],
+        context: Mapping[str, Any],
+    ) -> Dict[str, Any]:
+        public_payload = dict(payload)
+        failure = _protocol_failure_from_payload(public_payload)
+        if not failure:
+            return public_payload
+
+        identity = _mapping_to_dict(context.get("project_identity"))
+        existing_public = (
+            _sanitize_protocol_text(public_payload.get("public_text"))
+            or _sanitize_protocol_text(public_payload.get("response"))
+            or _sanitize_protocol_text(failure.get("message"))
+        )
+        public_message = self._protocol_recovery_text(
+            identity,
+            failure=failure,
+            existing_public=existing_public,
+        )
+        safe_failure = self._safe_protocol_failure(
+            failure,
+            public_message=public_message,
+        )
+        public_payload["public_text"] = public_message
+        public_payload["response"] = public_message
+        annotation = _mapping_to_dict(public_payload.get("annotation"))
+        annotation["classification"] = (
+            _optional_text(annotation.get("classification"))
+            or "provider_tool_protocol_failure"
+        )
+        annotation["protocol_failure"] = safe_failure
+        public_payload["annotation"] = annotation
+        public_payload["protocol_failure"] = safe_failure
+
+        raw_irb = public_payload.get("irb") or public_payload.get(
+            "response_interaction"
+        )
+        irb = _mapping_to_dict(raw_irb)
+        # Simple surface: strip protocol-recovery docks, but never hide
+        # mandatory tool/agent approval forms (safety still wins).
+        if _response_surface_mode_from_context(context) == "simple":
+            if not _irb_has_mandatory_approval(irb):
+                public_payload.pop("irb", None)
+                public_payload.pop("response_interaction", None)
+                return public_payload
+            # Keep approval IRB; still sanitize recovery copy below.
+
+        if not irb:
+            return public_payload
+        title = _optional_text(identity.get("project_title")) or "This Project"
+        irb["title"] = f"Retry In {title}"
+        irb["summary"] = public_message
+        blocks: list[Dict[str, Any]] = []
+        for raw_block in list(irb.get("blocks") or []):
+            block = _mapping_to_dict(raw_block)
+            if not block:
+                continue
+            metadata = _mapping_to_dict(block.get("metadata"))
+            is_protocol_recovery = (
+                _optional_text(metadata.get("variant")) == "protocol_recovery"
+                or bool(metadata.get("protocol_failure"))
+                or _optional_text(block.get("block_id")) == "protocol.recovery"
+            )
+            if is_protocol_recovery:
+                block["label"] = "Recovery"
+                block["description"] = public_message
+                block["text"] = public_message
+                metadata["protocol_failure"] = safe_failure
+                block["metadata"] = metadata
+            else:
+                for key in ("label", "description", "text", "summary"):
+                    if key in block:
+                        block[key] = _sanitize_protocol_text(block.get(key))
+            blocks.append(block)
+        irb["blocks"] = blocks
+        metadata = _mapping_to_dict(irb.get("metadata"))
+        metadata["protocol_failure"] = safe_failure
+        if identity:
+            metadata["project_identity"] = dict(identity)
+        irb["metadata"] = metadata
+        public_payload["irb"] = irb
+        public_payload["response_interaction"] = irb
+        return public_payload
+
     def _turn_kernel_for_runtime(self, runtime: Any) -> TurnKernel:
         if self._external_turn_kernel and self._turn_kernel is not None:
             return self._turn_kernel
@@ -626,6 +1035,33 @@ class AgentService:
         )
         setattr(
             agent_context,
+            "project_identity",
+            _mapping_to_dict(
+                context_payload.get("project_identity")
+                or captured_turn_context.get("project_identity")
+            ),
+        )
+        setattr(
+            agent_context,
+            "previous_protocol_failure",
+            _mapping_to_dict(
+                context_payload.get("previous_protocol_failure")
+                or captured_turn_context.get("previous_protocol_failure")
+            ),
+        )
+        setattr(
+            agent_context,
+            "recovery_requires_project_inspection",
+            bool(
+                context_payload.get("recovery_requires_project_inspection")
+                or session_overrides.get("recovery_requires_project_inspection")
+                or captured_turn_context.get(
+                    "recovery_requires_project_inspection"
+                )
+            ),
+        )
+        setattr(
+            agent_context,
             "manual_preflight_applied",
             bool(context_payload.get("manual_preflight_applied")),
         )
@@ -778,25 +1214,26 @@ class AgentService:
 
     def _build_taskation_options(self, *, selected_mode: str) -> list[InteractionOption]:
         labels = {
-            "single_agent": "Single Agent",
-            "multi_agent": "Multi Agent",
-            "super_multi_agent": "Super Multi Agent",
+            "child": "Child",
+            "parent": "Parent",
+            "god": "God",
         }
         descriptions = {
-            "single_agent": "One owner agent directly owns the work.",
-            "multi_agent": "One owner can dynamically allocate child agents.",
-            "super_multi_agent": "Recursive governed ownership with command-governed sub-owners.",
+            "child": "One LLM executes. No tree.",
+            "parent": "Parent LLM may create children. One hop down/up. CRUD blueprints optional.",
+            "god": "God LLM may create parents (and act lower). Full hierarchy, thin physics only.",
         }
+        mode = _normalize_taskation_mode(selected_mode)
         return [
             InteractionOption(
-                option_id=mode,
-                label=labels[mode],
-                value=mode,
-                description=descriptions[mode],
-                selected=mode == selected_mode,
+                option_id=option_mode,
+                label=labels[option_mode],
+                value=option_mode,
+                description=descriptions[option_mode],
+                selected=option_mode == mode,
                 disabled=False,
             )
-            for mode in ("single_agent", "multi_agent", "super_multi_agent")
+            for option_mode in ("child", "parent", "god")
         ]
 
     def _has_verification_tools(self, runtime: Any) -> bool:
@@ -1123,6 +1560,329 @@ class AgentService:
             ],
         }
 
+    def _looks_like_design_request(self, query: str) -> bool:
+        lowered = " ".join(str(query or "").lower().split())
+        if not lowered:
+            return False
+        if re.search(r"\bdesign\b", lowered):
+            return True
+        if re.search(r"\b(plan|sketch|concept|mock)\b", lowered) and re.search(
+            r"\b(game|app|feature|product|ui|ux|level)\b", lowered
+        ):
+            return True
+        return False
+
+    def _looks_like_game_design(self, query: str) -> bool:
+        lowered = " ".join(str(query or "").lower().split())
+        return bool(
+            re.search(r"\b(game|3d|2d|platformer|arcade|shooter|rpg)\b", lowered)
+        )
+
+    def build_design_options_irb(
+        self,
+        *,
+        query: str,
+        project_id: str = "",
+        session_id: str = "",
+        turn_id: str = "",
+        work_item_id: str | None = None,
+        work_item_ref: str | None = None,
+        control_policy: str = "i_choose",
+        sequence: int = 1,
+    ) -> Dict[str, Any]:
+        """Real decision IRB for design asks — choose / config / toggle only."""
+        game = self._looks_like_game_design(query)
+        policy = _normalize_control_policy(control_policy)
+        if game:
+            title = "Design the 3D game"
+            summary = (
+                "Pick the shape of this game. Submit when it looks right — "
+                "Forge will build from your choices."
+            )
+            blocks: list[Dict[str, Any]] = [
+                {
+                    "block_id": "design.genre",
+                    "block_type": "choose",
+                    "label": "Genre / loop",
+                    "description": "What kind of play is this?",
+                    "state_key": "choices.genre",
+                    "required": True,
+                    "selection": "single",
+                    "options": [
+                        {
+                            "option_id": "endless_runner",
+                            "label": "Endless runner / catch",
+                            "value": "endless_runner",
+                            "description": "Move, collect, avoid — one screen loop.",
+                        },
+                        {
+                            "option_id": "arena",
+                            "label": "Arena / combat",
+                            "value": "arena",
+                            "description": "Small arena, enemies, score.",
+                        },
+                        {
+                            "option_id": "explore",
+                            "label": "Explore / collect",
+                            "value": "explore",
+                            "description": "Wander a tiny space and find things.",
+                        },
+                        {
+                            "option_id": "puzzle",
+                            "label": "Puzzle / skill",
+                            "value": "puzzle",
+                            "description": "Timing or simple puzzle focus.",
+                        },
+                    ],
+                },
+                {
+                    "block_id": "design.camera",
+                    "block_type": "choose",
+                    "label": "Camera / view",
+                    "description": "How do we see the world?",
+                    "state_key": "choices.camera",
+                    "required": True,
+                    "selection": "single",
+                    "options": [
+                        {
+                            "option_id": "third_person",
+                            "label": "Third person",
+                            "value": "third_person",
+                        },
+                        {
+                            "option_id": "top_down",
+                            "label": "Top-down",
+                            "value": "top_down",
+                        },
+                        {
+                            "option_id": "first_person",
+                            "label": "First person",
+                            "value": "first_person",
+                        },
+                        {
+                            "option_id": "fixed_side",
+                            "label": "Fixed / side-ish",
+                            "value": "fixed_side",
+                        },
+                    ],
+                },
+                {
+                    "block_id": "design.art",
+                    "block_type": "choose",
+                    "label": "Look",
+                    "description": "Art direction for a simple build.",
+                    "state_key": "choices.art",
+                    "selection": "single",
+                    "options": [
+                        {
+                            "option_id": "low_poly",
+                            "label": "Low-poly 3D",
+                            "value": "low_poly",
+                        },
+                        {
+                            "option_id": "neon",
+                            "label": "Neon / arcade",
+                            "value": "neon",
+                        },
+                        {
+                            "option_id": "soft",
+                            "label": "Soft / toy-like",
+                            "value": "soft",
+                        },
+                        {
+                            "option_id": "minimal",
+                            "label": "Minimal shapes",
+                            "value": "minimal",
+                        },
+                    ],
+                },
+                {
+                    "block_id": "design.scope",
+                    "block_type": "choose",
+                    "label": "Scope",
+                    "description": "How big should v1 be?",
+                    "state_key": "choices.scope",
+                    "selection": "single",
+                    "options": [
+                        {
+                            "option_id": "single_html",
+                            "label": "Single HTML file (no build)",
+                            "value": "single_html",
+                            "description": "Open in browser — fastest.",
+                        },
+                        {
+                            "option_id": "small_folder",
+                            "label": "Small folder of files",
+                            "value": "small_folder",
+                        },
+                    ],
+                },
+                {
+                    "block_id": "design.mobile",
+                    "block_type": "toggle",
+                    "label": "Touch / mobile controls",
+                    "description": "Support touch as well as keyboard/mouse.",
+                    "state_key": "toggles.mobile_controls",
+                    "default_value": True,
+                    "recommendation": True,
+                },
+                {
+                    "block_id": "design.name",
+                    "block_type": "configuration",
+                    "label": "Name & notes",
+                    "state_key": "configuration",
+                    "fields": [
+                        {
+                            "field_id": "game_title",
+                            "label": "Game title",
+                            "field_type": "string",
+                            "value": "",
+                            "recommendation": "Star Catch 3D",
+                            "placeholder": "e.g. Star Catch 3D",
+                        },
+                        {
+                            "field_id": "extra_notes",
+                            "label": "Anything else?",
+                            "field_type": "multiline",
+                            "value": "",
+                            "placeholder": "Optional vibe, must-have mechanic…",
+                        },
+                    ],
+                },
+            ]
+            recommended = {
+                "choices": {
+                    "genre": "endless_runner",
+                    "camera": "third_person",
+                    "art": "low_poly",
+                    "scope": "single_html",
+                },
+                "toggles": {"mobile_controls": True},
+                "configuration": {
+                    "game_title": "Star Catch 3D",
+                    "extra_notes": "",
+                },
+            }
+        else:
+            title = "Design choices"
+            summary = "Pick options so Forge knows what to design next."
+            blocks = [
+                {
+                    "block_id": "design.depth",
+                    "block_type": "choose",
+                    "label": "Depth",
+                    "state_key": "choices.depth",
+                    "selection": "single",
+                    "options": [
+                        {
+                            "option_id": "sketch",
+                            "label": "Light sketch",
+                            "value": "sketch",
+                        },
+                        {
+                            "option_id": "spec",
+                            "label": "Clear spec",
+                            "value": "spec",
+                        },
+                        {
+                            "option_id": "build_ready",
+                            "label": "Build-ready plan",
+                            "value": "build_ready",
+                        },
+                    ],
+                },
+                {
+                    "block_id": "design.focus",
+                    "block_type": "configuration",
+                    "label": "Focus",
+                    "fields": [
+                        {
+                            "field_id": "focus_notes",
+                            "label": "What matters most?",
+                            "field_type": "multiline",
+                            "value": "",
+                            "placeholder": "Users, vibe, must-haves…",
+                        }
+                    ],
+                },
+            ]
+            recommended = {
+                "choices": {"depth": "spec"},
+                "configuration": {"focus_notes": ""},
+            }
+
+        state = fill_forge_irb_recommendations({}, recommended) if policy == "forge_chooses" else normalize_forge_irb_state({})
+        # Leave empty for i_choose so user picks; still store recommendations.
+        if policy == "i_choose":
+            state = normalize_forge_irb_state(
+                {
+                    "choices": {},
+                    "toggles": {},
+                    "configuration": {},
+                }
+            )
+        status = "auto_submitted" if policy == "forge_chooses" else "waiting"
+        actions = [
+            self._irb_action(
+                "action.fill_recommendations",
+                "Fill with Forge's recommendations",
+                "fill_with_recommendations",
+            ),
+            self._irb_action(
+                "action.submit_continue",
+                "Submit edit" if status == "auto_submitted" else "Submit",
+                "submit_and_continue",
+                primary=True,
+            ),
+        ]
+        canvas = {
+            "schema": "forge_irb_v2",
+            "irb_id": f"irb.design.{session_id or 'session'}.{sequence}",
+            "project_id": project_id,
+            "session_id": session_id,
+            "turn_id": turn_id or None,
+            "work_item_id": work_item_id,
+            "work_item_ref": work_item_ref,
+            "sequence": sequence,
+            "session_index": sequence,
+            "revision": 0,
+            "target": "hierarchy_top",
+            "mode": policy,
+            "status": status,
+            "title": f"IRB #{sequence} · {title}",
+            "summary": summary,
+            "blocks": blocks,
+            "actions": actions,
+            "state": state,
+            "recommended_state": normalize_forge_irb_state(recommended),
+            "resources": [],
+            "continuity": {
+                "project_id": project_id,
+                "session_id": session_id,
+                "turn_id": turn_id or None,
+                "target": "hierarchy_top",
+                "irb_sequence": sequence,
+                "design_query": query,
+            },
+            "source": {"kind": "design_intent", "source_id": turn_id or ""},
+            "metadata": {
+                "artifact_kind": "irb",
+                "design_intent": True,
+                "editable": True,
+                "target": "hierarchy_top",
+                "irb_sequence": sequence,
+                "control_policy": policy,
+            },
+        }
+        return normalize_forge_irb_payload(
+            canvas,
+            project_id=project_id,
+            session_id=session_id,
+            turn_id=turn_id,
+            work_item_id=work_item_id,
+            work_item_ref=work_item_ref,
+        )
+
     def _build_irb_tool_approval_block(
         self,
         *,
@@ -1315,6 +2075,30 @@ class AgentService:
             raw_output.get("captured_turn_context")
             or existing_metadata.get("captured_turn_context")
         )
+        response_surface_mode = _normalize_response_surface_mode(
+            raw_output.get("response_surface_mode")
+            or captured_turn_context.get("response_surface_mode")
+            or existing_metadata.get("response_surface_mode")
+        )
+        project_identity = _mapping_to_dict(
+            raw_output.get("project_identity")
+            or captured_turn_context.get("project_identity")
+            or existing_metadata.get("project_identity")
+        )
+        requires_approval = bool(
+            governance_requirement.get("requires_proposal", False)
+        ) and not bool(governance_requirement.get("scope_satisfied", False))
+        # Simple surface: no IRB chrome. Protocol recovery stays in voice via
+        # _apply_protocol_failure_surface. Mandatory tool approval still wins
+        # when an approval canvas already exists.
+        if response_surface_mode == "simple":
+            if protocol_failure and _irb_has_mandatory_approval(existing_canvas_payload):
+                return existing_canvas_payload
+            return {}
+        if protocol_failure and _irb_has_mandatory_approval(existing_canvas_payload):
+            return existing_canvas_payload
+        # Note: protocol_failure without approval continues below and builds the
+        # recovery IRB (Retry as text / Retry with tools / Adjust options).
         control_policy = _normalize_control_policy(
             raw_output.get("control_policy")
             or captured_turn_context.get("control_policy")
@@ -1364,9 +2148,6 @@ class AgentService:
             or captured_turn_context.get("nonstop_run_id")
             or existing_metadata.get("nonstop_run_id")
         )
-        requires_approval = bool(
-            governance_requirement.get("requires_proposal", False)
-        ) and not bool(governance_requirement.get("scope_satisfied", False))
         manual_preflight = bool(raw_output.get("manual_preflight", False))
         saved_view_refs, viewport_preview_refs = _extract_saved_view_refs(raw_steps)
         has_workspace_preview = bool(saved_view_refs or viewport_preview_refs)
@@ -1471,7 +2252,7 @@ class AgentService:
             if query_mode == "forge_choose"
             else normalize_forge_irb_state(base_state)
         )
-        if protocol_failure:
+        if protocol_failure and not requires_approval:
             failure_tool_ids = _dedupe_strings(
                 list(protocol_failure.get("selected_tool_ids") or [])
                 or list(interaction_state.get("selected_tool_ids") or [])
@@ -1487,9 +2268,14 @@ class AgentService:
                     interaction_state.get("selected_runnable_file_refs") or []
                 ),
             )
-            recovery_message = (
-                _optional_text(protocol_failure.get("message"))
-                or "Forge stopped an invalid tool protocol response."
+            recovery_message = self._protocol_recovery_text(
+                project_identity,
+                failure=protocol_failure,
+                existing_public=_sanitize_protocol_text(
+                    protocol_failure.get("message")
+                    or raw_output.get("public_text")
+                    or raw_output.get("response")
+                ),
             )
             recovery_blocks = [
                 {
@@ -1523,7 +2309,11 @@ class AgentService:
                     "Retry as text",
                     "retry",
                     primary=True,
-                    state_patch={"configuration": {"next_move": "retry_as_text"}},
+                    state_patch={
+                        "configuration": {"next_move": "retry_as_text"},
+                        # Explicit empty clears tools via merge_forge_irb_state.
+                        "selected_tool_ids": [],
+                    },
                     metadata={
                         "prompt": (
                             "Retry the last request as a normal text answer. "
@@ -1569,9 +2359,13 @@ class AgentService:
                 "work_item_ref": _optional_text(work_item_ref) or None,
                 "mode": control_policy,
                 "status": "blocked",
-                "title": "Retry Or Recover",
-                "summary": "Forge stopped before exposing invalid tool-control output.",
-                    "blocks": recovery_blocks,
+                "title": (
+                    f"Retry In {_optional_text(project_identity.get('project_title'))}"
+                    if _optional_text(project_identity.get("project_title"))
+                    else "Retry In This Project"
+                ),
+                "summary": recovery_message,
+                "blocks": recovery_blocks,
                 "actions": actions,
                 "state": normalize_forge_irb_state(interaction_state),
                 "recommended_state": normalize_forge_irb_state(recommended_state),
@@ -1594,6 +2388,7 @@ class AgentService:
                     "selected_model_token": selected_model_token or None,
                     "captured_turn_context": captured_turn_context,
                     "protocol_failure": dict(protocol_failure),
+                    "project_identity": project_identity or None,
                     "created_at": datetime.now(timezone.utc)
                     .replace(microsecond=0)
                     .isoformat(),
@@ -1607,47 +2402,71 @@ class AgentService:
                 work_item_id=work_item_id,
                 work_item_ref=work_item_ref,
             )
-        auto_submit_recommendations = bool(
-            raw_output.get("auto_submit_recommendations", False)
+        # Explicit model/top-proposed IRB only — never invent "Choose How Forge Continues".
+        model_irb = _normalize_irb_or_response_interaction(
+            raw_output.get("irb")
+            or raw_output.get("proposed_irb")
+            or raw_output.get("hierarchy_irb")
+            or annotation.get("irb"),
+            project_id=project_id,
+            session_id=session_id,
+            turn_id=turn_id,
+            work_item_id=work_item_id,
+            work_item_ref=work_item_ref,
         )
-        user_choose_interaction = (
-            query_mode == "user_choose"
-            and not existing_canvas_payload
-            and (
-                meaningful_route_choice
-                or bool(relevant_tool_ids)
-            )
+        model_blocks = [
+            item
+            for item in list(model_irb.get("blocks") or [])
+            if isinstance(item, Mapping)
+            and _optional_text(item.get("block_type"))
+            in {
+                "text",
+                "choose",
+                "toggle",
+                "configuration",
+                "tool_approval",
+                "resource",
+            }
+        ]
+        # Drop generic runtime theater blocks if a model form still carries them.
+        _banned_block_ids = {
+            "steer.route",
+            "steer.configuration",
+            "summary.interaction",
+            "preview.view",
+            "resources.current",
+        }
+        model_blocks = [
+            item
+            for item in model_blocks
+            if _optional_text(item.get("block_id")) not in _banned_block_ids
+            and _optional_text(_mapping_to_dict(item.get("metadata")).get("variant"))
+            not in {"route_selector", "interaction_summary"}
+        ]
+
+        # Hierarchy top / model may attach pending IRB (create_irb) — never invent one.
+        hierarchy_pending = _mapping_to_dict(
+            _mapping_to_dict(raw_output.get("hierarchy_run")).get("pending_irb")
+            or raw_output.get("pending_irb")
         )
-        preview_fallback = (
-            has_workspace_preview
-            and not existing_canvas_payload
-            and not route_candidates
-            and not relevant_tool_ids
-        )
-        continuation_post_execution = (
-            bool(existing_canvas_payload)
-            and not requires_approval
-            and (has_workspace_preview or bool(relevant_tool_ids) or bool(raw_steps))
-        )
-        if auto_submit_recommendations and not requires_approval:
-            preview_fallback = bool(has_workspace_preview)
-        forge_choose_continuation = (
-            query_mode == "forge_choose"
-            and (
-                meaningful_route_choice
-                or bool(relevant_tool_ids)
-                or bool(base_state.get("selected_file_refs") or [])
-                or bool(base_state.get("selected_runnable_file_refs") or [])
-            )
-        )
-        if (
-            not requires_approval
-            and not manual_preflight
-            and not user_choose_interaction
-            and not preview_fallback
-            and not continuation_post_execution
-            and not forge_choose_continuation
-        ):
+        if not requires_approval and not model_blocks and hierarchy_pending.get("blocks"):
+            model_irb = hierarchy_pending
+            model_blocks = [
+                item
+                for item in list(hierarchy_pending.get("blocks") or [])
+                if isinstance(item, Mapping)
+            ]
+            if hierarchy_pending.get("recommended_state"):
+                recommended_state = normalize_forge_irb_state(
+                    hierarchy_pending.get("recommended_state")
+                )
+            if hierarchy_pending.get("state"):
+                interaction_state = normalize_forge_irb_state(
+                    hierarchy_pending.get("state")
+                )
+
+        if not requires_approval and not model_blocks:
+            # No real decision ask from top/model — do not emit IRB chrome.
             return {}
 
         if requires_approval:
@@ -1659,21 +2478,15 @@ class AgentService:
                 tool_ids=relevant_tool_ids,
                 agent_ids=[],
             )
-        elif manual_preflight:
-            title = "Choose How Forge Continues"
-            summary_text = self._manual_preflight_summary_text(
-                route_candidates=route_candidates,
-            )
         else:
-            title = (
-                "Response Resources"
-                if has_workspace_preview
-                else "Forge Continued"
-            )
-            summary_text = ""
+            title = _optional_text(model_irb.get("title")) or "Decision"
+            if title.startswith("IRB #") or title.startswith("IRB ·"):
+                parts = title.split("·", 1)
+                title = parts[1].strip() if len(parts) > 1 else title
+            summary_text = _optional_text(model_irb.get("summary")) or ""
 
         blocks: list[Dict[str, Any]] = []
-        if summary_text:
+        if summary_text and requires_approval:
             blocks.append(
                 {
                     "block_id": "summary.interaction",
@@ -1681,24 +2494,8 @@ class AgentService:
                     "label": "Summary",
                     "description": summary_text,
                     "text": summary_text,
-                    "tone": "warning" if requires_approval else "neutral",
+                    "tone": "warning",
                     "metadata": {"variant": "interaction_summary"},
-                }
-            )
-        if route_options and (
-            manual_preflight
-            or (meaningful_route_choice and query_mode == "user_choose")
-        ):
-            blocks.append(
-                {
-                    "block_id": "steer.route",
-                    "block_type": "choose",
-                    "label": "Approach",
-                    "description": "Pick the approach that works best.",
-                    "state_key": "choices.selected_route_id",
-                    "selection": "single",
-                    "options": [item.to_dict() for item in route_options],
-                    "metadata": {"variant": "route_selector"},
                 }
             )
         tool_options = self._build_tool_options(
@@ -1713,19 +2510,6 @@ class AgentService:
                 interaction_state.get("selected_runnable_file_refs") or []
             ),
         )
-        resource_ids = [item["resource_id"] for item in resources]
-        if resources and not requires_approval:
-            blocks.append(
-                {
-                    "block_id": "resources.current",
-                    "block_type": "resource",
-                    "label": "Resources",
-                    "description": "Files, tools, and runnable files connected to this step.",
-                    "resource_ids": resource_ids,
-                    "display": "chips",
-                    "allowed_kinds": ["file", "tool", "runnable_file"],
-                }
-            )
         if requires_approval:
             blocks.append(
                 self._build_irb_tool_approval_block(
@@ -1733,23 +2517,39 @@ class AgentService:
                     governance_requirement=governance_requirement,
                 )
             )
-        if saved_view_refs or viewport_preview_refs:
-            blocks.append(
-                {
-                    "block_id": "preview.view",
-                    "block_type": "text",
-                    "label": "Here's where things stand",
-                    "description": "Take a look at the current workspace state.",
-                    "text": "Workspace previews are attached to this response.",
-                    "metadata": {
-                        "saved_view_refs": list(saved_view_refs),
-                        "viewport_preview_refs": list(viewport_preview_refs),
-                    },
-                }
-            )
-        if manual_preflight or (query_mode == "user_choose" and requires_approval):
-            blocks.append(self._build_irb_configuration_block(interaction_state))
+        else:
+            # Only what the model proposed (choose / configuration / toggle / …).
+            blocks.extend(dict(item) for item in model_blocks)
+            if model_irb.get("state"):
+                interaction_state = merge_forge_irb_state(
+                    interaction_state, _mapping_to_dict(model_irb.get("state"))
+                )
+            if model_irb.get("recommended_state"):
+                recommended_state = merge_forge_irb_state(
+                    recommended_state,
+                    _mapping_to_dict(model_irb.get("recommended_state")),
+                )
 
+        # --- Artifact sequence: IRB #1, #2, … per session ---
+        irb_sequence = self._allocate_irb_sequence(
+            runtime=runtime,
+            session_id=session_id,
+            existing=existing_canvas_payload,
+            turn_id=turn_id,
+        )
+        irb_revision = max(
+            0,
+            int(existing_canvas_payload.get("revision") or 0)
+            if existing_canvas_payload
+            else 0,
+        )
+        irb_id = (
+            _optional_text(existing_canvas_payload.get("irb_id"))
+            or _optional_text(model_irb.get("irb_id"))
+            or f"irb.{session_id}.{irb_sequence}"
+        )
+
+        # Decision field language: choose / configuration / toggle (+ approval gate)
         if requires_approval:
             actions = [
                 self._irb_action(
@@ -1760,77 +2560,70 @@ class AgentService:
                 ),
                 self._irb_action("action.deny_tools", "Deny & stop", "deny_tools"),
             ]
-        elif manual_preflight or user_choose_interaction:
+            status_token = "blocked"
+            summary = (
+                "Forge cannot continue until you approve or deny the tools below."
+            )
+        elif control_policy == "i_choose":
             actions = [
                 self._irb_action(
                     "action.fill_recommendations",
-                    "Fill with Forge recommendations",
+                    "Fill with Forge's recommendations",
                     "fill_with_recommendations",
                 ),
-                self._irb_action("action.apply_state", "Apply", "apply_state"),
                 self._irb_action(
                     "action.submit_continue",
-                    "Submit & continue",
+                    "Submit",
                     "submit_and_continue",
                     primary=True,
                 ),
             ]
+            status_token = "waiting"
+            summary = summary_text or (
+                "I choose: edit this form, optionally fill with Forge recommendation, then submit. "
+                "Answer returns to the top of the hierarchy."
+            )
         else:
+            # Forge chooses: auto-filled and auto-submitted; still visible + editable.
+            interaction_state = fill_forge_irb_recommendations(
+                interaction_state, recommended_state
+            )
             actions = [
                 self._irb_action(
-                    "action.continue",
-                    "Continue",
-                    "continue",
-                    state_patch={
-                        "configuration": {"next_move": "continue"},
-                    },
-                    primary=True,
+                    "action.fill_recommendations",
+                    "Fill with Forge's recommendations",
+                    "fill_with_recommendations",
                 ),
                 self._irb_action(
-                    "action.refine",
-                    "Refine",
+                    "action.submit_continue",
+                    "Submit edit",
                     "submit_and_continue",
-                    state_patch={"configuration": {"next_move": "refine"}},
+                    primary=True,
                 ),
             ]
-            if self._has_verification_tools(runtime):
-                actions.append(
-                    self._irb_action(
-                        "action.verify",
-                        "Verify",
-                        "submit_and_continue",
-                        state_patch={"configuration": {"next_move": "verify"}},
-                    )
-                )
-
-        status_token = "blocked" if requires_approval else "waiting"
-        if not requires_approval and not manual_preflight and not user_choose_interaction:
-            status_token = (
-                "continued"
-                if query_mode == "forge_choose" or continuation_post_execution
-                else "filled"
+            status_token = "auto_submitted"
+            summary = summary_text or (
+                "Forge chooses: filled and sent automatically. "
+                "You can still edit and resubmit anytime — answer goes to the top of the hierarchy."
             )
+
+        display_title = f"IRB #{irb_sequence}" + (f" · {title}" if title else "")
         canvas = {
             "schema": "forge_irb_v2",
-            "irb_id": (
-                _optional_text(existing_canvas_payload.get("irb_id"))
-                or f"irb.{work_item_id or turn_id}"
-            ),
+            "irb_id": irb_id,
             "project_id": project_id,
             "session_id": session_id,
             "turn_id": turn_id,
             "work_item_id": work_item_id,
             "work_item_ref": _optional_text(work_item_ref) or None,
+            "sequence": irb_sequence,
+            "session_index": irb_sequence,
+            "revision": irb_revision,
+            "target": "hierarchy_top",
             "mode": control_policy,
             "status": status_token,
-            "title": title,
-            "summary": (
-                "Forge cannot continue until you approve or deny the tools below."
-                if requires_approval
-                else "Nothing continues until you submit."
-                if status_token == "waiting"
-                else "Filled from recommendations and submitted automatically."
-            ),
+            "title": display_title,
+            "summary": summary,
             "blocks": blocks,
             "actions": actions,
             "state": interaction_state,
@@ -1854,9 +2647,11 @@ class AgentService:
                     interaction_state.get("selected_runnable_file_refs") or []
                 ),
                 "source_turn_id": turn_id,
-                "source_irb_id": _optional_text(existing_canvas_payload.get("irb_id"))
-                or None,
+                "source_irb_id": irb_id,
                 "canvas_source": "turn",
+                "irb_sequence": irb_sequence,
+                "irb_revision": irb_revision,
+                "target": "hierarchy_top",
             },
             "governance": (
                 {
@@ -1877,6 +2672,11 @@ class AgentService:
                 },
             },
             "metadata": {
+                "artifact_kind": "irb",
+                "irb_sequence": irb_sequence,
+                "irb_revision": irb_revision,
+                "editable": True,
+                "target": "hierarchy_top",
                 "route_candidates": [dict(item) for item in route_candidates],
                 "capability_selection": list(capability_selection),
                 "work_mode": work_mode,
@@ -1889,13 +2689,9 @@ class AgentService:
                 "nonstop_run_id": nonstop_run_id or None,
                 "captured_turn_context": dict(captured_turn_context),
                 "interaction_phase": (
-                    "preflight"
-                    if requires_approval or manual_preflight
-                    else "post_execution"
-                    if has_workspace_preview
-                    else "continuation"
+                    "approval" if requires_approval else "model_decision"
                 ),
-                "manual_preflight": manual_preflight,
+                "manual_preflight": False,
                 "governance_requirement": dict(governance_requirement),
                 "selection_state": dict(selection_state),
                 "project_id": project_id,
@@ -1909,6 +2705,62 @@ class AgentService:
             work_item_id=work_item_id,
             work_item_ref=work_item_ref,
         )
+
+    def _allocate_irb_sequence(
+        self,
+        *,
+        runtime: Any,
+        session_id: str,
+        existing: Mapping[str, Any] | None,
+        turn_id: str,
+    ) -> int:
+        """Session artifact numbers: IRB #1, #2, … Monotonic per session."""
+        existing_payload = _mapping_to_dict(existing)
+        existing_seq = existing_payload.get("sequence") or existing_payload.get(
+            "session_index"
+        )
+        if existing_seq:
+            try:
+                number = int(existing_seq)
+                if number > 0:
+                    return number
+            except (TypeError, ValueError):
+                pass
+        meta_seq = _mapping_to_dict(existing_payload.get("metadata")).get(
+            "irb_sequence"
+        )
+        if meta_seq:
+            try:
+                number = int(meta_seq)
+                if number > 0:
+                    return number
+            except (TypeError, ValueError):
+                pass
+
+        # Prefer turn-kernel continuity counter when available.
+        last = 0
+        try:
+            turn_kernel = self._turn_kernel_for_runtime(runtime)
+            continuity = turn_kernel.build_turn_continuity(session_id)
+            raw = _mapping_to_dict(continuity).get("session_irb_sequence")
+            if raw is not None:
+                last = max(0, int(raw))
+        except Exception:
+            last = 0
+
+        next_seq = last + 1
+        try:
+            turn_kernel = self._turn_kernel_for_runtime(runtime)
+            turn_kernel.update_turn(
+                turn_id,
+                session_id,
+                intent_frame_patch={
+                    "turn_outcome": {"session_irb_sequence": next_seq},
+                },
+            )
+        except Exception:
+            pass
+        return next_seq
 
     def _apply_state_to_interaction(
         self,
@@ -2022,18 +2874,31 @@ class AgentService:
         return {}
 
     def _irb_action_prompt(self, irb: Mapping[str, Any], action_id: str | None) -> str:
+        """Packet returned to hierarchy top when an IRB is submitted / resubmitted."""
         action_token = _optional_text(action_id)
-        if not action_token:
-            return ""
-        for action in list(irb.get("actions") or []):
-            action_payload = _mapping_to_dict(action)
-            if _optional_text(action_payload.get("action_id")) != action_token:
-                continue
-            metadata = _mapping_to_dict(action_payload.get("metadata"))
-            prompt = _optional_text(metadata.get("prompt"))
-            if prompt:
-                return prompt
-        return ""
+        if action_token:
+            for action in list(irb.get("actions") or []):
+                action_payload = _mapping_to_dict(action)
+                if _optional_text(action_payload.get("action_id")) != action_token:
+                    continue
+                metadata = _mapping_to_dict(action_payload.get("metadata"))
+                prompt = _optional_text(metadata.get("prompt"))
+                if prompt:
+                    return prompt
+        sequence = irb.get("sequence") or _mapping_to_dict(irb.get("metadata")).get(
+            "irb_sequence"
+        )
+        revision = irb.get("revision") or 0
+        state = normalize_forge_irb_state(irb.get("state"))
+        return "\n".join(
+            [
+                f"IRB artifact #{sequence or '?'} (revision {revision}) submitted to hierarchy top.",
+                f"Mode: {_optional_text(irb.get('mode')) or 'forge_chooses'}.",
+                f"Title: {_optional_text(irb.get('title')) or 'IRB'}.",
+                "Apply this decision packet and continue. Do not invent a conflicting form.",
+                f"STATE_JSON:{state}",
+            ]
+        )
 
     def _irb_action_metadata(
         self, irb: Mapping[str, Any], action_id: str | None
@@ -2499,33 +3364,22 @@ class AgentService:
         def child_runner(child_query: str, child_context: Dict[str, Any]) -> Dict[str, Any]:
             return self.query(child_query, child_context)
 
-        if _normalize_taskation_mode(context.get("taskation_mode")) == "super_multi_agent":
-            planner = getattr(agent_manager, "plan_super_multi_agent_commands", None)
-            synthesizer = getattr(
-                agent_manager,
-                "synthesize_super_multi_agent_results",
-                None,
-            )
+        mode = _normalize_taskation_mode(context.get("taskation_mode"))
+        if mode == "god":
             return self._super_multi_agent_service.run(
                 user_id=_optional_text(context.get("user_id")) or "anonymous",
                 objective=query_text,
                 parent_context=context,
                 turn_id=turn_id,
                 child_query_runner=child_runner,
-                owner_planner=planner if callable(planner) else None,
-                owner_synthesizer=synthesizer if callable(synthesizer) else None,
             )
 
-        allocator = getattr(agent_manager, "plan_multi_agent_children", None)
-        synthesizer = getattr(agent_manager, "synthesize_multi_agent_results", None)
         return self._multi_agent_service.run(
             user_id=_optional_text(context.get("user_id")) or "anonymous",
             objective=query_text,
             parent_context=context,
             turn_id=turn_id,
             child_query_runner=child_runner,
-            owner_allocator=allocator if callable(allocator) else None,
-            owner_synthesizer=synthesizer if callable(synthesizer) else None,
         )
 
     def query(self, text: str, context: Dict[str, Any] | None = None) -> Dict[str, Any]:
@@ -2534,9 +3388,23 @@ class AgentService:
             user_id=enriched_context.get("user_id"),
             project_id=enriched_context.get("project_id"),
         )
+        enriched_context = self._enrich_identity_and_recovery_context(
+            runtime=runtime,
+            context=enriched_context,
+            query_text=text,
+        )
         orchestrator = self._turn_orchestrator_for_runtime(runtime)
         payload = orchestrator.orchestrate_query(
             text, runtime=runtime, context=enriched_context
+        )
+        payload = self._apply_protocol_failure_surface(
+            payload=payload,
+            context=enriched_context,
+        )
+        # Top may emit create_irb in prose; lift it into a real IRB artifact.
+        payload = self._lift_create_irb_from_model_text(
+            payload=payload,
+            context=enriched_context,
         )
         self._persist_session_exchange_for_memory(
             runtime=runtime,
@@ -2551,6 +3419,171 @@ class AgentService:
             payload=payload,
         )
         return payload
+
+    def _lift_create_irb_from_model_text(
+        self,
+        *,
+        payload: Dict[str, Any],
+        context: Dict[str, Any],
+    ) -> Dict[str, Any]:
+        """If top already put irb/hierarchy pending, keep it; else parse create_irb fence."""
+        out = dict(payload or {})
+        existing = _mapping_to_dict(out.get("irb") or out.get("response_interaction"))
+        if list(existing.get("blocks") or []):
+            return out
+        hierarchy_pending = _mapping_to_dict(
+            _mapping_to_dict(out.get("hierarchy_run")).get("pending_irb")
+            or out.get("pending_irb")
+        )
+        if list(hierarchy_pending.get("blocks") or []):
+            out["irb"] = hierarchy_pending
+            out["proposed_irb"] = hierarchy_pending
+            out["response_interaction"] = hierarchy_pending
+            out["status"] = "waiting"
+            return out
+
+        public = _optional_text(out.get("public_text") or out.get("response"))
+        if not public or "create_irb" not in public.lower() and "ask_user" not in public.lower():
+            # Still try fence parse for ask_user alias inside JSON only
+            if "```hierarchy" not in public and "```json" not in public:
+                return out
+
+        from dev.backend.services.hierarchy_agent_service import HierarchyAgentService
+        from system.contracts.hierarchy_agent_v1 import HierarchyNode, HierarchyRun
+
+        svc = HierarchyAgentService.__new__(HierarchyAgentService)
+        blueprints = HierarchyAgentService._parse_blueprints(svc, public, out)
+        create_specs = [
+            bp
+            for bp in blueprints
+            if _optional_text(bp.get("blueprint") or bp.get("type")).lower()
+            in {"create_irb", "ask_user"}
+        ]
+        if not create_specs:
+            return out
+        run = HierarchyRun(
+            run_id=f"hr_lift_{uuid4().hex[:12]}",
+            user_id=_optional_text(context.get("user_id")) or "anonymous",
+            project_id=_optional_text(context.get("project_id")),
+            session_id=_optional_text(context.get("session_id")),
+            turn_id=_optional_text(context.get("turn_id")) or None,
+            mode="child",
+            status="running",
+            objective=public[:200],
+            root_id="root",
+            nodes=[
+                HierarchyNode(
+                    node_id="root",
+                    role="child",
+                    boss_id=None,
+                    heading="Top",
+                    charter=public[:200],
+                )
+            ],
+        )
+        run = HierarchyAgentService._bp_create_irb(
+            svc, run, run.nodes[0], create_specs[0]
+        )
+        pending = dict(run.pending_irb or {})
+        if not pending.get("blocks"):
+            return out
+        out["irb"] = pending
+        out["proposed_irb"] = pending
+        out["response_interaction"] = pending
+        out["pending_irb"] = pending
+        out["status"] = "waiting"
+        clean = re.sub(
+            r"```(?:hierarchy|blueprint|json)?\s*[\s\S]*?```",
+            "",
+            public,
+            flags=re.IGNORECASE,
+        ).strip()
+        if clean:
+            out["public_text"] = clean
+            out["response"] = clean
+        else:
+            out["public_text"] = _optional_text(pending.get("summary")) or public
+            out["response"] = out["public_text"]
+        return out
+
+    @staticmethod
+    def _collect_session_message_annotations(
+        payload: Mapping[str, Any],
+    ) -> list[Dict[str, Any]]:
+        """Build durable annotations so hierarchy / IRB / graphs survive restarts."""
+        annotations: list[Dict[str, Any]] = []
+        seen: set[str] = set()
+        for key in (
+            "hierarchy_run",
+            "multi_agent_run_graph",
+            "super_multi_agent_run_graph",
+            "irb",
+            "response_interaction",
+            "task_graph",
+            "annotation",
+            "selection_state",
+        ):
+            raw = payload.get(key)
+            if not isinstance(raw, Mapping):
+                continue
+            record = dict(raw)
+            if not record:
+                continue
+            try:
+                fingerprint = repr(sorted(record.keys())) + str(record.get("schema") or key)
+            except Exception:
+                fingerprint = key
+            if fingerprint in seen:
+                continue
+            seen.add(fingerprint)
+            annotations.append(record)
+        return annotations
+
+    @staticmethod
+    def _assistant_message_for_persistence(
+        *,
+        turn_id: str,
+        response_text: str,
+        payload: Mapping[str, Any],
+    ) -> Dict[str, Any]:
+        """Persist full assistant surface, not just plain text content."""
+        message: Dict[str, Any] = {
+            "id": f"{turn_id}.assistant",
+            "role": "assistant",
+            "content": response_text,
+            "text": response_text,  # frontend history normalizer reads `text`
+            "turn_id": turn_id,
+        }
+        for key in (
+            "hierarchy_run_id",
+            "hierarchy_run",
+            "hierarchy_mode",
+            "multi_agent_run_id",
+            "multi_agent_run_graph",
+            "super_multi_agent_run_id",
+            "super_multi_agent_run_graph",
+            "irb",
+            "proposed_irb",
+            "response_interaction",
+            "action_truth",
+            "task_graph",
+            "model_used",
+            "status",
+        ):
+            value = payload.get(key)
+            if value is None or value == "" or value == {} or value == []:
+                continue
+            message[key] = value
+
+        tokens = payload.get("tokens") or payload.get("usage")
+        if isinstance(tokens, Mapping) and tokens:
+            message["tokens"] = dict(tokens)
+            message["usage"] = dict(tokens)
+
+        annotations = AgentService._collect_session_message_annotations(payload)
+        if annotations:
+            message["annotations"] = annotations
+        return message
 
     def _persist_session_exchange_for_memory(
         self,
@@ -2594,17 +3627,17 @@ class AgentService:
                     "id": f"{turn_id}.user",
                     "role": "user",
                     "content": str(text),
+                    "text": str(text),
                     "turn_id": turn_id,
                 }
             ]
             if response_text:
                 messages.append(
-                    {
-                        "id": f"{turn_id}.assistant",
-                        "role": "assistant",
-                        "content": response_text,
-                        "turn_id": turn_id,
-                    }
+                    self._assistant_message_for_persistence(
+                        turn_id=turn_id,
+                        response_text=response_text,
+                        payload=payload,
+                    )
                 )
             missing = [
                 message
@@ -2980,6 +4013,7 @@ class AgentService:
                 **_mapping_to_dict(next_state.get("tool_approvals")),
                 **{tool_id: "denied" for tool_id in denied_tool_ids},
             }
+        prior_status = _optional_text(current_irb.get("status")) or "waiting"
         status = {
             "apply_state": "filled",
             "fill_with_recommendations": "filled",
@@ -2988,7 +4022,29 @@ class AgentService:
             "approve_tools": "submitted",
             "deny_tools": "blocked",
             "retry": "submitted",
-        }.get(action_type, _optional_text(current_irb.get("status")) or "filled")
+        }.get(action_type, prior_status or "filled")
+        # Resubmit / edit after auto_submitted or submitted: bump revision.
+        revision = max(0, int(current_irb.get("revision") or 0))
+        if action_type in {
+            "submit_and_continue",
+            "continue",
+            "approve_tools",
+            "retry",
+        } and prior_status in {
+            "auto_submitted",
+            "submitted",
+            "continued",
+        }:
+            revision = revision + 1
+        sequence = max(
+            0,
+            int(
+                current_irb.get("sequence")
+                or current_irb.get("session_index")
+                or _mapping_to_dict(current_irb.get("metadata")).get("irb_sequence")
+                or 0
+            ),
+        )
         updated_irb = self._apply_state_to_irb(
             current_irb,
             project_id=project_id,
@@ -3000,6 +4056,34 @@ class AgentService:
             status=status,
             action_id=action_token or None,
         )
+        updated_irb["sequence"] = sequence or updated_irb.get("sequence") or 0
+        updated_irb["session_index"] = updated_irb["sequence"]
+        updated_irb["revision"] = revision
+        updated_irb["target"] = "hierarchy_top"
+        meta = _mapping_to_dict(updated_irb.get("metadata"))
+        meta["irb_sequence"] = updated_irb["sequence"]
+        meta["irb_revision"] = revision
+        meta["editable"] = irb_is_editable(status)
+        meta["target"] = "hierarchy_top"
+        meta["artifact_kind"] = "irb"
+        updated_irb["metadata"] = meta
+        # Keep resubmit actions available after send (Forge chooses + I choose).
+        if status in {"submitted", "auto_submitted", "continued", "filled"} and not (
+            action_type == "deny_tools"
+        ):
+            updated_irb["actions"] = [
+                self._irb_action(
+                    "action.fill_recommendations",
+                    "Fill with Forge's recommendations",
+                    "fill_with_recommendations",
+                ),
+                self._irb_action(
+                    "action.submit_continue",
+                    "Submit edit" if revision > 0 or status == "auto_submitted" else "Submit",
+                    "submit_and_continue",
+                    primary=True,
+                ),
+            ]
         self._persist_response_interaction(
             runtime=runtime,
             session_id=session_id,
@@ -3023,10 +4107,13 @@ class AgentService:
                 },
             )
         if action_type in {"submit_and_continue", "continue", "approve_tools", "retry"}:
+            # Use the pre-wipe IRB for action metadata/prompt lookup. After a
+            # retry/submit we replace actions with fill/submit controls, which
+            # would otherwise lose protocol recovery prompts and tool clears.
             return self._continue_irb(
                 payload=payload,
                 runtime=runtime,
-                irb=updated_irb,
+                irb=current_irb,
                 state=next_state,
                 project_id=project_id,
                 session_id=session_id,

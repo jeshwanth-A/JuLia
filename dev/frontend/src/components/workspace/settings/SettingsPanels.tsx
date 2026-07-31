@@ -427,6 +427,11 @@ interface PermissionsSettingsSectionProps {
   }>;
   onChangeDefaultPermission: (permission: PermissionState) => void;
   onChangePermissionPolicy: (toolIds: readonly string[], permission: PermissionState) => void;
+  /** Dev-only master switch: full tool allow + network + auto-approve gates. */
+  ultimateAccess?: boolean;
+  /** When false, Ultimate control is hidden (Publish). */
+  ultimateAvailable?: boolean;
+  onChangeUltimateAccess?: (enabled: boolean) => void;
 }
 
 export function PermissionsSettingsSection({
@@ -435,7 +440,13 @@ export function PermissionsSettingsSection({
   permissionPolicies,
   onChangeDefaultPermission,
   onChangePermissionPolicy,
+  ultimateAccess = false,
+  ultimateAvailable = false,
+  onChangeUltimateAccess,
 }: PermissionsSettingsSectionProps) {
+  const locked = Boolean(ultimateAccess && ultimateAvailable);
+  const effectiveDefault: PermissionState = locked ? "allow" : defaultPermission;
+
   const renderModeButtons = (
     currentMode: PermissionState | "mixed",
     onChange: (permission: PermissionState) => void,
@@ -443,15 +454,16 @@ export function PermissionsSettingsSection({
     policyLabel: string,
   ) => (
     <div className="settings-permission-row__options">
-      {currentMode === "mixed" ? <span className="settings-permission-row__mixed">Mixed</span> : null}
+      {currentMode === "mixed" && !locked ? <span className="settings-permission-row__mixed">Mixed</span> : null}
       {permissionOptions.map((option) => (
         <button
           aria-label={`Set ${policyLabel} action policy to ${option}`}
           aria-pressed={currentMode === option}
           className={`route-chip${currentMode === option ? " plugin-filter-chip--active" : ""}`}
+          disabled={locked}
           key={`${keyPrefix}-${option}`}
           onClick={() => onChange(option)}
-          title={`Set ${policyLabel} to ${option}`}
+          title={locked ? "Locked by Ultimate — turn Ultimate off to edit" : `Set ${policyLabel} to ${option}`}
           type="button"
         >
           {option}
@@ -474,7 +486,71 @@ export function PermissionsSettingsSection({
         </div>
       </div>
       <div className="route-stack" style={{ marginTop: 16 }}>
-        <div className="settings-permission-list">
+        {ultimateAvailable ? (
+          <div
+            className="settings-permission-row"
+            style={{
+              border: locked
+                ? "1px solid rgba(34, 197, 94, 0.45)"
+                : "1px solid rgba(148, 163, 184, 0.25)",
+              borderRadius: 12,
+              padding: 12,
+              background: locked ? "rgba(34, 197, 94, 0.08)" : "transparent",
+            }}
+          >
+            <div className="settings-permission-row__copy" style={{ flex: 1 }}>
+              <span className="settings-permission-row__title">Ultimate</span>
+              <span className="settings-permission-row__description">
+                Dev-only access master: every Action Policy row becomes <strong>allow</strong>, sandbox network on,
+                cost confirmations auto-approved. Does not change god/parent/child, memory scope, or other workflow
+                choices. Ignored in Publish.
+              </span>
+            </div>
+            <label
+              className="route-inline"
+              style={{ gap: 8, alignItems: "center", cursor: "pointer", userSelect: "none" }}
+            >
+              <input
+                aria-label="Ultimate access"
+                checked={ultimateAccess}
+                onChange={(event) => onChangeUltimateAccess?.(event.target.checked)}
+                type="checkbox"
+              />
+              <span className="route-chip plugin-filter-chip--active" style={{ opacity: ultimateAccess ? 1 : 0.55 }}>
+                {ultimateAccess ? "ON" : "OFF"}
+              </span>
+            </label>
+          </div>
+        ) : null}
+
+        {locked ? (
+          <div
+            className="settings-permission-list"
+            style={{ opacity: 0.7 }}
+            aria-label="Ultimate access locks"
+          >
+            <div className="settings-permission-row">
+              <div className="settings-permission-row__copy">
+                <span className="settings-permission-row__title">Access locks (Ultimate)</span>
+                <span className="settings-permission-row__description">
+                  These are access gates — locked full-open while Ultimate is on. Turn Ultimate off to edit.
+                </span>
+              </div>
+              <div className="settings-permission-row__options" style={{ flexWrap: "wrap", gap: 6 }}>
+                <span className="route-chip plugin-filter-chip--active">action policy: allow</span>
+                <span className="route-chip plugin-filter-chip--active">network: on</span>
+                <span className="route-chip plugin-filter-chip--active">cost gates: auto</span>
+                <span className="route-chip plugin-filter-chip--active">tools: all enabled</span>
+              </div>
+            </div>
+          </div>
+        ) : null}
+
+        <div
+          className="settings-permission-list"
+          style={locked ? { opacity: 0.45, pointerEvents: "none", filter: "grayscale(0.35)" } : undefined}
+          aria-disabled={locked || undefined}
+        >
           <div className="settings-permission-row">
             <div className="settings-permission-row__copy">
               <span className="settings-permission-row__title">Everything else</span>
@@ -482,7 +558,7 @@ export function PermissionsSettingsSection({
                 Fallback approval mode for lower-risk or newly installed tools that are not covered below.
               </span>
             </div>
-            {renderModeButtons(defaultPermission, onChangeDefaultPermission, "default", "Everything else")}
+            {renderModeButtons(effectiveDefault, onChangeDefaultPermission, "default", "Everything else")}
           </div>
           {permissionPolicies.map((policy) => (
             <div className="settings-permission-row" key={policy.id}>
@@ -492,7 +568,7 @@ export function PermissionsSettingsSection({
                 <span className="settings-permission-row__meta">{policy.toolIds.length} linked runtime actions</span>
               </div>
               {renderModeButtons(
-                policy.mode,
+                locked ? "allow" : policy.mode,
                 (permission) => onChangePermissionPolicy(policy.toolIds, permission),
                 policy.id,
                 policy.label,
@@ -677,25 +753,28 @@ export function TaskRoutingSection({
         style={{ justifyContent: "space-between", alignItems: "center", gap: 16, flexWrap: "wrap" }}
       >
         <div className="route-stack" style={{ gap: 6 }}>
-          <h3 className="route-card-title" style={{ marginBottom: 0 }}>Guild Presets</h3>
+          <h3 className="route-card-title" style={{ marginBottom: 0 }}>
+            Model specializations (legacy)
+          </h3>
           <p className="route-copy" style={{ margin: 0 }}>
-            Guide Multi Agent child allocation with headings, preferred models, and optional guidance.
+            Prefer Options → Model availability: tick parent/child models and set specialization text there.
+            This legacy list is no longer shown in Settings.
           </p>
         </div>
         <button
-          aria-label="Add guild preset"
+          aria-label="Add specialization row"
           className="route-btn route-btn--secondary route-btn--small"
           onClick={onAdd}
           type="button"
-          title="Add guild preset"
+          title="Add specialization row"
         >
           <Plus aria-hidden="true" size={14} strokeWidth={2.25} />
-          <span>Add preset</span>
+          <span>Add row</span>
         </button>
       </div>
       <div className="route-stack" style={{ marginTop: 12, gap: 6 }}>
         {headings.length === 0 ? (
-          <p className="route-empty">No guild presets configured. Add a preset to start.</p>
+          <p className="route-empty">No rows. Use Options → Model availability instead.</p>
         ) : (
           headings.map((heading, index) => (
             <div

@@ -99,20 +99,20 @@ type HtmlPreviewState = {
   message?: string;
 };
 
-const PROGRAM_TEMPLATES = [
+const RUN_TEMPLATES = [
   {
     label: "Python",
     extension: ".py",
-    slug: "program",
+    slug: "script",
     mediaType: "text/x-python",
-    content: ["print(\"hello from Forge program\")", ""].join("\n"),
+    content: ['print("hello from Forge")', ""].join("\n"),
   },
   {
     label: "JavaScript",
     extension: ".js",
     slug: "script",
     mediaType: "text/javascript",
-    content: ["console.log(\"hello from Forge program\");", ""].join("\n"),
+    content: ['console.log("hello from Forge");', ""].join("\n"),
   },
   {
     label: "HTML",
@@ -123,7 +123,7 @@ const PROGRAM_TEMPLATES = [
       "<!doctype html>",
       "<html>",
       "  <body>",
-      "    <h1>Hello from Forge program</h1>",
+      "    <h1>Hello from Forge</h1>",
       "  </body>",
       "</html>",
       "",
@@ -134,7 +134,7 @@ const PROGRAM_TEMPLATES = [
     extension: ".cmd",
     slug: "command",
     mediaType: "text/plain",
-    content: ["@echo off", "echo hello from Forge program", ""].join("\r\n"),
+    content: ["@echo off", "echo hello from Forge", ""].join("\r\n"),
   },
 ];
 
@@ -150,6 +150,7 @@ export function ProgramsPanel({ projectId }: { projectId?: string | null }) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [selectedRunnableId, setSelectedRunnableId] = useState<string | null>(null);
+  const [overviewOpen, setOverviewOpen] = useState(false);
   const [runningId, setRunningId] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
   const [templateMenuOpen, setTemplateMenuOpen] = useState(false);
@@ -189,7 +190,17 @@ export function ProgramsPanel({ projectId }: { projectId?: string | null }) {
         .sort((left, right) => right.updated_at.localeCompare(left.updated_at)),
     [isAllView, runnableFiles, selectedProjectId],
   );
-  const selectedRunnable = sortedRunnableFiles.find((file) => file.runnable_file_id === selectedRunnableId) ?? sortedRunnableFiles[0] ?? null;
+  const selectedRunnable =
+    sortedRunnableFiles.find((file) => file.runnable_file_id === selectedRunnableId) ?? null;
+
+  const closeOverview = useCallback(() => {
+    setOverviewOpen(false);
+  }, []);
+
+  const openOverview = useCallback((file: RuntimeRunnableFileRecord) => {
+    setSelectedRunnableId(file.runnable_file_id);
+    setOverviewOpen(true);
+  }, []);
 
   const projectButtons = useMemo(
     () => [
@@ -296,6 +307,7 @@ export function ProgramsPanel({ projectId }: { projectId?: string | null }) {
       return;
     }
     setSelectedRunnableId(file.runnable_file_id);
+    setOverviewOpen(true);
     setRunningId(file.runnable_file_id);
     try {
       const response = await runRuntimeRunnableFile(file.runnable_file_id, {
@@ -353,10 +365,10 @@ export function ProgramsPanel({ projectId }: { projectId?: string | null }) {
     }
   }, []);
 
-  const handleCreateStarter = useCallback(async (template: (typeof PROGRAM_TEMPLATES)[number]) => {
+  const handleCreateStarter = useCallback(async (template: (typeof RUN_TEMPLATES)[number]) => {
     const targetProjectId = String(createTargetProjectId ?? "").trim();
     if (!targetProjectId) {
-      toast.error("Select a project before adding a program file.");
+      toast.error("Select a project before adding a runnable file.");
       return;
     }
     setCreating(true);
@@ -375,13 +387,14 @@ export function ProgramsPanel({ projectId }: { projectId?: string | null }) {
       });
       setSelectedProjectId(targetProjectId);
       setSelectedRunnableId(created.file_id);
+      setOverviewOpen(true);
       setTemplateMenuOpen(false);
       setStatusMessage(`Added ${filename} to ${currentProjectLabel}.`);
       window.dispatchEvent(new CustomEvent(RUNTIME_FILES_CHANGED_EVENT, { detail: { projectId: targetProjectId } }));
       await refreshRunnableFiles();
       toast.success(`Added ${filename}.`);
     } catch (cause) {
-      const message = cause instanceof Error ? cause.message : "Failed to add a program file.";
+      const message = cause instanceof Error ? cause.message : "Failed to add a runnable file.";
       setStatusMessage(message);
       toast.error(message);
     } finally {
@@ -407,27 +420,41 @@ export function ProgramsPanel({ projectId }: { projectId?: string | null }) {
     }
     setSelectedProjectId(String(matchedFile.project_id ?? "").trim() || null);
     setSelectedRunnableId(matchedFile.runnable_file_id);
+    setOverviewOpen(true);
     void handleRun(matchedFile);
     setInteractionProgramRequest((current) =>
       current?.requestId === interactionProgramRequest.requestId ? null : current,
     );
   }, [handleRun, interactionProgramRequest, runnableFiles, setInteractionProgramRequest]);
 
+  const selectedLastRun = selectedRunnable
+    ? lastRunById[selectedRunnable.runnable_file_id] ?? null
+    : null;
+  const selectedHtmlPreview = selectedRunnable
+    ? htmlPreviewById[selectedRunnable.runnable_file_id] ?? null
+    : null;
+  const selectedIsHtml = selectedRunnable ? isHtmlRunnable(selectedRunnable) : false;
+  const selectedIsRunning = Boolean(
+    selectedRunnable && runningId === selectedRunnable.runnable_file_id,
+  );
+
   return (
     <div className="context-tab-scroll-wrap programs-panel">
       <div className="programs-panel__header">
         <div>
-          <div className="text-sm font-semibold text-app-text">Programs</div>
-          <div className="text-xs text-app-text-muted">Programs are runnable files, not Forge tools.</div>
+          <div className="text-sm font-semibold text-app-text">Run</div>
+          <div className="text-xs text-app-text-muted">
+            Same as Files — pick a runnable, then run it in a full overlay.
+          </div>
         </div>
         <div className="route-inline" style={{ gap: 8 }}>
           <button
-            aria-label={creating ? "Adding program" : "Add program"}
+            aria-label={creating ? "Adding runnable" : "Add runnable"}
             aria-expanded={templateMenuOpen}
             className="context-toolbar__button context-toolbar__button--action programs-panel__add-button"
             disabled={!createTargetProjectId || creating}
             onClick={() => setTemplateMenuOpen((current) => !current)}
-            title="Add program"
+            title="Add runnable"
             type="button"
           >
             <Plus aria-hidden="true" size={14} />
@@ -444,8 +471,8 @@ export function ProgramsPanel({ projectId }: { projectId?: string | null }) {
       </div>
 
       {templateMenuOpen ? (
-        <div aria-label="Program templates" className="programs-panel__template-menu" role="menu">
-          {PROGRAM_TEMPLATES.map((template) => (
+        <div aria-label="Runnable templates" className="programs-panel__template-menu" role="menu">
+          {RUN_TEMPLATES.map((template) => (
             <button
               className="route-btn route-btn--secondary route-btn--small"
               disabled={creating}
@@ -489,118 +516,192 @@ export function ProgramsPanel({ projectId }: { projectId?: string | null }) {
         <div className="px-3 py-4 text-sm text-[var(--app-error)]">{error}</div>
       ) : sortedRunnableFiles.length === 0 ? (
         <div className="programs-panel__empty">
-          <p>No runnable program files were found in {currentProjectLabel}.</p>
+          <p>No runnable files in {currentProjectLabel}.</p>
           <div className="route-inline" style={{ gap: 8, flexWrap: "wrap" }}>
-            <button className="route-btn route-btn--primary route-btn--small" disabled={!createTargetProjectId || creating} onClick={() => setTemplateMenuOpen(true)} type="button">
+            <button
+              className="route-btn route-btn--primary route-btn--small"
+              disabled={!createTargetProjectId || creating}
+              onClick={() => setTemplateMenuOpen(true)}
+              type="button"
+            >
               <Plus aria-hidden="true" size={14} />
-              Add program
+              Add runnable
             </button>
-            <button className="route-btn route-btn--secondary route-btn--small" onClick={() => setResourceSubTab("files")} type="button">
+            <button
+              className="route-btn route-btn--secondary route-btn--small"
+              onClick={() => setResourceSubTab("files")}
+              type="button"
+            >
               Open Files
             </button>
           </div>
         </div>
       ) : (
-        <div className="programs-panel__layout">
-          <div className="programs-panel__list">
-            {sortedRunnableFiles.map((file) => {
-              const isSelected = selectedRunnable?.runnable_file_id === file.runnable_file_id;
-              const isRunning = runningId === file.runnable_file_id;
-              const ownerLabel = projectLabelById.get(String(file.project_id ?? "").trim()) ?? "Project";
-              const runnableLabel = isHtmlRunnable(file) ? "Preview" : "Run";
-              return (
+        <div className="programs-panel__list programs-panel__list--full">
+          {sortedRunnableFiles.map((file) => {
+            const isSelected =
+              overviewOpen && selectedRunnable?.runnable_file_id === file.runnable_file_id;
+            const isRunning = runningId === file.runnable_file_id;
+            const ownerLabel =
+              projectLabelById.get(String(file.project_id ?? "").trim()) ?? "Project";
+            const actionLabel = isHtmlRunnable(file) ? "Preview" : "Run";
+            return (
+              <div
+                className={`programs-panel__row${isSelected ? " programs-panel__row--selected" : ""}`}
+                key={file.runnable_file_id}
+              >
                 <button
-                  aria-pressed={isSelected}
-                  className={`programs-panel__row${isSelected ? " programs-panel__row--selected" : ""}`}
-                  key={file.runnable_file_id}
-                  onClick={() => setSelectedRunnableId(file.runnable_file_id)}
+                  aria-label={`Open ${fileNameForRecord(file)}`}
+                  className="programs-panel__row-main"
+                  onClick={() => openOverview(file)}
                   type="button"
                 >
                   <FileCode2 aria-hidden="true" size={16} />
                   <span className="programs-panel__row-copy">
                     <strong>{fileNameForRecord(file)}</strong>
-                    <span>{isAllView ? `${ownerLabel} · ` : ""}{directoryForRecord(file)} · {file.runner} · {runnableLabel}</span>
+                    <span>
+                      {isAllView ? `${ownerLabel} · ` : ""}
+                      {directoryForRecord(file)} · {file.runner}
+                    </span>
                   </span>
                   <span className="route-chip">{isRunning ? "Running" : file.extension}</span>
                 </button>
-              );
-            })}
-          </div>
-
-          {selectedRunnable ? (
-            <div className="programs-panel__detail">
-              {(() => {
-                const htmlPreview = htmlPreviewById[selectedRunnable.runnable_file_id];
-                const htmlRunnable = isHtmlRunnable(selectedRunnable);
-                return (
-                  <>
-              <div className="route-stack" style={{ gap: 4 }}>
-                <span className="route-chip">Run overview</span>
-                <strong>{fileNameForRecord(selectedRunnable)}</strong>
-                <span className="text-xs text-app-text-muted">{selectedRunnable.location}</span>
-                {isAllView ? (
-                  <span className="text-xs text-app-text-muted">
-                    {projectLabelById.get(String(selectedRunnable.project_id ?? "").trim()) ?? "Project"}
-                  </span>
-                ) : null}
-              </div>
-              <div className="route-inline" style={{ gap: 8, flexWrap: "wrap" }}>
-                <span className="route-chip">{selectedRunnable.runner}</span>
-                <span className="route-chip">{formatSize(selectedRunnable.size_bytes)}</span>
-                <span className="route-chip">
-                  {htmlRunnable ? "Sandboxed preview" : (selectedRunnable.run_requires_confirmation ? "Approval may be required" : "Governed run")}
-                </span>
-              </div>
-              <div className="route-inline" style={{ gap: 8 }}>
                 <button
-                  className="route-btn route-btn--primary route-btn--small"
-                  disabled={runningId === selectedRunnable.runnable_file_id}
-                  onClick={() => void handleRun(selectedRunnable)}
+                  aria-label={`${actionLabel} ${fileNameForRecord(file)}`}
+                  className="route-btn route-btn--primary route-btn--small programs-panel__row-run"
+                  disabled={isRunning}
+                  onClick={() => void handleRun(file)}
                   type="button"
                 >
                   <Play aria-hidden="true" size={14} />
-                  {runningId === selectedRunnable.runnable_file_id ? "Running..." : (htmlRunnable ? "Preview" : "Run")}
-                </button>
-                <button className="route-btn route-btn--secondary route-btn--small" onClick={() => handleOpenSource(selectedRunnable)} type="button">
-                  <FileCode2 aria-hidden="true" size={14} />
-                  Open source
+                  {isRunning ? "Running..." : actionLabel}
                 </button>
               </div>
-              {lastRunById[selectedRunnable.runnable_file_id] ? (
-                <div className={`programs-panel__result programs-panel__result--${lastRunById[selectedRunnable.runnable_file_id].status}`}>
+            );
+          })}
+        </div>
+      )}
+
+      {overviewOpen && selectedRunnable ? (
+        <div
+          className="files-panel__overview-backdrop programs-panel__overview-backdrop"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) {
+              closeOverview();
+            }
+          }}
+        >
+          <div
+            aria-label="Run overview"
+            aria-modal="true"
+            className="files-panel__overview-dialog programs-panel__overview-dialog"
+            role="dialog"
+          >
+            <div className="files-panel__inspector programs-panel__overview-body">
+              <div className="files-panel__editor-head">
+                <div className="programs-panel__overview-title">
+                  <span className="route-chip">Run</span>
+                  <strong>{fileNameForRecord(selectedRunnable)}</strong>
+                  <span className="text-xs text-app-text-muted">{selectedRunnable.location}</span>
+                  {isAllView ? (
+                    <span className="text-xs text-app-text-muted">
+                      {projectLabelById.get(String(selectedRunnable.project_id ?? "").trim()) ??
+                        "Project"}
+                    </span>
+                  ) : null}
+                </div>
+                <div className="route-inline" style={{ gap: 8, flexWrap: "wrap" }}>
+                  <button
+                    className="route-btn route-btn--primary route-btn--small"
+                    disabled={selectedIsRunning}
+                    onClick={() => void handleRun(selectedRunnable)}
+                    type="button"
+                  >
+                    <Play aria-hidden="true" size={14} />
+                    {selectedIsRunning
+                      ? "Running..."
+                      : selectedIsHtml
+                        ? "Preview"
+                        : "Run"}
+                  </button>
+                  <button
+                    className="route-btn route-btn--secondary route-btn--small"
+                    onClick={() => handleOpenSource(selectedRunnable)}
+                    type="button"
+                  >
+                    <FileCode2 aria-hidden="true" size={14} />
+                    Open source
+                  </button>
+                  <button
+                    className="route-btn route-btn--secondary route-btn--small"
+                    onClick={closeOverview}
+                    type="button"
+                  >
+                    Close
+                  </button>
+                </div>
+              </div>
+
+              <div className="route-inline" style={{ gap: 8, flexWrap: "wrap", marginTop: 10 }}>
+                <span className="route-chip">{selectedRunnable.runner}</span>
+                <span className="route-chip">{formatSize(selectedRunnable.size_bytes)}</span>
+                <span className="route-chip">
+                  {selectedIsHtml
+                    ? "Sandboxed preview"
+                    : selectedRunnable.run_requires_confirmation
+                      ? "Approval may be required"
+                      : "Governed run"}
+                </span>
+              </div>
+
+              {selectedLastRun ? (
+                <div
+                  className={`programs-panel__result programs-panel__result--${selectedLastRun.status} programs-panel__result--overlay`}
+                >
                   <div className="programs-panel__result-head">
-                    <span>{lastRunById[selectedRunnable.runnable_file_id].status}</span>
-                    {typeof lastRunById[selectedRunnable.runnable_file_id].exit_code === "number" ? (
-                      <span>exit {lastRunById[selectedRunnable.runnable_file_id].exit_code}</span>
+                    <span>{selectedLastRun.status}</span>
+                    {typeof selectedLastRun.exit_code === "number" ? (
+                      <span>exit {selectedLastRun.exit_code}</span>
                     ) : null}
                   </div>
-                  <pre>{summarizeRun(lastRunById[selectedRunnable.runnable_file_id])}</pre>
+                  <pre>{summarizeRun(selectedLastRun)}</pre>
                 </div>
-              ) : null}
-              {htmlRunnable && htmlPreview ? (
-                <div className={`programs-panel__html-preview programs-panel__html-preview--${htmlPreview.status}`} role="region" aria-label="HTML preview">
+              ) : (
+                <p className="programs-panel__overview-hint">
+                  {selectedIsHtml
+                    ? "Press Preview to load a sandboxed HTML view."
+                    : "Press Run to execute this file and see output here."}
+                </p>
+              )}
+
+              {selectedIsHtml && selectedHtmlPreview ? (
+                <div
+                  className={`programs-panel__html-preview programs-panel__html-preview--overlay programs-panel__html-preview--${selectedHtmlPreview.status}`}
+                  role="region"
+                  aria-label="HTML preview"
+                >
                   <div className="programs-panel__result-head">
                     <span>Preview</span>
-                    <span>{htmlPreview.status}</span>
+                    <span>{selectedHtmlPreview.status}</span>
                   </div>
-                  {htmlPreview.status === "ready" ? (
+                  {selectedHtmlPreview.status === "ready" ? (
                     <iframe
                       sandbox=""
-                      srcDoc={htmlPreview.content || "<!doctype html><title>Empty preview</title>"}
+                      srcDoc={
+                        selectedHtmlPreview.content ||
+                        "<!doctype html><title>Empty preview</title>"
+                      }
                       title={`Preview of ${fileNameForRecord(selectedRunnable)}`}
                     />
                   ) : (
-                    <p>{htmlPreview.message || "Preview is not available."}</p>
+                    <p>{selectedHtmlPreview.message || "Preview is not available."}</p>
                   )}
                 </div>
               ) : null}
-                  </>
-                );
-              })()}
             </div>
-          ) : null}
+          </div>
         </div>
-      )}
+      ) : null}
     </div>
   );
 }

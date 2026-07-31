@@ -85,7 +85,7 @@ export const JULIA_RUNTIME_COPY = {
   providerSettingsChatOauthOnly: "OAuth setup is available from the model connection dialog in chat.",
   shellOffline: "The Forge runtime is offline. Shell commands require the embedded runtime.",
   helpText:
-    "Slash commands: /new /sessions /model /models /draw /mcps /status /settings /forge /compact /share /undo /thinking /toggle-thinking.",
+    "Slash commands: /new /sessions /model /models /draw /export /mcps /status /settings /forge /compact /share /undo /thinking /toggle-thinking.",
   webOnlyCommand: (command: string) => `/${command} is available in the embedded runtime TUI, not Forge web.`,
   chatModelRequired: "Connect a Forge-compatible model connection before using Forge chat.",
   chatModelUnsupported: (modelToken: string) =>

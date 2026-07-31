@@ -29,6 +29,12 @@ from system.kernel.script_forge import ScriptForge
 from system.kernel.verification import ResultVerifier
 from system.kernel.cost_controller import CostConfig, CostController
 from system.kernel.paths import USER_STATE_ROOT, ensure_canonical_roots
+from system.kernel.project_workspace import (
+    WORKSPACE_FILE_ID_PREFIX,
+    rel_from_file_id,
+    resolve_under_workspace,
+    workspace_file_record,
+)
 from system.kernel.sandbox import SandboxManager
 from system.settings.settings_registry import SettingsRegistry
 from system.contracts.inventory_page_v1 import InventoryPage
@@ -277,6 +283,15 @@ class ToolExecutionMixin:
             or payload.pop("_cost_approved", False)
             or payload.pop("__approved__", False)
         )
+        ultimate_active = bool(
+            getattr(self, "is_ultimate_access_active", lambda: False)()
+        )
+        if ultimate_active:
+            approved_override = True
+            try:
+                self.sandbox.allow_network_default = True
+            except Exception:
+                pass
         self._enforce_tool_permission(
             tool=tool,
             payload=payload,
@@ -490,7 +505,10 @@ class ToolExecutionMixin:
         self.register(
             ToolDefinition(
                 name="web_search",
-                description="Search the web and return top links",
+                description=(
+                    "Search the public web and return top result links with titles "
+                    "and snippets. Uses DuckDuckGo HTML/Lite (no API key)."
+                ),
                 parameters={
                     "query": ParamSchema(
                         type="string",
@@ -499,7 +517,7 @@ class ToolExecutionMixin:
                     ),
                     "max_results": ParamSchema(
                         type="integer",
-                        description="Maximum results",
+                        description="Maximum results (1-10)",
                         default=5,
                     ),
                 },
@@ -1177,10 +1195,27 @@ class ToolExecutionMixin:
         self.register(
             ToolDefinition(
                 name="list_files",
-                description="List durable file records in the context store",
+                description="List bounded files from the active project directory and durable file records",
                 parameters={
                     "role": ParamSchema(type="string", default="all"),
                     "limit": ParamSchema(type="integer", default=20, maximum=100),
+                    "path": ParamSchema(
+                        type="string",
+                        description="Optional project-relative directory to scan",
+                    ),
+                    "query": ParamSchema(
+                        type="string",
+                        description="Optional case-insensitive filename/path substring",
+                    ),
+                    "glob": ParamSchema(
+                        type="string",
+                        description="Optional filename or project-relative path glob",
+                    ),
+                    "max_depth": ParamSchema(
+                        type="integer",
+                        default=32,
+                        maximum=64,
+                    ),
                 },
                 handler=self._handle_list_files,
                 category="agent",
@@ -1600,6 +1635,29 @@ class ToolExecutionMixin:
             params["project_id"] = ParamSchema(type="string")
         elif resource_type == "files":
             params["role"] = ParamSchema(type="string", default="all")
+            params["path"] = ParamSchema(
+                type="string",
+                description="Optional project-relative directory to scan",
+            )
+            params["query"] = ParamSchema(
+                type="string",
+                description="Optional case-insensitive filename/path substring",
+            )
+            params["glob"] = ParamSchema(
+                type="string",
+                description="Optional filename or project-relative path glob",
+            )
+            params["max_depth"] = ParamSchema(
+                type="integer",
+                default=32,
+                maximum=64,
+            )
+            params["limit"] = ParamSchema(
+                type="integer",
+                default=500,
+                maximum=500,
+                description="Maximum workspace files scanned into the bounded inventory",
+            )
         elif resource_type == "items":
             params["kind"] = ParamSchema(type="string")
             params["session_id"] = ParamSchema(type="string")
@@ -1622,6 +1680,19 @@ class ToolExecutionMixin:
             params["project_id"] = ParamSchema(type="string")
         elif resource_type == "files":
             params["role"] = ParamSchema(type="string", default="all")
+            params["path"] = ParamSchema(type="string")
+            params["query"] = ParamSchema(type="string")
+            params["glob"] = ParamSchema(type="string")
+            params["max_depth"] = ParamSchema(
+                type="integer",
+                default=32,
+                maximum=64,
+            )
+            params["limit"] = ParamSchema(
+                type="integer",
+                default=500,
+                maximum=500,
+            )
         elif resource_type == "items":
             params["kind"] = ParamSchema(type="string")
             params["session_id"] = ParamSchema(type="string")
@@ -1819,6 +1890,23 @@ class ToolExecutionMixin:
         target = self._resolve_workspace_path(raw_path)
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(content, encoding="utf-8")
+        project_root = self._project_file_root()
+        if project_root is not None:
+            rel = target.relative_to(project_root).as_posix()
+            workspace_record = workspace_file_record(
+                project_root,
+                rel,
+                project_id=self._active_scope_project_id(),
+            )
+            return {
+                "path": str(target),
+                "file_id": workspace_record["file_id"],
+                "location": workspace_record["location"],
+                "storage_ref": workspace_record["storage_ref"],
+                "size_bytes": len(content.encode("utf-8")),
+                "written": True,
+            }
+
         record = self.context_store.register_file(
             target,
             title=target.name,
@@ -1873,6 +1961,7 @@ class ToolExecutionMixin:
             allowed_paths=allowed_paths,
             env=args.get("env") if isinstance(args.get("env"), dict) else {},
             network_enabled=allow_network,
+            cwd=self._access_scope_root(),
         )
         return result.to_dict()
     def _handle_install_package(self, args: Dict[str, Any]) -> Dict[str, Any]:
@@ -1979,49 +2068,189 @@ class ToolExecutionMixin:
         max_results = int(args.get("max_results", 5) or 5)
         max_results = max(1, min(10, max_results))
 
-        url = "https://duckduckgo.com/html/?q=" + parse.quote_plus(query)
-        response = _compat_fetch_url_bytes(
-            url,
-            headers={"User-Agent": "JuLia-ToolManager/0.1"},
-            timeout=15,
-        )
-        html = response.body.decode("utf-8", errors="ignore")
-
         rows: List[Dict[str, Any]] = []
-        anchor_pattern = re.compile(
-            r'<a[^>]+class="result__a"[^>]+href="([^"]+)"[^>]*>(.*?)</a>',
-            re.IGNORECASE,
-        )
-        snippet_pattern = re.compile(
-            r'<a[^>]+class="result__snippet"[^>]*>(.*?)</a>|<div[^>]+class="result__snippet"[^>]*>(.*?)</div>',
-            re.IGNORECASE,
-        )
+        source = ""
+        last_error = ""
+        for candidate_url, parser_name in self._web_search_candidate_urls(query):
+            try:
+                response = _compat_fetch_url_bytes(
+                    candidate_url,
+                    headers=self._web_search_request_headers(),
+                    timeout=15,
+                    raise_for_status=False,
+                )
+            except Exception as exc:
+                last_error = str(exc)
+                continue
 
-        snippets = snippet_pattern.findall(html)
-        snippet_texts: List[str] = []
-        for left, right in snippets:
-            snippet_texts.append(self._strip_html(left or right))
+            html = response.body.decode("utf-8", errors="ignore")
+            status = int(getattr(response, "status", 200) or 200)
+            if status >= 400:
+                last_error = f"HTTP {status} from {candidate_url}"
+                continue
+            if self._web_search_looks_blocked(html):
+                last_error = "Search provider returned a bot-challenge page"
+                continue
 
-        for idx, match in enumerate(anchor_pattern.finditer(html)):
-            href = match.group(1)
-            title = self._strip_html(match.group(2))
-            if href.startswith("//"):
-                href = "https:" + href
-            rows.append(
-                {
-                    "title": title,
-                    "url": href,
-                    "snippet": snippet_texts[idx] if idx < len(snippet_texts) else "",
-                }
-            )
-            if len(rows) >= max_results:
+            parsed_rows = self._parse_web_search_html(html, parser_name=parser_name)
+            if parsed_rows:
+                rows = parsed_rows[:max_results]
+                source = parser_name
                 break
+            last_error = f"No parseable results from {parser_name}"
+
+        if not rows:
+            detail = f" ({last_error})" if last_error else ""
+            raise RuntimeError(
+                "web_search returned no results"
+                f"{detail}. Try a different query or retry shortly."
+            )
 
         return {
             "query": query,
             "count": len(rows),
             "results": rows,
+            "source": source,
         }
+
+    @staticmethod
+    def _web_search_request_headers() -> Dict[str, str]:
+        return {
+            # Browser-like UA avoids DuckDuckGo bot-challenge pages that the
+            # old JuLia-ToolManager token triggered on duckduckgo.com/html.
+            "User-Agent": (
+                "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+                "AppleWebKit/537.36 (KHTML, like Gecko) "
+                "Chrome/124.0.0.0 Safari/537.36"
+            ),
+            "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+            "Accept-Language": "en-US,en;q=0.9",
+        }
+
+    @staticmethod
+    def _web_search_candidate_urls(query: str) -> List[tuple[str, str]]:
+        encoded = parse.quote_plus(query)
+        return [
+            (f"https://html.duckduckgo.com/html/?q={encoded}", "duckduckgo_html"),
+            (f"https://lite.duckduckgo.com/lite/?q={encoded}", "duckduckgo_lite"),
+            # Legacy path kept last; often returns challenge pages.
+            (f"https://duckduckgo.com/html/?q={encoded}", "duckduckgo_legacy_html"),
+        ]
+
+    @staticmethod
+    def _web_search_looks_blocked(html: str) -> bool:
+        lowered = str(html or "").lower()
+        markers = (
+            "anomaly-modal",
+            "anomaly-modal__title",
+            "please complete the following challenge",
+            "unusual traffic",
+            "bot challenge",
+            "captcha-delivery",
+            "cf-challenge",
+        )
+        return any(marker in lowered for marker in markers)
+
+    def _decode_web_search_href(self, href: str) -> str:
+        value = str(href or "").strip()
+        if not value:
+            return ""
+        if value.startswith("//"):
+            value = "https:" + value
+        # DuckDuckGo redirect wrappers: /l/?uddg=<urlencoded target>
+        try:
+            parsed = parse.urlparse(value)
+            query = parse.parse_qs(parsed.query)
+            if "uddg" in query and query["uddg"]:
+                target = parse.unquote(str(query["uddg"][0] or "").strip())
+                if target:
+                    value = target
+            elif "u" in query and "duckduckgo.com" in (parsed.netloc or ""):
+                target = parse.unquote(str(query["u"][0] or "").strip())
+                if target.startswith("http://") or target.startswith("https://"):
+                    value = target
+        except Exception:
+            pass
+        if value.startswith("//"):
+            value = "https:" + value
+        return value
+
+    def _parse_web_search_html(
+        self,
+        html: str,
+        *,
+        parser_name: str,
+    ) -> List[Dict[str, Any]]:
+        rows: List[Dict[str, Any]] = []
+        seen_urls: set[str] = set()
+
+        if parser_name in {"duckduckgo_html", "duckduckgo_legacy_html"}:
+            anchor_pattern = re.compile(
+                r'<a[^>]+class="result__a"[^>]+href="([^"]+)"[^>]*>(.*?)</a>',
+                re.IGNORECASE | re.DOTALL,
+            )
+            snippet_pattern = re.compile(
+                r'<a[^>]+class="result__snippet"[^>]*>(.*?)</a>|'
+                r'<div[^>]+class="result__snippet"[^>]*>(.*?)</div>',
+                re.IGNORECASE | re.DOTALL,
+            )
+            snippet_texts = [
+                self._strip_html(left or right)
+                for left, right in snippet_pattern.findall(html)
+            ]
+            for idx, match in enumerate(anchor_pattern.finditer(html)):
+                href = self._decode_web_search_href(match.group(1))
+                title = self._strip_html(match.group(2))
+                if not href or not title or href in seen_urls:
+                    continue
+                if not (href.startswith("http://") or href.startswith("https://")):
+                    continue
+                seen_urls.add(href)
+                rows.append(
+                    {
+                        "title": title,
+                        "url": href,
+                        "snippet": (
+                            snippet_texts[idx] if idx < len(snippet_texts) else ""
+                        ),
+                    }
+                )
+            return rows
+
+        if parser_name == "duckduckgo_lite":
+            # Lite markup uses result-link anchors; snippet is often the next cell.
+            link_pattern = re.compile(
+                r'<a[^>]+class="[^"]*result-link[^"]*"[^>]+href="([^"]+)"[^>]*>(.*?)</a>',
+                re.IGNORECASE | re.DOTALL,
+            )
+            for match in link_pattern.finditer(html):
+                href = self._decode_web_search_href(match.group(1))
+                title = self._strip_html(match.group(2))
+                if not href or not title or href in seen_urls:
+                    continue
+                if not (href.startswith("http://") or href.startswith("https://")):
+                    continue
+                seen_urls.add(href)
+                # Best-effort snippet from nearby result-snippet class if present.
+                tail = html[match.end() : match.end() + 800]
+                snippet_match = re.search(
+                    r'class="[^"]*result-snippet[^"]*"[^>]*>(.*?)</(?:td|div|span|a)>',
+                    tail,
+                    re.IGNORECASE | re.DOTALL,
+                )
+                snippet = (
+                    self._strip_html(snippet_match.group(1)) if snippet_match else ""
+                )
+                rows.append(
+                    {
+                        "title": title,
+                        "url": href,
+                        "snippet": snippet,
+                    }
+                )
+            return rows
+
+        return rows
     def _handle_read_url(self, args: Dict[str, Any]) -> Dict[str, Any]:
         url = str(args.get("url", "")).strip()
         if not url:
@@ -3574,6 +3803,18 @@ class ToolExecutionMixin:
         source_path, copy_into_files_root = self._resolve_register_file_source(
             path_token
         )
+        project_root = self._project_file_root()
+        if project_root is not None and not copy_into_files_root:
+            try:
+                rel = source_path.relative_to(project_root).as_posix()
+            except ValueError:
+                rel = ""
+            if rel:
+                return workspace_file_record(
+                    project_root,
+                    rel,
+                    project_id=self._active_scope_project_id(),
+                )
         record = self.context_store.register_file(
             source_path,
             title=str(metadata.get("title", "") or "").strip(),
@@ -3629,6 +3870,27 @@ class ToolExecutionMixin:
         metadata = self._coerce_file_management_payload(args)
         if "path" not in args and not metadata:
             raise ValueError("Missing required parameter: path or metadata")
+        if file_id.startswith(WORKSPACE_FILE_ID_PREFIX):
+            project_root = self._project_file_root()
+            if project_root is None:
+                raise KeyError(f"Unknown file: {file_id}")
+            if metadata:
+                raise ValueError(
+                    "Workspace file metadata is derived from disk and cannot be updated."
+                )
+            source = resolve_under_workspace(project_root, rel_from_file_id(file_id))
+            if not source.is_file():
+                raise KeyError(f"Unknown file: {file_id}")
+            target = self._resolve_workspace_path(path_token)
+            if target.exists() and target != source:
+                raise FileExistsError(f"File already exists: {target}")
+            target.parent.mkdir(parents=True, exist_ok=True)
+            source.replace(target)
+            return workspace_file_record(
+                project_root,
+                target.relative_to(project_root).as_posix(),
+                project_id=self._active_scope_project_id(),
+            )
         updated = self.context_store.update_file(
             file_id,
             path=self._resolve_workspace_path(path_token) if "path" in args else None,
@@ -3679,6 +3941,19 @@ class ToolExecutionMixin:
         if not file_id:
             raise ValueError("Missing required parameter: file_id")
         delete_file = bool(args.get("delete_file", False))
+        if file_id.startswith(WORKSPACE_FILE_ID_PREFIX):
+            project_root = self._project_file_root()
+            if project_root is None:
+                raise KeyError(f"Unknown file: {file_id}")
+            if not delete_file:
+                raise ValueError(
+                    "Workspace file records are derived from disk; set delete_file=true to delete one."
+                )
+            target = resolve_under_workspace(project_root, rel_from_file_id(file_id))
+            if not target.is_file():
+                raise KeyError(f"Unknown file: {file_id}")
+            target.unlink()
+            return {"file_id": file_id, "deleted": True, "delete_file": True}
         deleted = self.context_store.delete_file(
             file_id,
             delete_file=delete_file,

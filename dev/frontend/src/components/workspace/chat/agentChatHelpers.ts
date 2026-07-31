@@ -1,8 +1,14 @@
 "use client";
 
 import { JULIA_RUNTIME_COPY, isJuLiaCompatibleModel, parseModelToken } from "@/lib/juliaRuntime";
+import {
+  getResponseSurfaceMode,
+  normalizeResponseSurfaceMode,
+  type ResponseSurfaceMode,
+} from "@/lib/responseSurfaceMode";
 import type { OpenCodePartInput } from "@/hooks/useOpenCode";
 import type { Message, Part } from "@/types/opencode";
+import { forgeIrbRequiresMandatoryApproval } from "@/types/forgeIrb";
 
 import {
   SETTINGS_CHANGED_EVENT,
@@ -78,7 +84,8 @@ export type ControlPolicy = "forge_chooses" | "i_choose";
 export type ContinuationMode = "reply_once" | "checkpoint" | "until_blocked" | "objective_complete" | "nonstop";
 export type AccessScope = "project" | "workspace";
 export type MemoryScope = "conversation" | "project" | "workspace";
-export type TaskationMode = "single_agent" | "multi_agent" | "super_multi_agent";
+/** Product agent structure: Child / Parent / God (legacy single/multi/super aliases accepted). */
+export type TaskationMode = "child" | "parent" | "god";
 export type WorkMode = "build" | "plan";
 
 const CONTINUATION_QUERY_PATTERN = /^(?:continue|go on|keep going|apply|approve|rerun|run it|do it|use (?:that|this|option|route)|option\s+\d+|choice\s+\d+|pick\s+\d+|select\s+\d+|same(?:\s+but)?|make it|change it|update it|try that|that|this|it|them|those|these)\b/i;
@@ -86,7 +93,7 @@ const CONTINUATION_PRONOUN_PATTERN = /\b(this|that|it|them|those|these)\b/i;
 const CONTINUATION_VERB_PATTERN = /\b(apply|continue|use|make|change|update|keep|rerun|run|try|widen|wider|narrow|narrower|bigger|smaller|adjust|refine|shift|move)\b/i;
 
 export const AGENT_CYCLE_ORDER = ["build", "plan"] as const;
-export const WEB_ONLY_COMMANDS = new Set(["editor", "export", "exit", "quit", "q"]);
+export const WEB_ONLY_COMMANDS = new Set(["editor", "exit", "quit", "q"]);
 export const REMOVED_SLASH_COMMANDS = new Set([
   "agent",
   "agents",
@@ -158,13 +165,12 @@ export const CONTINUATION_MODE_OPTIONS: Array<{ value: ContinuationMode; label: 
   { value: "checkpoint", label: "Continue to checkpoint", description: "Continue until a natural checkpoint is reached." },
   { value: "until_blocked", label: "Continue until blocked", description: "Keep working until governance, missing info, or an error blocks progress." },
   { value: "objective_complete", label: "Continue until objective complete", description: "Continue until the requested objective is met." },
-  { value: "nonstop", label: "Nonstop", description: "Run a governed recursive loop until paused, stopped, blocked, or budget-limited." },
 ];
 
 export const TASKATION_MODE_OPTIONS: Array<{ value: TaskationMode; label: string; description: string; disabled?: boolean }> = [
-  { value: "single_agent", label: "Single Agent", description: "One owner agent directly owns the work." },
-  { value: "multi_agent", label: "Multi Agent", description: "One owner can dynamically allocate child agents." },
-  { value: "super_multi_agent", label: "Super Multi Agent", description: "Recursive governed ownership with command-governed sub-owners." },
+  { value: "child", label: "Child", description: "One LLM executes. No tree." },
+  { value: "parent", label: "Parent", description: "Parent LLM may create children. One hop down/up. CRUD blueprints optional." },
+  { value: "god", label: "God", description: "God LLM may create parents (and act lower). Full hierarchy, thin physics only." },
 ];
 
 const TASKATION_MODE_VALUES = new Set<TaskationMode>(
@@ -184,8 +190,11 @@ export function buildSyntheticJuliaMessage(
   annotations?: Record<string, unknown>[],
   extraParts?: Part[],
   source: "julia" | "opencode" = "julia",
+  tokens?: { input?: number; output?: number } | null,
 ): DisplayRecord {
   const sessionID = "julia-runtime";
+  const inputTokens = Math.max(0, Math.round(Number(tokens?.input ?? 0) || 0));
+  const outputTokens = Math.max(0, Math.round(Number(tokens?.output ?? 0) || 0));
   const message: Message = role === "user"
     ? {
         id,
@@ -194,6 +203,17 @@ export function buildSyntheticJuliaMessage(
         time: { created: createdAtMs },
         agent: "Forge",
         model: { providerID: "julia", modelID: "runtime" },
+        // Surface estimated/prompt-side usage when available for user turns.
+        ...(inputTokens > 0 || outputTokens > 0
+          ? {
+              tokens: {
+                input: inputTokens,
+                output: outputTokens,
+                reasoning: 0,
+                cache: { read: 0, write: 0 },
+              },
+            }
+          : {}),
       }
     : {
         id,
@@ -207,8 +227,8 @@ export function buildSyntheticJuliaMessage(
         path: { cwd: "", root: "" },
         cost: 0,
         tokens: {
-          input: 0,
-          output: 0,
+          input: inputTokens,
+          output: outputTokens,
           reasoning: 0,
           cache: { read: 0, write: 0 },
         },
@@ -287,25 +307,43 @@ export function buildJuLiaAgentContext(
       ? { ...(rawSessionOverrides as Record<string, unknown>) }
       : {};
 
+  // Simple = IRB off (chat only). IRB on = decision forms + Decision Policy.
+  // Prefer explicit request override; otherwise use the Options toggle (localStorage).
+  const responseSurfaceMode = resolveResponseSurfaceMode(
+    context.response_surface_mode
+      ?? sessionOverrides.response_surface_mode
+      ?? getResponseSurfaceMode(),
+  );
+  // Decision Policy only matters with IRB on; Simple always runs Forge Chooses.
+  const effectiveControlPolicy =
+    responseSurfaceMode === "simple" ? "forge_chooses" : normalizeControlPolicy(controlPolicy);
+
   if (selection?.selectedModelToken) {
     sessionOverrides.selected_model_token = selection.selectedModelToken;
   }
   sessionOverrides.work_mode = workMode;
   sessionOverrides.agent_mode = workMode;
   sessionOverrides.capability_selection = normalizeCapabilitySelection(capabilitySelection);
-  sessionOverrides.control_policy = normalizeControlPolicy(controlPolicy);
+  sessionOverrides.control_policy = effectiveControlPolicy;
   sessionOverrides.continuation_mode = normalizeContinuationMode(continuationMode);
   sessionOverrides.access_scope = accessScope;
   sessionOverrides.memory_scope = memoryScope;
   sessionOverrides.taskation_mode = normalizeTaskationMode(taskationMode);
+  sessionOverrides.response_surface_mode = responseSurfaceMode;
+  const modelAvailability = normalizeModelAvailability(
+    context.model_availability ?? sessionOverrides.model_availability,
+  );
+  sessionOverrides.model_availability = modelAvailability;
+  context.model_availability = modelAvailability;
   context.work_mode = workMode;
   context.agent_mode = workMode;
   context.capability_selection = normalizeCapabilitySelection(capabilitySelection);
-  context.control_policy = normalizeControlPolicy(controlPolicy);
+  context.control_policy = effectiveControlPolicy;
   context.continuation_mode = normalizeContinuationMode(continuationMode);
   context.access_scope = accessScope;
   context.memory_scope = memoryScope;
   context.taskation_mode = normalizeTaskationMode(taskationMode);
+  context.response_surface_mode = responseSurfaceMode;
   if (selection?.agentActiveModel) {
     context.agent_active_model = selection.agentActiveModel;
   }
@@ -342,17 +380,12 @@ export function buildJuLiaAgentContext(
     ...referencedPaths,
   ]);
   const selectedProgramRefs = stringList(context.selected_program_refs);
-  const multiAgentGuildPresets = normalizeMultiAgentGuildPresets(
-    context.multi_agent_guild_presets ?? sessionOverrides.multi_agent_guild_presets,
-  );
-
   context.selected_file_refs = selectedFileRefs;
   context.selected_tool_ids = selectedToolIds;
   context.selected_program_refs = selectedProgramRefs;
-  if (multiAgentGuildPresets.length > 0) {
-    context.multi_agent_guild_presets = multiAgentGuildPresets;
-    sessionOverrides.multi_agent_guild_presets = multiAgentGuildPresets;
-  }
+  // Guild presets removed — specialization lives on model_availability.
+  delete context.multi_agent_guild_presets;
+  delete sessionOverrides.multi_agent_guild_presets;
   context.captured_turn_context = {
     schema: "forge_captured_turn_context_v1",
     project_id: stringValue(context.project_id) || null,
@@ -363,7 +396,8 @@ export function buildJuLiaAgentContext(
     taskation_mode: normalizeTaskationMode(taskationMode),
     capability_selection: normalizeCapabilitySelection(capabilitySelection),
     continuation_mode: normalizeContinuationMode(continuationMode),
-    control_policy: normalizeControlPolicy(controlPolicy),
+    control_policy: effectiveControlPolicy,
+    response_surface_mode: responseSurfaceMode,
     access_scope: accessScope,
     memory_scope: memoryScope,
     selected_file_refs: selectedFileRefs,
@@ -373,9 +407,7 @@ export function buildJuLiaAgentContext(
     irb_state: recordValue(context.irb_state ?? context.response_interaction_state),
     response_interaction_state: recordValue(context.response_interaction_state),
   };
-  if (multiAgentGuildPresets.length > 0) {
-    (context.captured_turn_context as Record<string, unknown>).multi_agent_guild_presets = multiAgentGuildPresets;
-  }
+  (context.captured_turn_context as Record<string, unknown>).model_availability = modelAvailability;
 
   if (fileParts.length === 0 && fileReferences.length === 0 && toolReferences.length === 0) {
     return context;
@@ -434,12 +466,22 @@ function recordValue(value: unknown): Record<string, unknown> | null {
 
 export function normalizeTaskationMode(value: unknown): TaskationMode {
   const raw = String(value ?? "").trim().toLowerCase();
-  const token = (raw === "agent"
-    ? "single_agent"
-    : raw === "advanced_multi_agent"
-      ? "multi_agent"
-      : raw) as TaskationMode;
-  return TASKATION_MODE_VALUES.has(token) ? token : "single_agent";
+  const aliases: Record<string, TaskationMode> = {
+    agent: "child",
+    single_agent: "child",
+    child_agent: "child",
+    child: "child",
+    multi_agent: "parent",
+    advanced_multi_agent: "parent",
+    parent_agent: "parent",
+    parent: "parent",
+    super_multi_agent: "god",
+    super_agent: "god",
+    god_agent: "god",
+    god: "god",
+  };
+  const token = aliases[raw] ?? (raw as TaskationMode);
+  return TASKATION_MODE_VALUES.has(token) ? token : "child";
 }
 
 export function normalizeControlPolicy(value: unknown): ControlPolicy {
@@ -637,12 +679,124 @@ export function resolveThinkingDisplayMode(value: unknown): ThinkingDisplayMode 
   return value === "expanded" || value === "hidden" ? value : "collapsible";
 }
 
+export type TokenUsage = {
+  input: number;
+  output: number;
+};
+
+export function formatTokenCount(value: number): string {
+  const n = Number.isFinite(value) ? Math.max(0, Math.round(value)) : 0;
+  return n.toLocaleString();
+}
+
+export function formatTokenUsageLabel(usage: TokenUsage): string {
+  return `${formatTokenCount(usage.input)} in · ${formatTokenCount(usage.output)} out`;
+}
+
+function readTokenUsageField(value: unknown): TokenUsage | null {
+  if (!isRecord(value)) {
+    return null;
+  }
+  const input = Number(value.input);
+  const output = Number(value.output);
+  if (!Number.isFinite(input) && !Number.isFinite(output)) {
+    return null;
+  }
+  return {
+    input: Number.isFinite(input) ? Math.max(0, Math.round(input)) : 0,
+    output: Number.isFinite(output) ? Math.max(0, Math.round(output)) : 0,
+  };
+}
+
+function estimateTokensFromText(text: string): number {
+  const cleaned = String(text ?? "").replace(/\s+/g, " ").trim();
+  if (!cleaned) {
+    return 0;
+  }
+  // Rough OpenAI-style heuristic (~4 chars / token). Used only when provider usage is missing.
+  return Math.max(1, Math.ceil(cleaned.length / 4));
+}
+
+function extractVisibleText(message: Message, parts: Part[]): string {
+  const partText = parts
+    .filter((part) => part.type === "text")
+    .map((part) => String((part as { text?: unknown }).text ?? ""))
+    .join("\n")
+    .trim();
+  if (partText) {
+    return partText;
+  }
+  return String((message as { text?: unknown }).text ?? "").trim();
+}
+
+/** Resolve input/output tokens for a message (step-finish, message.tokens, else estimate). */
+export function getMessageTokenUsage(message: Message, parts: Part[]): TokenUsage | null {
+  let input = 0;
+  let output = 0;
+  let found = false;
+
+  for (const part of parts) {
+    if (part.type !== "step-finish") {
+      continue;
+    }
+    const tokens = readTokenUsageField((part as { tokens?: unknown }).tokens);
+    if (!tokens) {
+      continue;
+    }
+    found = true;
+    input += tokens.input;
+    output += tokens.output;
+  }
+  if (found && (input > 0 || output > 0)) {
+    return { input, output };
+  }
+
+  const fromMessage = readTokenUsageField((message as { tokens?: unknown }).tokens);
+  if (fromMessage && (fromMessage.input > 0 || fromMessage.output > 0)) {
+    return fromMessage;
+  }
+
+  // Fallback estimate so the UI is not stuck at 0 when the runtime did not report usage.
+  const text = extractVisibleText(message, parts);
+  if (!text) {
+    return null;
+  }
+  if (message.role === "user") {
+    return { input: estimateTokensFromText(text), output: 0 };
+  }
+  if (message.role === "assistant") {
+    return { input: 0, output: estimateTokensFromText(text) };
+  }
+  return null;
+}
+
+/** Always return a usage object for UI (zeros when unknown). */
+export function getMessageTokenUsageOrZero(message: Message, parts: Part[]): TokenUsage {
+  return getMessageTokenUsage(message, parts) ?? { input: 0, output: 0 };
+}
+
+export function sumTokenUsage(usages: Array<TokenUsage | null | undefined>): TokenUsage {
+  return usages.reduce<TokenUsage>(
+    (acc, usage) => {
+      if (!usage) {
+        return acc;
+      }
+      return {
+        input: acc.input + usage.input,
+        output: acc.output + usage.output,
+      };
+    },
+    { input: 0, output: 0 },
+  );
+}
+
 export function readWorkspacePreferences(settings: unknown): {
   showReasoning: boolean;
   thinkingDisplay: ThinkingDisplayMode;
   showToolDetails: boolean;
   showGovernedProgress: boolean;
   showFollowUpPrompt: boolean;
+  showTokenUsage: boolean;
 } {
   return {
     showReasoning: getAtPath(settings, "plugin.loop.show_thinking") === true,
@@ -652,6 +806,8 @@ export function readWorkspacePreferences(settings: unknown): {
     showToolDetails: getAtPath(settings, "plugin.loop.show_tool_details") === true,
     showGovernedProgress: getAtPath(settings, "plugin.loop.show_governed_progress") === true,
     showFollowUpPrompt: getAtPath(settings, "plugin.loop.show_followup_prompt") !== false,
+    // Default on so input/output tokens are visible unless explicitly disabled.
+    showTokenUsage: getAtPath(settings, "plugin.loop.show_token_usage") !== false,
   };
 }
 
@@ -671,6 +827,37 @@ export function readControlPolicy(settings: unknown): ControlPolicy {
 
 export function readContinuationMode(settings: unknown): ContinuationMode {
   return normalizeContinuationMode(getAtPath(settings, "plugin.loop.continuation_mode"));
+}
+
+export function readTaskationMode(settings: unknown): TaskationMode {
+  return normalizeTaskationMode(
+    getAtPath(settings, "plugin.loop.agent_structure")
+      ?? getAtPath(settings, "plugin.loop.taskation_mode"),
+  );
+}
+
+export function readAccessScope(settings: unknown): AccessScope {
+  const raw = String(getAtPath(settings, "plugin.loop.access_scope") ?? "project")
+    .trim()
+    .toLowerCase();
+  return raw === "workspace" ? "workspace" : "project";
+}
+
+export function readMemoryScopeSetting(settings: unknown): MemoryScope {
+  const raw = String(getAtPath(settings, "plugin.loop.memory_scope") ?? "")
+    .trim()
+    .toLowerCase();
+  if (raw === "conversation" || raw === "project" || raw === "workspace") {
+    return raw;
+  }
+  return "project";
+}
+
+export function readWorkMode(settings: unknown): WorkMode {
+  const raw = String(getAtPath(settings, "plugin.loop.work_mode") ?? "build")
+    .trim()
+    .toLowerCase();
+  return raw === "plan" ? "plan" : "build";
 }
 
 export function readTaskRoutingHeadings(settings: unknown): TaskRoutingHeading[] {
@@ -700,6 +887,116 @@ export function readTaskRoutingHeadings(settings: unknown): TaskRoutingHeading[]
     });
   }
   return rows;
+}
+
+/** Parent/child model allowlists + optional specialization text per model.
+ * Empty array = all models allowed for that role.
+ * Specialization helps hierarchy LLMs pick the right parent/child model for a job.
+ */
+export type ModelAvailability = {
+  parent: string[];
+  child: string[];
+  parent_specializations: Record<string, string>;
+  child_specializations: Record<string, string>;
+};
+
+function normalizeSpecializationMap(raw: unknown): Record<string, string> {
+  if (!isRecord(raw)) {
+    return {};
+  }
+  const out: Record<string, string> = {};
+  for (const [key, value] of Object.entries(raw)) {
+    const token = String(key ?? "").trim();
+    const text = String(value ?? "").trim();
+    if (!token || !text) {
+      continue;
+    }
+    out[token] = text;
+  }
+  return out;
+}
+
+export function normalizeModelAvailability(value: unknown): ModelAvailability {
+  const source = isRecord(value) ? value : {};
+  const normalizeList = (raw: unknown): string[] => {
+    if (!Array.isArray(raw)) {
+      return [];
+    }
+    const out: string[] = [];
+    const seen = new Set<string>();
+    for (const item of raw) {
+      // Accept plain tokens or { model_token, specialization } rows
+      if (isRecord(item)) {
+        const token = String(item.model_token ?? item.model ?? item.token ?? "").trim();
+        if (!token || seen.has(token)) {
+          continue;
+        }
+        seen.add(token);
+        out.push(token);
+        continue;
+      }
+      const token = String(item ?? "").trim();
+      if (!token || seen.has(token)) {
+        continue;
+      }
+      seen.add(token);
+      out.push(token);
+    }
+    return out;
+  };
+  // Legacy: specializations nested in list objects
+  const specsFromList = (raw: unknown): Record<string, string> => {
+    if (!Array.isArray(raw)) {
+      return {};
+    }
+    const out: Record<string, string> = {};
+    for (const item of raw) {
+      if (!isRecord(item)) {
+        continue;
+      }
+      const token = String(item.model_token ?? item.model ?? item.token ?? "").trim();
+      const text = String(item.specialization ?? item.guidance ?? item.heading ?? "").trim();
+      if (token && text) {
+        out[token] = text;
+      }
+    }
+    return out;
+  };
+  const parentList = normalizeList(source.parent);
+  const childList = normalizeList(source.child);
+  return {
+    parent: parentList,
+    child: childList,
+    parent_specializations: {
+      ...specsFromList(source.parent),
+      ...normalizeSpecializationMap(source.parent_specializations),
+    },
+    child_specializations: {
+      ...specsFromList(source.child),
+      ...normalizeSpecializationMap(source.child_specializations),
+    },
+  };
+}
+
+export function readModelAvailability(settings: unknown): ModelAvailability {
+  return normalizeModelAvailability(getAtPath(settings, "plugin.loop.model_availability"));
+}
+
+/** True when empty (all allowed) or token is in the allowlist. */
+export function isModelAllowedForRole(
+  availability: ModelAvailability,
+  role: "parent" | "child",
+  modelToken: string,
+): boolean {
+  const token = modelToken.trim();
+  if (!token) {
+    return false;
+  }
+  const list = role === "parent" ? availability.parent : availability.child;
+  if (list.length === 0) {
+    return true;
+  }
+  return list.includes(token);
 }
 
 function presetIdFromHeading(heading: string, index: number): string {
@@ -873,6 +1170,10 @@ export function getMessageRoleClassName(message: Message): string {
   }
 }
 
+export function resolveResponseSurfaceMode(value: unknown): ResponseSurfaceMode {
+  return normalizeResponseSurfaceMode(value);
+}
+
 export function filterTranscriptAnnotations(
   annotations?: Record<string, unknown>[],
   options?: { showIrb?: boolean },
@@ -888,18 +1189,10 @@ export function filterTranscriptAnnotations(
       !Array.isArray(annotation) &&
       annotation.schema === "forge_irb_v2",
   );
+  // Simple (IRB off): hide ALL IRB chrome — including tool-approval gates.
+  // Approvals are controlled via Options → Permissions, not IRB forms.
+  // IRB on: show real decision forms in the message stream.
   const filtered = annotations.filter((annotation) => {
-    if (
-      !showIrb &&
-      typeof annotation === "object" &&
-      annotation !== null &&
-      !Array.isArray(annotation) &&
-      (annotation.schema === "forge_irb_v2" ||
-        annotation._type === "forge_irb" ||
-        annotation.type === "forge_irb")
-    ) {
-      return false;
-    }
     if (
       hasInteractionCanvas &&
       (
@@ -910,7 +1203,216 @@ export function filterTranscriptAnnotations(
     ) {
       return false;
     }
+    if (!showIrb && annotation.schema === "forge_irb_v2") {
+      return false;
+    }
     return true;
   });
   return filtered.length > 0 ? filtered : undefined;
+}
+
+/** Options for session chat clipboard export (paste into ChatGPT / Claude / etc.). */
+export interface ChatExportOptions {
+  sessionTitle?: string | null;
+  sessionId?: string | null;
+  exportedAt?: Date | string | number;
+  /** Include compact tool lines (default false — keeps paste clean for other AIs). */
+  includeTools?: boolean;
+  /** Include file attachment lines (default true). */
+  includeFiles?: boolean;
+  productName?: string;
+}
+
+function isRecordValue(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function exportRoleHeading(role: string): string {
+  switch (role) {
+    case "user":
+      return "User";
+    case "assistant":
+      return "Assistant";
+    case "system":
+      return "System";
+    default:
+      return "Message";
+  }
+}
+
+function formatToolExportLine(part: Part): string {
+  const record = part as unknown as Record<string, unknown>;
+  const tool =
+    String(record.tool ?? record.name ?? record.callID ?? "tool").trim() || "tool";
+  const state = isRecordValue(record.state) ? record.state : null;
+  const status = String(state?.status ?? record.status ?? "").trim().toLowerCase();
+  const statusLabel = status ? ` (${status})` : "";
+  const errorText = state && typeof state.error === "string" ? state.error.trim() : "";
+  if (errorText) {
+    return `- Tool \`${tool}\`${statusLabel}: ${errorText.slice(0, 240)}`;
+  }
+  const title =
+    state && typeof state.title === "string" && state.title.trim()
+      ? state.title.trim()
+      : "";
+  if (title) {
+    return `- Tool \`${tool}\`${statusLabel}: ${title.slice(0, 240)}`;
+  }
+  return `- Tool \`${tool}\`${statusLabel}`;
+}
+
+function formatFileExportLine(part: Part): string {
+  const record = part as unknown as Record<string, unknown>;
+  const name =
+    String(record.filename ?? record.name ?? record.path ?? "file").trim() || "file";
+  return `- File: \`${name}\``;
+}
+
+/** Visible text + optional compact tool/file lines from a display record. */
+export function extractDisplayRecordExportText(
+  record: DisplayRecord,
+  options?: Pick<ChatExportOptions, "includeTools" | "includeFiles">,
+): string {
+  const includeTools = options?.includeTools === true;
+  const includeFiles = options?.includeFiles !== false;
+  const chunks: string[] = [];
+
+  for (const part of record.parts) {
+    if (part.type === "text") {
+      const text = String((part as { text?: unknown }).text ?? "").trim();
+      if (text) {
+        chunks.push(text);
+      }
+      continue;
+    }
+    if (includeFiles && part.type === "file") {
+      chunks.push(formatFileExportLine(part));
+      continue;
+    }
+    if (includeTools && part.type === "tool") {
+      chunks.push(formatToolExportLine(part));
+      continue;
+    }
+    if (includeFiles && part.type === "patch") {
+      const files = Array.isArray((part as { files?: unknown }).files)
+        ? ((part as { files?: unknown[] }).files ?? []).map((item) => String(item)).filter(Boolean)
+        : [];
+      if (files.length > 0) {
+        chunks.push(`- Patch: ${files.map((name) => `\`${name}\``).join(", ")}`);
+      } else {
+        chunks.push("- Patch applied");
+      }
+    }
+  }
+
+  if (chunks.length === 0) {
+    const fallback = String((record.message as { text?: unknown }).text ?? "").trim();
+    if (fallback) {
+      return fallback;
+    }
+  }
+
+  return chunks.join("\n\n").trim();
+}
+
+/**
+ * Format the full session transcript as markdown optimized for pasting into
+ * ChatGPT, Claude, Gemini, and similar assistants.
+ */
+export function formatSessionChatMarkdown(
+  records: DisplayRecord[],
+  options: ChatExportOptions = {},
+): string {
+  const productName = String(options.productName ?? "Forge").trim() || "Forge";
+  const exportedAt = options.exportedAt instanceof Date
+    ? options.exportedAt
+    : options.exportedAt != null
+      ? new Date(options.exportedAt)
+      : new Date();
+  const exportedLabel = Number.isFinite(exportedAt.getTime())
+    ? exportedAt.toISOString()
+    : new Date().toISOString();
+  const sessionTitle = String(options.sessionTitle ?? "").trim();
+  const sessionId = String(options.sessionId ?? "").trim();
+
+  const turns = records
+    .filter((record) => {
+      const role = String(record.message.role ?? "");
+      return role === "user" || role === "assistant" || role === "system";
+    })
+    .map((record) => {
+      const body = extractDisplayRecordExportText(record, {
+        includeTools: options.includeTools,
+        includeFiles: options.includeFiles,
+      });
+      return {
+        role: String(record.message.role ?? ""),
+        body,
+      };
+    })
+    .filter((turn) => turn.body.length > 0);
+
+  const headerLines = [
+    `# Chat export — ${productName}`,
+    sessionTitle ? `Session: ${sessionTitle}` : null,
+    sessionId ? `Session ID: ${sessionId}` : null,
+    `Exported: ${exportedLabel}`,
+    `Messages: ${turns.length}`,
+    "",
+    "Paste this transcript into another AI so it has the full conversation context.",
+    "Review for secrets before sharing externally.",
+    "",
+    "---",
+  ].filter((line): line is string => line !== null);
+
+  if (turns.length === 0) {
+    return [...headerLines, "", "_(No messages in this session.)_"].join("\n");
+  }
+
+  const body = turns
+    .map((turn) => `## ${exportRoleHeading(turn.role)}\n\n${turn.body}`)
+    .join("\n\n");
+
+  return [...headerLines, "", body, ""].join("\n");
+}
+
+/** Format a single message for clipboard (same role labels as full export). */
+export function formatSingleMessageMarkdown(
+  record: DisplayRecord,
+  options?: Pick<ChatExportOptions, "includeTools" | "includeFiles">,
+): string {
+  const body = extractDisplayRecordExportText(record, options);
+  if (!body) {
+    return "";
+  }
+  return `## ${exportRoleHeading(record.message.role)}\n\n${body}\n`;
+}
+
+/** Copy text to the system clipboard with a textarea fallback for older contexts. */
+export async function copyTextToClipboard(text: string): Promise<void> {
+  const value = String(text ?? "");
+  if (!value) {
+    throw new Error("Nothing to copy.");
+  }
+  if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
+    await navigator.clipboard.writeText(value);
+    return;
+  }
+  if (typeof document === "undefined") {
+    throw new Error("Clipboard is not available.");
+  }
+  const textarea = document.createElement("textarea");
+  textarea.value = value;
+  textarea.setAttribute("readonly", "");
+  textarea.style.position = "fixed";
+  textarea.style.left = "-9999px";
+  textarea.style.top = "0";
+  document.body.appendChild(textarea);
+  textarea.focus();
+  textarea.select();
+  const ok = document.execCommand("copy");
+  document.body.removeChild(textarea);
+  if (!ok) {
+    throw new Error("Clipboard write failed.");
+  }
 }

@@ -23,15 +23,16 @@ from system.kernel.paths import USER_SETTINGS_ROOT, ensure_canonical_roots
 class SettingsRegistry:
     """Loads, migrates, and stores JuLia settings."""
 
-    DEFAULT_ACTIVE_MODEL = "gpt-5"
-    DEFAULT_ROUTING_MODEL_TOKEN = "openai/gpt-5"
-    DEFAULT_ACTIVE_PROVIDERS = ["openai", "nvidia_nim"]
+    DEFAULT_ACTIVE_MODEL = "grok-4.5"
+    DEFAULT_ROUTING_MODEL_TOKEN = "cliproxyapi/grok-4.5"
+    DEFAULT_ACTIVE_PROVIDERS = ["cliproxyapi", "openai", "nvidia_nim"]
     GENERIC_OPENAI_COMPATIBLE_PROVIDER_SETTINGS = (
         "groq",
         "mistral",
         "openrouter",
         "xai",
         "together",
+        "cliproxyapi",
     )
     LEGACY_MODEL_ALIASES: Dict[str, str] = {}
     SUPPORTED_PROVIDER_SETTINGS = (
@@ -148,6 +149,7 @@ class SettingsRegistry:
                     "sandbox_timeout_seconds": 30,
                     "sandbox_memory_mb": 512,
                     "sandbox_allow_network": False,
+                    "ultimate_access": False,
                     "permissions": {"*": "ask"},
                     "compaction": {
                         "auto": True,
@@ -171,12 +173,23 @@ class SettingsRegistry:
                     "active": "react",
                     "control_policy": "forge_chooses",
                     "continuation_mode": "reply_once",
+                    "agent_structure": "child",
+                    "access_scope": "project",
+                    "memory_scope": "project",
+                    "work_mode": "build",
                     "show_thinking": True,
+                    "show_token_usage": True,
                     "thinking_display": "collapsible",
                     "planning_for_complex": True,
                     "routing_headings": copy.deepcopy(
                         cls.DEFAULT_TASK_ROUTING_HEADINGS
                     ),
+                    "model_availability": {
+                        "parent": [],
+                        "child": [],
+                        "parent_specializations": {},
+                        "child_specializations": {},
+                    },
                 },
                 "providers": {
                     "active": list(cls.DEFAULT_ACTIVE_PROVIDERS),
@@ -215,6 +228,10 @@ class SettingsRegistry:
                     "together": {
                         "api_key": "",
                         "base_url": "",
+                    },
+                    "cliproxyapi": {
+                        "api_key": "sk-dummy",
+                        "base_url": "http://127.0.0.1:8317/v1",
                     },
                 },
             },
@@ -890,6 +907,11 @@ class SettingsRegistry:
         self.set_payload_value(
             target, "plugin.tools.permissions", normalized_permissions
         )
+        self.set_payload_value(
+            target,
+            "plugin.tools.ultimate_access",
+            bool(self.get_payload_value(target, "plugin.tools.ultimate_access", False)),
+        )
 
         self.set_payload_value(
             target,
@@ -1036,6 +1058,79 @@ class SettingsRegistry:
             target,
             "plugin.loop.routing_headings",
             normalized_routing_headings,
+        )
+
+        raw_model_availability = self.get_payload_value(
+            target,
+            "plugin.loop.model_availability",
+            {
+                "parent": [],
+                "child": [],
+                "parent_specializations": {},
+                "child_specializations": {},
+            },
+        )
+        if not isinstance(raw_model_availability, dict):
+            raw_model_availability = {}
+        normalized_model_availability: Dict[str, Any] = {
+            "parent": [],
+            "child": [],
+            "parent_specializations": {},
+            "child_specializations": {},
+        }
+        for role_key in ("parent", "child"):
+            role_raw = raw_model_availability.get(role_key)
+            tokens: List[str] = []
+            seen_tokens: set[str] = set()
+            if isinstance(role_raw, list):
+                for item in role_raw:
+                    if isinstance(item, dict):
+                        token = str(
+                            item.get("model_token")
+                            or item.get("model")
+                            or item.get("token")
+                            or ""
+                        ).strip()
+                    else:
+                        token = str(item or "").strip()
+                    if not token or token in seen_tokens:
+                        continue
+                    seen_tokens.add(token)
+                    tokens.append(token)
+            normalized_model_availability[role_key] = tokens
+            specs_key = f"{role_key}_specializations"
+            specs_raw = raw_model_availability.get(specs_key)
+            specs_out: Dict[str, str] = {}
+            if isinstance(specs_raw, dict):
+                for model_token, text in specs_raw.items():
+                    mt = str(model_token or "").strip()
+                    st = str(text or "").strip()
+                    if mt and st:
+                        specs_out[mt] = st
+            # Also accept specialization embedded in list objects
+            if isinstance(role_raw, list):
+                for item in role_raw:
+                    if not isinstance(item, dict):
+                        continue
+                    mt = str(
+                        item.get("model_token")
+                        or item.get("model")
+                        or item.get("token")
+                        or ""
+                    ).strip()
+                    st = str(
+                        item.get("specialization")
+                        or item.get("guidance")
+                        or item.get("heading")
+                        or ""
+                    ).strip()
+                    if mt and st:
+                        specs_out[mt] = st
+            normalized_model_availability[specs_key] = specs_out
+        self.set_payload_value(
+            target,
+            "plugin.loop.model_availability",
+            normalized_model_availability,
         )
 
         # Router defaults

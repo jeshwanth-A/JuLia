@@ -49,6 +49,7 @@ def test_removed_legacy_provider_settings_do_not_appear_in_legacy_payload(
     legacy = SettingsRegistry().to_legacy(payload)
 
     assert SettingsRegistry.get_payload_value(payload, "plugin.providers.active") == [
+        "cliproxyapi",
         "openai",
         "nvidia_nim",
     ]

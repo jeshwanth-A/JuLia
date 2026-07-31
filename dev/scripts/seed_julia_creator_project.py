@@ -48,6 +48,7 @@ def _default_state() -> dict:
         "locked": True,
         "creator_home": True,  # legacy flag still recognized for lock
         "project_role": "creator_home",
+        "creator_name": "Jashu",
         "repo_name": "JuLia",
         "active_model_id": "chair",
         "parameters": {},

@@ -10,11 +10,17 @@ interface ForgeIrbInlineProps {
 }
 
 export function ForgeIrbInline({ canvas, defaultExpanded, onAction }: ForgeIrbInlineProps) {
+  const expanded =
+    defaultExpanded
+    ?? ["waiting", "open", "filled", "blocked", "auto_submitted"].includes(
+      String(canvas.status || "").toLowerCase(),
+    );
+
   return (
-    <div className="irb-inline">
+    <div className="irb-inline" data-irb-id={canvas.irb_id}>
       <ForgeIrb
         canvas={canvas}
-        defaultExpanded={defaultExpanded}
+        defaultExpanded={expanded}
         onAction={onAction}
         variant="inline"
       />

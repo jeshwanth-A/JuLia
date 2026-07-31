@@ -452,7 +452,11 @@ describe("QueryBar", () => {
     expect(onChangeControlPolicy).not.toHaveBeenCalled();
 
     fireEvent.click(screen.getByRole("button", { name: "Options" }));
+    // Decision Policy only appears after enabling IRB.
+    expect(screen.queryByRole("button", { name: "workspace-query-input-control-policy" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByLabelText("On (IRB)"));
     expect(screen.getByRole("button", { name: "workspace-query-input-control-policy" })).toBeInTheDocument();
+    fireEvent.click(screen.getByLabelText("Off (Simple)"));
   });
 
   it("closes composer options when clicking outside the panel", async () => {
@@ -734,17 +738,26 @@ describe("QueryBar", () => {
     expect(screen.getByRole("button", { name: "workspace-query-input-thinking-level" })).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Options" }));
-    expect(screen.getByText("Decision Policy")).toBeInTheDocument();
+    // Default Simple (IRB off): Decision Policy is hidden — only meaningful with IRB on.
+    expect(screen.getByText("IRB mode")).toBeInTheDocument();
+    expect(screen.getByText("Off (Simple)")).toBeInTheDocument();
+    expect(screen.getByText("On (IRB)")).toBeInTheDocument();
+    expect(screen.queryByText("Decision Policy")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "workspace-query-input-control-policy" })).not.toBeInTheDocument();
     expect(screen.getByText("Run Policy")).toBeInTheDocument();
     expect(screen.getByText("Permitted Capabilities")).toBeInTheDocument();
     expect(screen.getByText("Auto summarize old context")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "workspace-query-input-control-policy" })).toHaveTextContent("Forge Chooses");
     expect(screen.getByRole("button", { name: "workspace-query-input-continuation-mode" })).toHaveTextContent("Reply once");
-    expect(screen.getByRole("button", { name: "workspace-query-input-taskation-mode" })).toHaveTextContent("Single Agent");
+    expect(screen.getByRole("button", { name: "workspace-query-input-taskation-mode" })).toHaveTextContent("Child");
     expect(screen.getByRole("button", { name: "workspace-query-input-access-scope" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "workspace-query-input-memory-scope" })).toBeInTheDocument();
     expect(screen.getByText("Use Existing Tools")).toBeInTheDocument();
     expect(screen.getByText("Controls what Forge may read for this turn. New saved context still writes to this project.")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByLabelText("On (IRB)"));
+    expect(screen.getByText("Decision Policy")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "workspace-query-input-control-policy" })).toHaveTextContent("Forge Chooses");
+    fireEvent.click(screen.getByLabelText("Off (Simple)"));
 
     fireEvent.click(screen.getByRole("button", { name: "workspace-query-input-thinking-level" }));
     expect(screen.queryByPlaceholderText("Search levels...")).not.toBeInTheDocument();
@@ -787,7 +800,7 @@ describe("QueryBar", () => {
     ]);
   });
 
-  it("keeps response-control settings out of Options while final policies remain visible", async () => {
+  it("shows Decision Policy only when IRB mode is on", async () => {
     render(
       <QueryBar
         onSubmit={vi.fn()}
@@ -803,11 +816,18 @@ describe("QueryBar", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Options" }));
 
-    expect(screen.queryByText("IRB")).not.toBeInTheDocument();
+    // Retired labels stay gone; current contract is Off/On.
     expect(screen.queryByText("Simple mode")).not.toBeInTheDocument();
     expect(screen.queryByText("Show IRB")).not.toBeInTheDocument();
+    expect(screen.getByText("IRB mode")).toBeInTheDocument();
+    expect(screen.queryByText("Decision Policy")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByLabelText("On (IRB)"));
     expect(screen.getByText("Decision Policy")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "workspace-query-input-control-policy" })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByLabelText("Off (Simple)"));
+    expect(screen.queryByText("Decision Policy")).not.toBeInTheDocument();
   });
 
   it("opens the model dropdown for /model without submitting to chat", async () => {

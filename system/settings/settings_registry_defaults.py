@@ -59,6 +59,7 @@ class SettingsRegistryDefaultsMixin:
                     "sandbox_timeout_seconds": 30,
                     "sandbox_memory_mb": 512,
                     "sandbox_allow_network": False,
+                    "ultimate_access": False,
                     "permissions": {"*": "ask"},
                     "compaction": {
                         "auto": True,
@@ -82,7 +83,13 @@ class SettingsRegistryDefaultsMixin:
                     "active": "react",
                     "control_policy": "forge_chooses",
                     "continuation_mode": "reply_once",
+                    # child | parent | god — product agent structure (was UI-only before).
+                    "agent_structure": "child",
+                    "access_scope": "project",
+                    "memory_scope": "project",
+                    "work_mode": "build",
                     "show_thinking": True,
+                    "show_token_usage": True,
                     "thinking_display": "collapsible",
                     "planning_for_complex": True,
                     "routing_headings": copy.deepcopy(
@@ -113,6 +120,13 @@ class SettingsRegistryDefaultsMixin:
                             ],
                         )
                     ),
+                    # Empty lists = all models allowed for that role.
+                    "model_availability": {
+                        "parent": [],
+                        "child": [],
+                        "parent_specializations": {},
+                        "child_specializations": {},
+                    },
                 },
                 "providers": {
                     "active": list(cls.DEFAULT_ACTIVE_PROVIDERS),
@@ -151,6 +165,10 @@ class SettingsRegistryDefaultsMixin:
                     "together": {
                         "api_key": "",
                         "base_url": "",
+                    },
+                    "cliproxyapi": {
+                        "api_key": "sk-dummy",
+                        "base_url": "http://127.0.0.1:8317/v1",
                     },
                 },
             },

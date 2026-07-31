@@ -1,4 +1,9 @@
-/** Composer response surface: simple chat vs IRB controls. */
+/**
+ * Composer IRB mode:
+ * - simple = zero IRB (plain chat; no decision forms; no approval forms).
+ *   Tool gates live in Options → Permissions (allow / ask / deny).
+ * - irb = IRB on (decision forms + Decision Policy; may show approvals)
+ */
 
 export type ResponseSurfaceMode = "simple" | "irb";
 
@@ -17,7 +22,7 @@ export function normalizeResponseSurfaceMode(value: unknown): ResponseSurfaceMod
   return "simple";
 }
 
-/** Default simple — IRB is opt-in until repaired. */
+/** Default Simple — IRB is opt-in. */
 export function getResponseSurfaceMode(): ResponseSurfaceMode {
   if (!isBrowser()) {
     return "simple";

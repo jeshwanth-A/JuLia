@@ -160,7 +160,7 @@ export function resourceKindLabel(kind: string): string {
     case "report":
       return "Files";
     case "runnable_file":
-      return "Programs";
+      return "Run";
     case "tool":
     case "tool_output":
       return "Tools";

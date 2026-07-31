@@ -6,6 +6,7 @@ from __future__ import annotations
 from copy import deepcopy
 from contextlib import contextmanager
 from dataclasses import dataclass
+import fnmatch
 import json
 import logging
 import os
@@ -25,6 +26,7 @@ from system.kernel.format_adapter import FormatAdapter
 from system.kernel.http_client import fetch_url_bytes, validate_http_url
 from system.kernel.audit import summarize_for_audit
 from system.kernel.query_scope import normalize_access_scope
+from system.kernel.project_workspace import list_workspace_files
 from system.kernel.scope_tokens import normalize_project_scope_token
 from system.kernel.script_forge import ScriptForge
 from system.kernel.verification import ResultVerifier
@@ -704,11 +706,76 @@ class ToolRegistryMixin:
 
         if token == "files":
             role = str(filters.get("role", "all") or "all").strip().lower() or "all"
-            rows = self.context_store.list_file_records(
+            stored_rows = self.context_store.list_file_records(
                 limit=None,
                 role=None if role == "all" else role,
             )
-            return [row.to_dict() for row in rows], {}
+            records: List[Dict[str, Any]] = []
+            project_root = self._project_file_root()
+            if project_root is not None and role in {"all", "file", "repo"}:
+                records.extend(
+                    list_workspace_files(
+                        project_root,
+                        project_id=self._active_scope_project_id(),
+                        limit=max(1, min(int(filters.get("limit", 500) or 500), 500)),
+                        path=str(filters.get("path", "") or "").strip() or None,
+                        query=str(filters.get("query", "") or "").strip() or None,
+                        glob=str(filters.get("glob", "") or "").strip() or None,
+                        max_depth=max(
+                            0,
+                            min(int(filters.get("max_depth", 32) or 32), 64),
+                        ),
+                    )
+                )
+
+            path_prefix = (
+                str(filters.get("path", "") or "")
+                .strip()
+                .replace("\\", "/")
+                .strip("./")
+                .lower()
+            )
+            query_token = str(filters.get("query", "") or "").strip().lower()
+            glob_token = (
+                str(filters.get("glob", "") or "")
+                .strip()
+                .replace("\\", "/")
+                .lower()
+            )
+            for row in stored_rows:
+                payload = row.to_dict()
+                location = str(payload.get("location", "") or "").replace("\\", "/")
+                searchable = f"{payload.get('title', '')} {location}".lower()
+                if path_prefix and not location.lower().lstrip("/").startswith(path_prefix):
+                    continue
+                if query_token and query_token not in searchable:
+                    continue
+                if glob_token and not (
+                    fnmatch.fnmatchcase(location.lower(), glob_token)
+                    or fnmatch.fnmatchcase(Path(location).name.lower(), glob_token)
+                ):
+                    continue
+                records.append(payload)
+
+            deduped: List[Dict[str, Any]] = []
+            seen: set[str] = set()
+            for payload in records:
+                storage_ref = str(payload.get("storage_ref", "") or "").strip()
+                if storage_ref:
+                    try:
+                        key = f"path:{Path(storage_ref).expanduser().resolve()}".lower()
+                    except OSError:
+                        key = f"path:{storage_ref}".lower()
+                else:
+                    key = f"id:{payload.get('file_id', '')}".lower()
+                if key in seen:
+                    continue
+                seen.add(key)
+                deduped.append(payload)
+            extras: Dict[str, Any] = {}
+            if project_root is not None:
+                extras["workspace_path"] = str(project_root)
+            return deduped, extras
 
         if token == "items":
             kind = str(filters.get("kind", "") or "").strip() or None
@@ -752,7 +819,12 @@ class ToolRegistryMixin:
             }
         if token == "files":
             return {
-                "role": str(args.get("role", "all") or "all").strip().lower() or "all"
+                "role": str(args.get("role", "all") or "all").strip().lower() or "all",
+                "path": str(args.get("path", "") or "").strip(),
+                "query": str(args.get("query", "") or "").strip(),
+                "glob": str(args.get("glob", "") or "").strip(),
+                "max_depth": max(0, min(int(args.get("max_depth", 32) or 32), 64)),
+                "limit": max(1, min(int(args.get("limit", 500) or 500), 500)),
             }
         if token == "items":
             return {

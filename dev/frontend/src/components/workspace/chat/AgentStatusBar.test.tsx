@@ -85,6 +85,25 @@ describe("AgentStatusBar — Forge-first contract", () => {
     openCodeContextMock.state.connected = true;
     render(<AgentStatusBar />);
 
-    expect(screen.getByText("gpt-5 · OpenAI")).toBeInTheDocument();
+    expect(screen.getByText(/gpt-5 · OpenAI/)).toBeInTheDocument();
+  });
+
+  it("shows session input and output tokens separately", () => {
+    openCodeContextMock.state.connected = true;
+    openCodeContextMock.state.messages = [{ id: "msg-1" }];
+    openCodeContextMock.state.parts = new Map([
+      [
+        "msg-1",
+        [
+          {
+            type: "step-finish",
+            tokens: { input: 1200, output: 34 },
+          },
+        ],
+      ],
+    ]);
+    render(<AgentStatusBar />);
+
+    expect(screen.getByText("1,200 in · 34 out")).toBeInTheDocument();
   });
 });

@@ -166,6 +166,8 @@ class AgentContext:
     capability_snapshot: Dict[str, Any] = field(default_factory=dict)
     serious_mission: Dict[str, Any] = field(default_factory=dict)
     action_class: str = ""
+    hierarchy_instructions: str = ""
+    hierarchy_internal_turn: bool = False
     multi_agent_parent_run_id: str = ""
     multi_agent_child_task_id: str = ""
     multi_agent_child_role: str = ""
@@ -378,6 +380,17 @@ class AgentContext:
                 else {}
             ),
             action_class=str(kwargs.get("action_class", "") or ""),
+            hierarchy_instructions=str(
+                kwargs.get("hierarchy_instructions")
+                or session_overrides.get("hierarchy_instructions")
+                or captured_turn_context.get("hierarchy_instructions")
+                or ""
+            ),
+            hierarchy_internal_turn=bool(
+                kwargs.get("hierarchy_internal_turn")
+                or session_overrides.get("hierarchy_internal_turn")
+                or captured_turn_context.get("hierarchy_internal_turn")
+            ),
             multi_agent_parent_run_id=str(
                 kwargs.get("multi_agent_parent_run_id", "") or ""
             ),
@@ -613,6 +626,7 @@ class AgentOutput:
     steps: List[Dict[str, Any]] = field(default_factory=list)
     model_used: str = ""
     annotation: Dict[str, Any] = field(default_factory=dict)
+    tokens: Dict[str, int] = field(default_factory=lambda: {"input": 0, "output": 0})
 
 
 __all__ = [

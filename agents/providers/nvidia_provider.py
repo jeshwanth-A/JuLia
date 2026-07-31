@@ -314,8 +314,20 @@ class NvidiaProvider(ProviderAdapter):
             raise RuntimeError(f"{provider_name} returned no choices")
         if not text and not tool_calls:
             raise RuntimeError(f"{provider_name} returned an empty response")
+        input_tokens, output_tokens = (0, 0)
+        try:
+            from .base import coerce_token_usage
+
+            input_tokens, output_tokens = coerce_token_usage(response_json)
+        except Exception:
+            input_tokens, output_tokens = 0, 0
         return LLMResponse(
-            text=text, tool_calls=tool_calls, raw=response_json, model=provider_model
+            text=text,
+            tool_calls=tool_calls,
+            raw=response_json,
+            model=provider_model,
+            input_tokens=input_tokens,
+            output_tokens=output_tokens,
         )
 
     def supports_model(self, model: str) -> bool:
@@ -389,9 +401,12 @@ class GenericOpenAIProvider(ProviderAdapter):
             timeout=timeout_seconds,
             max_retries=0,
         )
+        from .openai_provider import ensure_messages_end_with_user
+
+        safe_messages = ensure_messages_end_with_user(messages)
         payload: Dict[str, Any] = {
             "model": model,
-            "messages": [to_openai_message(message) for message in messages],
+            "messages": [to_openai_message(message) for message in safe_messages],
             "max_tokens": 4096,
         }
         openai_tools = to_openai_tools(tools)

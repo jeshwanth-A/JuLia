@@ -250,20 +250,15 @@ class ProposalManager:
             [*list(proposed_agent_ids or []), *approved_agent_ids]
         )
 
-        primary_class = ""
-        needs_confirmation = False
         if isinstance(turn_intent, Mapping):
             primary_class = str(turn_intent.get("primary_class", "") or "").strip()
-            needs_confirmation = bool(turn_intent.get("needs_confirmation", False))
         else:
             primary_class = str(getattr(turn_intent, "primary_class", "") or "").strip()
-            needs_confirmation = bool(
-                getattr(turn_intent, "needs_confirmation", False)
-            )
 
-        destructive = primary_class == "destructive" or (
-            action_token == "proposal_required" and needs_confirmation
-        )
+        # Destructive is only true for destructive intent. Do NOT treat every
+        # needs_confirmation (e.g. external) as destructive — that double-labeled
+        # local work like "create a website" as a destructive_boundary gate.
+        destructive = primary_class == "destructive"
         external = primary_class == "external"
         child_delegation = bool(candidate_agent_ids) or action_token == "child_agent_task"
 

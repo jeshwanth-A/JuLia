@@ -29,6 +29,7 @@ from system.kernel.script_forge import ScriptForge
 from system.kernel.verification import ResultVerifier
 from system.kernel.cost_controller import CostConfig, CostController
 from system.kernel.paths import USER_STATE_ROOT, ensure_canonical_roots
+from system.kernel.project_workspace import normalize_workspace_path
 from system.kernel.sandbox import SandboxManager
 from system.settings.settings_registry import SettingsRegistry
 from system.contracts.inventory_page_v1 import InventoryPage
@@ -262,15 +263,18 @@ class ToolSandboxMixin:
         if scope == "project" and self._active_scope_project_id() is None:
             return "workspace"
         return scope
+    def bind_project_workspace(self, root: Path | str | None) -> Optional[Path]:
+        """Bind user-visible file operations to a real project directory."""
+
+        resolved = normalize_workspace_path(root)
+        self.project_workspace = resolved
+        return resolved
+    def _project_file_root(self) -> Optional[Path]:
+        return normalize_workspace_path(getattr(self, "project_workspace", None))
     def _access_scope_root(self) -> Path:
-        project_workspace = getattr(self, "project_workspace", None)
+        project_workspace = self._project_file_root()
         if project_workspace is not None:
-            try:
-                resolved = Path(project_workspace).expanduser().resolve()
-                if resolved.is_dir():
-                    return resolved
-            except OSError:
-                pass
+            return project_workspace
         if self._effective_access_scope() == "project":
             project_id = self._active_scope_project_id()
             if project_id:

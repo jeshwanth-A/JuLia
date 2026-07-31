@@ -9,8 +9,18 @@ from __future__ import annotations
 from typing import Any, Iterable
 
 
-AGENT_STRUCTURE_MODES = {"single_agent", "multi_agent", "super_multi_agent"}
-DEFAULT_AGENT_STRUCTURE = "single_agent"
+# Product modes: child / parent / god. Legacy tokens accepted via aliases.
+AGENT_STRUCTURE_MODES = {
+    "child",
+    "parent",
+    "god",
+    # legacy wire tokens (normalized away)
+    "single_agent",
+    "multi_agent",
+    "super_multi_agent",
+}
+DEFAULT_AGENT_STRUCTURE = "child"
+CANONICAL_AGENT_STRUCTURE_MODES = {"child", "parent", "god"}
 
 CAPABILITY_SELECTION_VALUES = {
     "use_existing_tools",
@@ -63,13 +73,36 @@ RUN_GRAPH_STATUSES = {
 
 
 def normalize_agent_structure_mode(value: Any) -> str:
+    """Normalize to child | parent | god (canonical product modes)."""
     token = str(value or "").strip().lower()
     aliases = {
-        "agent": "single_agent",
-        "advanced_multi_agent": "multi_agent",
+        "agent": "child",
+        "single_agent": "child",
+        "child_agent": "child",
+        "advanced_multi_agent": "parent",
+        "multi_agent": "parent",
+        "parent_agent": "parent",
+        "super_multi_agent": "god",
+        "super_agent": "god",
+        "god_agent": "god",
     }
     token = aliases.get(token, token)
-    return token if token in AGENT_STRUCTURE_MODES else DEFAULT_AGENT_STRUCTURE
+    if token in CANONICAL_AGENT_STRUCTURE_MODES:
+        return token
+    if token in AGENT_STRUCTURE_MODES:
+        # Should not happen after aliases; keep safe default
+        return aliases.get(token, DEFAULT_AGENT_STRUCTURE)
+    return DEFAULT_AGENT_STRUCTURE
+
+
+def agent_structure_to_legacy(value: Any) -> str:
+    """Map canonical mode back to legacy taskation tokens when needed."""
+    token = normalize_agent_structure_mode(value)
+    return {
+        "child": "single_agent",
+        "parent": "multi_agent",
+        "god": "super_multi_agent",
+    }.get(token, "single_agent")
 
 
 def normalize_control_policy(value: Any) -> str:
@@ -165,6 +198,7 @@ def capability_selection_to_execution_mode(value: Any) -> str:
 __all__ = [
     "ACTION_TRUTH_STATES",
     "AGENT_STRUCTURE_MODES",
+    "CANONICAL_AGENT_STRUCTURE_MODES",
     "CAPABILITY_SELECTION_VALUES",
     "CONTINUATION_MODES",
     "CONTROL_POLICIES",
@@ -174,6 +208,7 @@ __all__ = [
     "DEFAULT_CONTROL_POLICY",
     "NONSTOP_STATUSES",
     "RUN_GRAPH_STATUSES",
+    "agent_structure_to_legacy",
     "capability_selection_from_execution_mode",
     "capability_selection_to_execution_mode",
     "control_policy_to_query_mode",

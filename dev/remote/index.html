@@ -1,0 +1,1141 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1" />
+  <meta name="theme-color" content="#0a0a0a" />
+  <title>Forge</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <style>
+    @font-face {
+      font-family: "Latin Modern Roman";
+      font-style: normal;
+      font-weight: 400;
+      font-display: swap;
+      src: url("https://cdn.jsdelivr.net/gh/aaaakshat/cm-web-fonts@190da9b/fonts/Serif/cmunrm.woff") format("woff");
+    }
+    @font-face {
+      font-family: "Latin Modern Roman";
+      font-style: italic;
+      font-weight: 400;
+      font-display: swap;
+      src: url("https://cdn.jsdelivr.net/gh/aaaakshat/cm-web-fonts@190da9b/fonts/Serif/cmunti.woff") format("woff");
+    }
+    @font-face {
+      font-family: "Latin Modern Roman";
+      font-style: normal;
+      font-weight: 700;
+      font-display: swap;
+      src: url("https://cdn.jsdelivr.net/gh/aaaakshat/cm-web-fonts@190da9b/fonts/Serif/cmunbx.woff") format("woff");
+    }
+
+    :root {
+      color-scheme: dark;
+      --bg: #0a0a0a;
+      --panel: #121212;
+      --line: #2a2a2a;
+      --text: #f2f2f2;
+      --muted: #8a8a8a;
+      --user: #1c1c1c;
+      --danger: #ff6b6b;
+      --ok: #6bcf7f;
+      --font-ui: "JetBrains Mono", ui-monospace, monospace;
+      --font-chat: "JetBrains Mono", ui-monospace, monospace;
+      --font-size: 18px;
+      --header-h: 52px;
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      height: 100%;
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--font-ui);
+      font-size: var(--font-size);
+      -webkit-tap-highlight-color: transparent;
+    }
+    body {
+      display: flex;
+      flex-direction: column;
+      max-width: 560px;
+      margin: 0 auto;
+      min-height: 100dvh;
+      position: relative;
+      overflow: hidden;
+    }
+
+    /* Top bar: ☰  title  ⚙ */
+    header {
+      height: var(--header-h);
+      display: grid;
+      grid-template-columns: 44px 1fr auto;
+      align-items: center;
+      gap: 6px;
+      padding: 0 8px;
+      border-bottom: 1px solid var(--line);
+      background: rgba(10,10,10,0.94);
+      backdrop-filter: blur(8px);
+      z-index: 20;
+      flex-shrink: 0;
+    }
+    header .right-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    header .center {
+      min-width: 0;
+      text-align: center;
+    }
+    header .title {
+      font-weight: 600;
+      font-size: 0.95em;
+      letter-spacing: 0.02em;
+    }
+    header .meta {
+      font-size: 0.65em;
+      color: var(--muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    header .dot {
+      display: inline-block;
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      margin-right: 4px;
+      background: var(--muted);
+      vertical-align: middle;
+    }
+    header .dot.ok { background: var(--ok); }
+    header .dot.bad { background: var(--danger); }
+    .hdr-btn {
+      height: 40px;
+      width: 40px;
+      border-radius: 12px;
+      border: 1px solid var(--line);
+      background: #121212;
+      color: var(--text);
+      font-size: 18px;
+      display: grid;
+      place-items: center;
+      cursor: pointer;
+      padding: 0;
+    }
+
+    /* Sessions drawer (left) */
+    .drawer-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.5);
+      z-index: 40;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.18s ease;
+    }
+    .drawer-backdrop.show {
+      opacity: 1;
+      pointer-events: auto;
+    }
+    .drawer {
+      position: fixed;
+      top: 0;
+      left: 0;
+      bottom: 0;
+      width: min(300px, 84vw);
+      background: #0e0e0e;
+      border-right: 1px solid var(--line);
+      z-index: 41;
+      transform: translateX(-105%);
+      transition: transform 0.2s ease;
+      display: flex;
+      flex-direction: column;
+      padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom);
+    }
+    .drawer.show { transform: translateX(0); }
+    .drawer-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 14px 12px 10px;
+      border-bottom: 1px solid var(--line);
+      gap: 8px;
+    }
+    .drawer-head h2 {
+      margin: 0;
+      font-size: 0.9em;
+      font-weight: 600;
+    }
+    .drawer-head .new-btn {
+      border: 1px solid var(--line);
+      background: #181818;
+      color: var(--text);
+      border-radius: 10px;
+      font-family: var(--font-ui);
+      font-size: 0.72em;
+      padding: 8px 10px;
+      cursor: pointer;
+    }
+    .session-list {
+      flex: 1;
+      overflow-y: auto;
+      padding: 8px;
+    }
+    .session-item {
+      width: 100%;
+      text-align: left;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--text);
+      border-radius: 12px;
+      padding: 10px 10px;
+      margin-bottom: 4px;
+      cursor: pointer;
+      font-family: var(--font-ui);
+    }
+    .session-item.active {
+      background: #1a1a1a;
+      border-color: var(--line);
+    }
+    .session-item .s-title {
+      font-size: 0.82em;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .session-item .s-meta {
+      font-size: 0.65em;
+      color: var(--muted);
+      margin-top: 3px;
+    }
+    .session-item .s-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 6px;
+    }
+    .session-item .del {
+      border: 0;
+      background: transparent;
+      color: var(--muted);
+      font-size: 14px;
+      padding: 4px;
+      cursor: pointer;
+    }
+
+    #messages {
+      flex: 1;
+      overflow-y: auto;
+      padding: 14px 12px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      font-family: var(--font-chat);
+      font-size: var(--font-size);
+      min-height: 0;
+    }
+    .msg {
+      max-width: 92%;
+      line-height: 1.5;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+    .msg.user {
+      align-self: flex-end;
+      background: var(--user);
+      border: 1px solid var(--line);
+      border-radius: 16px 16px 4px 16px;
+      padding: 10px 12px;
+    }
+    .msg.assistant {
+      align-self: flex-start;
+      padding: 2px 2px;
+      color: #ececec;
+    }
+    .msg.system {
+      align-self: center;
+      color: var(--muted);
+      font-size: 0.78em;
+      text-align: center;
+    }
+    .msg.error {
+      align-self: stretch;
+      color: #ffb4b4;
+      border: 1px solid #4a2222;
+      background: #1a0f0f;
+      border-radius: 12px;
+      padding: 10px 12px;
+      font-size: 0.85em;
+    }
+    .msg.typing {
+      color: var(--muted);
+      font-size: 0.85em;
+      align-self: flex-start;
+    }
+    .thinking {
+      align-self: flex-start;
+      width: 100%;
+      max-width: 92%;
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 8px 10px;
+      color: var(--muted);
+      font-size: 0.75em;
+      background: #101010;
+    }
+    .thinking summary { cursor: pointer; color: #bdbdbd; user-select: none; }
+    .thinking pre {
+      margin: 8px 0 0;
+      white-space: pre-wrap;
+      font-family: "JetBrains Mono", ui-monospace, monospace;
+      font-size: 0.9em;
+      color: #9a9a9a;
+    }
+    .files-chip {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      padding: 0 12px 6px;
+      flex-shrink: 0;
+    }
+    .files-chip span {
+      font-size: 0.72em;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      padding: 4px 8px;
+      color: var(--muted);
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .files-chip button {
+      border: 0;
+      background: transparent;
+      color: var(--muted);
+      padding: 0;
+      font-size: 14px;
+      cursor: pointer;
+    }
+
+    .composer {
+      border-top: 1px solid var(--line);
+      background: #0c0c0c;
+      padding: 8px 8px calc(8px + env(safe-area-inset-bottom));
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+    .tools-row {
+      display: grid;
+      grid-template-columns: 40px minmax(0, 1.35fr) minmax(0, 0.95fr);
+      gap: 6px;
+      align-items: center;
+    }
+    .input-row {
+      display: grid;
+      grid-template-columns: 1fr 44px;
+      gap: 6px;
+      align-items: end;
+    }
+    .icon-btn, .send-btn {
+      height: 40px;
+      width: 40px;
+      border-radius: 12px;
+      border: 1px solid var(--line);
+      background: #121212;
+      color: var(--text);
+      font-size: 22px;
+      line-height: 1;
+      display: grid;
+      place-items: center;
+      cursor: pointer;
+      padding: 0;
+    }
+    .send-btn {
+      height: 48px;
+      width: 44px;
+      background: #f3f3f3;
+      color: #111;
+      border-color: #f3f3f3;
+      font-size: 18px;
+      font-weight: 700;
+    }
+    .send-btn:disabled, .icon-btn:disabled, .hdr-btn:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+    select, textarea {
+      width: 100%;
+      border: 1px solid var(--line);
+      background: #121212;
+      color: var(--text);
+      border-radius: 12px;
+      outline: none;
+    }
+    select {
+      height: 40px;
+      padding: 0 22px 0 8px;
+      font-family: var(--font-ui);
+      font-size: 0.72em;
+      color: #ddd;
+      appearance: none;
+      background-image: linear-gradient(45deg, transparent 50%, #777 50%), linear-gradient(135deg, #777 50%, transparent 50%);
+      background-position: calc(100% - 12px) 16px, calc(100% - 8px) 16px;
+      background-size: 5px 5px, 5px 5px;
+      background-repeat: no-repeat;
+      min-width: 0;
+    }
+    select optgroup {
+      font-style: normal;
+      font-weight: 600;
+      color: #aaa;
+    }
+    textarea {
+      min-height: 48px;
+      max-height: 140px;
+      resize: none;
+      padding: 12px;
+      font-family: var(--font-chat);
+      font-size: var(--font-size);
+      line-height: 1.4;
+    }
+    textarea:focus, select:focus { border-color: #555; }
+
+    /* Settings sheet */
+    .sheet-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.55);
+      z-index: 50;
+      display: none;
+    }
+    .sheet-backdrop.show { display: block; }
+    .sheet {
+      position: fixed;
+      left: 50%;
+      bottom: 0;
+      transform: translateX(-50%) translateY(110%);
+      width: min(560px, 100%);
+      background: #121212;
+      border: 1px solid var(--line);
+      border-bottom: 0;
+      border-radius: 18px 18px 0 0;
+      padding: 16px 16px calc(16px + env(safe-area-inset-bottom));
+      z-index: 51;
+      transition: transform 0.2s ease;
+    }
+    .sheet.show { transform: translateX(-50%) translateY(0); }
+    .sheet h2 { margin: 0 0 14px; font-size: 0.95em; font-weight: 600; }
+    .sheet label {
+      display: block;
+      font-size: 0.72em;
+      color: var(--muted);
+      margin: 0 0 6px;
+    }
+    .sheet .field { margin-bottom: 14px; }
+    .sheet .size-row { display: flex; align-items: center; gap: 10px; }
+    .sheet .size-val { min-width: 3ch; font-size: 0.85em; color: #ddd; }
+    .sheet .preview {
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 12px;
+      font-family: var(--font-chat);
+      font-size: var(--font-size);
+      line-height: 1.45;
+      color: #ddd;
+      background: #0c0c0c;
+    }
+    .sheet .close-row { display: flex; justify-content: flex-end; margin-top: 8px; }
+    .sheet .done {
+      border: 0;
+      border-radius: 10px;
+      background: #f0f0f0;
+      color: #111;
+      font-weight: 600;
+      font-family: var(--font-ui);
+      font-size: 0.85em;
+      padding: 10px 16px;
+      cursor: pointer;
+    }
+
+    .gate {
+      position: fixed;
+      inset: 0;
+      background: #0a0a0a;
+      display: none;
+      place-items: center;
+      padding: 24px;
+      z-index: 60;
+    }
+    .gate.show { display: grid; }
+    .gate .card {
+      width: min(360px, 100%);
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      padding: 18px;
+      background: #111;
+    }
+    .gate h1 { margin: 0 0 8px; font-size: 1.05em; }
+    .gate p { margin: 0 0 12px; color: var(--muted); font-size: 0.82em; line-height: 1.4; }
+    .gate input {
+      width: 100%;
+      height: 42px;
+      border-radius: 10px;
+      border: 1px solid var(--line);
+      background: #0c0c0c;
+      color: var(--text);
+      padding: 0 12px;
+      margin-bottom: 10px;
+      font-family: var(--font-ui);
+      font-size: 0.9em;
+    }
+    .gate button {
+      width: 100%;
+      height: 42px;
+      border: 0;
+      border-radius: 10px;
+      background: #f0f0f0;
+      color: #111;
+      font-weight: 650;
+      font-family: var(--font-ui);
+      cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <button class="hdr-btn" id="sessionsBtn" title="Sessions" aria-label="Open sessions">☰</button>
+    <div class="center">
+      <div class="title">Forge</div>
+      <div class="meta">
+        <span class="dot" id="statusDot"></span><span id="statusText">connecting</span>
+        · <span id="projectMeta">JuLia</span>
+      </div>
+    </div>
+    <div class="right-actions">
+      <button class="hdr-btn" id="reloadBtn" title="Reload" aria-label="Reload site">↻</button>
+      <button class="hdr-btn" id="settingsBtn" title="Settings" aria-label="Settings">⚙</button>
+    </div>
+  </header>
+
+  <div id="messages"></div>
+  <div class="files-chip" id="fileChips"></div>
+
+  <div class="composer">
+    <div class="tools-row">
+      <button class="icon-btn" id="addBtn" title="Add files" aria-label="Add files">+</button>
+      <select id="modelSelect" aria-label="Model"></select>
+      <select id="thinkingSelect" aria-label="Thinking"></select>
+    </div>
+    <div class="input-row">
+      <textarea id="input" rows="1" placeholder="Message Forge…" enterkeyhint="send"></textarea>
+      <button class="send-btn" id="sendBtn" title="Send" aria-label="Send">↑</button>
+    </div>
+  </div>
+
+  <input type="file" id="fileInput" multiple hidden />
+
+  <!-- Sessions drawer -->
+  <div class="drawer-backdrop" id="drawerBackdrop"></div>
+  <aside class="drawer" id="sessionsDrawer" aria-label="Sessions">
+    <div class="drawer-head">
+      <h2>Sessions</h2>
+      <button type="button" class="new-btn" id="newSessionBtn">+ New</button>
+    </div>
+    <div class="session-list" id="sessionList"></div>
+  </aside>
+
+  <!-- Settings -->
+  <div class="sheet-backdrop" id="sheetBackdrop"></div>
+  <div class="sheet" id="settingsSheet" role="dialog" aria-label="Settings">
+    <h2>Settings</h2>
+    <div class="field">
+      <label for="fontSelect">Font</label>
+      <select id="fontSelect">
+        <option value="jetbrains">JetBrains Mono</option>
+        <option value="cmr">Computer Modern Roman</option>
+      </select>
+    </div>
+    <div class="field">
+      <label for="fontSize">Size</label>
+      <div class="size-row">
+        <input id="fontSize" type="range" min="14" max="28" step="1" value="18" />
+        <span class="size-val" id="fontSizeVal">18</span>
+      </div>
+    </div>
+    <div class="field">
+      <label>Preview</label>
+      <div class="preview" id="fontPreview">The quick brown fox — Forge in JuLia.</div>
+    </div>
+    <div class="close-row">
+      <button type="button" class="done" id="settingsDone">Done</button>
+    </div>
+  </div>
+
+  <div class="gate" id="gate">
+    <div class="card">
+      <h1>Private Forge link</h1>
+      <p>Paste the access key from your laptop (or open the full private URL).</p>
+      <input id="gateInput" placeholder="access key" autocomplete="off" spellcheck="false" />
+      <button id="gateBtn">Enter</button>
+    </div>
+  </div>
+
+  <script>
+    const messagesEl = document.getElementById("messages");
+    const modelSelect = document.getElementById("modelSelect");
+    const thinkingSelect = document.getElementById("thinkingSelect");
+    const input = document.getElementById("input");
+    const sendBtn = document.getElementById("sendBtn");
+    const addBtn = document.getElementById("addBtn");
+    const fileInput = document.getElementById("fileInput");
+    const fileChips = document.getElementById("fileChips");
+    const statusDot = document.getElementById("statusDot");
+    const statusText = document.getElementById("statusText");
+    const projectMeta = document.getElementById("projectMeta");
+    const gate = document.getElementById("gate");
+    const gateInput = document.getElementById("gateInput");
+    const gateBtn = document.getElementById("gateBtn");
+    const settingsBtn = document.getElementById("settingsBtn");
+    const reloadBtn = document.getElementById("reloadBtn");
+    const settingsSheet = document.getElementById("settingsSheet");
+    const sheetBackdrop = document.getElementById("sheetBackdrop");
+    const settingsDone = document.getElementById("settingsDone");
+    const fontSelect = document.getElementById("fontSelect");
+    const fontSize = document.getElementById("fontSize");
+    const fontSizeVal = document.getElementById("fontSizeVal");
+    const fontPreview = document.getElementById("fontPreview");
+    const sessionsBtn = document.getElementById("sessionsBtn");
+    const sessionsDrawer = document.getElementById("sessionsDrawer");
+    const drawerBackdrop = document.getElementById("drawerBackdrop");
+    const sessionList = document.getElementById("sessionList");
+    const newSessionBtn = document.getElementById("newSessionBtn");
+
+    const FONTS = {
+      jetbrains: '"JetBrains Mono", ui-monospace, monospace',
+      cmr: '"Latin Modern Roman", "Computer Modern Roman", "CMU Serif", "Times New Roman", serif',
+    };
+    const ACTIVE_KEY = "forge_remote_active_conversation";
+
+    let accessKey = "";
+    let pendingFiles = [];
+    let busy = false;
+    let modelsCatalog = [];
+    /** Real JuLia project conversations from Forge */
+    /** @type {{id:string,title:string,updatedAt:number,message_count:number,messages:Array<{role:string,text:string}>}[]} */
+    let sessions = [];
+    let activeSessionId = localStorage.getItem(ACTIVE_KEY) || "";
+
+    function activeSession() {
+      return sessions.find((s) => s.id === activeSessionId) || sessions[0] || null;
+    }
+
+    function rememberActive(id) {
+      activeSessionId = id || "";
+      if (activeSessionId) localStorage.setItem(ACTIVE_KEY, activeSessionId);
+      else localStorage.removeItem(ACTIVE_KEY);
+    }
+
+    async function loadSessionsFromForge() {
+      const data = await api("/api/sessions");
+      sessions = Array.isArray(data.sessions) ? data.sessions : [];
+      if (!sessions.length) {
+        // Create the first real JuLia conversation so drawer isn't empty
+        const created = await api("/api/sessions", { method: "POST", body: "{}" });
+        if (created.session) sessions = [created.session];
+      }
+      if (!sessions.some((s) => s.id === activeSessionId)) {
+        rememberActive(sessions[0]?.id || "");
+      }
+      renderSessionList();
+      renderMessages();
+      return sessions;
+    }
+
+    function renderSessionList() {
+      sessionList.innerHTML = "";
+      if (!sessions.length) {
+        const empty = document.createElement("div");
+        empty.className = "s-meta";
+        empty.style.padding = "12px";
+        empty.textContent = "No JuLia sessions yet.";
+        sessionList.appendChild(empty);
+        return;
+      }
+      const sorted = sessions.slice().sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+      for (const s of sorted) {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "session-item" + (s.id === activeSessionId ? " active" : "");
+        const row = document.createElement("div");
+        row.className = "s-row";
+        const left = document.createElement("div");
+        left.style.minWidth = "0";
+        left.style.flex = "1";
+        const t = document.createElement("div");
+        t.className = "s-title";
+        t.textContent = s.title || "Chat";
+        const m = document.createElement("div");
+        m.className = "s-meta";
+        const n = typeof s.message_count === "number"
+          ? s.message_count
+          : (s.messages || []).length;
+        m.textContent = n ? n + " msgs · JuLia" : "empty · JuLia";
+        left.appendChild(t);
+        left.appendChild(m);
+        row.appendChild(left);
+        btn.appendChild(row);
+        btn.onclick = () => {
+          switchSession(s.id);
+          closeDrawer();
+        };
+        sessionList.appendChild(btn);
+      }
+    }
+
+    function renderMessages() {
+      messagesEl.innerHTML = "";
+      const s = activeSession();
+      const msgs = s?.messages || [];
+      if (!msgs.length) {
+        addMessageDom("system", "JuLia locked project session. Real Forge conversations.");
+        return;
+      }
+      for (const msg of msgs) {
+        const role = msg.role === "user" || msg.role === "assistant" || msg.role === "system"
+          ? msg.role
+          : "assistant";
+        const text = msg.text || msg.content || "";
+        if (!text) continue;
+        addMessageDom(role, text, null, false);
+      }
+      messagesEl.scrollTop = messagesEl.scrollHeight;
+    }
+
+    async function switchSession(id) {
+      rememberActive(id);
+      // Refresh that conversation from Forge so messages are current
+      try {
+        const data = await api("/api/sessions/" + encodeURIComponent(id));
+        if (data.session) {
+          const idx = sessions.findIndex((s) => s.id === id);
+          if (idx >= 0) sessions[idx] = data.session;
+          else sessions.unshift(data.session);
+        }
+      } catch {
+        /* use cached list payload */
+      }
+      renderSessionList();
+      renderMessages();
+    }
+
+    async function newSession() {
+      try {
+        const created = await api("/api/sessions", { method: "POST", body: "{}" });
+        if (created.session) {
+          sessions.unshift(created.session);
+          rememberActive(created.session.id);
+        }
+      } catch (e) {
+        addMessageDom("error", "Could not create JuLia session: " + (e.message || e));
+        return;
+      }
+      renderSessionList();
+      renderMessages();
+      closeDrawer();
+      input.focus();
+    }
+
+    async function refreshSessionsQuiet() {
+      try {
+        const data = await api("/api/sessions");
+        sessions = Array.isArray(data.sessions) ? data.sessions : sessions;
+        if (!sessions.some((s) => s.id === activeSessionId) && sessions[0]) {
+          rememberActive(sessions[0].id);
+        }
+        renderSessionList();
+      } catch {
+        /* ignore */
+      }
+    }
+
+    function thinkingOptionsForModel(modelId) {
+      const id = String(modelId || "").toLowerCase();
+      if (!id) return ["medium"];
+      if (/non-reasoning|non_reasoning/.test(id)) return ["off"];
+      if (/imagine|image|video|embedding|tts|whisper/.test(id)) return ["off"];
+      if (/multi-agent|multi_agent/.test(id)) return ["low", "medium", "high", "xhigh"];
+      if (/grok-3-mini/.test(id)) return ["low", "high"];
+      if (/grok-4\.5|grok-4\.3|grok-4\.20|grok-build|grok-composer|grok-4(?!\.)/.test(id)) {
+        return ["low", "medium", "high"];
+      }
+      if (/thinking|reason|opus|sonnet|gemini|gpt-5|claude|codex/.test(id)) {
+        return ["low", "medium", "high"];
+      }
+      return ["low", "medium", "high", "off"];
+    }
+
+    function fillThinkingSelect(modelId, preferred) {
+      const opts = thinkingOptionsForModel(modelId);
+      const prev = preferred || thinkingSelect.value || "medium";
+      thinkingSelect.innerHTML = "";
+      // "Thinking" heading via optgroup — options are just low / medium / high
+      const group = document.createElement("optgroup");
+      group.label = "Thinking";
+      for (const o of opts) {
+        const el = document.createElement("option");
+        el.value = o;
+        el.textContent = o; // low / medium / high / off / xhigh — no "Think " prefix
+        group.appendChild(el);
+      }
+      thinkingSelect.appendChild(group);
+      thinkingSelect.value = opts.includes(prev) ? prev : (opts.includes("medium") ? "medium" : opts[0]);
+    }
+
+    function applyTypography() {
+      const key = fontSelect.value === "cmr" ? "cmr" : "jetbrains";
+      const size = Math.max(14, Math.min(28, Number(fontSize.value) || 18));
+      document.documentElement.style.setProperty("--font-chat", FONTS[key]);
+      document.documentElement.style.setProperty("--font-ui", key === "cmr" ? FONTS.cmr : FONTS.jetbrains);
+      document.documentElement.style.setProperty("--font-size", size + "px");
+      fontSizeVal.textContent = String(size);
+      fontPreview.style.fontFamily = FONTS[key];
+      fontPreview.style.fontSize = size + "px";
+      localStorage.setItem("forge_remote_font", key);
+      localStorage.setItem("forge_remote_font_size", String(size));
+    }
+
+    function loadTypography() {
+      const font = localStorage.getItem("forge_remote_font") || "jetbrains";
+      const size = localStorage.getItem("forge_remote_font_size") || "18";
+      fontSelect.value = font === "cmr" ? "cmr" : "jetbrains";
+      fontSize.value = String(Math.max(14, Math.min(28, Number(size) || 18)));
+      applyTypography();
+    }
+
+    function openDrawer() {
+      drawerBackdrop.classList.add("show");
+      sessionsDrawer.classList.add("show");
+      renderSessionList();
+      refreshSessionsQuiet();
+    }
+    function closeDrawer() {
+      drawerBackdrop.classList.remove("show");
+      sessionsDrawer.classList.remove("show");
+    }
+    function openSettings() {
+      sheetBackdrop.classList.add("show");
+      settingsSheet.classList.add("show");
+    }
+    function closeSettings() {
+      sheetBackdrop.classList.remove("show");
+      settingsSheet.classList.remove("show");
+    }
+
+    function readAccessFromLocation() {
+      const hash = new URLSearchParams((location.hash || "").replace(/^#/, ""));
+      const query = new URLSearchParams(location.search || "");
+      return (
+        hash.get("access") ||
+        hash.get("key") ||
+        query.get("access") ||
+        query.get("key") ||
+        localStorage.getItem("forge_remote_access") ||
+        ""
+      ).trim();
+    }
+
+    function setAccess(key) {
+      accessKey = String(key || "").trim();
+      if (accessKey) {
+        localStorage.setItem("forge_remote_access", accessKey);
+        const url = new URL(location.href);
+        url.hash = "access=" + encodeURIComponent(accessKey);
+        history.replaceState(null, "", url.pathname + url.search + url.hash);
+      }
+    }
+
+    function setStatus(ok, text) {
+      statusDot.className = "dot " + (ok === true ? "ok" : ok === false ? "bad" : "");
+      statusText.textContent = text;
+    }
+
+    function addMessageDom(role, text, extra, scroll = true) {
+      const div = document.createElement("div");
+      div.className = "msg " + role;
+      div.textContent = text;
+      messagesEl.appendChild(div);
+      if (extra && extra.thinking && extra.thinking.length) {
+        const t = document.createElement("details");
+        t.className = "thinking";
+        t.innerHTML = "<summary>thinking / steps</summary>";
+        const pre = document.createElement("pre");
+        pre.textContent = extra.thinking.join("\n");
+        t.appendChild(pre);
+        messagesEl.appendChild(t);
+      }
+      if (scroll) messagesEl.scrollTop = messagesEl.scrollHeight;
+      return div;
+    }
+
+    function renderFiles() {
+      fileChips.innerHTML = "";
+      pendingFiles.forEach((f, i) => {
+        const span = document.createElement("span");
+        span.textContent = f.filename;
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.textContent = "×";
+        btn.onclick = () => {
+          pendingFiles.splice(i, 1);
+          renderFiles();
+        };
+        span.appendChild(btn);
+        fileChips.appendChild(span);
+      });
+    }
+
+    async function api(path, options = {}, attempt = 0) {
+      const headers = Object.assign(
+        { "X-Forge-Remote-Key": accessKey },
+        options.headers || {},
+      );
+      if (options.body && !headers["Content-Type"]) {
+        headers["Content-Type"] = "application/json";
+      }
+      let res;
+      try {
+        res = await fetch(path, { ...options, headers, cache: "no-store" });
+      } catch (err) {
+        // One automatic retry for flaky Tailscale / process restarts
+        if (attempt < 1) {
+          await new Promise((r) => setTimeout(r, 700));
+          return api(path, options, attempt + 1);
+        }
+        const msg = String(err?.message || err);
+        if (/failed to fetch|networkerror|load failed/i.test(msg)) {
+          throw new Error(
+            "Failed to reach laptop (network). Keep Tailscale connected, laptop awake, and Forge Remote running.",
+          );
+        }
+        throw err;
+      }
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        const err = new Error(data.error || data.detail || res.statusText || "Request failed");
+        err.status = res.status;
+        err.data = data;
+        throw err;
+      }
+      return data;
+    }
+
+    function fileToPart(file) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => {
+          resolve({
+            type: "file",
+            mime: file.type || "application/octet-stream",
+            filename: file.name || "file",
+            url: String(reader.result || ""),
+          });
+        };
+        reader.onerror = () => reject(reader.error || new Error("read failed"));
+        reader.readAsDataURL(file);
+      });
+    }
+
+    async function bootstrap() {
+      setStatus(null, "loading…");
+      const data = await api("/api/bootstrap");
+      modelsCatalog = (data.models || []).slice(0, 80);
+      modelSelect.innerHTML = "";
+      for (const m of modelsCatalog) {
+        const opt = document.createElement("option");
+        opt.value = m.token || m.id;
+        opt.textContent = m.name || m.id;
+        modelSelect.appendChild(opt);
+      }
+      if (data.defaults?.model) {
+        modelSelect.value = data.defaults.model;
+        if (modelSelect.value !== data.defaults.model && modelsCatalog[0]) {
+          modelSelect.value = modelsCatalog[0].token || modelsCatalog[0].id;
+        }
+      }
+      fillThinkingSelect(modelSelect.value, data.defaults?.thinking || "medium");
+      projectMeta.textContent = (data.project?.name || "JuLia") + " · locked";
+      setStatus(Boolean(data.forge?.ok), data.forge?.ok ? "online" : "forge down");
+      // Real JuLia project conversations
+      await loadSessionsFromForge();
+      return data;
+    }
+
+    async function send() {
+      if (busy) return;
+      const text = input.value.trim();
+      if (!text && !pendingFiles.length) return;
+      busy = true;
+      sendBtn.disabled = true;
+      addBtn.disabled = true;
+      const parts = pendingFiles.slice();
+      const model = modelSelect.value;
+      const thinking = thinkingSelect.value;
+      input.value = "";
+      input.style.height = "auto";
+      pendingFiles = [];
+      renderFiles();
+
+      // Ensure we have a real JuLia conversation before chatting
+      if (!activeSessionId || !sessions.some((s) => s.id === activeSessionId)) {
+        try {
+          const created = await api("/api/sessions", { method: "POST", body: "{}" });
+          if (created.session) {
+            sessions.unshift(created.session);
+            rememberActive(created.session.id);
+            renderSessionList();
+          }
+        } catch (e) {
+          busy = false;
+          sendBtn.disabled = false;
+          addBtn.disabled = false;
+          addMessageDom("error", "No JuLia session: " + (e.message || e));
+          return;
+        }
+      }
+
+      const userText = parts.length
+        ? (text || "(files)") + "\n" + parts.map((p) => "📎 " + p.filename).join("\n")
+        : text;
+      addMessageDom("user", userText);
+      const typing = addMessageDom("typing", "Forge is working…");
+
+      try {
+        const data = await api("/api/chat", {
+          method: "POST",
+          body: JSON.stringify({
+            text,
+            model,
+            thinking,
+            conversation_id: activeSessionId,
+            session_id: activeSessionId,
+            parts,
+          }),
+        });
+        typing.remove();
+        if (data.conversation_id && data.conversation_id !== activeSessionId) {
+          rememberActive(data.conversation_id);
+        }
+        const reply = data.text || "(empty)";
+        const think = data.thinking || [];
+        addMessageDom("assistant", reply, { thinking: think });
+        setStatus(true, "online");
+        // Reload real messages from Forge so drawer matches desktop
+        await refreshSessionsQuiet();
+        try {
+          const full = await api("/api/sessions/" + encodeURIComponent(activeSessionId));
+          if (full.session) {
+            const idx = sessions.findIndex((s) => s.id === activeSessionId);
+            if (idx >= 0) sessions[idx] = full.session;
+            renderSessionList();
+          }
+        } catch { /* keep UI messages */ }
+      } catch (err) {
+        typing.remove();
+        const msg = String(err.message || err);
+        addMessageDom("error", msg);
+        if (err.status === 401) {
+          setStatus(false, "locked");
+          gate.classList.add("show");
+        } else {
+          setStatus(false, "error");
+        }
+      } finally {
+        busy = false;
+        sendBtn.disabled = false;
+        addBtn.disabled = false;
+        input.focus();
+      }
+    }
+
+    modelSelect.addEventListener("change", () => fillThinkingSelect(modelSelect.value, thinkingSelect.value));
+    sessionsBtn.addEventListener("click", openDrawer);
+    drawerBackdrop.addEventListener("click", closeDrawer);
+    newSessionBtn.addEventListener("click", newSession);
+    settingsBtn.addEventListener("click", openSettings);
+    reloadBtn.addEventListener("click", () => {
+      location.reload();
+    });
+    settingsDone.addEventListener("click", closeSettings);
+    sheetBackdrop.addEventListener("click", closeSettings);
+    fontSelect.addEventListener("change", applyTypography);
+    fontSize.addEventListener("input", applyTypography);
+
+    addBtn.addEventListener("click", () => fileInput.click());
+    fileInput.addEventListener("change", async () => {
+      const files = Array.from(fileInput.files || []);
+      fileInput.value = "";
+      for (const f of files) {
+        if (f.size > 12 * 1024 * 1024) {
+          addMessageDom("error", f.name + " is too large (12MB max).");
+          continue;
+        }
+        try {
+          pendingFiles.push(await fileToPart(f));
+        } catch {
+          addMessageDom("error", "Failed to read " + f.name);
+        }
+      }
+      renderFiles();
+    });
+
+    sendBtn.addEventListener("click", send);
+    input.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" && !e.shiftKey) {
+        e.preventDefault();
+        send();
+      }
+    });
+    input.addEventListener("input", () => {
+      input.style.height = "auto";
+      input.style.height = Math.min(input.scrollHeight, 140) + "px";
+    });
+
+    gateBtn.addEventListener("click", async () => {
+      setAccess(gateInput.value);
+      try {
+        await bootstrap();
+        gate.classList.remove("show");
+      } catch (e) {
+        setStatus(false, "bad key");
+        alert(e.message || "Bad access key");
+      }
+    });
+
+    (async function init() {
+      loadTypography();
+      fillThinkingSelect("grok-4.5", "medium");
+      messagesEl.innerHTML = "";
+      addMessageDom("system", "Loading JuLia sessions…");
+      accessKey = readAccessFromLocation();
+      if (!accessKey) {
+        gate.classList.add("show");
+        setStatus(false, "locked");
+        return;
+      }
+      setAccess(accessKey);
+      try {
+        await bootstrap();
+      } catch (e) {
+        setStatus(false, "locked");
+        gate.classList.add("show");
+        addMessageDom("error", String(e.message || e));
+      }
+    })();
+  </script>
+</body>
+</html>

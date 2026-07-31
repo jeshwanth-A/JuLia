@@ -53,6 +53,9 @@ class ObservationHandlerMixin:
             )
         ):
             return None
+        # Path-scoped list/count must use tools/LLM, not global inventory cards.
+        if self._is_path_scoped_inventory_query(query):
+            return None
         batch_result = self.inventory_query_service.handle_batch_query(
             query,
             session_id=context.session_id,
@@ -202,11 +205,36 @@ class ObservationHandlerMixin:
         ),
     ]
 
+    def _is_path_scoped_inventory_query(self, query: str) -> bool:
+        """True when the user wants files under a path — not global inventory counts."""
+        text = str(query or "")
+        if re.search(
+            r"\b(under|inside|within|from)\s+[`\"']?[\w./\\-]+",
+            text,
+            re.IGNORECASE,
+        ):
+            return True
+        # e.g. list files in struct_lab/ or list struct_lab/**
+        if re.search(
+            r"\b(list|show|ls)\b.+\b(in|of)\s+[`\"']?[\w./\\-]+",
+            text,
+            re.IGNORECASE,
+        ):
+            return True
+        if re.search(r"[\w.-]+[/\\][\w./\\*-]*", text):
+            # Has a path-like token (dir/file) — let the agent use path-scoped tools.
+            return True
+        return False
+
     def _try_inventory_pre_route(self, query: str) -> Optional[AgentOutput]:
         """Intercept inventory/count queries and force deterministic tool use.
 
         Returns an AgentOutput if the query was handled, None otherwise.
         """
+        # Path-scoped list requests must not become global inventory summaries.
+        if self._is_path_scoped_inventory_query(query):
+            return None
+
         if self._PROGRAM_COUNT_PATTERN.search(query):
             return self._execute_program_inventory(query, list_mode=False)
 
@@ -571,6 +599,25 @@ class ObservationHandlerMixin:
             return raw
         return raw[result_markers[-1].end() :]
 
+    def _result_indicates_failure(self, result: Any) -> tuple[bool, str]:
+        """Detect tool payloads that failed without raising (exit codes, passed:false)."""
+        if not isinstance(result, dict):
+            return False, ""
+        if result.get("success") is False or result.get("passed") is False:
+            err = str(result.get("error") or result.get("stderr") or "").strip()
+            return True, err or "tool reported success=false"
+        if result.get("written") is False:
+            err = str(result.get("error") or "").strip()
+            return True, err or "tool did not write durable content"
+        exit_code = result.get("exit_code")
+        try:
+            if exit_code is not None and int(exit_code) != 0:
+                err = str(result.get("error") or result.get("stderr") or "").strip()
+                return True, err or f"exit_code={exit_code}"
+        except (TypeError, ValueError):
+            pass
+        return False, ""
+
     def _execute_tools(self, tool_calls: List[ToolCall]) -> List[Observation]:
         observations: List[Observation] = []
         for tool_call in tool_calls:
@@ -583,12 +630,13 @@ class ObservationHandlerMixin:
                     )
                     if auto_test_results and isinstance(result, dict):
                         result["auto_test_results"] = auto_test_results
+                failed, err = self._result_indicates_failure(result)
                 observations.append(
                     Observation(
                         tool_name=tool_call.name,
                         result=result,
-                        success=True,
-                        error="",
+                        success=not failed,
+                        error=err if failed else "",
                     )
                 )
             except Exception as exc:
@@ -623,14 +671,25 @@ class ObservationHandlerMixin:
                     )
                     if auto_test_results and isinstance(result, dict):
                         result["auto_test_results"] = auto_test_results
+                failed, err = self._result_indicates_failure(result)
                 observations.append(
                     Observation(
                         tool_name=tool_call.name,
                         result=result,
-                        success=True,
-                        error="",
+                        success=not failed,
+                        error=err if failed else "",
                     )
                 )
+                if failed:
+                    # Treat payload-level failure like an exception for recovery attempts.
+                    recovery = self._recover_tool_failure(
+                        tool_call,
+                        query=query,
+                        context=context,
+                        turn_intent=turn_intent,
+                        action_context=action_context,
+                    )
+                    observations.extend(recovery)
                 continue
             except Exception as exc:
                 observations.append(

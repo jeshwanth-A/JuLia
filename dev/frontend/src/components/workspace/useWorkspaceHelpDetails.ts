@@ -17,6 +17,7 @@ export interface WorkspaceHelpDetails {
   showToolDetails: boolean;
   showGovernedProgress: boolean;
   showFollowUpPrompt: boolean;
+  showTokenUsage: boolean;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -104,6 +105,7 @@ function toWorkspaceHelpDetails(settings: unknown, model: string): WorkspaceHelp
     showToolDetails: getAtPath(settings, "plugin.loop.show_tool_details") === true,
     showGovernedProgress: getAtPath(settings, "plugin.loop.show_governed_progress") === true,
     showFollowUpPrompt: getAtPath(settings, "plugin.loop.show_followup_prompt") !== false,
+    showTokenUsage: getAtPath(settings, "plugin.loop.show_token_usage") !== false,
   };
 }
 

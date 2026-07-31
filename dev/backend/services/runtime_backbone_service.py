@@ -22,10 +22,11 @@ from dev.backend.services.vision_source_service import (
 )
 from system.kernel.project_workspace import (
     WORKSPACE_FILE_ID_PREFIX,
+    get_project_file_root,
     list_workspace_files,
-    workspace_file_content,
+    rel_from_file_id,
+    resolve_under_workspace,
     workspace_file_record,
-    workspace_path_from_project,
     write_workspace_file_content,
 )
 from system.kernel.sandbox import local_execution_profile_status
@@ -215,7 +216,7 @@ class RuntimeBackboneService:
         user_id: str | None,
         project_id: str | None,
     ) -> Path | None:
-        return workspace_path_from_project(
+        return get_project_file_root(
             self._load_project(user_id=user_id, project_id=project_id)
         )
 
@@ -249,6 +250,10 @@ class RuntimeBackboneService:
             project_id=effective_project_id,
             context_store=self._context_store(runtime, project_id=effective_project_id),
             working_dir=runtime.tool_manager.working_dir,
+            project_workspace=self._project_workspace_path(
+                user_id=user_id,
+                project_id=effective_project_id,
+            ),
             builder=runtime.current_builder(),
         )
         manager.bind_management_context(
@@ -408,6 +413,100 @@ class RuntimeBackboneService:
             "pdf_page_count": None,
             "size_bytes": int(resolved_path.stat().st_size),
             "warnings": warnings,
+        }
+
+    def _workspace_file_preview_response(
+        self,
+        workspace: Path,
+        file_id: str,
+        *,
+        project_id: str | None,
+    ) -> Dict[str, Any]:
+        rel = rel_from_file_id(file_id)
+        target = resolve_under_workspace(workspace, rel)
+        record = workspace_file_record(workspace, rel, project_id=project_id)
+        media_type = str(record.get("media_type") or "")
+        preview_kind = self._workspace_preview_kind(record, target)
+        editable = preview_kind in {"text", "code"}
+        warnings: list[str] = []
+        text_excerpt: str | None = None
+        if editable:
+            text_excerpt, truncated, _size, _line_count = self._read_text_content(
+                target,
+                max_bytes=TEXT_PREVIEW_MAX_BYTES,
+            )
+            if len(text_excerpt) > TEXT_PREVIEW_MAX_CHARS:
+                text_excerpt = text_excerpt[:TEXT_PREVIEW_MAX_CHARS]
+                truncated = True
+            if truncated:
+                warnings.append("text_excerpt_truncated")
+        return {
+            "schema": "runtime_file_preview_v1",
+            "file": record,
+            "preview_kind": preview_kind,
+            "media_type": media_type,
+            "editable": editable,
+            "text_excerpt": text_excerpt,
+            "image_url": None,
+            "pdf_page_count": None,
+            "size_bytes": int(target.stat().st_size),
+            "warnings": warnings,
+        }
+
+    @staticmethod
+    def _workspace_preview_kind(record: Dict[str, Any], target: Path) -> str:
+        media_type = str(record.get("media_type") or "")
+        suffix = target.suffix.lower()
+        if suffix in CODE_FILE_EXTENSIONS:
+            return "code"
+        if suffix in TEXT_FILE_EXTENSIONS or media_type.startswith("text/"):
+            return "text"
+        if suffix == ".pdf" or media_type == "application/pdf":
+            return "pdf"
+        if media_type.startswith("image/"):
+            return "image"
+        return "binary" if suffix or media_type else "unknown"
+
+    def _workspace_file_content_response(
+        self,
+        workspace: Path,
+        file_id: str,
+        *,
+        project_id: str | None,
+    ) -> Dict[str, Any]:
+        rel = rel_from_file_id(file_id)
+        target = resolve_under_workspace(workspace, rel)
+        record = workspace_file_record(workspace, rel, project_id=project_id)
+        preview_kind = self._workspace_preview_kind(record, target)
+        editable = preview_kind in {"text", "code"}
+        if not editable:
+            return {
+                "schema": "runtime_file_content_v1",
+                "file": record,
+                "content": None,
+                "encoding": "none",
+                "editable": False,
+                "truncated": False,
+                "size_bytes": int(target.stat().st_size),
+                "line_count": None,
+                "error": _runtime_resource_error(
+                    "unsupported_media_type",
+                    "Raw content is only available for text and code files.",
+                    recoverable=True,
+                    details={"preview_kind": preview_kind},
+                ),
+            }
+        content, truncated, size_bytes, line_count = self._read_text_content(target)
+        return {
+            "schema": "runtime_file_content_v1",
+            "file": record,
+            "content": content,
+            "encoding": "utf-8",
+            "editable": True,
+            "truncated": truncated,
+            "size_bytes": size_bytes,
+            "line_count": line_count,
+            "error": None,
         }
 
     def _runnable_record(
@@ -795,27 +894,45 @@ class RuntimeBackboneService:
                 project_id=project_id,
             )
             cap = max(1, min(int(limit or 50), 500))
-            rows = store.list_file_records(
-                limit=cap,
-                role=role,
-                favorite=favorite,
-            )
-            files = [row.to_dict() for row in rows]
             # Project bound to a real directory → Files shows that tree.
             workspace = self._project_workspace_path(
                 user_id=user_id, project_id=project_id
             )
+            files: list[Dict[str, Any]] = []
             if workspace is not None and favorite is not True:
-                if role is None or str(role).strip().lower() in {"", "file", "repo"}:
-                    remaining = max(0, cap - len(files))
-                    if remaining > 0:
-                        files.extend(
-                            list_workspace_files(
-                                workspace,
-                                project_id=project_id,
-                                limit=remaining,
-                            )
+                if role is None or str(role).strip().lower() in {
+                    "",
+                    "all",
+                    "file",
+                    "repo",
+                }:
+                    files.extend(
+                        list_workspace_files(
+                            workspace,
+                            project_id=project_id,
+                            limit=cap,
                         )
+                    )
+            remaining = max(0, cap - len(files))
+            if remaining > 0:
+                rows = store.list_file_records(
+                    limit=cap,
+                    role=role,
+                    favorite=favorite,
+                )
+                seen_storage = {
+                    str(row.get("storage_ref", "") or "").strip().lower()
+                    for row in files
+                    if str(row.get("storage_ref", "") or "").strip()
+                }
+                for row in rows:
+                    payload = row.to_dict()
+                    storage_ref = str(payload.get("storage_ref", "") or "").strip().lower()
+                    if storage_ref and storage_ref in seen_storage:
+                        continue
+                    files.append(payload)
+                    if len(files) >= cap:
+                        break
             return {"count": len(files), "files": files}
 
     def create_file(
@@ -856,6 +973,42 @@ class RuntimeBackboneService:
                     decoded_bytes = base64.b64decode(content_base64, validate=True)
                 except (binascii.Error, ValueError) as exc:
                     raise ValueError("content_base64 must be valid base64.") from exc
+
+            workspace = self._project_workspace_path(
+                user_id=user_id,
+                project_id=effective_project_id,
+            )
+            if workspace is not None:
+                if raw_path:
+                    target = resolve_under_workspace(workspace, raw_path)
+                else:
+                    if not filename:
+                        filename = f"runtime-file-{uuid.uuid4().hex[:10]}.txt"
+                    safe_name = Path(filename).name
+                    target = resolve_under_workspace(workspace, safe_name)
+                    if target.exists():
+                        target = resolve_under_workspace(
+                            workspace,
+                            f"{uuid.uuid4().hex[:8]}-{safe_name}",
+                        )
+
+                if decoded_bytes is not None:
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    target.write_bytes(decoded_bytes)
+                elif "content" in request:
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    target.write_text(str(request.get("content", "")), encoding="utf-8")
+                elif not target.exists() or not target.is_file():
+                    if raw_path:
+                        raise FileNotFoundError(f"File not found: {target}")
+                    raise ValueError(
+                        "content or content_base64 is required when path is not provided."
+                    )
+                return workspace_file_record(
+                    workspace,
+                    target.relative_to(workspace).as_posix(),
+                    project_id=effective_project_id,
+                )
 
             if raw_path:
                 target = self._resolve_store_path(store, raw_path)
@@ -941,8 +1094,6 @@ class RuntimeBackboneService:
             )
             if workspace is None:
                 raise KeyError(f"Unknown file '{token}'")
-            from system.kernel.project_workspace import rel_from_file_id
-
             return workspace_file_record(
                 workspace,
                 rel_from_file_id(token),
@@ -978,7 +1129,11 @@ class RuntimeBackboneService:
             )
             if workspace is None:
                 raise KeyError(f"Unknown file '{token}'")
-            return workspace_file_content(workspace, token)
+            return self._workspace_file_content_response(
+                workspace,
+                token,
+                project_id=project_id,
+            )
         runtime = self._runtime(user_id=user_id, project_id=project_id)
         with runtime.lock:
             self._ensure_project_access(user_id=user_id, project_id=project_id)
@@ -1009,11 +1164,20 @@ class RuntimeBackboneService:
             if workspace is None:
                 raise KeyError(f"Unknown file '{token}'")
             request = payload if isinstance(payload, dict) else {}
-            return write_workspace_file_content(
+            if "content" not in request and not str(
+                request.get("content_base64") or ""
+            ).strip():
+                raise ValueError("content or content_base64 is required.")
+            write_workspace_file_content(
                 workspace,
                 token,
                 content=request.get("content"),
                 content_base64=request.get("content_base64"),
+            )
+            return self._workspace_file_content_response(
+                workspace,
+                token,
+                project_id=project_id,
             )
         if not token:
             raise ValueError("file_id is required.")
@@ -1075,6 +1239,19 @@ class RuntimeBackboneService:
         token = str(file_id).strip()
         if not token:
             raise ValueError("file_id is required.")
+        if token.startswith(WORKSPACE_FILE_ID_PREFIX):
+            self._ensure_project_access(user_id=user_id, project_id=project_id)
+            workspace = self._project_workspace_path(
+                user_id=user_id,
+                project_id=project_id,
+            )
+            if workspace is None:
+                raise KeyError(f"Unknown file '{token}'")
+            return self._workspace_file_preview_response(
+                workspace,
+                token,
+                project_id=project_id,
+            )
         runtime = self._runtime(user_id=user_id, project_id=project_id)
         with runtime.lock:
             self._ensure_project_access(user_id=user_id, project_id=project_id)
@@ -1100,6 +1277,59 @@ class RuntimeBackboneService:
         if not token:
             raise ValueError("file_id is required.")
         payload = updates if isinstance(updates, dict) else {}
+        if token.startswith(WORKSPACE_FILE_ID_PREFIX):
+            effective_project_id = project_id or payload.get("project_id")
+            self._ensure_project_access(
+                user_id=user_id,
+                project_id=effective_project_id,
+            )
+            workspace = self._project_workspace_path(
+                user_id=user_id,
+                project_id=effective_project_id,
+            )
+            if workspace is None:
+                raise KeyError(f"Unknown file '{token}'")
+            unsupported_metadata_keys = {
+                "description",
+                "notes",
+                "tags",
+                "role",
+                "favorite",
+                "archived",
+            }
+            if unsupported_metadata_keys.intersection(payload):
+                raise ValueError(
+                    "Workspace file metadata is derived from disk and cannot be updated."
+                )
+            raw_path = str(payload.get("path") or "").strip()
+            source = resolve_under_workspace(workspace, rel_from_file_id(token))
+            if not source.is_file():
+                raise KeyError(f"Unknown file '{token}'")
+            raw_title = str(payload.get("title") or "").strip()
+            if raw_path:
+                target = resolve_under_workspace(workspace, raw_path)
+                if raw_title and Path(raw_title).name != target.name:
+                    raise ValueError("title must match the filename in path.")
+            elif raw_title:
+                if raw_title in {".", ".."} or Path(raw_title).name != raw_title:
+                    raise ValueError("title must be a filename, not a path.")
+                target = resolve_under_workspace(
+                    workspace,
+                    source.relative_to(workspace).with_name(raw_title).as_posix(),
+                )
+            else:
+                raise ValueError(
+                    "path or title is required when renaming a workspace file."
+                )
+            if target.exists() and target != source:
+                raise FileExistsError(f"File already exists: {target}")
+            target.parent.mkdir(parents=True, exist_ok=True)
+            source.replace(target)
+            return workspace_file_record(
+                workspace,
+                target.relative_to(workspace).as_posix(),
+                project_id=effective_project_id,
+            )
         runtime = self._runtime(
             user_id=user_id,
             project_id=project_id or payload.get("project_id"),
@@ -1177,6 +1407,23 @@ class RuntimeBackboneService:
         token = str(file_id).strip()
         if not token:
             raise ValueError("file_id is required.")
+        if token.startswith(WORKSPACE_FILE_ID_PREFIX):
+            self._ensure_project_access(user_id=user_id, project_id=project_id)
+            workspace = self._project_workspace_path(
+                user_id=user_id,
+                project_id=project_id,
+            )
+            if workspace is None:
+                raise KeyError(f"Unknown file '{token}'")
+            if not delete_file:
+                raise ValueError(
+                    "Workspace file records are derived from disk; delete_file must be true."
+                )
+            target = resolve_under_workspace(workspace, rel_from_file_id(token))
+            if not target.is_file():
+                raise KeyError(f"Unknown file '{token}'")
+            target.unlink()
+            return {"file_id": token, "deleted": True, "delete_file": True}
         runtime = self._runtime(user_id=user_id, project_id=project_id)
         with runtime.lock:
             self._ensure_project_access(user_id=user_id, project_id=project_id)

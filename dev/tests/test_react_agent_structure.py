@@ -12,6 +12,7 @@ from agents.implementations.react.react_agent import (
     FALLBACK_CHAIN,
     AgentConfig,
     AgentContext,
+    AgentStep,
     LLMResponse,
     Observation,
     ReactAgent,
@@ -1547,29 +1548,227 @@ def test_text_tool_protocol_missing_required_tool_calls_gets_recovery_annotation
     monkeypatch.setattr(
         agent, "_provider_tool_capability_for_model", lambda _model: capability
     )
-    monkeypatch.setattr(
-        agent,
-        "_call_llm_with_fallback",
-        lambda **kwargs: LLMResponse(
+    llm_calls: list[dict] = []
+
+    def fake_llm_with_fallback(**kwargs):
+        llm_calls.append(dict(kwargs))
+        return LLMResponse(
             text="I can list the files.",
             tool_calls=[],
             raw={},
             model=str(kwargs.get("model", "")),
-        ),
-    )
+        )
+
+    monkeypatch.setattr(agent, "_call_llm_with_fallback", fake_llm_with_fallback)
 
     output = agent.respond(
         "Use the selected workspace capability now.",
         AgentContext(
             selected_tool_ids=["list_files_v2"],
-            session_overrides={"selected_model_token": "openai/gpt-5.5"},
+            session_overrides={
+                "selected_model_token": "openai/gpt-5.5",
+                "text_tool_protocol_retry_limit": 99,
+            },
         ),
     )
 
-    assert "valid tool-call payload" in output.response
+    assert len(llm_calls) == 2
+    assert "Retry once now" in str(llm_calls[1]["messages"][-1]["content"])
+    assert "couldn't run that workspace action cleanly" in output.response.lower()
+    assert "TOOL_CALLS" not in output.response
+    assert "TOOL_RESULTS" not in output.response
     assert output.annotation["classification"] == "provider_tool_protocol_failure"
     assert output.annotation["protocol_failure"]["kind"] == "missing_tool_calls"
     assert output.annotation["protocol_failure"]["selected_tool_ids"] == ["list_files_v2"]
+
+def test_text_tool_protocol_plain_text_retries_once_and_executes_tool(
+    monkeypatch: pytest.MonkeyPatch, tmp_path
+) -> None:
+    agent = _build_agent(monkeypatch, tmp_path)
+    agent.config.tool_mode = "function_calling"
+    executed: list[tuple[str, dict]] = []
+    agent.tool_manager.register(
+        ToolDefinition(
+            name="list_files_v2",
+            description="List files",
+            parameters={},
+            handler=lambda args: executed.append(("list_files_v2", dict(args)))
+            or {"files": [{"name": "note.md"}]},
+        )
+    )
+    capability = text_tool_protocol_capability(
+        provider_id="openai",
+        model="gpt-5.5",
+        available=True,
+    )
+    monkeypatch.setattr(
+        agent, "_provider_tool_capability_for_model", lambda _model: capability
+    )
+    llm_calls: list[dict] = []
+
+    def fake_llm_with_fallback(**kwargs):
+        llm_calls.append(dict(kwargs))
+        if len(llm_calls) == 1:
+            text = "I can list the files."
+        elif len(llm_calls) == 2:
+            text = 'TOOL_CALLS: [{"name":"list_files_v2","arguments":{}}]'
+        else:
+            assert "TOOL_RESULTS" in str(kwargs["messages"][-1]["content"])
+            text = "Found `note.md`."
+        return LLMResponse(
+            text=text,
+            tool_calls=[],
+            raw={},
+            model=str(kwargs.get("model", "")),
+        )
+
+    monkeypatch.setattr(agent, "_call_llm_with_fallback", fake_llm_with_fallback)
+
+    output = agent.respond(
+        "Use the selected workspace capability now.",
+        AgentContext(
+            selected_tool_ids=["list_files_v2"],
+            session_overrides={
+                "selected_model_token": "openai/gpt-5.5",
+                "text_tool_protocol_retry_limit": 1,
+            },
+        ),
+    )
+
+    assert len(llm_calls) == 3
+    assert "Retry once now" in str(llm_calls[1]["messages"][-1]["content"])
+    assert executed == [("list_files_v2", {})]
+    assert output.response == "Found `note.md`."
+    assert output.steps[0]["thought"] == ""
+    assert output.steps[0]["tool_calls"][0]["name"] == "list_files_v2"
+    assert "TOOL_CALLS" not in output.response
+    assert "TOOL_RESULTS" not in output.response
+
+
+def test_previous_protocol_failure_fix_request_self_inspects_with_tools(
+    monkeypatch: pytest.MonkeyPatch, tmp_path
+) -> None:
+    agent = _build_agent(monkeypatch, tmp_path)
+    agent.config.tool_mode = "function_calling"
+    executed: list[tuple[str, dict]] = []
+    agent.tool_manager.register(
+        ToolDefinition(
+            name="list_files_v2",
+            description="List project files",
+            parameters={},
+            handler=lambda args: executed.append(("list_files_v2", dict(args)))
+            or {"files": [{"location": "agents/implementations/react/react_loop.py"}]},
+        )
+    )
+    capability = text_tool_protocol_capability(
+        provider_id="openai",
+        model="gpt-5.5",
+        available=True,
+    )
+    monkeypatch.setattr(
+        agent, "_provider_tool_capability_for_model", lambda _model: capability
+    )
+    llm_calls: list[dict] = []
+
+    def fake_llm_with_fallback(**kwargs):
+        llm_calls.append(dict(kwargs))
+        if len(llm_calls) == 1:
+            text = "I'll repair it."
+        elif len(llm_calls) == 2:
+            text = 'TOOL_CALLS: [{"name":"list_files_v2","arguments":{}}]'
+        else:
+            text = "I inspected the failed pipeline and found the ReAct loop."
+        return LLMResponse(
+            text=text,
+            tool_calls=[],
+            raw={},
+            model=str(kwargs.get("model", "")),
+        )
+
+    monkeypatch.setattr(agent, "_call_llm_with_fallback", fake_llm_with_fallback)
+    context = AgentContext(
+        session_overrides={"selected_model_token": "openai/gpt-5.5"},
+    )
+    context.previous_protocol_failure = {
+        "kind": "missing_tool_calls",
+        "inspection_paths": ["agents/implementations/react/react_loop.py"],
+    }
+    context.recovery_requires_project_inspection = True
+
+    output = agent.respond("fix it", context)
+
+    assert len(llm_calls) == 3
+    assert "Retry once now" in str(llm_calls[1]["messages"][-1]["content"])
+    assert executed == [("list_files_v2", {})]
+    assert output.response == "I inspected the failed pipeline and found the ReAct loop."
+
+
+def test_text_tool_protocol_mixed_prose_and_valid_call_executes_without_leak(
+    monkeypatch: pytest.MonkeyPatch, tmp_path
+) -> None:
+    agent = _build_agent(monkeypatch, tmp_path)
+    agent.config.tool_mode = "function_calling"
+    executed: list[tuple[str, dict]] = []
+    agent.tool_manager.register(
+        ToolDefinition(
+            name="list_files_v2",
+            description="List files",
+            parameters={},
+            handler=lambda args: executed.append(("list_files_v2", dict(args)))
+            or {"files": [{"name": "AGENTS.md"}]},
+        )
+    )
+    capability = text_tool_protocol_capability(
+        provider_id="openai",
+        model="gpt-5.5",
+        available=True,
+    )
+    monkeypatch.setattr(
+        agent, "_provider_tool_capability_for_model", lambda _model: capability
+    )
+    llm_calls: list[dict] = []
+
+    def fake_llm_with_fallback(**kwargs):
+        llm_calls.append(dict(kwargs))
+        if len(llm_calls) == 1:
+            text = (
+                "I'll inspect that now.\n"
+                'TOOL_CALLS: [{"name":"list_files_v2","arguments":{}}]\n'
+                "This sentence must stay internal."
+            )
+        else:
+            text = "I found `AGENTS.md`."
+        return LLMResponse(
+            text=text,
+            tool_calls=[],
+            raw={},
+            model=str(kwargs.get("model", "")),
+        )
+
+    monkeypatch.setattr(agent, "_call_llm_with_fallback", fake_llm_with_fallback)
+
+    output = agent.respond(
+        "Use the selected workspace capability now.",
+        AgentContext(
+            selected_tool_ids=["list_files_v2"],
+            session_overrides={
+                "selected_model_token": "openai/gpt-5.5",
+                "text_tool_protocol_retry_limit": 1,
+            },
+        ),
+    )
+
+    assert len(llm_calls) == 2
+    assert all(
+        "Retry once now" not in str(call["messages"][-1].get("content", ""))
+        for call in llm_calls
+    )
+    assert executed == [("list_files_v2", {})]
+    assert output.response == "I found `AGENTS.md`."
+    assert output.steps[0]["thought"] == ""
+    assert "TOOL_CALLS" not in output.response
+    assert "TOOL_RESULTS" not in output.response
+    assert "This sentence must stay internal" not in output.response
 
 
 def test_unparsed_tool_control_marker_gets_recovery_annotation_without_leak(
@@ -1871,6 +2070,122 @@ def test_final_tool_response_rejects_control_block_leak(
     )
 
     assert final_text == ""
+
+
+def test_final_tool_response_rejects_bare_tool_status_leak(
+    monkeypatch: pytest.MonkeyPatch, tmp_path
+) -> None:
+    agent = _build_agent(monkeypatch, tmp_path)
+    monkeypatch.setattr(
+        agent,
+        "_call_llm_with_fallback",
+        lambda **_kwargs: LLMResponse(
+            text="run_script: ok",
+            tool_calls=[],
+            raw={},
+            model="test-model",
+        ),
+    )
+
+    final_text = agent._finalize_tool_execution_with_model(
+        query="run the script",
+        base_messages=[{"role": "user", "content": "run the script"}],
+        model="test-model",
+        response=LLMResponse(text="", tool_calls=[], raw={}, model="test-model"),
+        tool_calls=[ToolCall(name="run_script", arguments={"path": "check.py"})],
+        observations=[
+            Observation(
+                tool_name="run_script",
+                result={"returncode": 0},
+                success=True,
+                error="",
+            )
+        ],
+        context=AgentContext(),
+    )
+
+    assert final_text == ""
+
+
+def test_final_response_from_steps_never_emits_bare_tool_status(
+    monkeypatch: pytest.MonkeyPatch, tmp_path
+) -> None:
+    agent = _build_agent(monkeypatch, tmp_path)
+    agent.steps = [
+        AgentStep(
+            thought="",
+            tool_calls=[ToolCall(name="run_script", arguments={"path": "check.py"})],
+            observations=[
+                Observation(
+                    tool_name="run_script",
+                    result={"returncode": 0},
+                    success=True,
+                    error="",
+                )
+            ],
+        )
+    ]
+
+    final_text = agent._final_response_from_steps()
+
+    assert final_text == "Completed `run_script` successfully."
+    assert final_text != "run_script: ok"
+
+
+def test_bare_tool_status_guard_keeps_descriptive_tool_sentences(
+    monkeypatch: pytest.MonkeyPatch, tmp_path
+) -> None:
+    agent = _build_agent(monkeypatch, tmp_path)
+    calls = [ToolCall(name="run_script", arguments={})]
+
+    assert agent._is_bare_tool_status("run_script: ok", tool_calls=calls) is True
+    assert (
+        agent._is_bare_tool_status(
+            "run_script: found 5 project files", tool_calls=calls
+        )
+        is False
+    )
+
+
+def test_workspace_identity_and_protocol_recovery_are_injected_every_turn(
+    monkeypatch: pytest.MonkeyPatch, tmp_path
+) -> None:
+    agent = _build_agent(monkeypatch, tmp_path)
+    context = AgentContext(
+        user_id="local-owner",
+        project_id="project-julia",
+        session_id="session-julia",
+    )
+    context.project_identity = {
+        "schema": "forge_project_identity_v1",
+        "agent_name": "Forge",
+        "project_title": "JuLia",
+        "workspace_path": str(tmp_path),
+        "creator_name": "Jashu",
+        "creator_note": "Jashu owns this real-directory project.",
+        "permissions": {"scope": "project"},
+    }
+    context.previous_protocol_failure = {
+        "schema": "forge_previous_protocol_failure_v1",
+        "kind": "missing_tool_calls",
+        "summary": "The previous tool payload was invalid.",
+        "selected_tool_ids": ["list_files_v2"],
+        "inspection_paths": [
+            "agents/implementations/react/react_loop.py",
+            "dev/backend/services/agent_service.py",
+        ],
+    }
+
+    prompt = agent._system_prompt(context)
+
+    assert "PROJECT_IDENTITY_ENVELOPE" in prompt
+    assert "Current project: JuLia" in prompt
+    assert f"Workspace root: {tmp_path}" in prompt
+    assert "Creator: Jashu" in prompt
+    assert "Your name remains Forge" in prompt
+    assert "PREVIOUS_PROTOCOL_FAILURE_CONTEXT" in prompt
+    assert "prefer using project-scoped tools" in prompt
+    assert "agents/implementations/react/react_loop.py" in prompt
 
 
 def test_register_tool_auto_tests_with_safe_example_args(
@@ -2211,3 +2526,310 @@ def test_build_clarifiers_suppressed_for_specific_build_requests(
 
     clarifiers = agent._build_clarifiers("build a particle visualizer in python")
     assert len(clarifiers) == 0
+
+def test_intent_only_progress_text_is_detected(monkeypatch, tmp_path) -> None:
+    agent = _build_agent(monkeypatch, tmp_path)
+
+    assert agent._is_intent_only_progress_text(
+        "Argentina ante football match result kosam quick check chesta."
+    )
+    assert agent._is_intent_only_progress_text(
+        "Ippudu clean ga retry chestunna."
+    )
+    assert agent._is_intent_only_progress_text(
+        "I'll look that up now."
+    )
+    assert agent._is_intent_only_progress_text(
+        "I'm still Forge with Jashu in JuLia. The tool-call format slipped; "
+        "try that once more and I'll continue here."
+    )
+    assert agent._is_false_continuity_or_punt_text(
+        "Continuity lo unna work pick chestunna in the background."
+    )
+    assert agent._turn_requires_file_write(
+        "reports folder lo .md prompt rayi so that I can fix with codex"
+    )
+    assert not agent._is_intent_only_progress_text(
+        "Argentina won 2-1. Final score is clear."
+    )
+    assert not agent._is_intent_only_progress_text("PHASE6_TEXT_ONLY_OK")
+
+
+def test_write_intent_format_slip_retries_then_writes_file(
+    monkeypatch: pytest.MonkeyPatch, tmp_path
+) -> None:
+    """Telugu/English write intents must force tools; format-slip punts must not ship."""
+    agent = _build_agent(monkeypatch, tmp_path)
+    agent.config.tool_mode = "function_calling"
+    written: list[dict] = []
+
+    def write_handler(args: dict) -> dict:
+        written.append(dict(args))
+        return {"ok": True, "path": args.get("path")}
+
+    agent.tool_manager.register(
+        ToolDefinition(
+            name="write_file",
+            description="Write a file",
+            parameters={},
+            handler=write_handler,
+        )
+    )
+    monkeypatch.setattr(
+        agent.tool_manager,
+        "_resolve_tool_permission_mode",
+        lambda *args, **kwargs: "allow",
+    )
+    capability = text_tool_protocol_capability(
+        provider_id="openai",
+        model="gpt-5.5",
+        available=True,
+    )
+    monkeypatch.setattr(
+        agent, "_provider_tool_capability_for_model", lambda _model: capability
+    )
+    calls = {"n": 0}
+
+    def fake_llm_with_fallback(**kwargs):
+        calls["n"] += 1
+        if calls["n"] == 1:
+            return LLMResponse(
+                text=(
+                    "I'm still Forge with Jashu in JuLia. The tool-call format slipped; "
+                    "try that once more and I'll continue here."
+                ),
+                tool_calls=[],
+                raw={},
+                model=str(kwargs.get("model", "")),
+            )
+        return LLMResponse(
+            text=(
+                "TOOL_CALLS:\n"
+                '[{"name":"write_file","arguments":'
+                '{"path":"reports/issue-1-codex-fix.md","content":"# Fix prompt\\n"}}]'
+            ),
+            tool_calls=[],
+            raw={},
+            model=str(kwargs.get("model", "")),
+        )
+
+    monkeypatch.setattr(agent, "_call_llm_with_fallback", fake_llm_with_fallback)
+
+    output = agent.respond(
+        "reports folder lo .md prompt rayi so that I can fix issue 1 with codex",
+        AgentContext(
+            session_overrides={
+                "selected_model_token": "openai/gpt-5.5",
+                "text_tool_protocol_retry_limit": 1,
+            }
+        ),
+    )
+
+    assert written, "write_file should have executed after format-slip retry"
+    assert written[0].get("path") == "reports/issue-1-codex-fix.md"
+    assert "format slipped" not in output.response.lower()
+    assert "continue here" not in output.response.lower()
+    assert "TOOL_CALLS" not in output.response
+
+
+def test_live_lookup_requires_web_search_when_available(
+    monkeypatch: pytest.MonkeyPatch, tmp_path
+) -> None:
+    agent = _build_agent(monkeypatch, tmp_path)
+    agent.config.tool_mode = "function_calling"
+    agent.tool_manager.register(
+        ToolDefinition(
+            name="web_search",
+            description="Search the web",
+            parameters={},
+            handler=lambda args: {
+                "query": args.get("query"),
+                "results": [{"title": "Argentina 2-1", "snippet": "Final"}],
+            },
+        )
+    )
+    monkeypatch.setattr(
+        agent.tool_manager,
+        "_resolve_tool_permission_mode",
+        lambda *args, **kwargs: "allow",
+    )
+    capability = text_tool_protocol_capability(
+        provider_id="openai",
+        model="gpt-5.5",
+        available=True,
+    )
+    monkeypatch.setattr(
+        agent, "_provider_tool_capability_for_model", lambda _model: capability
+    )
+    llm_calls: list[dict] = []
+
+    def fake_llm_with_fallback(**kwargs):
+        llm_calls.append(dict(kwargs))
+        return LLMResponse(
+            text="Argentina match result kosam quick check chesta.",
+            tool_calls=[],
+            raw={},
+            model=str(kwargs.get("model", "")),
+        )
+
+    monkeypatch.setattr(agent, "_call_llm_with_fallback", fake_llm_with_fallback)
+
+    output = agent.respond(
+        "who won yesterday's match argentina result",
+        AgentContext(
+            session_overrides={
+                "selected_model_token": "openai/gpt-5.5",
+                "text_tool_protocol_retry_limit": 1,
+            }
+        ),
+    )
+
+    assert len(llm_calls) >= 2
+    assert "TOOL_CALLS" not in output.response
+    assert "quick check" not in output.response.lower()
+    assert "checking" not in output.response.lower() or "couldn't" in output.response.lower()
+    assert output.annotation.get("classification") == "provider_tool_protocol_failure"
+    assert output.annotation["protocol_failure"]["kind"] in {
+        "missing_tool_calls",
+        "incomplete_agent_progress",
+    }
+
+
+def test_intent_only_progress_retries_then_executes_web_search(
+    monkeypatch: pytest.MonkeyPatch, tmp_path
+) -> None:
+    agent = _build_agent(monkeypatch, tmp_path)
+    agent.config.tool_mode = "function_calling"
+    executed: list[tuple[str, dict]] = []
+
+    def web_search_handler(args: dict) -> dict:
+        executed.append(("web_search", dict(args)))
+        return {
+            "query": args.get("query"),
+            "count": 1,
+            "results": [
+                {
+                    "title": "Argentina beat England 2-1",
+                    "snippet": "Final score Argentina 2-1",
+                    "url": "https://example.com/match",
+                }
+            ],
+        }
+
+    agent.tool_manager.register(
+        ToolDefinition(
+            name="web_search",
+            description="Search the web",
+            parameters={},
+            handler=web_search_handler,
+        )
+    )
+    monkeypatch.setattr(
+        agent.tool_manager,
+        "_resolve_tool_permission_mode",
+        lambda *args, **kwargs: "allow",
+    )
+    capability = text_tool_protocol_capability(
+        provider_id="openai",
+        model="gpt-5.5",
+        available=True,
+    )
+    monkeypatch.setattr(
+        agent, "_provider_tool_capability_for_model", lambda _model: capability
+    )
+    llm_calls: list[dict] = []
+
+    def fake_llm_with_fallback(**kwargs):
+        llm_calls.append(dict(kwargs))
+        if len(llm_calls) == 1:
+            text = "Argentina result kosam quick check chesta."
+        elif len(llm_calls) == 2:
+            text = (
+                'TOOL_CALLS: [{"name":"web_search",'
+                '"arguments":{"query":"Argentina match result yesterday"}}]'
+            )
+        else:
+            text = "Argentina won 2-1."
+        return LLMResponse(
+            text=text,
+            tool_calls=[],
+            raw={},
+            model=str(kwargs.get("model", "")),
+        )
+
+    monkeypatch.setattr(agent, "_call_llm_with_fallback", fake_llm_with_fallback)
+
+    output = agent.respond(
+        "who won yesterday's match argentina result",
+        AgentContext(
+            session_overrides={
+                "selected_model_token": "openai/gpt-5.5",
+                "text_tool_protocol_retry_limit": 1,
+            }
+        ),
+    )
+
+    assert executed and executed[0][0] == "web_search"
+    assert "Argentina won 2-1" in output.response
+    assert "quick check" not in output.response.lower()
+    assert "protocol_failure" not in output.annotation
+
+
+def test_post_tool_intent_only_progress_uses_tool_summary(
+    monkeypatch: pytest.MonkeyPatch, tmp_path
+) -> None:
+    agent = _build_agent(monkeypatch, tmp_path)
+    agent.config.tool_mode = "function_calling"
+    agent.config.self_correct = True
+    agent.tool_manager.register(
+        ToolDefinition(
+            name="web_search",
+            description="Search the web",
+            parameters={},
+            handler=lambda args: {
+                "query": args.get("query"),
+                "count": 1,
+                "results": [{"title": "Match done", "snippet": "2-1"}],
+            },
+        )
+    )
+    monkeypatch.setattr(
+        agent.tool_manager,
+        "_resolve_tool_permission_mode",
+        lambda *args, **kwargs: "allow",
+    )
+    capability = text_tool_protocol_capability(
+        provider_id="openai",
+        model="gpt-5.5",
+        available=True,
+    )
+    monkeypatch.setattr(
+        agent, "_provider_tool_capability_for_model", lambda _model: capability
+    )
+    llm_calls: list[dict] = []
+
+    def fake_llm_with_fallback(**kwargs):
+        llm_calls.append(dict(kwargs))
+        if len(llm_calls) == 1:
+            text = (
+                'TOOL_CALLS: [{"name":"web_search",'
+                '"arguments":{"query":"Argentina match"}}]'
+            )
+        else:
+            text = "Ippudu clean ga retry chestunna."
+        return LLMResponse(
+            text=text,
+            tool_calls=[],
+            raw={},
+            model=str(kwargs.get("model", "")),
+        )
+
+    monkeypatch.setattr(agent, "_call_llm_with_fallback", fake_llm_with_fallback)
+
+    output = agent.respond(
+        "who won yesterday's match argentina result",
+        AgentContext(session_overrides={"selected_model_token": "openai/gpt-5.5"}),
+    )
+
+    assert "retry chestunna" not in output.response.lower()
+    assert "web_search" in output.response.lower() or "ran `" in output.response.lower()

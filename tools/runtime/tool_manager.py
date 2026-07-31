@@ -101,6 +101,7 @@ class ToolManager(
         vision_toolbox: Optional[VisionToolbox] = None,
         builder: Optional[UniversalCodeBuilder] = None,
         working_dir: Optional[Path] = None,
+        project_workspace: Optional[Path] = None,
         viewport_capturer: Optional[Callable[[], bytes]] = None,
         codegen_callback: Optional[Callable[[str], str]] = None,
         sandbox: Optional[SandboxManager] = None,
@@ -134,8 +135,9 @@ class ToolManager(
             Path(working_dir) if working_dir is not None else USER_STATE_ROOT
         )
         self.working_dir.mkdir(parents=True, exist_ok=True)
-        # Real project directory (optional). File tools prefer this over working_dir.
+        # User-visible project files are separate from Forge's internal state root.
         self.project_workspace: Optional[Path] = None
+        self.bind_project_workspace(project_workspace)
         self.viewport_capturer = viewport_capturer
         self.codegen_callback = codegen_callback
 

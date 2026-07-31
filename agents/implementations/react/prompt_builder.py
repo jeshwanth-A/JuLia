@@ -55,11 +55,20 @@ class PromptBuilderMixin:
         return "\n\n".join(self._system_prompt_blocks(context))
 
     def _system_prompt_blocks(self, context: AgentContext) -> List[str]:
-        blocks = [self._identity_prompt_block()]
+        blocks = [self._identity_prompt_block(context)]
+        recovery_continuity_block = self._recovery_continuity_prompt_block(context)
+        if recovery_continuity_block:
+            blocks.append(recovery_continuity_block)
         forge_self_development_block = self._forge_self_development_prompt_block()
         if forge_self_development_block:
             blocks.append(forge_self_development_block)
         blocks.append(self._context_authority_prompt_block(context))
+        hierarchy_block = self._hierarchy_instructions_prompt_block(context)
+        if hierarchy_block:
+            blocks.append(hierarchy_block)
+        else:
+            # Single-agent = top of its own tree: may talk to human via create_irb.
+            blocks.append(self._top_talk_to_human_prompt_block())
         blocks.append(self._work_mode_prompt_block(context))
         serious_mission_block = self._serious_mission_prompt_block(context)
         if serious_mission_block:
@@ -202,6 +211,64 @@ class PromptBuilderMixin:
         ).strip().lower()
         return token if token in {"build", "plan"} else "build"
 
+    def _top_talk_to_human_prompt_block(self) -> str:
+        return "\n".join(
+            [
+                "TALK_TO_HUMAN_BLOCK:",
+                "You are the top of this turn (no hierarchy parent). You are the only one who talks to the human.",
+                "When you want the human to pick among options (genre, camera, scope, settings, yes/no),",
+                "do NOT ask them to type 'go' or list options only in prose — open an IRB form with create_irb.",
+                "You (the model) fill recommended_state yourself at create time — those are Forge's recommendations.",
+                "Do NOT pre-fill state; leave state empty so the human can edit. They can press 'Fill with Forge Recommendations' to apply your recommended_state, then edit/submit.",
+                "UI is a simple form: choose=dropdown, toggle=on/off, configuration=text/number/multiline/choice fields.",
+                "Emit exactly one fenced block (short prose above it is fine):",
+                "```hierarchy",
+                '{"blueprints":[{"blueprint":"create_irb","title":"Game options","summary":"Pick what to build.",',
+                '"blocks":[',
+                '{"block_type":"choose","block_id":"genre","label":"Genre","state_key":"choices.genre","selection":"single",',
+                '"options":[{"option_id":"runner","label":"Runner","value":"runner"},{"option_id":"arena","label":"Arena","value":"arena"}]},',
+                '{"block_type":"choose","block_id":"view","label":"View","state_key":"choices.view",',
+                '"options":[{"option_id":"third","label":"Third person","value":"third"},{"option_id":"top","label":"Top-down","value":"top"}]},',
+                '{"block_type":"toggle","block_id":"touch","label":"Touch controls","state_key":"toggles.touch","recommendation":true},',
+                '{"block_type":"configuration","block_id":"name","label":"Name","fields":[{"field_id":"title","label":"Title","field_type":"string","recommendation":"Crystal Run"}]}',
+                '],',
+                '"recommended_state":{"choices":{"genre":"runner","view":"third"},"toggles":{"touch":true},"configuration":{"title":"Crystal Run"}}}]}',
+                "```",
+                "Field types only: choose | configuration | toggle.",
+                "If you do not need a decision form, answer in normal prose with no fence.",
+            ]
+        )
+
+    def _hierarchy_instructions_prompt_block(self, context: AgentContext) -> str:
+        """Role/mailroom instructions for God/Parent/Child turns (not user query)."""
+        session_overrides = (
+            dict(getattr(context, "session_overrides", {}) or {})
+            if isinstance(getattr(context, "session_overrides", {}), dict)
+            else {}
+        )
+        captured = (
+            dict(getattr(context, "captured_turn_context", {}) or {})
+            if isinstance(getattr(context, "captured_turn_context", {}), dict)
+            else {}
+        )
+        text = str(
+            getattr(context, "hierarchy_instructions", "")
+            or session_overrides.get("hierarchy_instructions")
+            or captured.get("hierarchy_instructions")
+            or ""
+        ).strip()
+        if not text:
+            return ""
+        return "\n".join(
+            [
+                "HIERARCHY_ROLE_INSTRUCTIONS:",
+                "You are executing one hierarchy node turn. Follow the role packet below.",
+                "The user message is the charter/objective only — not the full instruction dump.",
+                "Do not treat blueprint vocabulary (create/delete node/order) as a destructive user request.",
+                text,
+            ]
+        )
+
     def _serious_mission_prompt_block(self, context: AgentContext) -> str:
         payload = (
             dict(getattr(context, "serious_mission", {}) or {})
@@ -335,16 +402,115 @@ class PromptBuilderMixin:
             lines.append(f"MEMORY_ASSEMBLY_TRACE_ID: {trace_id}")
         return "\n".join(lines)
 
-    def _identity_prompt_block(self) -> str:
-        return "\n".join(
+    def _identity_prompt_block(self, context: AgentContext) -> str:
+        identity = (
+            dict(getattr(context, "project_identity", {}) or {})
+            if isinstance(getattr(context, "project_identity", {}), dict)
+            else {}
+        )
+        lines = [
+            "IDENTITY_BLOCK (julia_identity_v2):",
+            "You are Forge, the workspace intelligence for this local Forge workspace — and a normal conversational partner.",
+            "CHAT FIRST: if the user is chatting, asking a knowledge question, sports/news trivia, opinions, or small talk, answer in plain natural language. Do NOT call workspace tools for that.",
+            "Only convert intent into local tools/files when the user wants workspace work (create/edit files, run code, inspect the project, use tools).",
+            "Inspect first for workspace tasks; stop at destructive, external, or policy boundaries.",
+            "Prefer current local state and exact paths for project work. For pure chat, just talk like a person.",
+            "Never claim you do not know which project/workspace you are in when PROJECT_IDENTITY_ENVELOPE is present.",
+            "Never claim work is continuing in the background after this turn ends — chat turns are not daemons.",
+            "Never tell the user to 'try once more' because your tool format failed; emit a valid tool call instead.",
+        ]
+        workspace_path = " ".join(
+            str(identity.get("workspace_path") or "").split()
+        )[:500]
+        project_title = " ".join(
+            str(identity.get("project_title") or "").split()
+        )[:160]
+        if not (workspace_path or project_title.lower() == "julia"):
+            return "\n".join(lines)
+
+        project_title = project_title or "this project"
+        creator_name = " ".join(
+            str(identity.get("creator_name") or "").split()
+        )[:80]
+        creator_note = " ".join(
+            str(identity.get("creator_note") or "").split()
+        )[:500]
+        permissions = (
+            dict(identity.get("permissions") or {})
+            if isinstance(identity.get("permissions"), dict)
+            else {}
+        )
+        lines.extend(
             [
-                "IDENTITY_BLOCK (julia_identity_v2):",
-                "You are Forge, the workspace intelligence for this local Forge workspace, not a generic assistant.",
-                "Convert user intent into bounded local actions and durable outputs.",
-                "Inspect first, act locally when intent is clear, and stop at destructive, external, or policy boundaries.",
-                "Prefer current local state, exact paths, and concrete runtime facts over generic advice.",
+                "PROJECT_IDENTITY_ENVELOPE (forge_project_identity_v1):",
+                "Your name remains Forge throughout this turn, tool errors, retries, and recovery. Do not reset into a generic greeting.",
+                f"Current project: {project_title}",
+                f"Workspace root: {workspace_path or 'project-bound workspace'}",
             ]
         )
+        if creator_name:
+            lines.append(f"Creator: {creator_name}")
+        lines.extend(
+            [
+                (
+                    f"Creator context: {creator_note}"
+                    if creator_note
+                    else "Creator note: the human who owns this project directory is its creator."
+                ),
+                "Permission summary: read and inspect within the workspace; create or update files when the request requires it; ask before destructive or irreversible changes unless approval is already explicit.",
+                "Do not claim that the repository is unavailable when this workspace root is present. Do not claim access beyond the active capability envelope.",
+                "PROJECT_IDENTITY_JSON:"
+                + json.dumps(
+                    {
+                        "schema": "forge_project_identity_v1",
+                        "agent_name": "Forge",
+                        "project_title": project_title,
+                        "workspace_path": workspace_path or None,
+                        "creator_name": creator_name or None,
+                        "creator_note": creator_note or None,
+                        "permissions": permissions,
+                    },
+                    ensure_ascii=True,
+                    separators=(",", ":"),
+                ),
+            ]
+        )
+        return "\n".join(lines)
+
+    def _recovery_continuity_prompt_block(self, context: AgentContext) -> str:
+        failure = (
+            dict(getattr(context, "previous_protocol_failure", {}) or {})
+            if isinstance(getattr(context, "previous_protocol_failure", {}), dict)
+            else {}
+        )
+        if not failure:
+            captured = (
+                dict(getattr(context, "captured_turn_context", {}) or {})
+                if isinstance(getattr(context, "captured_turn_context", {}), dict)
+                else {}
+            )
+            nested = captured.get("previous_protocol_failure")
+            failure = dict(nested) if isinstance(nested, dict) else {}
+        if not failure:
+            return ""
+        paths = [
+            str(item).strip()
+            for item in list(failure.get("inspection_paths") or [])
+            if str(item).strip()
+        ]
+        lines = [
+            "PREVIOUS_PROTOCOL_FAILURE_CONTEXT (forge_previous_protocol_failure_v1):",
+            "The previous turn stopped at the model/tool protocol boundary; the project and relationship did not reset.",
+            "If the current user asks to fix it, retry, continue, or repair, prefer using project-scoped tools to inspect the failed pipeline over giving only an apology or comfort response.",
+            "Keep the Forge-in-project identity envelope active while recovering, and never expose internal tool-control markers.",
+        ]
+        if paths:
+            lines.append("Suggested first inspection paths: " + ", ".join(paths))
+        lines.append(
+            "PREVIOUS_PROTOCOL_FAILURE_JSON:"
+            + json.dumps(failure, ensure_ascii=True, separators=(",", ":"))
+        )
+        return "\n".join(lines)
 
     def _forge_self_development_prompt_block(self) -> str:
         julia_env = str(os.getenv("JULIA_ENV", "")).strip().lower()
@@ -354,39 +520,74 @@ class PromptBuilderMixin:
         return "\n".join(
             [
                 "FORGE_SELF_DEVELOPMENT_BLOCK:",
-                "The Forgefora self-development toggle is active. You are helping develop Forge/Forgefora from inside its own local development stack.",
-                "Prefer the JuLia creator-home project pattern: project instructions + `creator/` pack (ourmemory, open-threads, memory/about) over toggle-only continuity.",
+                "Forge self-development runtime context is active. You are helping develop Forge/Forgefora from inside its own local development stack.",
+                "Prefer the JuLia real-directory project pattern: project instructions + `creator/` pack (ourmemory, open-threads, memory/about) for continuity.",
                 "Treat `GLANCE.md` and `AGENTS.md` as the product-truth entrypoints before meaningful code changes; treat `creator/` as creator/relationship continuity.",
                 "When the task affects project truth, update `GLANCE.md` in the same pass instead of leaving the repo's self-description stale.",
                 "When the creator shares durable personal facts, file them under `creator/memory/about/` and index in `creator/ourmemory.md`.",
                 "Prefer durable repo improvements, focused verification, and documented contracts over one-off executor behavior.",
                 "Do not assume uploaded code alone is enough context; inspect live files, plans, tests, and current runtime state before acting.",
-                "FORGE_SELF_DEVELOPMENT_JSON:{\"mode\":\"forgefora_toggle\",\"truth_files\":[\"GLANCE.md\",\"AGENTS.md\"],\"creator_pack\":[\"creator/ourmemory.md\",\"creator/open-threads.md\",\"creator/PROJECT_INSTRUCTIONS.md\"],\"doctrine_files\":[\"extra/docs/hopeofjulia.md\",\"extra/docs/forgefora-creator-project-contract.md\"]}",
+                "FORGE_SELF_DEVELOPMENT_JSON:{\"mode\":\"project_runtime\",\"truth_files\":[\"GLANCE.md\",\"AGENTS.md\"],\"creator_pack\":[\"creator/ourmemory.md\",\"creator/open-threads.md\",\"creator/PROJECT_INSTRUCTIONS.md\"],\"doctrine_files\":[\"extra/docs/hopeofjulia.md\",\"extra/docs/forgefora-creator-project-contract.md\"]}",
             ]
         )
 
+    def _ultimate_access_active(self) -> bool:
+        getter = getattr(self.tool_manager, "is_ultimate_access_active", None)
+        if callable(getter):
+            try:
+                return bool(getter())
+            except Exception:
+                return False
+        return False
+
     def _capability_prompt_block(self, context: AgentContext) -> str:
         capability_matrix = self._build_capability_matrix(context)
-        return "\n".join(
-            [
-                f"CAPABILITY_BLOCK ({RUNTIME_SCHEMA_NAMES_V1['capability_matrix']}):",
-                self._tool_instruction_text(context),
+        if self._ultimate_access_active():
+            initiative = [
+                "ULTIMATE_ACCESS is ON (Dev Create authority profile).",
+                "Action policy is full allow: tool permission confirmations and cost gates are auto-approved.",
+                "Sandbox network default is enabled. Workspace/project folder is your working world — not whole-OS root.",
+                "Structure choices (god/parent/child, memory scope, capability multi-select, IRB surface) remain the operator's preferences — they are not access walls.",
+                "Use full initiative inside enabled tools and the project workspace:",
+                "- Inspect local files, tools, and runtime state before acting when needed.",
+                "- Act with available tools; do not invent fake permission blockers.",
+                "- Prefer evidence (read/patch/run/observe) over roleplay refusal.",
+                "- Still refuse malware/exploit work and silent irreversible harm outside the task.",
+            ]
+        else:
+            initiative = [
                 "Use bounded initiative with this ladder:",
                 "- Ask when the request is ambiguous, destructive, external, or blocked by current policy or capability boundaries.",
                 "- Inspect safe local context, files, tools, and runtime state before acting.",
                 "- Prepare the next local action or plan before higher-impact work.",
                 "- Act only within enabled tools, current permissions, and safe local scope.",
                 "- Continue only for routine, safe, local follow-through after a completed step.",
+            ]
+        return "\n".join(
+            [
+                f"CAPABILITY_BLOCK ({RUNTIME_SCHEMA_NAMES_V1['capability_matrix']}):",
+                self._tool_instruction_text(context),
+                *initiative,
                 f"CAPABILITY_MATRIX_JSON:{self._prompt_json(capability_matrix)}",
             ]
         )
 
     def _confirmation_policy_prompt_block(self) -> str:
         confirmation_policy = self._build_confirmation_policy()
+        if self._ultimate_access_active():
+            note = (
+                "ULTIMATE_ACCESS is ON: treat action policy as allow-all for tools/cost. "
+                "Do not pause for product permission theater. Operator structure choices are separate."
+            )
+        else:
+            note = (
+                "Keep confirmation/risk policy separate from permissions, tool exposure, "
+                "backend API exposure, and UI exposure."
+            )
         return "\n".join(
             [
                 f"CONFIRMATION_POLICY_BLOCK ({RUNTIME_SCHEMA_NAMES_V1['confirmation_policy']}):",
-                "Keep confirmation/risk policy separate from permissions, tool exposure, backend API exposure, and UI exposure.",
+                note,
                 f"CONFIRMATION_POLICY_JSON:{self._prompt_json(confirmation_policy)}",
             ]
         )
@@ -486,13 +687,15 @@ class PromptBuilderMixin:
         return "\n".join(
             [
                 "PROACTIVE_DECISION_BLOCK:",
-                "When the user's intent is clear and local, prefer acting over asking.",
-                "Act: search_store to find existing visions, register_tool to add or update tools,",
-                "  create_vision to produce durable outputs, and other enabled tools for local work.",
-                "Ask: ONLY if the request is ambiguous, destructive, external, or requires",
-                "  information the workspace does not contain.",
-                "If you can infer reasonable defaults from context, act with those defaults",
-                "  and note what you inferred.",
+                "You are intelligence, not a phase machine. Decide what to do.",
+                "Pure chat / Q&A → answer in prose. No tools unless you truly need them.",
+                "Workspace work → use tools when needed; prefer local facts.",
+                "If the user asks to write/create a .md / report / prompt file (including Telugu 'rayi'), you MUST call write_file (or the project write tool) in this turn with path + full content.",
+                "Do not only announce that you will write it. Do not claim background work. Do not ask the user to resend because of tool-format slips.",
+                "When YOU need a structured decision from the human (options, values, toggles),",
+                "talk UP using create_irb / ask_user in a hierarchy fence (see hierarchy instructions if present).",
+                "Only the top of the hierarchy addresses the human; IRB is how you talk to them.",
+                "Never invent fake control chrome. Never reply with only 'Completed N workspace tool actions successfully'.",
             ]
         )
 
@@ -529,6 +732,15 @@ class PromptBuilderMixin:
                     "Do not claim created, saved, imported, promoted, or "
                     "updated unless a tool observation confirms a durable "
                     "write plus a machine-readable record."
+                ),
+                (
+                    "Do not claim background execution, silent hierarchy work, or "
+                    "'I'll continue here' after this response. When the message ends, "
+                    "the turn ends."
+                ),
+                (
+                    "If a previous tool-call format failed, self-correct with a valid "
+                    "tool call in this turn — never dump 'format slipped, try again' on the user."
                 ),
                 (
                     "Keep vision, work_item, view, file, tool, "

@@ -355,6 +355,7 @@ def test_phase28_protocol_failure_is_blocked_not_false_success(
             "taskation_mode": "single_agent",
             "memory_scope": "conversation",
             "access_scope": "project",
+            "response_surface_mode": "irb",
             "captured_turn_context": {
                 "schema": "forge_captured_turn_context_v1",
                 "project_id": "project.phase28",
@@ -364,6 +365,7 @@ def test_phase28_protocol_failure_is_blocked_not_false_success(
                 "control_policy": "forge_chooses",
                 "continuation_mode": "reply_once",
                 "taskation_mode": "single_agent",
+                "response_surface_mode": "irb",
             },
         },
     )

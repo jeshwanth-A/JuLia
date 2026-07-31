@@ -8,16 +8,16 @@ No special "creator" product type — ownership is having the directory.
 from __future__ import annotations
 
 import base64
+import fnmatch
 import mimetypes
 import os
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Mapping
 
-from system.kernel.paths import PROJECT_ROOT
-
 WORKSPACE_PATH_STATE_KEYS = ("workspace_path", "workspace_root", "directory", "root_path")
 WORKSPACE_FILE_ID_PREFIX = "wsfile:"
+DEFAULT_WORKSPACE_MAX_DEPTH = 32
 
 IGNORE_DIR_NAMES = frozenset(
     {
@@ -40,6 +40,18 @@ IGNORE_DIR_NAMES = frozenset(
         ".codex",
         ".opencode",
         ".tmp",
+    }
+)
+IGNORE_ROOT_DIR_NAMES = frozenset(
+    {
+        ".claude",
+        ".codex-runlogs",
+        ".playwright-cli",
+        "dynamic_tools",
+        "output",
+        "store",
+        "temp_scripts",
+        "user",
     }
 )
 
@@ -74,19 +86,28 @@ def normalize_workspace_path(raw: str | Path | None) -> Path | None:
     return path
 
 
-def workspace_path_from_project(project: Mapping[str, Any] | None) -> Path | None:
+def get_project_file_root(project: Mapping[str, Any] | None) -> Path | None:
+    """Resolve the canonical real-directory root for a project.
+
+    ``state.workspace_path`` is authoritative. Top-level workspace fields are
+    accepted as a compatibility mirror for API payloads, but project titles do
+    not imply a directory. JuLia itself is bound by the seed script just like
+    any other real-directory project.
+    """
+
     if not isinstance(project, Mapping):
         return None
     state = project.get("state")
     raw = extract_workspace_path_raw(state if isinstance(state, Mapping) else {})
-    path = normalize_workspace_path(raw)
-    if path is not None:
-        return path
-    # Fallback: title JuLia with no path yet → repo root (local self-build convention)
-    title = str(project.get("title") or project.get("name") or "").strip().lower()
-    if title in {"julia", "forgefora", "forge"}:
-        return normalize_workspace_path(PROJECT_ROOT)
-    return None
+    if raw:
+        return normalize_workspace_path(raw)
+    return normalize_workspace_path(extract_workspace_path_raw(project))
+
+
+def workspace_path_from_project(project: Mapping[str, Any] | None) -> Path | None:
+    """Compatibility alias for :func:`get_project_file_root`."""
+
+    return get_project_file_root(project)
 
 
 def ensure_workspace_path_in_state(
@@ -145,26 +166,59 @@ def list_workspace_files(
     *,
     project_id: str | None = None,
     limit: int = 500,
+    path: str | None = None,
+    query: str | None = None,
+    glob: str | None = None,
+    max_depth: int = DEFAULT_WORKSPACE_MAX_DEPTH,
 ) -> list[dict[str, Any]]:
     base = normalize_workspace_path(root)
     if base is None:
         return []
+    try:
+        scan_root = resolve_under_workspace(base, str(path or "."))
+    except (OSError, PermissionError):
+        return []
+    if not scan_root.is_dir():
+        return []
+
+    depth_cap = max(0, min(int(max_depth), 64))
+    query_token = str(query or "").strip().lower()
+    glob_token = str(glob or "").strip().replace("\\", "/").lower()
     out: list[dict[str, Any]] = []
-    for dirpath, dirnames, filenames in os.walk(base):
+    for dirpath, dirnames, filenames in os.walk(scan_root):
+        current = Path(dirpath)
+        try:
+            current_depth = len(current.relative_to(scan_root).parts)
+        except ValueError:
+            continue
         dirnames[:] = sorted(
             name
             for name in dirnames
-            if name not in IGNORE_DIR_NAMES and not name.startswith(".tmp")
+            if name.lower() not in IGNORE_DIR_NAMES
+            and not name.lower().startswith(".tmp")
+            and not (
+                current_depth == 0 and name.lower() in IGNORE_ROOT_DIR_NAMES
+            )
         )
+        if current_depth >= depth_cap:
+            dirnames[:] = []
         for filename in sorted(filenames):
-            if filename.endswith(IGNORE_FILE_SUFFIXES):
+            if filename.lower().endswith(IGNORE_FILE_SUFFIXES):
                 continue
             full = Path(dirpath) / filename
             try:
                 rel = full.relative_to(base).as_posix()
             except ValueError:
                 continue
-            if any(part in IGNORE_DIR_NAMES for part in Path(rel).parts):
+            if any(part.lower() in IGNORE_DIR_NAMES for part in Path(rel).parts):
+                continue
+            rel_lower = rel.lower()
+            if query_token and query_token not in rel_lower:
+                continue
+            if glob_token and not (
+                fnmatch.fnmatchcase(rel_lower, glob_token)
+                or fnmatch.fnmatchcase(filename.lower(), glob_token)
+            ):
                 continue
             try:
                 out.append(workspace_file_record(base, rel, project_id=project_id))

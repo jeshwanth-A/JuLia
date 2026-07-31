@@ -576,6 +576,10 @@ class ProjectServicePort(Protocol):
 
     def list_conversations(self, user_id: str, project_id: str) -> Dict[str, Any]: ...
 
+    def get_conversation(
+        self, user_id: str, project_id: str, conversation_id: str
+    ) -> Dict[str, Any]: ...
+
     def create_conversation(
         self,
         user_id: str,

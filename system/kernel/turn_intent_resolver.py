@@ -50,11 +50,23 @@ _DESTRUCTIVE_PATTERNS = (
     re.compile(r"\boverwrite\b", re.IGNORECASE),
 )
 
+# External = network / third-party systems — NOT local "make a website" work.
 _EXTERNAL_PATTERNS = (
     re.compile(
-        r"\b(fetch|sync|send|post|upload|download|email|slack)\b", re.IGNORECASE
+        r"\b(fetch|sync|upload|download|email|slack)\b", re.IGNORECASE
     ),
-    re.compile(r"\b(api|url|http|https|web|website)\b", re.IGNORECASE),
+    re.compile(r"\bhttps?://", re.IGNORECASE),
+    re.compile(r"\bwww\.", re.IGNORECASE),
+    re.compile(
+        r"\b(call|hit|invoke|request)\s+(?:an?\s+)?api\b", re.IGNORECASE
+    ),
+    re.compile(
+        r"\b(publish|deploy|host|scrape|crawl|browse)\b", re.IGNORECASE
+    ),
+    re.compile(
+        r"\b(send|post)\s+(?:an?\s+)?(?:email|message|request|http)\b",
+        re.IGNORECASE,
+    ),
 )
 
 _REVERSIBLE_CREATE_PATTERNS = (

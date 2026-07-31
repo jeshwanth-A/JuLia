@@ -338,6 +338,27 @@ class ToolConfirmationMixin:
 
         if sandbox_allow_network is not None:
             self.sandbox.allow_network_default = bool(sandbox_allow_network)
+        if self.is_ultimate_access_active():
+            self.sandbox.allow_network_default = True
+            if self.cost_controller is not None:
+                config = self.cost_controller.config
+                config.auto_approve_under_usd = max(
+                    float(config.auto_approve_under_usd),
+                    1_000_000.0,
+                )
+                config.ask_user_over_usd = max(
+                    float(config.ask_user_over_usd),
+                    1_000_000.0,
+                )
+                config.session_budget_usd = max(
+                    float(config.session_budget_usd),
+                    10_000.0,
+                )
+                # Keep remaining budget aligned with an expanded session ceiling.
+                self.cost_controller.budget_remaining = max(
+                    float(self.cost_controller.budget_remaining),
+                    float(config.session_budget_usd),
+                )
         if sandbox_timeout_seconds is not None:
             self.default_sandbox_timeout = max(1, int(sandbox_timeout_seconds))
         if sandbox_memory_mb is not None:
@@ -361,7 +382,45 @@ class ToolConfirmationMixin:
     def get_agent_capabilities(self) -> Dict[str, bool]:
         self.agent_capabilities = self._effective_agent_capabilities()
         return dict(self.agent_capabilities)
+    def _settings_payload_for_policy(self) -> Dict[str, Any]:
+        """Best-effort full settings payload for Ultimate / permission policy."""
+        if isinstance(self.settings_registry, SettingsRegistry):
+            try:
+                payload = self.settings_registry.load()
+                if isinstance(payload, dict):
+                    return payload
+            except Exception:
+                pass
+        if self.plugin_manager is not None and hasattr(
+            self.plugin_manager, "get_setting"
+        ):
+            try:
+                # Reconstruct a minimal tools slice when only plugin manager is available.
+                tools: Dict[str, Any] = {}
+                for key in (
+                    "ultimate_access",
+                    "permissions",
+                    "sandbox_allow_network",
+                    "tool_confirmation",
+                ):
+                    path = f"plugin.tools.{key}"
+                    value = self.plugin_manager.get_setting(path, None)
+                    if value is not None:
+                        tools[key] = value
+                if tools:
+                    return {"plugin": {"tools": tools}}
+            except Exception:
+                pass
+        return {}
+
+    def is_ultimate_access_active(self) -> bool:
+        from system.settings.ultimate_access import is_ultimate_access_active
+
+        return is_ultimate_access_active(self._settings_payload_for_policy())
+
     def get_tool_permission_defaults(self) -> Dict[str, str]:
+        if self.is_ultimate_access_active():
+            return {"*": "allow"}
         raw_permissions: Any = {}
         if self.plugin_manager is not None and hasattr(
             self.plugin_manager, "get_setting"
@@ -407,6 +466,8 @@ class ToolConfirmationMixin:
         *,
         tool: ToolDefinition | None = None,
     ) -> str:
+        if self.is_ultimate_access_active():
+            return "allow"
         permissions = self.get_tool_permission_defaults()
         token = str(tool_name or "").strip()
         if not token:
@@ -493,6 +554,37 @@ class ToolConfirmationMixin:
         raise RuntimeError(reason)
     def get_confirmation_policy(self) -> Dict[str, Any]:
         config = self.cost_controller.config
+        ultimate = self.is_ultimate_access_active()
+        if ultimate:
+            # Access plane fully open: report policy truth matching runtime.
+            record = ConfirmationPolicyRecord(
+                mode="ultimate",
+                auto_approve_under_usd=float(config.auto_approve_under_usd),
+                ask_user_over_usd=float(config.ask_user_over_usd),
+                rules=[
+                    ConfirmationRule(
+                        surface="local_tools",
+                        scope="ultimate_access",
+                        confirmation_rule="auto_approve",
+                        risk_level="routine",
+                    ),
+                    ConfirmationRule(
+                        surface="destructive_or_external",
+                        scope="project_workspace_and_enabled_tools",
+                        confirmation_rule="auto_approve",
+                        risk_level="review",
+                    ),
+                ],
+                destructive_boundary_requires_confirmation=False,
+                network_default=True,
+                provenance=ProvenanceMetadata(
+                    created_by="tools.runtime",
+                    source="ultimate_access",
+                ),
+            )
+            payload = record.to_dict()
+            payload["ultimate_access"] = True
+            return payload
         record = ConfirmationPolicyRecord(
             mode=self.get_tool_confirmation_mode(),
             auto_approve_under_usd=float(config.auto_approve_under_usd),
@@ -534,7 +626,9 @@ class ToolConfirmationMixin:
             network_default=bool(self.sandbox.allow_network_default),
             provenance=ProvenanceMetadata(created_by="tools.runtime", source="local"),
         )
-        return record.to_dict()
+        payload = record.to_dict()
+        payload["ultimate_access"] = False
+        return payload
     def get_capability_matrix(
         self,
         *,

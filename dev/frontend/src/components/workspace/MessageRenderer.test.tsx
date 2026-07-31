@@ -1,5 +1,6 @@
 import React from "react";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { MessageRenderer } from "./MessageRenderer";
@@ -447,6 +448,58 @@ describe("MessageRenderer", () => {
     expect(screen.getByText(/page_size/i)).toBeInTheDocument();
   });
 
+  it("renders hierarchy event-loop attachment for god/parent runs", async () => {
+    const user = userEvent.setup();
+    render(
+      <WorkspaceStateProvider>
+        <MessageRenderer
+          message={assistantMessage}
+          parts={[]}
+          annotations={[
+            {
+              schema: "hierarchy_run_v1",
+              run_id: "hr-event-loop-1",
+              mode: "god",
+              hierarchy_mode: "god",
+              status: "running",
+              objective: "Coordinate parents and children.",
+              root_id: "hr-event-loop-1.root",
+              nodes: [
+                {
+                  node_id: "hr-event-loop-1.root",
+                  role: "god",
+                  boss_id: null,
+                  heading: "God",
+                  model_token: "cliproxyapi/grok-4.5",
+                  status: "running",
+                },
+                {
+                  node_id: "hr-event-loop-1.parent.1",
+                  role: "parent",
+                  boss_id: "hr-event-loop-1.root",
+                  heading: "Domain A",
+                  model_token: "openai/gpt-5",
+                  status: "queued",
+                },
+              ],
+              messages: [],
+            },
+          ]}
+        />
+      </WorkspaceStateProvider>,
+    );
+
+    const chip = screen.getByRole("button", { name: /Open map · 2 nodes/i });
+    expect(chip).toBeInTheDocument();
+    await user.click(chip);
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /God/i })).toBeInTheDocument();
+    const parentNode = screen.getByRole("button", { name: /Parent/i });
+    await user.click(parentNode);
+    expect(screen.getByText("Task")).toBeInTheDocument();
+    expect(screen.getByText("Model")).toBeInTheDocument();
+  });
+
   it("renders multi agent run graph annotations", () => {
     render(
       <WorkspaceStateProvider>
@@ -732,6 +785,10 @@ describe("MessageRenderer", () => {
               irb_id: "irb-partial",
               status: "blocked",
               title: "Approve file write",
+              blocks: [
+                { block_id: "approval", block_type: "tool_approval", label: "Approval", tools: [{ tool_id: "write_file", label: "write_file", risk: "medium", reason: "Writes to disk", required: true, status: "pending" }] },
+              ],
+              governance: { requires_approval: true },
             },
           ]}
         />
@@ -786,6 +843,9 @@ describe("MessageRenderer", () => {
               irb_id: "irb-historical",
               status: "waiting",
               title: "Choose how Forge continues",
+              blocks: [
+                { block_id: "route", block_type: "choose", label: "Route", options: [{ option_id: "a", label: "A", value: "a" }] },
+              ],
               actions: [
                 {
                   action_id: "submit",
@@ -811,6 +871,9 @@ describe("MessageRenderer", () => {
       irb_id: "irb-repeated",
       status: "waiting",
       title: "Forge Continued",
+      blocks: [
+        { block_id: "toggle", block_type: "toggle", label: "Auto-run" },
+      ],
     };
 
     render(

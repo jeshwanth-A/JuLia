@@ -265,6 +265,52 @@ describe("useAgent", () => {
     });
   });
 
+  it("cancelQuery stops streaming and sends a cancel frame so a new task can be sent", async () => {
+    const { result } = renderHook(() =>
+      useAgent({ projectId: "project-cancel", sessionId: "session-cancel" }),
+    );
+
+    await waitFor(() => {
+      expect(mockSockets).toHaveLength(1);
+    });
+    const socket = mockSockets[0];
+    act(() => {
+      socket.readyState = MockWebSocket.OPEN;
+      socket.onopen?.(new Event("open"));
+    });
+    await waitFor(() => {
+      expect(result.current.connectionState).toBe("connected");
+    });
+
+    act(() => {
+      result.current.sendQuery("Long god-mode job");
+    });
+    expect(result.current.isStreaming).toBe(true);
+    const requestId = latestRequestId(socket);
+
+    act(() => {
+      result.current.cancelQuery();
+    });
+
+    expect(result.current.isStreaming).toBe(false);
+    const cancelFrame = JSON.parse(socket.sent[socket.sent.length - 1] ?? "{}") as {
+      type?: string;
+      request_id?: string;
+    };
+    expect(cancelFrame.type).toBe("cancel");
+    expect(cancelFrame.request_id).toBe(requestId);
+    expect(result.current.messages.some((message) => message.text.includes("Generation stopped"))).toBe(
+      true,
+    );
+
+    // New task must not be blocked by the cancelled turn.
+    act(() => {
+      result.current.sendQuery("New task after cancel");
+    });
+    expect(result.current.isStreaming).toBe(true);
+    expect(result.current.messages.map((message) => message.text)).toContain("New task after cancel");
+  });
+
   it("clears the visible transcript when no project is selected", async () => {
     const { result, rerender } = renderHook(
       ({ projectId, sessionId }: UseAgentHookProps) => useAgent({ projectId, sessionId }),

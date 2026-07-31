@@ -71,65 +71,7 @@ describe("OpenCodeProviderSettingsSection", () => {
 });
 
 describe("TaskRoutingSection", () => {
-  it("uses compact labeled model pickers instead of dumping every model into the closed panel", async () => {
-    const onPatch = vi.fn();
-    const onRemove = vi.fn();
-
-    render(
-      <TaskRoutingSection
-        headings={[
-          { name: "Frontend", default_model: "openai/gpt-5", guidance: "Prioritize workspace UX." },
-          { name: "Backend", default_model: "openai/gpt-5.5" },
-        ]}
-        modelOptions={[
-          "openai/gpt-5",
-          "google/gemma-4-31b-it",
-          "openai/gpt-5.5",
-        ]}
-        onAdd={vi.fn()}
-        onPatch={onPatch}
-        onRemove={onRemove}
-      />,
-    );
-
-    expect(screen.getByRole("button", { name: "Add guild preset" })).toHaveTextContent("Add preset");
-    fireEvent.click(screen.getByRole("button", { name: "Remove Frontend" }));
-    expect(onRemove).toHaveBeenCalledWith(0);
-    fireEvent.change(screen.getByRole("textbox", { name: "Guidance for Frontend" }), {
-      target: { value: "Prefer focused browser proof." },
-    });
-    expect(onPatch).toHaveBeenCalledWith(0, { guidance: "Prefer focused browser proof." });
-
-    expect(screen.queryByRole("combobox")).not.toBeInTheDocument();
-    expect(screen.queryByRole("option", { name: /gemma-4-31b-it/i })).not.toBeInTheDocument();
-
-    const frontendModelPicker = screen.getByRole("button", { name: "Default model for Frontend" });
-    expect(frontendModelPicker).toHaveTextContent("gpt-5");
-
-    fireEvent.click(frontendModelPicker);
-    fireEvent.change(await screen.findByPlaceholderText("Search guild models..."), {
-      target: { value: "gemma" },
-    });
-    fireEvent.click(await screen.findByRole("option", { name: /gemma-4-31b-it/i }));
-
-    expect(onPatch).toHaveBeenCalledWith(0, { default_model: "google/gemma-4-31b-it" });
-  });
-
-  it("keeps a saved model visible when it is no longer in the live catalog", () => {
-    render(
-      <TaskRoutingSection
-        headings={[{ name: "Verifier", default_model: "custom/model-x" }]}
-        modelOptions={["openai/gpt-5"]}
-        onAdd={vi.fn()}
-        onPatch={vi.fn()}
-        onRemove={vi.fn()}
-      />,
-    );
-
-    expect(screen.getByRole("button", { name: "Default model for Verifier" })).toHaveTextContent("model-x");
-  });
-
-  it("shows a plain empty state instead of pointing users at a symbol button", () => {
+  it("is legacy and points users at model availability specializations", () => {
     render(
       <TaskRoutingSection
         headings={[]}
@@ -140,7 +82,8 @@ describe("TaskRoutingSection", () => {
       />,
     );
 
-    expect(screen.getByText("No guild presets configured. Add a preset to start.")).toBeInTheDocument();
+    expect(screen.getByText(/Model specializations \(legacy\)/i)).toBeInTheDocument();
+    expect(screen.getByText(/No rows\. Use Options/i)).toBeInTheDocument();
   });
 });
 
@@ -172,5 +115,65 @@ describe("PermissionsSettingsSection", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Set Change workspace records action policy to deny" }));
     expect(onChangePermissionPolicy).toHaveBeenCalledWith(["write_file"], "deny");
+  });
+
+  it("shows Ultimate master and greys out policy rows when Ultimate is on", () => {
+    const onChangeUltimateAccess = vi.fn();
+    const onChangePermissionPolicy = vi.fn();
+
+    render(
+      <PermissionsSettingsSection
+        defaultPermission="ask"
+        permissionOptions={["allow", "ask", "deny"]}
+        permissionPolicies={[
+          {
+            id: "files",
+            label: "Change workspace records",
+            description: "Create, edit, move, promote, or delete files and saved views.",
+            toolIds: ["write_file"],
+            mode: "ask",
+          },
+        ]}
+        ultimateAccess
+        ultimateAvailable
+        onChangeDefaultPermission={vi.fn()}
+        onChangePermissionPolicy={onChangePermissionPolicy}
+        onChangeUltimateAccess={onChangeUltimateAccess}
+      />,
+    );
+
+    expect(screen.getByText("Ultimate")).toBeInTheDocument();
+    expect(screen.getByLabelText("Ultimate access locks")).toBeInTheDocument();
+    expect(screen.getByText("network: on")).toBeInTheDocument();
+    const ultimateToggle = screen.getByRole("checkbox", { name: "Ultimate access" });
+    expect(ultimateToggle).toBeChecked();
+
+    const denyButton = screen.getByRole("button", {
+      name: "Set Change workspace records action policy to deny",
+    });
+    expect(denyButton).toBeDisabled();
+    fireEvent.click(denyButton);
+    expect(onChangePermissionPolicy).not.toHaveBeenCalled();
+
+    fireEvent.click(ultimateToggle);
+    expect(onChangeUltimateAccess).toHaveBeenCalledWith(false);
+  });
+
+  it("hides Ultimate when not available (Publish)", () => {
+    render(
+      <PermissionsSettingsSection
+        defaultPermission="ask"
+        permissionOptions={["allow", "ask", "deny"]}
+        permissionPolicies={[]}
+        ultimateAccess
+        ultimateAvailable={false}
+        onChangeDefaultPermission={vi.fn()}
+        onChangePermissionPolicy={vi.fn()}
+        onChangeUltimateAccess={vi.fn()}
+      />,
+    );
+
+    expect(screen.queryByText("Ultimate")).not.toBeInTheDocument();
+    expect(screen.queryByRole("checkbox", { name: "Ultimate access" })).not.toBeInTheDocument();
   });
 });

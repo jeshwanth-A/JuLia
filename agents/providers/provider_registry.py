@@ -13,8 +13,17 @@ from .credential_resolver import (
     resolve_provider_key,
     scoped_engine_directory,
 )
+from .cliproxy_catalog import CLIPROXY_PROVIDER_ID, list_cliproxy_models
+from .cliproxy_provider import CliproxyProvider
 from .engine_provider import EngineProvider
 from .dev_provider import is_dev_execution
+from .grok_build_provider import (
+    GROK_BUILD_DEFAULT_MODEL,
+    GROK_BUILD_PROVIDER_ID,
+    GrokBuildProvider,
+    list_grok_build_models,
+    session_auth_available,
+)
 from .nvidia_provider import (
     GENERIC_OPENAI_COMPATIBLE_DISPLAY_NAMES,
     GenericOpenAIProvider,
@@ -92,6 +101,8 @@ class ProviderRegistry:
         self.legacy_nvidia_api_key = legacy_nvidia_api_key
         self._providers.pop("proxy", None)
         self._providers.pop("nvidia_nim", None)
+        self._providers.pop(CLIPROXY_PROVIDER_ID, None)
+        self._providers.pop(GROK_BUILD_PROVIDER_ID, None)
 
     def call_with_fallback(
         self,
@@ -221,6 +232,10 @@ class ProviderRegistry:
                 api_key=self.proxy_api_key,
                 settings_getter=self._settings_getter,
             )
+        elif normalized == CLIPROXY_PROVIDER_ID:
+            provider = CliproxyProvider(settings_getter=self._settings_getter)
+        elif normalized == GROK_BUILD_PROVIDER_ID:
+            provider = GrokBuildProvider(settings_getter=self._settings_getter)
         elif normalized == "dev":
             from .dev_provider import DevProvider
 
@@ -264,6 +279,16 @@ class ProviderRegistry:
         if hinted_provider and hinted_provider != "proxy":
             self._append_provider_once(providers, hinted_provider)
 
+        model_token = resolved_model or str(model).strip()
+        # Pin clear Grok model ids to the SuperGrok subscription path (and
+        # CLIProxy fallback) before generic active providers. Otherwise OpenAI
+        # remaps unknown ids like grok-4.5 onto gpt-5.
+        is_grok_token = model_token.startswith("grok-")
+        if is_grok_token and not hinted_provider:
+            if session_auth_available():
+                self._append_provider_once(providers, GROK_BUILD_PROVIDER_ID)
+            self._append_provider_once(providers, CLIPROXY_PROVIDER_ID)
+
         active_provider_ids, has_explicit_active_providers = (
             self.resolve_active_provider_ids()
         )
@@ -271,11 +296,15 @@ class ProviderRegistry:
             if provider_id != "proxy":
                 self._append_provider_once(providers, provider_id)
 
-        model_token = resolved_model or str(model).strip()
         if model_token in NVIDIA_MODELS or model_token.startswith(
             NVIDIA_MODEL_PREFIXES
         ):
             self._append_provider_once(providers, "nvidia_nim")
+        if (
+            not is_grok_token
+            and model_token in set(list_cliproxy_models(prefer_live=False))
+        ):
+            self._append_provider_once(providers, CLIPROXY_PROVIDER_ID)
 
         discovery_map = {
             "openai": lambda: bool(
@@ -334,10 +363,19 @@ class ProviderRegistry:
                 except Exception:
                     pass
 
-        # In trusted dev execution, add the dev provider as a fallback
-        # so free engine-backed models are available without API keys.
+        # Prefer official Grok Build SuperGrok session when present, then
+        # CLIProxyAPI for other OAuth-backed models (Claude/Gemini/etc.).
+        if session_auth_available():
+            self._append_provider_once(providers, GROK_BUILD_PROVIDER_ID)
         if is_dev_execution():
+            self._append_provider_once(providers, CLIPROXY_PROVIDER_ID)
             self._append_provider_once(providers, "dev")
+        else:
+            try:
+                if list_cliproxy_models(prefer_live=True):
+                    self._append_provider_once(providers, CLIPROXY_PROVIDER_ID)
+            except Exception:
+                pass
 
         self._append_provider_once(providers, "proxy")
         return providers
@@ -450,6 +488,31 @@ class ProviderRegistry:
                 ),
             )
 
+        if normalized == CLIPROXY_PROVIDER_ID:
+            return native_tools_capability(
+                provider_id=normalized,
+                model=model,
+                available=bool(credentials and credentials.is_connected),
+                reason=(
+                    "CLIProxyAPI is OpenAI-compatible; Forge passes native tool "
+                    "schemas and routes through the local subscription proxy."
+                ),
+            )
+
+        if normalized == GROK_BUILD_PROVIDER_ID:
+            return native_tools_capability(
+                provider_id=normalized,
+                model=model,
+                available=bool(
+                    credentials
+                    and (credentials.is_connected or credentials.access_token)
+                ),
+                reason=(
+                    "Grok Build subscription proxy accepts OpenAI-compatible native "
+                    "tool schemas using the SuperGrok/X Premium session from `grok login`."
+                ),
+            )
+
         if normalized in {"nvidia_nim", "netmind_nim"}:
             return text_tool_protocol_capability(
                 provider_id=normalized,
@@ -499,7 +562,7 @@ class ProviderRegistry:
             )
         if provider_id in GenericOpenAIProvider.KNOWN_BASE_URLS:
             return bool(credentials and credentials.api_key)
-        if provider_id == "proxy":
+        if provider_id in {CLIPROXY_PROVIDER_ID, "proxy"}:
             return True
         return False
 
@@ -598,6 +661,8 @@ class ProviderRegistry:
             "nvidia_nim": ["nvidia_nim", "nvidia"],
             "netmind_nim": ["netmind_nim", "netmind"],
             "togetherai": ["togetherai", "together"],
+            "cliproxyapi": ["cliproxyapi", "cliproxy", "cli-proxy-api", "cp"],
+            "grok_build": ["grok_build", "grokbuild", "grok-build", "gb"],
         }
         keys = aliases.get(normalized, [normalized])
         return [key for key in keys if key]
@@ -720,6 +785,22 @@ class ProviderRegistry:
             not base_model or base_model in LEGACY_REMOVED_MODELS
         ):
             return openai_fallback
+        if normalized == CLIPROXY_PROVIDER_ID and (
+            not base_model or base_model in LEGACY_REMOVED_MODELS
+        ):
+            try:
+                models = list_cliproxy_models(prefer_live=False)
+            except Exception:
+                models = []
+            return models[0] if models else "grok-4.5"
+        if normalized == GROK_BUILD_PROVIDER_ID and (
+            not base_model or base_model in LEGACY_REMOVED_MODELS
+        ):
+            try:
+                models = list_grok_build_models(prefer_live=False)
+            except Exception:
+                models = []
+            return models[0] if models else GROK_BUILD_DEFAULT_MODEL
         return base_model
 
     @staticmethod

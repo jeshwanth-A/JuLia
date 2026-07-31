@@ -349,6 +349,7 @@ export namespace ProviderTransform {
       return {}
 
     // see: https://docs.x.ai/docs/guides/reasoning#control-how-hard-the-model-thinks
+    // and https://docs.x.ai/developers/model-capabilities/text/reasoning (grok-4.5 low/medium/high)
     if (id.includes("grok") && id.includes("grok-3-mini")) {
       if (model.api.npm === "@openrouter/ai-sdk-provider") {
         return {
@@ -360,6 +361,23 @@ export namespace ProviderTransform {
         low: { reasoningEffort: "low" },
         high: { reasoningEffort: "high" },
       }
+    }
+    // Grok 4.5 / 4.3 / 4.20: reasoning_effort low|medium|high (4.5 defaults high; cannot disable)
+    if (
+      id.includes("grok-4.5") ||
+      id.includes("grok-4.3") ||
+      id.includes("grok-4.20") ||
+      id.includes("grok-build") ||
+      id.includes("grok-composer")
+    ) {
+      const efforts =
+        id.includes("multi-agent") || id.includes("xhigh")
+          ? (["low", "medium", "high", "xhigh"] as const)
+          : (["low", "medium", "high"] as const)
+      if (model.api.npm === "@openrouter/ai-sdk-provider") {
+        return Object.fromEntries(efforts.map((effort) => [effort, { reasoning: { effort } }]))
+      }
+      return Object.fromEntries(efforts.map((effort) => [effort, { reasoningEffort: effort }]))
     }
     if (id.includes("grok")) return {}
 

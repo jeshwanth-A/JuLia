@@ -1,15 +1,27 @@
 "use client";
 
-import type { MutableRefObject, RefObject } from "react";
+import {
+  useCallback,
+  useEffect,
+  useState,
+  type MutableRefObject,
+  type MouseEvent as ReactMouseEvent,
+  type RefObject,
+} from "react";
 import { ArrowUpRight, Cpu, Files, FolderOpen } from "lucide-react";
 
 import { MessageRenderer } from "../MessageRenderer";
 import type { ForgeIrbActionHandler } from "@/types/forgeIrb";
+import { toast } from "@/lib/toast";
 import {
+  copyTextToClipboard,
   filterTranscriptAnnotations,
   formatDisplayTime,
+  formatSessionChatMarkdown,
+  formatSingleMessageMarkdown,
   getMessageRoleClassName,
   getMessageRoleLabel,
+  getMessageTokenUsageOrZero,
   type DisplayRecord,
   type SavedChatMemoryEntry,
   type ThinkingDisplayMode,
@@ -39,12 +51,21 @@ interface MessageStreamProps {
   onSubmitFollowUp: (messageId: string, text: string) => void;
   onUpdateSaved: (messageId: string, noteId: string, text: string) => void;
   scrollContainerRef: RefObject<HTMLElement | null>;
+  sessionId?: string | null;
+  sessionTitle?: string | null;
   showFollowUpPrompt: boolean;
   showGovernedProgress: boolean;
   showIrb: boolean;
   showReasoning: boolean;
+  showTokenUsage: boolean;
   showToolDetails: boolean;
   thinkingDisplay: ThinkingDisplayMode;
+}
+
+interface TranscriptContextMenuState {
+  x: number;
+  y: number;
+  messageId: string | null;
 }
 
 function EmptyTranscriptState({
@@ -212,17 +233,118 @@ export function MessageStream({
   onSubmitFollowUp,
   onUpdateSaved,
   scrollContainerRef,
+  sessionId = null,
+  sessionTitle = null,
   showFollowUpPrompt,
   showGovernedProgress,
   showIrb,
   showReasoning,
+  showTokenUsage,
   showToolDetails,
   thinkingDisplay,
 }: MessageStreamProps) {
+  const [contextMenu, setContextMenu] = useState<TranscriptContextMenuState | null>(null);
+
+  useEffect(() => {
+    if (!contextMenu) {
+      return;
+    }
+    const close = () => setContextMenu(null);
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setContextMenu(null);
+      }
+    };
+    window.addEventListener("click", close);
+    window.addEventListener("scroll", close, true);
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      window.removeEventListener("click", close);
+      window.removeEventListener("scroll", close, true);
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [contextMenu]);
+
+  const openContextMenu = useCallback(
+    (event: ReactMouseEvent, messageId: string | null = null) => {
+      // Keep native browser menu on form fields and selected text when user may want system copy.
+      const target = event.target;
+      if (target instanceof HTMLElement) {
+        const tag = target.tagName;
+        if (
+          target.isContentEditable ||
+          tag === "INPUT" ||
+          tag === "TEXTAREA" ||
+          tag === "SELECT" ||
+          target.closest("a, button, [role='menuitem'], [data-no-chat-context-menu]")
+        ) {
+          return;
+        }
+      }
+      event.preventDefault();
+      event.stopPropagation();
+      const padding = 8;
+      const menuWidth = 200;
+      const menuHeight = 96;
+      const x = Math.min(event.clientX, window.innerWidth - menuWidth - padding);
+      const y = Math.min(event.clientY, window.innerHeight - menuHeight - padding);
+      setContextMenu({
+        x: Math.max(padding, x),
+        y: Math.max(padding, y),
+        messageId,
+      });
+    },
+    [],
+  );
+
+  const handleCopyChat = useCallback(async () => {
+    setContextMenu(null);
+    if (displayRecords.length === 0) {
+      toast.info("No messages in this session to copy.");
+      return;
+    }
+    try {
+      const markdown = formatSessionChatMarkdown(displayRecords, {
+        sessionId,
+        sessionTitle,
+        productName: "Forge",
+      });
+      await copyTextToClipboard(markdown);
+      toast.success("Chat copied — paste into ChatGPT or any AI.");
+    } catch {
+      toast.error("Could not copy chat to clipboard.");
+    }
+  }, [displayRecords, sessionId, sessionTitle]);
+
+  const handleCopyMessage = useCallback(async () => {
+    const messageId = contextMenu?.messageId;
+    setContextMenu(null);
+    if (!messageId) {
+      return;
+    }
+    const record = displayRecords.find((item) => item.id === messageId);
+    if (!record) {
+      toast.info("Message not found.");
+      return;
+    }
+    try {
+      const markdown = formatSingleMessageMarkdown(record);
+      if (!markdown.trim()) {
+        toast.info("That message has no copyable text.");
+        return;
+      }
+      await copyTextToClipboard(markdown);
+      toast.success("Message copied.");
+    } catch {
+      toast.error("Could not copy message to clipboard.");
+    }
+  }, [contextMenu?.messageId, displayRecords]);
+
   return (
     <section
       className="workspace-transcript"
       data-keyboard-scroll="true"
+      onContextMenu={(event) => openContextMenu(event, null)}
       ref={scrollContainerRef}
       tabIndex={0}
     >
@@ -231,6 +353,9 @@ export function MessageStream({
           {displayRecords.map((record, index) => {
             const isFocused = isFocusedMode && focusedIndex === index;
             const isDimmed = isFocusedMode && focusedIndex !== null && focusedIndex !== index;
+            const messageTokens = showTokenUsage
+              ? getMessageTokenUsageOrZero(record.message, record.parts)
+              : null;
             return (
               <div
                 ref={(el) => {
@@ -239,6 +364,7 @@ export function MessageStream({
                 className={`workspace-message-card ${getMessageRoleClassName(record.message)}${isFocused ? " workspace-message-card--focused" : ""}`}
                 style={{ opacity: isDimmed ? 0.3 : 1 }}
                 key={record.id}
+                onContextMenu={(event) => openContextMenu(event, record.id)}
               >
                 <div className="workspace-message-card__meta">
                   <span className="workspace-message-card__author">
@@ -262,15 +388,42 @@ export function MessageStream({
                 <MessageRenderer
                   message={record.message}
                   parts={record.parts}
-                  defaultIrbExpanded={false}
+                  defaultIrbExpanded
                   annotations={filterTranscriptAnnotations(record.annotations, { showIrb })}
                   showReasoning={showReasoning}
                   thinkingDisplay={thinkingDisplay}
+                  showTokenUsage={showTokenUsage}
                   showToolDetails={showToolDetails}
                   showGovernedProgress={showGovernedProgress}
                   onIrbAction={onIrbAction}
                   onProposalApproved={onProposalApproved}
                 />
+                {messageTokens ? (
+                  <div
+                    className="workspace-message-tokens"
+                    aria-label="Message token usage"
+                    title="Input and output tokens for this message"
+                  >
+                    <span className="workspace-message-tokens__label">Tokens</span>
+                    <span className="workspace-token-usage workspace-token-usage--message">
+                      <span className="workspace-token-usage__part">
+                        <span className="workspace-token-usage__value">
+                          {messageTokens.input.toLocaleString()}
+                        </span>
+                        <span className="workspace-token-usage__unit">in</span>
+                      </span>
+                      <span className="workspace-token-usage__sep" aria-hidden="true">
+                        ·
+                      </span>
+                      <span className="workspace-token-usage__part">
+                        <span className="workspace-token-usage__value">
+                          {messageTokens.output.toLocaleString()}
+                        </span>
+                        <span className="workspace-token-usage__unit">out</span>
+                      </span>
+                    </span>
+                  </div>
+                ) : null}
                 {record.message.role === "assistant" ? (
                   <MemoryUsedChip trace={memoryTraceFromAnnotations(record.annotations)} />
                 ) : null}
@@ -301,6 +454,39 @@ export function MessageStream({
           onOpenModels={onOpenModels}
           onOpenProjects={onOpenProjects}
         />
+      ) : null}
+
+      {contextMenu ? (
+        <div
+          className="context-menu workspace-transcript-context-menu"
+          role="menu"
+          style={{ left: contextMenu.x, top: contextMenu.y }}
+          onClick={(event) => event.stopPropagation()}
+          onContextMenu={(event) => event.preventDefault()}
+        >
+          <button
+            className="context-menu-item"
+            onClick={() => {
+              void handleCopyChat();
+            }}
+            role="menuitem"
+            type="button"
+          >
+            Copy chat
+          </button>
+          {contextMenu.messageId ? (
+            <button
+              className="context-menu-item"
+              onClick={() => {
+                void handleCopyMessage();
+              }}
+              role="menuitem"
+              type="button"
+            >
+              Copy message
+            </button>
+          ) : null}
+        </div>
       ) : null}
     </section>
   );

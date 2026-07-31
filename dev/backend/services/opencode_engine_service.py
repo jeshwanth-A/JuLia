@@ -67,6 +67,19 @@ def _opencode_env() -> dict[str, str]:
     env["XDG_DATA_HOME"] = str(USER_STATE_ROOT)
     env["XDG_STATE_HOME"] = str(USER_STATE_ROOT)
     env["XDG_CACHE_HOME"] = str(USER_CACHE_ROOT)
+    # Shared OpenCode provider catalog. Prefer real Grok Build SuperGrok session
+    # (cli-chat-proxy + ~/.grok/auth.json) when available; keep CLIProxyAPI for
+    # other OAuth-backed models.
+    opencode_config = USER_SETTINGS_ROOT / "opencode" / "opencode.json"
+    try:
+        from agents.providers.cliproxy_catalog import write_opencode_config
+
+        write_opencode_config(opencode_config, merge_existing=True)
+    except Exception:
+        # Config refresh is best-effort; engine can still start with an existing file.
+        pass
+    if opencode_config.is_file() and not str(env.get("OPENCODE_CONFIG") or "").strip():
+        env["OPENCODE_CONFIG"] = str(opencode_config)
     return env
 
 

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any, Dict, List, Optional, Sequence, Tuple
+from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 import json
 import os
 import re
@@ -84,6 +84,85 @@ class ReactLoopMixin:
         r"wire|edit|update|modify|delete|remove|drop|test|crud)\b",
         re.IGNORECASE,
     )
+    # Live / external lookup turns that should use web tools when available.
+    _LIVE_LOOKUP_PATTERN = re.compile(
+        r"\b("
+        r"who won|match result|final score|live score|kickoff|fixture|"
+        r"yesterday'?s (?:match|game|result)|today'?s (?:match|game|result)|"
+        r"search (?:the )?web|web search|look(?:ing)? it up|look up|"
+        r"latest news|current (?:price|weather|score)|what'?s the weather|"
+        r"google\b|duckduckgo"
+        r")\b|"
+        r"\b(?:match|game|score|result)\b.{0,40}\b(?:yesterday|today|live|latest)\b|"
+        r"\b(?:yesterday|today|live|latest)\b.{0,40}\b(?:match|game|score|result)\b",
+        re.IGNORECASE,
+    )
+    # Progress-only prose that must never be shipped as a finished turn.
+    _INTENT_PROGRESS_VERB_PATTERN = re.compile(
+        r"\b("
+        r"(?:i(?:'ll| will|'m going to| am going to)|gonna)\b|"
+        r"check(?:ing)?|look(?:ing)?(?:\s+\w+){0,3}\s+up|search(?:ing)?|"
+        r"fetch(?:ing)?|retry(?:ing)?|pull(?:ing)?|"
+        r"find(?:ing)?|dig(?:ging)?|verify(?:ing)?|"
+        r"inspect(?:ing)?|writ(?:e|ing)|creat(?:e|ing)|"
+        r"one sec|one moment|hold on|"
+        r"chesta|chestunna|teesukuntunna|pick chestunna|rastunna|rayadam|"
+        r"continue here|try (?:that |it )?once more|try again|"
+        r"format slipped|tool[- ]call format|running in (?:the )?background|"
+        r"in the background|background (?:job|run|work)|"
+        r"i(?:'ll| will) continue"
+        r")\b",
+        re.IGNORECASE,
+    )
+    _INTENT_RECOVERY_COPY_PATTERN = re.compile(
+        r"\b("
+        r"couldn't|could not|please try again|didn't finish cleanly|"
+        r"workspace action cleanly|incomplete_agent_progress|missing_tool_calls|"
+        r"couldn't complete that response cleanly|couldn't write the file"
+        r")\b",
+        re.IGNORECASE,
+    )
+    # Real finished answers only — do NOT match bare "here" ("continue here" is a punt).
+    _INTENT_ANSWER_SIGNAL_PATTERN = re.compile(
+        r"\b("
+        r"final score|according to|here(?:'s| is) (?:the|what|my)|"
+        r"found\b|created `|wrote `|saved `|completed successfully|"
+        r"won\b|lost\b|beat\b|defeated\b|drew\b|draw\b"
+        r")\b|"
+        r"\b\d+\s*[-–:]\s*\d+\b",
+        re.IGNORECASE,
+    )
+    # Explicit false-continuity / protocol-punt phrases from models.
+    _FALSE_CONTINUITY_PATTERN = re.compile(
+        r"("
+        r"tool[- ]call format slipped|"
+        r"format slipped|"
+        r"try that once more|"
+        r"try once more|"
+        r"i(?:'ll| will) continue here|"
+        r"continue here|"
+        r"running in (?:the )?background|"
+        r"in the background|"
+        r"pick(?:ing)? (?:up )?(?:continuity|from last)|"
+        r"last turn crash"
+        r")",
+        re.IGNORECASE,
+    )
+    # Workspace write intents including Telugu/Hinglish “rayi/write md”.
+    _FILE_WRITE_INTENT_PATTERN = re.compile(
+        r"("
+        r"\b(?:write|create|save|draft|generate|emit|drop)\b.{0,80}"
+        r"\b(?:file|prompt|markdown|\.md|report|notes?)\b|"
+        r"\b(?:file|prompt|markdown|\.md|report|notes?)\b.{0,80}"
+        r"\b(?:write|create|save|draft|generate)\b|"
+        r"\b(?:rayi|raayi|rayyi|rayadam|raayadam|rayandi|raasi|raayi)\b|"
+        r"reports[/\\].{0,80}\.md|"
+        r"\breports\b.{0,40}\b(?:folder|dir|directory)\b.{0,40}\.md|"
+        r"\.md\s+prompt|"
+        r"prompt\s+(?:as\s+)?\.md"
+        r")",
+        re.IGNORECASE,
+    )
 
     def _has_explicit_dynamic_tool_intent(self, query: str) -> bool:
         return bool(self._DYNAMIC_TOOL_CRUD_PATTERN.search(str(query or "")))
@@ -115,6 +194,8 @@ class ReactLoopMixin:
         self._last_output_annotation = {}
         self.steps = []
         self.last_error = ""
+        self._turn_input_tokens = 0
+        self._turn_output_tokens = 0
         self.project_state.update_context_counts(
             context.attached_context_items,
             context.unresolved_vagueness_count,
@@ -214,6 +295,8 @@ class ReactLoopMixin:
                 getattr(context, "capability_selection", None)
             )
         messages: List[Dict[str, Any]] = []
+        text_tool_protocol_retry_count = 0
+        incomplete_progress_retry_count = 0
 
         for _iteration in range(self.config.max_iterations):
             has_tools = bool(self.tool_manager.get_enabled_tools())
@@ -323,8 +406,119 @@ class ReactLoopMixin:
                     ),
                 )
             )
+            write_required = self._turn_requires_file_write(cleaned, turn_intent)
+            tool_retry_budget = self._text_tool_protocol_retry_limit(context)
+            # File-write intents get one extra silent retry when retries are enabled.
+            if tool_retry_budget > 0 and write_required:
+                tool_retry_budget = max(tool_retry_budget, 2)
+            if (
+                not tool_calls
+                and turn_requires_tools
+                and tool_capability.can_execute_tools
+                and not has_completed_tool_step
+                and not self._contains_tool_control_marker(response.text)
+                and text_tool_protocol_retry_count < tool_retry_budget
+            ):
+                text_tool_protocol_retry_count += 1
+                retry_response = self._retry_required_tool_execution_once(
+                    messages=messages,
+                    model=model_used,
+                    tools=active_provider_tools,
+                    context=context,
+                    tool_capability=tool_capability,
+                    write_required=write_required,
+                )
+                if retry_response is not None:
+                    response = retry_response
+                    model_used = response.model or model_used
+                    tool_calls = self._extract_tool_calls(
+                        response,
+                        allow_text_tool_protocol=(
+                            tool_capability.tool_protocol == TEXT_TOOL_PROTOCOL
+                        ),
+                    )
+            if (
+                not tool_calls
+                and not has_completed_tool_step
+                and tool_capability.can_execute_tools
+                and bool(active_provider_tools or provider_tools)
+                and (
+                    self._is_intent_only_progress_text(response.text)
+                    or self._is_false_continuity_or_punt_text(response.text)
+                    or (write_required and self._is_write_intent_punt_text(response.text))
+                )
+                and incomplete_progress_retry_count < tool_retry_budget
+            ):
+                incomplete_progress_retry_count += 1
+                retry_response = self._retry_incomplete_progress_once(
+                    messages=messages,
+                    model=model_used,
+                    tools=active_provider_tools or provider_tools,
+                    context=context,
+                    tool_capability=tool_capability,
+                    write_required=write_required,
+                )
+                if retry_response is not None:
+                    response = retry_response
+                    model_used = response.model or model_used
+                    tool_calls = self._extract_tool_calls(
+                        response,
+                        allow_text_tool_protocol=(
+                            tool_capability.tool_protocol == TEXT_TOOL_PROTOCOL
+                        ),
+                    )
             if not tool_calls:
                 response_text = response.text.strip()
+                if has_completed_tool_step and (
+                    self._contains_tool_control_marker(response_text)
+                    or self._is_bare_tool_status(response_text)
+                    or self._is_intent_only_progress_text(response_text)
+                ):
+                    last_calls: List[ToolCall] = []
+                    last_obs: List[Any] = []
+                    for step in reversed(self.steps):
+                        if step.observations:
+                            last_obs = list(step.observations)
+                            last_calls = list(step.tool_calls) or [
+                                ToolCall(
+                                    name=str(
+                                        getattr(obs, "tool_name", "") or "tool"
+                                    ),
+                                    arguments={},
+                                )
+                                for obs in last_obs
+                            ]
+                            break
+                    thought = self._finalize_tool_execution_with_model(
+                        query=cleaned,
+                        base_messages=messages,
+                        model=model_used,
+                        response=response,
+                        tool_calls=last_calls,
+                        observations=last_obs,
+                        context=context,
+                    )
+                    if not thought:
+                        thought = self._friendly_tool_execution_summary_from_steps(
+                            query=cleaned
+                        )
+                    if not thought and self._is_conversational_or_knowledge_query(
+                        cleaned
+                    ):
+                        thought = (
+                            "I don't have a reliable live sports feed in this turn, "
+                            "so I shouldn't invent a match winner. "
+                            "If you want, ask me to check again with web access, "
+                            "or tell me which fixture you mean."
+                        )
+                    if not thought:
+                        thought = (
+                            "I ran some steps but don't have a clear answer yet. "
+                            "Please try again or rephrase."
+                        )
+                    self.steps.append(AgentStep(thought=thought))
+                    final_text = thought
+                    break
                 if self._contains_tool_control_marker(
                     response_text
                 ) and not self._contains_tool_control_marker(cleaned):
@@ -359,10 +553,13 @@ class ReactLoopMixin:
                         "classification": "provider_tool_protocol_failure",
                         "protocol_failure": protocol_failure,
                     }
-                    final_text = (
-                        "Forge stopped an invalid mixed tool response before showing "
-                        "internal tool-control text. Use the recovery controls to retry "
-                        "as a normal answer or retry with tools."
+                    final_text = self._protocol_failure_user_text(
+                        kind=(
+                            "malformed_tool_calls"
+                            if turn_requires_tools
+                            else "control_marker_leak"
+                        ),
+                        write_required=write_required,
                     )
                     self.steps.append(
                         AgentStep(
@@ -373,7 +570,7 @@ class ReactLoopMixin:
                     break
                 if (
                     turn_requires_tools
-                    and tool_capability.tool_protocol == TEXT_TOOL_PROTOCOL
+                    and tool_capability.can_execute_tools
                     and not has_completed_tool_step
                 ):
                     protocol_failure = self._protocol_failure_payload(
@@ -387,11 +584,106 @@ class ReactLoopMixin:
                             getattr(context, "selected_tool_ids", []) or []
                         ),
                     )
-                    thought = (
-                        "Forge could not execute the requested workspace action because "
-                        "this model returned a normal answer instead of a valid tool-call "
-                        "payload. Use the recovery controls to retry as text or retry "
-                        "with tools."
+                    thought = self._protocol_failure_user_text(
+                        kind="missing_tool_calls",
+                        write_required=write_required,
+                    )
+                    annotation = {
+                        **self._decision_annotation_payload(
+                            preflight_decision,
+                            turn_intent=turn_intent,
+                            action_context=base_action_context,
+                        ),
+                        "provider_tool_capability": tool_capability.to_dict(),
+                        "classification": "provider_tool_protocol_failure",
+                        "protocol_failure": protocol_failure,
+                    }
+                    self._last_output_annotation = {
+                        **self._last_output_annotation,
+                        "classification": "provider_tool_protocol_failure",
+                        "protocol_failure": protocol_failure,
+                    }
+                    self.steps.append(
+                        AgentStep(
+                            thought=thought,
+                            annotation=annotation,
+                        )
+                    )
+                    final_text = thought
+                    break
+                if (
+                    not has_completed_tool_step
+                    and tool_capability.can_execute_tools
+                    and bool(active_provider_tools or provider_tools)
+                    and (
+                        self._is_intent_only_progress_text(response_text)
+                        or self._is_false_continuity_or_punt_text(response_text)
+                        or (
+                            write_required
+                            and self._is_write_intent_punt_text(response_text)
+                        )
+                    )
+                ):
+                    protocol_failure = self._protocol_failure_payload(
+                        kind="incomplete_agent_progress",
+                        message=(
+                            "The model only announced progress, claimed background "
+                            "work, or punted a write without tool calls, so Forge "
+                            "stopped instead of shipping a fake mid-turn reply."
+                        ),
+                        tool_capability=tool_capability,
+                        selected_tool_ids=list(
+                            getattr(context, "selected_tool_ids", []) or []
+                        ),
+                    )
+                    thought = self._protocol_failure_user_text(
+                        kind="incomplete_agent_progress",
+                        write_required=write_required,
+                    )
+                    annotation = {
+                        **self._decision_annotation_payload(
+                            preflight_decision,
+                            turn_intent=turn_intent,
+                            action_context=base_action_context,
+                        ),
+                        "provider_tool_capability": tool_capability.to_dict(),
+                        "classification": "provider_tool_protocol_failure",
+                        "protocol_failure": protocol_failure,
+                    }
+                    self._last_output_annotation = {
+                        **self._last_output_annotation,
+                        "classification": "provider_tool_protocol_failure",
+                        "protocol_failure": protocol_failure,
+                    }
+                    self.steps.append(
+                        AgentStep(
+                            thought=thought,
+                            annotation=annotation,
+                        )
+                    )
+                    final_text = thought
+                    break
+                # Write intents must not finish as pure apology/identity prose.
+                if (
+                    write_required
+                    and tool_capability.can_execute_tools
+                    and not has_completed_tool_step
+                    and bool(active_provider_tools or provider_tools)
+                ):
+                    protocol_failure = self._protocol_failure_payload(
+                        kind="missing_tool_calls",
+                        message=(
+                            "The model returned prose for an explicit file-write "
+                            "request without executing write_file."
+                        ),
+                        tool_capability=tool_capability,
+                        selected_tool_ids=list(
+                            getattr(context, "selected_tool_ids", []) or []
+                        ),
+                    )
+                    thought = self._protocol_failure_user_text(
+                        kind="missing_tool_calls",
+                        write_required=True,
                     )
                     annotation = {
                         **self._decision_annotation_payload(
@@ -509,7 +801,11 @@ class ReactLoopMixin:
                 action_context=tool_action_context,
             )
             step = AgentStep(
-                thought=response.text.strip(),
+                thought=(
+                    ""
+                    if self._response_contains_text_tool_payload(response, tool_calls)
+                    else response.text.strip()
+                ),
                 tool_calls=tool_calls,
                 observations=observations,
                 annotation=self._decision_annotation_payload(
@@ -548,11 +844,26 @@ class ReactLoopMixin:
                 break
 
             if not self.config.self_correct:
-                final_text = response.text.strip()
+                candidate = response.text.strip()
+                if self._is_intent_only_progress_text(candidate):
+                    final_text = (
+                        self._friendly_tool_execution_summary(tool_calls, observations)
+                        or "I completed the tool step but could not finish the answer cleanly. Please try again."
+                    )
+                else:
+                    final_text = candidate
                 break
 
         if not final_text:
-            final_text = self._final_response_from_steps()
+            final_text = self._final_response_from_steps(cleaned)
+        final_text = self._coerce_finished_agent_response(final_text)
+        # Last-line honesty: never leave the loop with success prose over failed tools.
+        # Preserve useful non-tool content (e.g. math) by appending, not wiping.
+        failure_summary = self._friendly_tool_execution_summary_from_steps(query=cleaned)
+        if failure_summary and "failed" in failure_summary.lower():
+            final_text = self._apply_failure_honesty_to_public_text(
+                final_text, failure_summary
+            )
 
         self.memory.add_turn("assistant", final_text)
         return self._build_output(cleaned, final_text, model_used)
@@ -643,11 +954,17 @@ class ReactLoopMixin:
             return messages
         next_messages = list(messages)
         assistant_text = str(getattr(response, "text", "") or "").strip()
-        if assistant_text and "TOOL_CALLS" not in assistant_text:
+        if (
+            assistant_text
+            and not self._contains_tool_control_marker(assistant_text)
+            and not self._response_contains_text_tool_payload(response, tool_calls)
+        ):
             next_messages.append({"role": "assistant", "content": assistant_text})
+        # Use user role (not system) so providers that forbid assistant prefill
+        # and require the final turn to be user still accept the tool-result step.
         next_messages.append(
             {
-                "role": "system",
+                "role": "user",
                 "content": (
                     "Forge executed workspace tools for the user's current request. "
                     "Use these observations as ground truth. Continue the agent loop: "
@@ -704,18 +1021,24 @@ class ReactLoopMixin:
 
         finalization_messages = list(base_messages)
         assistant_text = str(getattr(response, "text", "") or "").strip()
-        if assistant_text and "TOOL_CALLS" not in assistant_text:
+        if (
+            assistant_text
+            and not self._contains_tool_control_marker(assistant_text)
+            and not self._response_contains_text_tool_payload(response, tool_calls)
+        ):
             finalization_messages.append({"role": "assistant", "content": assistant_text})
         finalization_messages.append(
             {
-                "role": "system",
+                "role": "user",
                 "content": (
-                    "Forge has executed the workspace tool calls for the user's current request. "
-                    "Use these tool results as ground truth and write the final user-facing assistant response. "
-                    "Do not call or propose more tools. Do not expose raw JSON or internal observation labels. "
-                    "The TOOL_RESULTS block is the execution confirmation; do not say confirmation is missing. "
-                    "If the tool succeeded, briefly say what was completed and mention important file names or paths. "
-                    "If the tool failed, briefly explain the failure and what the user can do next.\n\n"
+                    "Write the final user-facing answer to USER_REQUEST.\n"
+                    "Answer the human's actual question in normal prose.\n"
+                    "Do not call more tools. Do not expose raw JSON or internal labels.\n"
+                    "Never reply with only 'Completed N workspace tool actions successfully'.\n"
+                    "If tools were irrelevant or failed for a chat/knowledge question, "
+                    "say what you know (or that you lack live data) instead of summarizing tool plumbing.\n"
+                    "If this was workspace work and tools succeeded, briefly say what changed "
+                    "(paths/names when useful).\n\n"
                     f"USER_REQUEST: {query}\n"
                     "TOOL_RESULTS:\n"
                     f"{json.dumps(self._tool_results_payload(tool_calls, observations), ensure_ascii=False)}"
@@ -737,6 +1060,7 @@ class ReactLoopMixin:
         if (
             not final_text
             or re.search(r"\bTOOL_(?:CALLS|RESULTS)\s*:?", final_text, re.IGNORECASE)
+            or self._is_bare_tool_status(final_text, tool_calls=tool_calls)
         ):
             return ""
         return final_text
@@ -750,23 +1074,282 @@ class ReactLoopMixin:
             return text[:2000] + "... [truncated]"
         return text
 
-    def _friendly_tool_execution_summary(
+    def _is_conversational_or_knowledge_query(self, query: str) -> bool:
+        """True for chat / trivia / sports / opinions — not workspace construction."""
+        text = str(query or "").strip()
+        if not text:
+            return False
+        if self._has_explicit_dynamic_tool_intent(text):
+            return False
+        lowered = text.lower()
+        workspace_markers = (
+            "file",
+            "folder",
+            "directory",
+            "workspace",
+            "create a",
+            "write a",
+            "edit ",
+            "refactor",
+            "implement",
+            ".py",
+            ".ts",
+            ".tsx",
+            ".js",
+            ".md",
+            "run_script",
+            "tool ",
+            "program",
+        )
+        if any(marker in lowered for marker in workspace_markers):
+            return False
+        chat_markers = (
+            "who won",
+            "what happened",
+            "how are you",
+            "hey",
+            "hi ",
+            "hello",
+            "babe",
+            "lol",
+            "match",
+            "fifa",
+            "world cup",
+            "score",
+            "weather",
+            "news",
+            "tell me",
+            "what is",
+            "who is",
+            "why did",
+            "when did",
+            "opinion",
+            "do you think",
+            "let's talk",
+            "lets talk",
+        )
+        if any(marker in lowered for marker in chat_markers):
+            return True
+        # Short casual turns without workspace verbs → chat
+        words = lowered.split()
+        if len(words) <= 18 and not any(
+            w in lowered
+            for w in ("create", "write", "save", "delete", "implement", "refactor")
+        ):
+            return True
+        return bool(self._LIVE_LOOKUP_PATTERN.search(text))
+
+    def _observation_tool_name(self, observation: Any) -> str:
+        if isinstance(observation, Mapping):
+            return str(
+                observation.get("tool_name") or observation.get("name") or "tool"
+            ).strip() or "tool"
+        return str(getattr(observation, "tool_name", "") or "tool").strip() or "tool"
+
+    def _observation_result_map(self, observation: Any) -> Dict[str, Any]:
+        if isinstance(observation, Mapping):
+            result = observation.get("result")
+        else:
+            result = getattr(observation, "result", None)
+        if isinstance(result, Mapping):
+            return dict(result)
+        return {}
+
+    def _observation_error_text(self, observation: Any) -> str:
+        """Surface outer error or nested result-payload failure detail."""
+        if isinstance(observation, Mapping):
+            error = str(observation.get("error") or "").strip()
+            result = observation.get("result")
+        else:
+            error = str(getattr(observation, "error", "") or "").strip()
+            result = getattr(observation, "result", None)
+        if error:
+            return error
+        if isinstance(result, Mapping):
+            nested = str(
+                result.get("error")
+                or result.get("stderr")
+                or result.get("message")
+                or ""
+            ).strip()
+            if nested:
+                return nested
+            if result.get("passed") is False:
+                return "reported failure in its result payload"
+            if result.get("success") is False:
+                return "reported success=false in its result payload"
+            if result.get("written") is False:
+                return "did not write durable content"
+            exit_code = result.get("exit_code")
+            try:
+                if exit_code is not None and int(exit_code) != 0:
+                    return f"exited with code {exit_code}"
+            except (TypeError, ValueError):
+                pass
+        return "unknown error"
+
+    def _observation_is_failure(self, observation: Any) -> bool:
+        """Align with create_finish_gate result-payload failure signals."""
+        if isinstance(observation, Mapping):
+            success = observation.get("success")
+            error = str(observation.get("error") or "").strip()
+            status = str(observation.get("status") or "").strip().lower()
+            result = observation.get("result")
+            if success is False or bool(error):
+                return True
+            if status in {
+                "blocked",
+                "failed",
+                "error",
+                "unauthorized",
+                "permission_denied",
+                "pending_confirmation",
+                "awaiting_confirmation",
+            }:
+                return True
+            if isinstance(result, Mapping):
+                if result.get("passed") is False or result.get("success") is False:
+                    return True
+                if result.get("written") is False:
+                    return True
+                exit_code = result.get("exit_code")
+                try:
+                    if exit_code is not None and int(exit_code) != 0:
+                        return True
+                except (TypeError, ValueError):
+                    pass
+            return False
+        success = getattr(observation, "success", None)
+        error = str(getattr(observation, "error", "") or "").strip()
+        if success is False or bool(error):
+            return True
+        result = getattr(observation, "result", None)
+        if isinstance(result, Mapping):
+            if result.get("passed") is False or result.get("success") is False:
+                return True
+            if result.get("written") is False:
+                return True
+            exit_code = result.get("exit_code")
+            try:
+                if exit_code is not None and int(exit_code) != 0:
+                    return True
+            except (TypeError, ValueError):
+                pass
+        return False
+
+    def _build_honest_tool_public_summary(
         self,
         tool_calls: List[ToolCall],
         observations: List[Any],
     ) -> str:
-        if not tool_calls or not observations:
+        """One honest public summary: successes + failures for last-step tools.
+
+        Used by friendly summary, coerce, and build-output so partial multi-tool
+        turns never ship whole-answer success claims.
+        """
+        if not observations:
             return ""
         failures = [
             observation
             for observation in observations
-            if not bool(getattr(observation, "success", False))
+            if self._observation_is_failure(observation)
         ]
-        if failures:
-            first = failures[0]
-            tool_name = str(getattr(first, "tool_name", "") or "tool")
-            error = str(getattr(first, "error", "") or "unknown error")
+        if not failures:
+            return ""
+        successes = [
+            observation
+            for observation in observations
+            if not self._observation_is_failure(observation)
+        ]
+        fail_parts = [
+            f"`{self._observation_tool_name(obs)}` failed: {self._observation_error_text(obs)}"
+            for obs in failures
+        ]
+        if successes:
+            ok_names = [f"`{self._observation_tool_name(obs)}`" for obs in successes]
+            ok_clause = ", ".join(ok_names)
+            fail_clause = "; ".join(fail_parts)
+            return f"Partial result: {ok_clause} succeeded; {fail_clause}."
+        first = failures[0]
+        tool_name = self._observation_tool_name(first)
+        error = self._observation_error_text(first)
+        if len(failures) == 1:
             return f"I tried to run `{tool_name}`, but it failed: {error}"
+        # Multiple pure failures — still lead with failure language, list tools.
+        extra = "; ".join(fail_parts[1:])
+        return f"I tried to run `{tool_name}`, but it failed: {error}. Also: {extra}."
+
+    def _apply_failure_honesty_to_public_text(
+        self,
+        text: str,
+        failure_summary: str,
+    ) -> str:
+        """Ensure failed tools are honest without wiping useful non-tool answers.
+
+        False success / progress-only prose is replaced. Substantive answers
+        (math, explanations, lists) that omit failure language keep their content
+        and get the failure summary appended.
+        """
+        value = str(text or "").strip()
+        summary = str(failure_summary or "").strip()
+        if not summary or "failed" not in summary.lower():
+            return value
+        if not value:
+            return summary
+        lower = value.lower()
+        acknowledges_failure = any(
+            token in lower
+            for token in (
+                "failed",
+                "failure",
+                "error",
+                "blocked",
+                "could not",
+                "couldn't",
+                "permission confirmation",
+                "but it failed",
+                "exit code",
+                "non-zero",
+            )
+        )
+        if acknowledges_failure:
+            return value
+        from system.kernel.create_finish_gate import public_text_claims_tool_success
+
+        if public_text_claims_tool_success(value):
+            return summary
+        if self._is_intent_only_progress_text(value) or self._is_false_continuity_or_punt_text(
+            value
+        ):
+            return summary
+        # Short done-ish claims that imply tools worked (even without exact markers).
+        if len(value) < 160 and re.search(
+            r"\b(is ready|are ready|created|wrote|written|saved|completed|all set|"
+            r"finished|successfully)\b",
+            lower,
+        ):
+            return summary
+        # Keep substantive multi-part / knowledge content; append honesty.
+        if len(value) >= 12:
+            return f"{value.rstrip()}\n\n{summary}"
+        return summary
+
+    def _friendly_tool_execution_summary(
+        self,
+        tool_calls: List[ToolCall],
+        observations: List[Any],
+        *,
+        query: str = "",
+    ) -> str:
+        if not tool_calls or not observations:
+            return ""
+        # Never ship "Completed N workspace tool actions" for casual/chat questions.
+        if query and self._is_conversational_or_knowledge_query(query):
+            return ""
+        honest = self._build_honest_tool_public_summary(tool_calls, observations)
+        if honest:
+            # Never claim success when any last-step tool failed.
+            return honest
 
         if len(tool_calls) == 1 and str(tool_calls[0].name) == "write_file":
             args = dict(getattr(tool_calls[0], "arguments", {}) or {})
@@ -776,9 +1359,328 @@ class ReactLoopMixin:
             return "Created the file successfully."
 
         if len(tool_calls) == 1:
-            return f"Completed `{tool_calls[0].name}` successfully."
-        return f"Completed {len(tool_calls)} workspace tool actions successfully."
+            name = str(tool_calls[0].name or "tool")
+            # Workspace plumbing names are not user answers.
+            if name in {
+                "run_script",
+                "read_file",
+                "list_dir",
+                "search_files",
+                "grep",
+                "bash",
+            }:
+                return ""
+            return f"Completed `{name}` successfully."
+        # Multi-tool: only summarize when it looks like real workspace work
+        names = [str(call.name or "") for call in tool_calls]
+        if all(
+            name
+            in {
+                "run_script",
+                "read_file",
+                "list_dir",
+                "search_files",
+                "grep",
+                "bash",
+                "write_file",
+            }
+            for name in names
+        ):
+            return ""
+        return f"Finished {len(tool_calls)} steps for your request."
 
+    def _friendly_tool_execution_summary_from_steps(self, *, query: str = "") -> str:
+        for step in reversed(self.steps):
+            if not step.observations:
+                continue
+            tool_calls = list(step.tool_calls)
+            if not tool_calls:
+                tool_calls = [
+                    ToolCall(
+                        name=str(getattr(observation, "tool_name", "") or "tool"),
+                        arguments={},
+                    )
+                    for observation in step.observations
+                ]
+            return self._friendly_tool_execution_summary(
+                tool_calls,
+                list(step.observations),
+                query=query,
+            )
+        return ""
+
+    def _response_contains_text_tool_payload(
+        self,
+        response: LLMResponse,
+        tool_calls: Sequence[ToolCall],
+    ) -> bool:
+        if not tool_calls or list(getattr(response, "tool_calls", []) or []):
+            return False
+        return bool(self._parse_text_tool_calls(str(getattr(response, "text", "") or "")))
+
+    def _is_bare_tool_status(
+        self,
+        text: str,
+        *,
+        tool_calls: Sequence[ToolCall] | None = None,
+    ) -> bool:
+        value = str(text or "").strip()
+        if not value or "\n\n" in value:
+            return False
+        # Generic multi-tool status is never a real user answer.
+        if re.fullmatch(
+            r"Completed\s+\d+\s+workspace tool actions successfully\.?",
+            value,
+            re.IGNORECASE,
+        ):
+            return True
+        if re.fullmatch(
+            r"Completed\s+`?[A-Za-z][\w.-]*`?\s+successfully\.?",
+            value,
+            re.IGNORECASE,
+        ):
+            return True
+        expected_names = {
+            str(getattr(call, "name", "") or "").strip().lower()
+            for call in list(tool_calls or [])
+            if str(getattr(call, "name", "") or "").strip()
+        }
+        segments = [
+            segment.strip()
+            for segment in re.split(r"[;\n]+", value)
+            if segment.strip()
+        ]
+        if not segments:
+            return False
+        for segment in segments:
+            match = re.fullmatch(
+                r"`?([A-Za-z][\w.-]*)`?\s*:\s*(.+?)\s*[.!]?",
+                segment,
+            )
+            if match is None:
+                return False
+            name = match.group(1).strip().lower()
+            status = match.group(2).strip().lower()
+            if expected_names and name not in expected_names:
+                return False
+            if status not in {
+                "ok",
+                "done",
+                "success",
+                "successful",
+                "completed",
+                "failed",
+                "error",
+            } and not status.startswith(("failed:", "error:")):
+                return False
+        return True
+
+    def _public_safe_response(self, text: str) -> str:
+        value = str(text or "").strip()
+        if not value:
+            return ""
+        if not self._contains_tool_control_marker(value) and not self._is_bare_tool_status(
+            value
+        ):
+            return value
+        summary = self._friendly_tool_execution_summary_from_steps()
+        if (
+            summary
+            and not self._contains_tool_control_marker(summary)
+            and not self._is_bare_tool_status(summary)
+        ):
+            return summary
+        # Prefer a non-bare tool-result line over the generic failure string.
+        for step in reversed(self.steps):
+            if not step.observations:
+                continue
+            names = [
+                str(getattr(call, "name", "") or "").strip()
+                for call in list(step.tool_calls or [])
+                if str(getattr(call, "name", "") or "").strip()
+            ]
+            if not names:
+                names = [
+                    str(getattr(obs, "tool_name", "") or "").strip()
+                    for obs in list(step.observations or [])
+                    if str(getattr(obs, "tool_name", "") or "").strip()
+                ]
+            if names:
+                return (
+                    f"I ran `{names[0]}` and got results, but the final answer step "
+                    f"was incomplete. Ask me to summarize."
+                )
+            break
+        return (
+            "I couldn't complete that response cleanly after tool execution. "
+            "Send the request again if you still want the answer."
+        )
+
+    def _text_tool_protocol_retry_limit(self, context: AgentContext) -> int:
+        raw_limit: Any = context.session_overrides.get(
+            "text_tool_protocol_retry_limit",
+            os.getenv("JULIA_TEXT_TOOL_PROTOCOL_RETRY_LIMIT", "1"),
+        )
+        if isinstance(raw_limit, bool):
+            requested = int(raw_limit)
+        else:
+            try:
+                requested = int(str(raw_limit).strip())
+            except (TypeError, ValueError):
+                requested = 1
+        # Base silent retry budget (write intents may lift to 2 in the loop).
+        return max(0, min(1, requested))
+
+    def _retry_text_tool_protocol_once(
+        self,
+        *,
+        messages: List[Dict[str, Any]],
+        model: str,
+        tools: List[Dict[str, Any]],
+        context: AgentContext,
+    ) -> Optional[LLMResponse]:
+        return self._retry_required_tool_execution_once(
+            messages=messages,
+            model=model,
+            tools=tools,
+            context=context,
+            tool_capability=text_only_capability(
+                provider_id="",
+                model=str(model or "").strip(),
+                protocol=TEXT_TOOL_PROTOCOL,
+                verified=True,
+            ),
+        )
+
+    def _retry_required_tool_execution_once(
+        self,
+        *,
+        messages: List[Dict[str, Any]],
+        model: str,
+        tools: List[Dict[str, Any]],
+        context: AgentContext,
+        tool_capability: ProviderToolCapability,
+        write_required: bool = False,
+    ) -> Optional[LLMResponse]:
+        if write_required and tool_capability.tool_protocol == TEXT_TOOL_PROTOCOL:
+            content = (
+                "Your previous response failed to write the requested file. Retry now. "
+                "Return ONLY one TOOL_CALLS JSON array that calls write_file (or the "
+                "project write tool) with path + content. Do not apologize. Do not say "
+                "format slipped. Do not ask the user to try again. Do not claim background work."
+            )
+        elif tool_capability.tool_protocol == TEXT_TOOL_PROTOCOL:
+            content = (
+                "Your previous response used normal prose for a workspace action "
+                "that requires tool execution. Retry once now. Return only one "
+                "TOOL_CALLS JSON array containing at least one valid call from the "
+                "available tools. Do not include prose, markdown fences, TOOL_RESULTS, "
+                "or commentary. Do not ask the user to retry."
+            )
+        elif write_required:
+            content = (
+                "Your previous response failed to write the requested file. Retry now. "
+                "Call write_file (or the project write tool) with path + content. "
+                "Do not apologize, claim background work, or ask the user to try again."
+            )
+        else:
+            content = (
+                "Your previous response used normal prose for a turn that requires "
+                "tool execution. Retry once now. Call the required tools using the "
+                "available tool interface. Do not only announce progress or ask the "
+                "user to try again."
+            )
+        retry_messages = list(messages)
+        # User role keeps CLIProxy/Vertex histories ending on a user turn.
+        retry_messages.append({"role": "user", "content": content})
+        try:
+            return self._call_llm_with_fallback(
+                messages=retry_messages,
+                model=model,
+                tools=tools,
+                context=context,
+            )
+        except Exception:
+            return None
+
+    def _retry_incomplete_progress_once(
+        self,
+        *,
+        messages: List[Dict[str, Any]],
+        model: str,
+        tools: List[Dict[str, Any]],
+        context: AgentContext,
+        tool_capability: ProviderToolCapability,
+        write_required: bool = False,
+    ) -> Optional[LLMResponse]:
+        if write_required and tool_capability.tool_protocol == TEXT_TOOL_PROTOCOL:
+            content = (
+                "Your previous response only claimed progress or said the tool format "
+                "slipped. That is not allowed. Retry once now: return ONLY a TOOL_CALLS "
+                "JSON array with write_file (path + full content). Never say you will "
+                "continue in the background. Never ask the user to try again."
+            )
+        elif tool_capability.tool_protocol == TEXT_TOOL_PROTOCOL:
+            content = (
+                "Your previous response only announced progress (for example "
+                "'checking', 'retrying', 'format slipped', or 'continue here') without "
+                "tool calls or a finished answer. Retry once now. Either return a "
+                "TOOL_CALLS JSON array for the tools you need, or write the final "
+                "user-facing answer with real facts. Do not only announce that you will "
+                "do the work, and do not claim background execution."
+            )
+        elif write_required:
+            content = (
+                "Your previous response only claimed progress or a format slip for a "
+                "file-write request. Retry once now: call write_file with path + content. "
+                "Do not claim background work."
+            )
+        else:
+            content = (
+                "Your previous response only announced progress (for example "
+                "'checking' or 'retrying') without tool calls or a finished answer. "
+                "Retry once now. Either call the tools you need, or write the final "
+                "user-facing answer with real facts. Do not only announce progress or "
+                "claim background work."
+            )
+        retry_messages = list(messages)
+        retry_messages.append({"role": "user", "content": content})
+        try:
+            return self._call_llm_with_fallback(
+                messages=retry_messages,
+                model=model,
+                tools=tools,
+                context=context,
+            )
+        except Exception:
+            return None
+
+    def _protocol_failure_user_text(
+        self,
+        *,
+        kind: str,
+        write_required: bool = False,
+    ) -> str:
+        if write_required:
+            return (
+                "I couldn't write the file this turn — the model never emitted a valid "
+                "write tool call after retries. Send the request again (or switch model); "
+                "I will not pretend the file was written or that work is running in the background."
+            )
+        if kind == "incomplete_agent_progress":
+            return (
+                "I started that but didn't finish cleanly — no tools ran and I won't "
+                "claim background work. Send the request again if you still want it done."
+            )
+        if kind == "malformed_tool_calls":
+            return (
+                "I couldn't complete that response cleanly — the tool-call format was "
+                "invalid after retries. Send the request again if you still want the action."
+            )
+        return (
+            "I couldn't run that workspace action cleanly after retries. "
+            "Send the request again if you still want it done."
+        )
     def _provider_tool_capability_for_model(
         self,
         model: str,
@@ -854,6 +1756,28 @@ class ReactLoopMixin:
                 return candidate, capability
         return "", self._provider_tool_capability_for_model(current_model)
 
+    def _turn_requires_file_write(
+        self,
+        query: str,
+        turn_intent: TurnIntent | None = None,
+    ) -> bool:
+        """True when the user is asking to create/write a project file (incl. Telugu)."""
+        text = str(query or "")
+        # Chat-only drafts (e.g. "draft IRB in markdown — no tools") are not file writes.
+        if re.search(
+            r"\b(no tools|without tools|do not use tools|don't use tools|no file writes?)\b",
+            text,
+            re.I,
+        ):
+            return False
+        if self._FILE_WRITE_INTENT_PATTERN.search(text):
+            return True
+        if turn_intent is not None and bool(getattr(turn_intent, "wants_artifact", False)):
+            lowered = text.lower()
+            if any(token in lowered for token in (".md", "report", "file", "prompt", "folder")):
+                return True
+        return False
+
     def _turn_requires_tool_execution(
         self,
         query: str,
@@ -864,12 +1788,32 @@ class ReactLoopMixin:
     ) -> bool:
         if not tool_schemas:
             return False
+        # Explicit no-tools asks must not force a tool-capable model gate.
+        if re.search(r"\b(no tools|without tools|do not use tools|don't use tools)\b", str(query or ""), re.I):
+            return False
+        # Pure chat / sports / knowledge: never force tools.
+        if self._is_conversational_or_knowledge_query(query):
+            # Live lookup may use web tools only when those tools exist.
+            if self._turn_needs_live_lookup(query, tool_schemas):
+                return True
+            # Explicit write-a-file requests are never pure chat.
+            if self._turn_requires_file_write(query, turn_intent):
+                return True
+            return False
+        if bool(
+            getattr(context, "recovery_requires_project_inspection", False)
+        ):
+            return True
         serious_mission = self._serious_mission_payload(context)
         if bool(serious_mission.get("requires_capability_check")):
             return True
         if list(getattr(context, "selected_tool_ids", []) or []):
             return True
         if bool(turn_intent.needs_confirmation) or bool(turn_intent.wants_artifact):
+            return True
+        if self._turn_requires_file_write(query, turn_intent):
+            return True
+        if self._turn_needs_live_lookup(query, tool_schemas):
             return True
         lowered = str(query or "").lower()
         action_markers = (
@@ -887,6 +1831,18 @@ class ReactLoopMixin:
             "list",
             "open",
             "inspect",
+            # Telugu / Hinglish write/do markers used by the creator.
+            "rayi",
+            "raayi",
+            "rayadam",
+            "raayadam",
+            "rayandi",
+            "raasi",
+            "chestha",
+            "cheyyi",
+            "cheyyi",
+            "do it",
+            "ippudu",
         )
         workspace_markers = (
             "file",
@@ -896,6 +1852,9 @@ class ReactLoopMixin:
             "script",
             "tool",
             "workspace",
+            "report",
+            "reports",
+            "prompt",
             ".txt",
             ".md",
             ".py",
@@ -906,6 +1865,169 @@ class ReactLoopMixin:
         )
         return any(marker in lowered for marker in action_markers) and any(
             marker in lowered for marker in workspace_markers
+        )
+
+    def _tool_schema_names(self, tool_schemas: Sequence[Dict[str, Any]]) -> set[str]:
+        names: set[str] = set()
+        for schema in list(tool_schemas or []):
+            if not isinstance(schema, dict):
+                continue
+            direct = str(schema.get("name") or "").strip()
+            if direct:
+                names.add(direct)
+                continue
+            function = schema.get("function")
+            if isinstance(function, dict):
+                nested = str(function.get("name") or "").strip()
+                if nested:
+                    names.add(nested)
+        return names
+
+    def _turn_needs_live_lookup(
+        self,
+        query: str,
+        tool_schemas: Sequence[Dict[str, Any]],
+    ) -> bool:
+        names = {name.lower() for name in self._tool_schema_names(tool_schemas)}
+        if not names.intersection({"web_search", "read_url"}):
+            return False
+        return bool(self._LIVE_LOOKUP_PATTERN.search(str(query or "")))
+
+    def _is_intent_only_progress_text(self, text: str) -> bool:
+        """True when the model only announces work instead of finishing the turn."""
+
+        value = str(text or "").strip()
+        if not value or len(value) > 500:
+            return False
+        if self._contains_tool_control_marker(value):
+            return False
+        if self._is_false_continuity_or_punt_text(value):
+            return True
+        if self._INTENT_RECOVERY_COPY_PATTERN.search(value):
+            return False
+        if self._INTENT_ANSWER_SIGNAL_PATTERN.search(value):
+            return False
+        if not self._INTENT_PROGRESS_VERB_PATTERN.search(value):
+            return False
+        # Multi-section answers are not pure progress chatter.
+        if value.count("\n") > 4:
+            return False
+        return True
+
+    def _is_false_continuity_or_punt_text(self, text: str) -> bool:
+        """True for fake background work / format-slip punts."""
+        value = str(text or "").strip()
+        if not value or len(value) > 800:
+            return False
+        if self._contains_tool_control_marker(value):
+            return False
+        return bool(self._FALSE_CONTINUITY_PATTERN.search(value))
+
+    def _is_write_intent_punt_text(self, text: str) -> bool:
+        """True when prose talks about writing/continuing without a finished write."""
+        value = str(text or "").strip()
+        if not value:
+            return False
+        if self._contains_tool_control_marker(value):
+            return False
+        if re.search(
+            r"\b(created `|wrote `|saved `|Created `|Wrote `)",
+            value,
+        ):
+            return False
+        return bool(
+            re.search(
+                r"("
+                r"tool[- ]call format|"
+                r"format slipped|"
+                r"try that once more|"
+                r"continue here|"
+                r"i(?:'ll| will) (?:write|create|save|continue)|"
+                r"pick(?:ing)? (?:up )?(?:continuity|from)"
+                r")",
+                value,
+                re.IGNORECASE,
+            )
+        )
+
+    def _coerce_finished_agent_response(self, text: str) -> str:
+        """Never ship mid-turn progress prose as the completed assistant response."""
+
+        value = str(text or "").strip()
+        if not value:
+            return value
+        # Keep intentional plan-mode / policy guardrails intact.
+        if re.search(
+            r"\b("
+            r"plan mode is active|"
+            r"did not execute|"
+            r"switch to build mode|"
+            r"plan_mode_blocked"
+            r")\b",
+            value,
+            re.IGNORECASE,
+        ):
+            return value
+        # Failed last tools: honesty wins, but keep useful non-tool answers (math, etc.).
+        failure_summary = self._friendly_tool_execution_summary_from_steps()
+        if failure_summary and "failed" in failure_summary.lower():
+            return self._apply_failure_honesty_to_public_text(value, failure_summary)
+        needs_coerce = self._is_false_continuity_or_punt_text(
+            value
+        ) or self._is_intent_only_progress_text(value)
+        if not needs_coerce:
+            return value
+        summary = failure_summary or self._friendly_tool_execution_summary_from_steps()
+        if (
+            summary
+            and "workspace tool actions successfully" not in summary.lower()
+            and not self._is_intent_only_progress_text(summary)
+            and not self._contains_tool_control_marker(summary)
+            and not self._is_bare_tool_status(summary)
+        ):
+            return summary
+        # Tools already ran — never claim "no tools ran"; name the last tool.
+        for step in reversed(self.steps):
+            if not step.observations:
+                continue
+            failed_obs = [
+                obs
+                for obs in list(step.observations or [])
+                if self._observation_is_failure(obs)
+            ]
+            names = [
+                str(getattr(call, "name", "") or "").strip()
+                for call in list(step.tool_calls or [])
+                if str(getattr(call, "name", "") or "").strip()
+            ]
+            if not names:
+                names = [
+                    str(getattr(obs, "tool_name", "") or "").strip()
+                    for obs in list(step.observations or [])
+                    if str(getattr(obs, "tool_name", "") or "").strip()
+                ]
+            if failed_obs:
+                first = failed_obs[0]
+                tool_name = self._observation_tool_name(first) or (
+                    names[0] if names else "tool"
+                )
+                error = self._observation_error_text(first)
+                return f"I tried to run `{tool_name}`, but it failed: {error}"
+            if len(names) == 1:
+                # Avoid "Completed `tool` successfully." — public_safe treats that as a bare status.
+                return (
+                    f"I ran `{names[0]}` and got results, but the model never wrote a "
+                    f"final answer from them. Ask me to summarize the result."
+                )
+            if names:
+                return (
+                    f"I ran {len(names)} tool steps, but the model never wrote a final "
+                    f"answer from them. Ask me to continue."
+                )
+            break
+        return self._protocol_failure_user_text(
+            kind="incomplete_agent_progress",
+            write_required=False,
         )
 
     def _build_action_context(
@@ -1360,6 +2482,15 @@ class ReactLoopMixin:
                 )
                 response.model = response.model or candidate
                 self.last_error = ""
+                try:
+                    self._turn_input_tokens += max(
+                        0, int(getattr(response, "input_tokens", 0) or 0)
+                    )
+                    self._turn_output_tokens += max(
+                        0, int(getattr(response, "output_tokens", 0) or 0)
+                    )
+                except Exception:
+                    pass
                 return response
             except Exception as exc:
                 last_error = exc
@@ -1421,6 +2552,12 @@ class ReactLoopMixin:
             "proxy api key is required",
             "proxy unavailable",
             "proxy http error",
+            # CLIProxy / Vertex message-shape failures should not hard-kill
+            # non-strict fallback chains after local recovery already failed.
+            "assistant message prefill",
+            "must end with a user message",
+            "invalid_request_error",
+            "request contains an invalid argument",
         )
         return any(marker in message for marker in provider_error_markers)
 
@@ -1974,8 +3111,17 @@ class ReactLoopMixin:
             model=model,
             context=context,
         )
+        try:
+            from agents.providers.openai_provider import ensure_messages_end_with_user
+        except Exception:
+            ensure_messages_end_with_user = None  # type: ignore[assignment]
+        safe_request_messages = (
+            ensure_messages_end_with_user(request_messages)
+            if ensure_messages_end_with_user is not None
+            else request_messages
+        )
         openai_messages = [
-            self._to_openai_message(message) for message in request_messages
+            self._to_openai_message(message) for message in safe_request_messages
         ]
         openai_tools = self._to_openai_tools(tools)
 
@@ -2036,10 +3182,15 @@ class ReactLoopMixin:
             )
             if fallback_messages == request_messages:
                 raise
+            safe_fallback = (
+                ensure_messages_end_with_user(fallback_messages)
+                if ensure_messages_end_with_user is not None
+                else fallback_messages
+            )
             fallback_payload = {
                 **request_payload,
                 "messages": [
-                    self._to_openai_message(message) for message in fallback_messages
+                    self._to_openai_message(message) for message in safe_fallback
                 ],
             }
             completion = _request_completion(fallback_payload)
@@ -2623,7 +3774,45 @@ class ReactLoopMixin:
             ) = self._parse_structured_blocks(final_text)
 
         if not response_text.strip():
-            response_text = final_text.strip() or "Done."
+            # Never default to bare "Done." when tools may have failed.
+            fallback = self._final_response_from_steps(query)
+            response_text = final_text.strip() or fallback or "I could not finish cleanly."
+        response_text = self._public_safe_response(response_text)
+
+        steps_payload = self._steps_to_dict()
+        annotation = dict(self._last_output_annotation)
+        try:
+            from system.kernel.create_finish_gate import (
+                evaluate_create_finish_gate,
+                sanitize_public_text_for_create_finish,
+            )
+
+            gate = evaluate_create_finish_gate(
+                steps=steps_payload,
+                status=annotation.get("status") or "complete",
+                annotation=annotation,
+            )
+            if not gate.may_complete:
+                annotation["status"] = gate.status
+                annotation["classification"] = (
+                    str(annotation.get("classification") or "").strip()
+                    or "create_finish_blocked"
+                )
+                annotation["blocker_reason"] = gate.blocker_reason
+                annotation["create_finish_gate"] = gate.to_dict()
+                # Prefer explicit failure summary, but keep useful non-tool prose.
+                failure_summary = self._friendly_tool_execution_summary_from_steps()
+                if failure_summary and "failed" in failure_summary.lower():
+                    response_text = self._apply_failure_honesty_to_public_text(
+                        response_text, failure_summary
+                    )
+                else:
+                    response_text = sanitize_public_text_for_create_finish(
+                        response_text,
+                        gate,
+                    )
+        except Exception:
+            pass
 
         return AgentOutput(
             response=response_text,
@@ -2631,9 +3820,13 @@ class ReactLoopMixin:
             tags=tags,
             test_proposals=test_proposals,
             custom_tests=custom_tests,
-            steps=self._steps_to_dict(),
+            steps=steps_payload,
             model_used=model_used,
-            annotation=dict(self._last_output_annotation),
+            annotation=annotation,
+            tokens={
+                "input": max(0, int(getattr(self, "_turn_input_tokens", 0) or 0)),
+                "output": max(0, int(getattr(self, "_turn_output_tokens", 0) or 0)),
+            },
         )
 
     def _steps_to_dict(self) -> List[Dict[str, Any]]:
@@ -2663,19 +3856,37 @@ class ReactLoopMixin:
     def _final_response_from_steps(self, _query: str | None = None) -> str:
         if not self.steps:
             return "I processed your request."
+        summary = self._friendly_tool_execution_summary_from_steps(query=_query or "")
+        if summary:
+            return summary
+        # If tools ran but produced no friendly summary, never claim vague success.
         for step in reversed(self.steps):
-            if step.observations:
-                summaries = []
-                for observation in step.observations:
-                    if observation.success:
-                        summaries.append(f"{observation.tool_name}: ok")
-                    else:
-                        summaries.append(
-                            f"{observation.tool_name}: {observation.error}"
-                        )
-                if summaries:
-                    return "; ".join(summaries)
-        return "Done."
+            if not step.observations:
+                continue
+            failed = [obs for obs in step.observations if self._observation_is_failure(obs)]
+            if failed:
+                honest = self._build_honest_tool_public_summary(
+                    list(step.tool_calls or []),
+                    list(step.observations),
+                )
+                if honest:
+                    return honest
+                first = failed[0]
+                name = self._observation_tool_name(first)
+                error = self._observation_error_text(first)
+                return f"I tried to run `{name}`, but it failed: {error}"
+            names = [
+                str(getattr(obs, "tool_name", "") or "").strip()
+                for obs in step.observations
+                if str(getattr(obs, "tool_name", "") or "").strip()
+            ]
+            if names:
+                return (
+                    f"I ran `{names[0]}` and got results, but could not form a final answer. "
+                    f"Ask me to summarize."
+                )
+            break
+        return "I could not finish a clean answer for that turn. Please try again."
 
     # ------------------------------------------------------------------
     # Compatibility fallback for older marker-shaped outputs.

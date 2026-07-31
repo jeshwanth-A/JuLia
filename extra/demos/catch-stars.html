@@ -1,0 +1,380 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Catch Stars</title>
+  <style>
+    :root {
+      --bg: #0b1020;
+      --panel: #141b33;
+      --text: #e8eeff;
+      --muted: #9aa8d1;
+      --accent: #7aa2ff;
+      --good: #5ddea8;
+      --bad: #ff6b8a;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      font-family: "Segoe UI", system-ui, sans-serif;
+      color: var(--text);
+      background:
+        radial-gradient(1200px 600px at 50% -10%, #1a2758 0%, transparent 60%),
+        var(--bg);
+    }
+    .wrap {
+      width: min(920px, 96vw);
+      background: color-mix(in srgb, var(--panel) 92%, black);
+      border: 1px solid #2a3766;
+      border-radius: 18px;
+      box-shadow: 0 20px 60px rgba(0, 0, 0, 0.35);
+      overflow: hidden;
+    }
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      justify-content: space-between;
+      align-items: center;
+      padding: 14px 18px;
+      border-bottom: 1px solid #2a3766;
+    }
+    h1 {
+      margin: 0;
+      font-size: 1.15rem;
+      letter-spacing: 0.02em;
+    }
+    .stats {
+      display: flex;
+      gap: 14px;
+      flex-wrap: wrap;
+      color: var(--muted);
+      font-variant-numeric: tabular-nums;
+    }
+    .stats strong { color: var(--text); }
+    .stage-wrap { position: relative; }
+    canvas {
+      display: block;
+      width: 100%;
+      height: auto;
+      background:
+        linear-gradient(180deg, #0d1430 0%, #101938 55%, #0c1228 100%);
+      cursor: none;
+    }
+    .overlay {
+      position: absolute;
+      inset: 0;
+      display: grid;
+      place-items: center;
+      background: rgba(8, 12, 24, 0.72);
+      backdrop-filter: blur(2px);
+      text-align: center;
+      padding: 24px;
+    }
+    .overlay.hidden { display: none; }
+    .card {
+      max-width: 420px;
+      background: #121a34;
+      border: 1px solid #33457a;
+      border-radius: 14px;
+      padding: 22px 20px;
+    }
+    .card h2 { margin: 0 0 8px; font-size: 1.4rem; }
+    .card p { margin: 0 0 16px; color: var(--muted); line-height: 1.45; }
+    button {
+      appearance: none;
+      border: 0;
+      border-radius: 999px;
+      padding: 10px 18px;
+      font-weight: 600;
+      color: #081018;
+      background: linear-gradient(180deg, #b7ccff, var(--accent));
+      cursor: pointer;
+    }
+    button:hover { filter: brightness(1.05); }
+    footer {
+      padding: 10px 18px 14px;
+      color: var(--muted);
+      font-size: 0.9rem;
+      border-top: 1px solid #2a3766;
+    }
+    kbd {
+      font: inherit;
+      padding: 1px 6px;
+      border-radius: 6px;
+      border: 1px solid #3a4c80;
+      background: #0f1730;
+      color: var(--text);
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <h1>Catch Stars</h1>
+      <div class="stats">
+        <span>Score: <strong id="score">0</strong></span>
+        <span>Lives: <strong id="lives">3</strong></span>
+        <span>Best: <strong id="best">0</strong></span>
+      </div>
+    </header>
+    <div class="stage-wrap">
+      <canvas id="game" width="900" height="540" aria-label="Catch Stars game canvas"></canvas>
+      <div id="overlay" class="overlay">
+        <div class="card">
+          <h2 id="title">Catch Stars</h2>
+          <p id="message">Move with mouse / touch or <kbd>←</kbd> <kbd>→</kbd>. Catch stars, avoid meteors.</p>
+          <button id="startBtn" type="button">Start Game</button>
+        </div>
+      </div>
+    </div>
+    <footer>Simple single-file HTML5 canvas game · open this file in any browser</footer>
+  </div>
+
+  <script>
+    (() => {
+      const canvas = document.getElementById("game");
+      const ctx = canvas.getContext("2d");
+      const scoreEl = document.getElementById("score");
+      const livesEl = document.getElementById("lives");
+      const bestEl = document.getElementById("best");
+      const overlay = document.getElementById("overlay");
+      const titleEl = document.getElementById("title");
+      const messageEl = document.getElementById("message");
+      const startBtn = document.getElementById("startBtn");
+
+      const W = canvas.width;
+      const H = canvas.height;
+      const BEST_KEY = "catch-stars-best";
+
+      let running = false;
+      let score = 0;
+      let lives = 3;
+      let best = Number(localStorage.getItem(BEST_KEY) || 0);
+      let spawnTimer = 0;
+      let entities = [];
+      let keys = new Set();
+      let raf = 0;
+
+      const player = {
+        w: 84,
+        h: 18,
+        x: W / 2 - 42,
+        y: H - 48,
+        speed: 7,
+      };
+
+      bestEl.textContent = String(best);
+
+      function resetGame() {
+        score = 0;
+        lives = 3;
+        entities = [];
+        spawnTimer = 0;
+        player.x = W / 2 - player.w / 2;
+        scoreEl.textContent = "0";
+        livesEl.textContent = "3";
+      }
+
+      function showOverlay(title, message, buttonLabel) {
+        titleEl.textContent = title;
+        messageEl.textContent = message;
+        startBtn.textContent = buttonLabel;
+        overlay.classList.remove("hidden");
+      }
+
+      function hideOverlay() {
+        overlay.classList.add("hidden");
+      }
+
+      function spawn() {
+        const isMeteor = Math.random() < 0.28 + Math.min(score * 0.002, 0.25);
+        const size = isMeteor ? 16 + Math.random() * 10 : 12 + Math.random() * 10;
+        entities.push({
+          x: 20 + Math.random() * (W - 40),
+          y: -20,
+          r: size / 2,
+          vy: 2.2 + Math.random() * 2.4 + Math.min(score * 0.03, 3.5),
+          kind: isMeteor ? "meteor" : "star",
+          spin: Math.random() * Math.PI * 2,
+        });
+      }
+
+      function rectCircleHit(px, py, pw, ph, cx, cy, cr) {
+        const nx = Math.max(px, Math.min(cx, px + pw));
+        const ny = Math.max(py, Math.min(cy, py + ph));
+        const dx = cx - nx;
+        const dy = cy - ny;
+        return dx * dx + dy * dy <= cr * cr;
+      }
+
+      function drawStar(x, y, r, rot) {
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.rotate(rot);
+        ctx.beginPath();
+        for (let i = 0; i < 5; i++) {
+          const a = (i * 4 * Math.PI) / 5 - Math.PI / 2;
+          const sx = Math.cos(a) * r;
+          const sy = Math.sin(a) * r;
+          if (i === 0) ctx.moveTo(sx, sy);
+          else ctx.lineTo(sx, sy);
+        }
+        ctx.closePath();
+        ctx.fillStyle = "#ffd76a";
+        ctx.shadowColor = "#ffd76a";
+        ctx.shadowBlur = 12;
+        ctx.fill();
+        ctx.restore();
+      }
+
+      function drawMeteor(x, y, r) {
+        ctx.save();
+        ctx.translate(x, y);
+        const g = ctx.createRadialGradient(0, 0, 2, 0, 0, r);
+        g.addColorStop(0, "#ffb4c4");
+        g.addColorStop(1, "#c23b5a");
+        ctx.fillStyle = g;
+        ctx.shadowColor = "#ff6b8a";
+        ctx.shadowBlur = 10;
+        ctx.beginPath();
+        ctx.arc(0, 0, r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      function drawPlayer() {
+        const { x, y, w, h } = player;
+        const g = ctx.createLinearGradient(x, y, x, y + h);
+        g.addColorStop(0, "#9bbcff");
+        g.addColorStop(1, "#5d84ef");
+        ctx.fillStyle = g;
+        ctx.shadowColor = "#7aa2ff";
+        ctx.shadowBlur = 12;
+        ctx.beginPath();
+        ctx.roundRect(x, y, w, h, 10);
+        ctx.fill();
+        ctx.shadowBlur = 0;
+        ctx.fillStyle = "rgba(255,255,255,0.35)";
+        ctx.fillRect(x + 10, y + 4, w - 20, 3);
+      }
+
+      function drawBackground(t) {
+        ctx.clearRect(0, 0, W, H);
+        for (let i = 0; i < 40; i++) {
+          const sx = (i * 97) % W;
+          const sy = (i * 53 + t * (8 + (i % 5))) % H;
+          ctx.fillStyle = `rgba(220,230,255,${0.15 + (i % 4) * 0.08})`;
+          ctx.fillRect(sx, sy, 2, 2);
+        }
+      }
+
+      function update() {
+        if (keys.has("ArrowLeft") || keys.has("a")) player.x -= player.speed;
+        if (keys.has("ArrowRight") || keys.has("d")) player.x += player.speed;
+        player.x = Math.max(8, Math.min(W - player.w - 8, player.x));
+
+        spawnTimer -= 1;
+        if (spawnTimer <= 0) {
+          spawn();
+          spawnTimer = Math.max(14, 34 - Math.floor(score / 5));
+        }
+
+        for (let i = entities.length - 1; i >= 0; i--) {
+          const e = entities[i];
+          e.y += e.vy;
+          e.spin += 0.08;
+          if (rectCircleHit(player.x, player.y, player.w, player.h, e.x, e.y, e.r)) {
+            if (e.kind === "star") {
+              score += 1;
+              scoreEl.textContent = String(score);
+              if (score > best) {
+                best = score;
+                bestEl.textContent = String(best);
+                localStorage.setItem(BEST_KEY, String(best));
+              }
+            } else {
+              lives -= 1;
+              livesEl.textContent = String(lives);
+              if (lives <= 0) {
+                running = false;
+                showOverlay("Game Over", `You scored ${score}. Best: ${best}.`, "Play Again");
+              }
+            }
+            entities.splice(i, 1);
+            continue;
+          }
+          if (e.y - e.r > H) {
+            if (e.kind === "star") {
+              lives -= 1;
+              livesEl.textContent = String(lives);
+              if (lives <= 0) {
+                running = false;
+                showOverlay("Game Over", `You scored ${score}. Best: ${best}.`, "Play Again");
+              }
+            }
+            entities.splice(i, 1);
+          }
+        }
+      }
+
+      function render(t) {
+        drawBackground(t * 0.05);
+        for (const e of entities) {
+          if (e.kind === "star") drawStar(e.x, e.y, e.r, e.spin);
+          else drawMeteor(e.x, e.y, e.r);
+        }
+        drawPlayer();
+      }
+
+      function loop(ts) {
+        if (!running) return;
+        update();
+        render(ts || 0);
+        raf = requestAnimationFrame(loop);
+      }
+
+      function start() {
+        cancelAnimationFrame(raf);
+        resetGame();
+        hideOverlay();
+        running = true;
+        raf = requestAnimationFrame(loop);
+      }
+
+      startBtn.addEventListener("click", start);
+
+      canvas.addEventListener("mousemove", (ev) => {
+        const rect = canvas.getBoundingClientRect();
+        const scaleX = W / rect.width;
+        const x = (ev.clientX - rect.left) * scaleX;
+        player.x = Math.max(8, Math.min(W - player.w - 8, x - player.w / 2));
+      });
+
+      canvas.addEventListener("touchmove", (ev) => {
+        ev.preventDefault();
+        const touch = ev.touches[0];
+        const rect = canvas.getBoundingClientRect();
+        const scaleX = W / rect.width;
+        const x = (touch.clientX - rect.left) * scaleX;
+        player.x = Math.max(8, Math.min(W - player.w - 8, x - player.w / 2));
+      }, { passive: false });
+
+      window.addEventListener("keydown", (ev) => {
+        if (["ArrowLeft", "ArrowRight", "a", "d", "A", "D"].includes(ev.key)) {
+          keys.add(ev.key.length === 1 ? ev.key.toLowerCase() : ev.key);
+          ev.preventDefault();
+        }
+        if ((ev.key === "Enter" || ev.key === " ") && !running) start();
+      });
+      window.addEventListener("keyup", (ev) => {
+        keys.delete(ev.key.length === 1 ? ev.key.toLowerCase() : ev.key);
+      });
+    })();
+  </script>
+</body>
+</html>

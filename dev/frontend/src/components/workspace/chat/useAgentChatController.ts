@@ -35,19 +35,26 @@ import {
   buildJuLiaAgentContext,
   buildJuliaToolError,
   buildJuliaToolOutput,
-  buildMultiAgentGuildPresets,
   buildSyntheticJuliaMessage,
+  copyTextToClipboard,
+  formatSessionChatMarkdown,
   looksLikeContinuationTurn,
   mapJuliaToolStatus,
   normalizeSlashCommand,
+  normalizeTaskationMode,
   parseSlashInput,
   parseStructuredQueryPayload,
   publishSettingsChanged,
+  readAccessScope,
   readCapabilitySelection,
   readContinuationMode,
   readControlPolicy,
-  readTaskRoutingHeadings,
+  readMemoryScopeSetting,
+  readModelAvailability,
+  readTaskationMode,
+  readWorkMode,
   readWorkspacePreferences,
+  type ModelAvailability,
   resolveJuLiaModelSelection,
   toTimestampMs,
   type AccessScope,
@@ -60,7 +67,6 @@ import {
   type ParsedQueryPayload,
   type SavedChatMemoryEntry,
   type TaskationMode,
-  type TaskRoutingHeading,
   type ThinkingDisplayMode,
   type WorkMode,
 } from "./agentChatHelpers";
@@ -428,14 +434,20 @@ export function useAgentChatController({
   const [showToolDetails, setShowToolDetails] = useState(true);
   const [governedProgressPreference, setGovernedProgressPreference] = useState(false);
   const [showFollowUpPrompt, setShowFollowUpPrompt] = useState(true);
+  const [showTokenUsage, setShowTokenUsage] = useState(true);
   const [capabilitySelection, setCapabilitySelection] = useState<CapabilityFlag[]>(["use_existing_tools", "create_tools"]);
   const [continuationMode, setContinuationMode] = useState<ContinuationMode>("reply_once");
   const [accessScope, setAccessScope] = useState<AccessScope>("project");
   const [memoryScope, setMemoryScope] = useState<MemoryScope>(() => readPersistedMemoryScope());
   const [defaultControlPolicy, setDefaultControlPolicy] = useState<ControlPolicy>("forge_chooses");
-  const [taskationMode, setTaskationMode] = useState<TaskationMode>("single_agent");
+  const [taskationMode, setTaskationMode] = useState<TaskationMode>("child");
   const [workMode, setWorkMode] = useState<WorkMode>("build");
-  const [taskRoutingHeadings, setTaskRoutingHeadings] = useState<TaskRoutingHeading[]>([]);
+  const [modelAvailability, setModelAvailability] = useState<ModelAvailability>({
+    parent: [],
+    child: [],
+    parent_specializations: {},
+    child_specializations: {},
+  });
   const [taskWorkItems, setTaskWorkItems] = useState<WorkItemRecord[]>([]);
   const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
   const [controlPolicyOverride, setControlPolicyOverride] = useState<ControlPolicy | null>(null);
@@ -638,7 +650,16 @@ export function useAgentChatController({
         if (extraParts && extraParts.length > 0) {
           consumedQueryIds.add(entry.queryId);
         }
-        return buildSyntheticJuliaMessage(entry.id, entry.role, entry.text, toTimestampMs(entry.createdAt), entry.annotations, extraParts, "julia");
+        return buildSyntheticJuliaMessage(
+          entry.id,
+          entry.role,
+          entry.text,
+          toTimestampMs(entry.createdAt),
+          entry.annotations,
+          extraParts,
+          "julia",
+          entry.tokens ?? null,
+        );
       });
 
     for (const [queryId, parts] of Array.from(stepsByQueryId.entries())) {
@@ -976,6 +997,7 @@ export function useAgentChatController({
     }
     return activeIrb ?? selectedTaskIrb;
   }, [activeIrb, selectedTask]);
+  // Simple (IRB off): no IRB at all. Permissions live in Options → Permissions.
   const visibleIrb = showIrbSurface ? activeIrb : null;
 
   useEffect(() => {
@@ -1022,10 +1044,17 @@ export function useAgentChatController({
     setShowToolDetails(preferences.showToolDetails);
     setGovernedProgressPreference(preferences.showGovernedProgress);
     setShowFollowUpPrompt(preferences.showFollowUpPrompt);
+    setShowTokenUsage(preferences.showTokenUsage);
     setCapabilitySelection(readCapabilitySelection(settings));
     setContinuationMode(readContinuationMode(settings));
     setDefaultControlPolicy(readControlPolicy(settings));
-    setTaskRoutingHeadings(readTaskRoutingHeadings(settings));
+    setModelAvailability(readModelAvailability(settings));
+    setTaskationMode(readTaskationMode(settings));
+    setAccessScope(readAccessScope(settings));
+    setWorkMode(readWorkMode(settings));
+    const nextMemoryScope = readMemoryScopeSetting(settings);
+    setMemoryScope(nextMemoryScope);
+    writePersistedMemoryScope(nextMemoryScope);
   }, []);
 
   const handleCapabilitySelectionChange = useCallback(async (nextSelection: CapabilityFlag[]) => {
@@ -1188,11 +1217,28 @@ export function useAgentChatController({
 
   const handleWorkModeChange = useCallback((mode: string) => {
     const nextMode: WorkMode = mode === "plan" ? "plan" : "build";
+    const previous = workMode;
     setWorkMode(nextMode);
     if (opencode.agents.some((agent) => agent.name === nextMode)) {
       setCurrentAgent(nextMode);
     }
-  }, [opencode.agents, setCurrentAgent]);
+    void (async () => {
+      try {
+        const nextSettings = await updateSettings({
+          plugin: {
+            loop: {
+              work_mode: nextMode,
+            },
+          },
+        });
+        applyWorkspacePreferences(nextSettings);
+        publishSettingsChanged(nextSettings);
+      } catch (cause) {
+        setWorkMode(previous);
+        toast.error(getErrorMessage(cause, "Failed to update work mode."));
+      }
+    })();
+  }, [applyWorkspacePreferences, opencode.agents, setCurrentAgent, workMode]);
 
   const cycleAgent = useCallback((direction: "next" | "prev") => {
     const currentIndex = AGENT_CYCLE_ORDER.indexOf(workMode);
@@ -1378,6 +1424,24 @@ export function useAgentChatController({
       openDrawModal("query");
       return true;
     }
+    if (alias === "export" || alias === "copy" || alias === "copy-chat") {
+      if (displayRecords.length === 0) {
+        toast.info("No messages in this session to copy.");
+        return true;
+      }
+      try {
+        const markdown = formatSessionChatMarkdown(displayRecords, {
+          sessionId: activeProjectSessionId ?? opencode.session?.id ?? null,
+          sessionTitle: opencode.session?.title ?? null,
+          productName: "Forge",
+        });
+        await copyTextToClipboard(markdown);
+        toast.success("Chat copied — paste into ChatGPT or any AI.");
+      } catch {
+        toast.error("Could not copy chat to clipboard.");
+      }
+      return true;
+    }
     if (WEB_ONLY_COMMANDS.has(alias)) {
       setSubmitError(JULIA_RUNTIME_COPY.webOnlyCommand(alias));
       return true;
@@ -1420,6 +1484,9 @@ export function useAgentChatController({
     unrevertSession,
     showToolDetails,
     activeProjectSessionId,
+    displayRecords,
+    opencode.session?.id,
+    opencode.session?.title,
   ]);
 
   const handleIrbAction = useCallback(async (
@@ -1742,14 +1809,10 @@ export function useAgentChatController({
         const followUpMemoryNotes = followUpMessageId
           ? getSavedChatMemoryNotesForMessage(followUpMessageId).map((entry) => entry.text)
           : [];
-        const multiAgentGuildPresets = taskationMode === "multi_agent"
-          ? buildMultiAgentGuildPresets(taskRoutingHeadings)
-          : [];
         const taskSessionOverrides = {
           selected_model_token: effectiveModelToken,
           taskation_mode: taskationMode,
-          task_routing_headings: taskRoutingHeadings,
-          multi_agent_guild_presets: multiAgentGuildPresets,
+          model_availability: modelAvailability,
           ...(followUpMemoryNotes.length > 0
             ? {
                 chat_memory_notes: followUpMemoryNotes,
@@ -1787,7 +1850,7 @@ export function useAgentChatController({
           ...(ensuredSessionId ? { session_id: ensuredSessionId } : {}),
           persist_session_exchange: true,
           recent_session_messages: recentSessionMessagesForMemory(displayRecords),
-          multi_agent_guild_presets: multiAgentGuildPresets,
+          model_availability: modelAvailability,
           session_overrides: {
             ...taskSessionOverrides,
             ...(
@@ -1829,7 +1892,7 @@ export function useAgentChatController({
               session_id: ensuredSessionId,
               objective: text,
               selected_model_token: String(capturedTurnContext.selected_model_token ?? effectiveModelToken).trim(),
-              agent_structure: String(capturedTurnContext.taskation_mode ?? taskationMode).trim() || "single_agent",
+              agent_structure: String(capturedTurnContext.taskation_mode ?? taskationMode).trim() || "child",
               capability_selection: stringArray(capturedTurnContext.capability_selection),
               control_policy: String(capturedTurnContext.control_policy ?? activeControlPolicy).trim() || "forge_chooses",
               memory_scope: String(capturedTurnContext.memory_scope ?? memoryScope).trim() || "conversation",
@@ -1883,6 +1946,7 @@ export function useAgentChatController({
       memoryScope,
       taskationMode,
       workMode,
+      modelAvailability,
       capabilitySelection,
       continuationMode,
       sendShell,
@@ -1890,20 +1954,73 @@ export function useAgentChatController({
       activeProjectSessionId,
       displayRecords,
       getSavedChatMemoryNotesForMessage,
-      taskRoutingHeadings,
       applyNonstopResponse,
     ],
   );
 
+  const abortGeneration = useCallback(() => {
+    let stopped = false;
+    if (opencode.streaming) {
+      void abortSession();
+      stopped = true;
+    }
+    if (juliaAgent.isStreaming) {
+      juliaAgent.cancelQuery();
+      stopped = true;
+    }
+    if (nonstopBusyAction && nonstopRun?.run_id) {
+      void handleNonstopControl("stop");
+      stopped = true;
+    }
+    return stopped;
+  }, [
+    abortSession,
+    handleNonstopControl,
+    juliaAgent,
+    nonstopBusyAction,
+    nonstopRun?.run_id,
+    opencode.streaming,
+  ]);
+
   useEffect(() => {
-    const handleEscape = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && opencode.streaming) {
-        abortSession();
+    const handleEscape = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") {
+        return;
       }
+      // Don't steal Esc from open dialogs / menus / editable popovers.
+      const target = event.target;
+      if (target instanceof HTMLElement) {
+        const tag = target.tagName;
+        if (
+          target.isContentEditable ||
+          tag === "INPUT" ||
+          tag === "TEXTAREA" ||
+          tag === "SELECT"
+        ) {
+          // Still allow Esc-to-stop while typing in the composer during generation.
+          const inComposer = Boolean(
+            target.closest("[data-workspace-composer], .workspace-chat-dock, .workspace-query-bar"),
+          );
+          if (!inComposer && !opencode.streaming && !juliaAgent.isStreaming) {
+            return;
+          }
+        }
+      }
+      if (!opencode.streaming && !juliaAgent.isStreaming && !nonstopBusyAction) {
+        return;
+      }
+      event.preventDefault();
+      event.stopPropagation();
+      abortGeneration();
     };
     window.addEventListener("keydown", handleEscape);
     return () => window.removeEventListener("keydown", handleEscape);
-  }, [opencode.streaming, abortSession]);
+  }, [
+    abortGeneration,
+    juliaAgent.isStreaming,
+    nonstopBusyAction,
+    opencode.streaming,
+  ]);
 
   useEffect(() => {
     return registerSubmitHandler((value) => {
@@ -1984,12 +2101,78 @@ export function useAgentChatController({
     }
   }, [applyWorkspacePreferences, continuationMode]);
 
-  const handleTaskationModeChange = useCallback((mode: string) => {
-    const nextMode = TASKATION_MODE_OPTIONS.some((option) => option.value === mode)
-      ? (mode as TaskationMode)
-      : "single_agent";
-    setTaskationMode(nextMode);
-  }, []);
+  const handleTaskationModeChange = useCallback(
+    async (mode: string) => {
+      const nextMode = normalizeTaskationMode(mode);
+      const previous = taskationMode;
+      setTaskationMode(nextMode);
+      try {
+        const nextSettings = await updateSettings({
+          plugin: {
+            loop: {
+              agent_structure: nextMode,
+            },
+          },
+        });
+        applyWorkspacePreferences(nextSettings);
+        publishSettingsChanged(nextSettings);
+      } catch (cause) {
+        setTaskationMode(previous);
+        toast.error(getErrorMessage(cause, "Failed to update agent structure."));
+      }
+    },
+    [applyWorkspacePreferences, taskationMode],
+  );
+
+  const handleAccessScopeChange = useCallback(
+    async (scope: string) => {
+      const nextScope: AccessScope = scope === "workspace" ? "workspace" : "project";
+      const previous = accessScope;
+      setAccessScope(nextScope);
+      try {
+        const nextSettings = await updateSettings({
+          plugin: {
+            loop: {
+              access_scope: nextScope,
+            },
+          },
+        });
+        applyWorkspacePreferences(nextSettings);
+        publishSettingsChanged(nextSettings);
+      } catch (cause) {
+        setAccessScope(previous);
+        toast.error(getErrorMessage(cause, "Failed to update access scope."));
+      }
+    },
+    [accessScope, applyWorkspacePreferences],
+  );
+
+  const handleModelAvailabilityChange = useCallback(
+    async (next: ModelAvailability) => {
+      const previous = modelAvailability;
+      setModelAvailability(next);
+      try {
+        const nextSettings = await updateSettings({
+          plugin: {
+            loop: {
+              model_availability: {
+                parent: next.parent,
+                child: next.child,
+                parent_specializations: next.parent_specializations ?? {},
+                child_specializations: next.child_specializations ?? {},
+              },
+            },
+          },
+        });
+        applyWorkspacePreferences(nextSettings);
+        publishSettingsChanged(nextSettings);
+      } catch (cause) {
+        setModelAvailability(previous);
+        toast.error(getErrorMessage(cause, "Failed to update model availability."));
+      }
+    },
+    [applyWorkspacePreferences, modelAvailability],
+  );
 
   const handleProposalApproved = useCallback(() => {
     setActiveIrb(null);
@@ -2028,6 +2211,7 @@ export function useAgentChatController({
     CONTROL_POLICY_OPTIONS,
     MEMORY_SCOPE_OPTIONS,
     TASKATION_MODE_OPTIONS,
+    abortGeneration,
     abortSession,
     accessScope,
     activeError,
@@ -2060,14 +2244,33 @@ export function useAgentChatController({
     handleIrbAction,
     handleMemoryScopeChange: (scope: string) => {
       const nextScope = normalizeMemoryScope(scope);
+      const previous = memoryScope;
       setMemoryScope(nextScope);
       writePersistedMemoryScope(nextScope);
+      void (async () => {
+        try {
+          const nextSettings = await updateSettings({
+            plugin: {
+              loop: {
+                memory_scope: nextScope,
+              },
+            },
+          });
+          applyWorkspacePreferences(nextSettings);
+          publishSettingsChanged(nextSettings);
+        } catch (cause) {
+          setMemoryScope(previous);
+          writePersistedMemoryScope(previous);
+          toast.error(getErrorMessage(cause, "Failed to update memory scope."));
+        }
+      })();
     },
     handleModelChange,
     handleNonstopControl,
     handleOpenNonstopResource,
     handleProposalApproved,
     handleTaskationModeChange,
+    handleModelAvailabilityChange,
     handleWorkModeChange,
     handleSaveFollowUpMemory,
     handleUpdateFollowUpMemory,
@@ -2080,6 +2283,7 @@ export function useAgentChatController({
     messageRefs,
     messagesEndRef,
     modelOptions,
+    modelAvailability,
     nonstopBusyAction,
     nonstopControls,
     nonstopError,
@@ -2098,7 +2302,7 @@ export function useAgentChatController({
     refreshNonstopRun,
     taskationMode,
     workMode,
-    setAccessScope: (scope: string) => setAccessScope(scope as AccessScope),
+    setAccessScope: handleAccessScopeChange,
     setCurrentAgent,
     setCurrentVariant,
     setProviderDialogDismissed,
@@ -2109,6 +2313,7 @@ export function useAgentChatController({
     showIrbSurface,
     showProviderSetupDialog,
     showReasoning,
+    showTokenUsage,
     showToolDetails,
     taskBoardItems,
     taskIrb,

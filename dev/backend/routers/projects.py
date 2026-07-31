@@ -232,6 +232,43 @@ def list_conversations(
         raise HTTPException(status_code=503, detail=str(exc)) from exc
 
 
+@router.get("/{project_id}/conversations/{conversation_id}")
+def get_conversation(
+    project_id: str,
+    conversation_id: str,
+    current_user: Dict[str, Any] = Depends(get_current_user),
+    service: ProjectServicePort = Depends(get_project_service),
+) -> Dict[str, Any]:
+    try:
+        get_conversation_fn = getattr(service, "get_conversation", None)
+        if not callable(get_conversation_fn):
+            # Fallback for older service ports: list and filter.
+            listed = service.list_conversations(current_user["id"], project_id)
+            rows = list(listed.get("conversations") or [])
+            match = next(
+                (
+                    row
+                    for row in rows
+                    if isinstance(row, dict)
+                    and str(row.get("id") or "") == str(conversation_id)
+                ),
+                None,
+            )
+            if match is None:
+                raise KeyError(f"Unknown conversation '{conversation_id}'")
+            return {"conversation": match}
+        conversation = get_conversation_fn(
+            current_user["id"], project_id, conversation_id
+        )
+        return {"conversation": conversation}
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+
 @router.post("/{project_id}/conversations")
 def create_conversation(
     project_id: str,

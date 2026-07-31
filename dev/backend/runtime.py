@@ -408,22 +408,24 @@ def _apply_project_workspace(
     project_id: str | None,
 ) -> None:
     """Bind tool file scope to the project's real directory when set."""
-    if not user_id or not project_id:
-        return
-    try:
-        from dev.backend.services.persistence_service import PersistenceService
-        from system.kernel.project_workspace import workspace_path_from_project
+    path: Path | None = None
+    if user_id and project_id:
+        try:
+            from dev.backend.services.persistence_service import PersistenceService
+            from system.kernel.project_workspace import get_project_file_root
 
-        project = PersistenceService().get_project(user_id, project_id)
-        path = workspace_path_from_project(project)
-    except Exception:
-        return
-    if path is None:
-        return
+            project = PersistenceService().get_project(user_id, project_id)
+            path = get_project_file_root(project)
+        except Exception:
+            path = None
     try:
         tool_manager = getattr(runtime, "tool_manager", None)
         if tool_manager is not None:
-            tool_manager.project_workspace = path
+            binder = getattr(tool_manager, "bind_project_workspace", None)
+            if callable(binder):
+                binder(path)
+            else:
+                tool_manager.project_workspace = path
     except Exception:
         return
 

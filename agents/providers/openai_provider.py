@@ -10,7 +10,13 @@ import re
 
 import requests
 
-from .base import LLMResponse, ProviderAdapter, ProviderCredentials, ToolCall
+from .base import (
+    LLMResponse,
+    ProviderAdapter,
+    ProviderCredentials,
+    ToolCall,
+    coerce_token_usage,
+)
 from .credential_resolver import read_auth_state, refresh_openai_oauth, resolve_provider_key
 
 OPENAI_CODEX_API_ENDPOINT = "https://chatgpt.com/backend-api/codex/responses"
@@ -198,6 +204,159 @@ def to_openai_message(message: Dict[str, Any]) -> Dict[str, Any]:
         if chunks:
             return {"role": role, "content": chunks}
     return {"role": role, "content": str(content)}
+
+
+def _message_text_content(message: Dict[str, Any]) -> str:
+    content = message.get("content", "")
+    if isinstance(content, str):
+        return content.strip()
+    if isinstance(content, list):
+        parts: List[str] = []
+        for block in content:
+            if not isinstance(block, dict):
+                continue
+            if str(block.get("type", "")).strip().lower() == "text":
+                text = str(block.get("text", "")).strip()
+                if text:
+                    parts.append(text)
+        return "\n".join(parts).strip()
+    return str(content or "").strip()
+
+
+def ensure_messages_end_with_user(
+    messages: List[Dict[str, Any]],
+    *,
+    fallback_user_text: str = "Continue.",
+) -> List[Dict[str, Any]]:
+    """Force a Claude/Vertex/CLIProxy-safe chat shape.
+
+    Those routes reject:
+    - assistant as the last message (assistant prefill)
+    - often drop mid-list ``system`` rows, which can *expose* a prior assistant
+      as the new last message
+
+    So we:
+    1. Keep only the first system block (if any)
+    2. Convert later system/tool rows into user content
+    3. Drop empty assistant rows
+    4. Guarantee the final role is user
+    """
+    if not messages:
+        return [{"role": "user", "content": fallback_user_text}]
+
+    raw: List[Dict[str, Any]] = [dict(item) for item in messages if isinstance(item, dict)]
+    if not raw:
+        return [{"role": "user", "content": fallback_user_text}]
+
+    first_system: Dict[str, Any] | None = None
+    body_rows: List[Dict[str, Any]] = []
+    for item in raw:
+        role = str(item.get("role") or "user").strip().lower() or "user"
+        text = _message_text_content(item)
+        # Preserve non-text multimodal content by stringifying when needed.
+        content = item.get("content", "")
+        if role == "system":
+            # Tool-result / retry blocks are not true system prompts — promote to user
+            # so proxies that drop mid-list system rows cannot leave assistant last.
+            looks_like_runtime_block = bool(
+                text
+                and (
+                    "TOOL_RESULTS" in text
+                    or "TOOL_RESULT" in text
+                    or "USER_REQUEST:" in text
+                    or "Retry once now" in text
+                    or "Forge executed workspace tools" in text
+                )
+            )
+            if first_system is None and text and not looks_like_runtime_block:
+                first_system = {"role": "system", "content": content if content else text}
+            elif text:
+                body_rows.append(
+                    {
+                        "role": "user",
+                        "content": text if looks_like_runtime_block else f"[SYSTEM]\n{text}",
+                    }
+                )
+            continue
+        if role in {"tool", "function"}:
+            if text:
+                body_rows.append({"role": "user", "content": f"TOOL_RESULT:\n{text}"})
+            continue
+        if role == "assistant":
+            # Vertex Claude rejects empty/whitespace assistant rows even when a
+            # later user message exists ("invalid argument" / prefill family).
+            has_multimodal = isinstance(content, list) and any(
+                isinstance(block, dict) and str(block.get("type") or "") not in {"", "text"}
+                for block in content
+            )
+            if not text and not has_multimodal:
+                continue
+            body_rows.append(
+                {"role": "assistant", "content": content if has_multimodal else text}
+            )
+            continue
+        # user / unknown → user
+        has_multimodal = isinstance(content, list) and any(
+            isinstance(block, dict) and str(block.get("type") or "") not in {"", "text"}
+            for block in content
+        )
+        if not text and not has_multimodal:
+            continue
+        body_rows.append(
+            {"role": "user", "content": content if has_multimodal else (content if content else text)}
+        )
+
+    # Collapse trailing non-user rows into one final user turn.
+    trailing: List[Dict[str, Any]] = []
+    while body_rows and str(body_rows[-1].get("role") or "").strip().lower() != "user":
+        trailing.append(body_rows.pop())
+    trailing.reverse()
+
+    if trailing:
+        chunks: List[str] = []
+        for item in trailing:
+            role = str(item.get("role") or "assistant").strip().lower()
+            text = _message_text_content(item)
+            if not text:
+                continue
+            if role == "assistant":
+                chunks.append(f"ASSISTANT_DRAFT:\n{text}")
+            else:
+                chunks.append(text)
+        body = "\n\n".join(chunks).strip() or fallback_user_text
+        if body != fallback_user_text:
+            body = (
+                f"{body}\n\n"
+                "Respond to the user now. Do not claim background work. "
+                "If TOOL_RESULT blocks are present, use them as ground truth."
+            )
+        if body_rows and str(body_rows[-1].get("role") or "").strip().lower() == "user":
+            existing = _message_text_content(body_rows[-1])
+            body_rows[-1] = {
+                "role": "user",
+                "content": f"{existing}\n\n{body}".strip() if existing else body,
+            }
+        else:
+            body_rows.append({"role": "user", "content": body})
+
+    if not body_rows:
+        body_rows = [{"role": "user", "content": fallback_user_text}]
+    elif str(body_rows[-1].get("role") or "").strip().lower() != "user":
+        body_rows.append({"role": "user", "content": fallback_user_text})
+    elif not _message_text_content(body_rows[-1]) and not isinstance(
+        body_rows[-1].get("content"), list
+    ):
+        body_rows[-1] = {"role": "user", "content": fallback_user_text}
+
+    out: List[Dict[str, Any]] = []
+    if first_system is not None and _message_text_content(first_system):
+        out.append(first_system)
+    out.extend(body_rows)
+
+    # Absolute guarantee for picky Vertex/Claude OpenAI-compat proxies.
+    if not out or str(out[-1].get("role") or "").strip().lower() != "user":
+        out.append({"role": "user", "content": fallback_user_text})
+    return out
 
 
 def to_openai_tools(tools: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
@@ -410,7 +569,21 @@ class OpenAIProvider(ProviderAdapter):
                 tool_calls.append(ToolCall(name=name, arguments=args))
         if not text and not tool_calls:
             raise RuntimeError("OpenAI returned an empty response")
-        return LLMResponse(text=text, tool_calls=tool_calls, raw={}, model=model)
+        input_tokens, output_tokens = coerce_token_usage(getattr(completion, "usage", None))
+        raw: Dict[str, Any] = {}
+        if input_tokens or output_tokens:
+            raw["usage"] = {
+                "prompt_tokens": input_tokens,
+                "completion_tokens": output_tokens,
+            }
+        return LLMResponse(
+            text=text,
+            tool_calls=tool_calls,
+            raw=raw,
+            model=model,
+            input_tokens=input_tokens,
+            output_tokens=output_tokens,
+        )
 
     def _call_codex_oauth(
         self,

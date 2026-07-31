@@ -59,8 +59,16 @@ class ProjectService:
 
     def _project_state(self, project: Dict[str, Any] | None) -> Dict[str, Any]:
         payload = dict(project or {})
-        state = payload.get("state")
-        return dict(state) if isinstance(state, dict) else {}
+        state = payload.get("state") or payload.get("state_json")
+        if isinstance(state, dict):
+            return dict(state)
+        if isinstance(state, str) and state.strip():
+            try:
+                parsed = json.loads(state)
+            except (TypeError, ValueError):
+                return {}
+            return dict(parsed) if isinstance(parsed, dict) else {}
+        return {}
 
     def _is_default_space(self, project: Dict[str, Any] | None) -> bool:
         state = self._project_state(project)
@@ -256,6 +264,9 @@ class ProjectService:
         changes: Dict[str, Any],
     ) -> Dict[str, Any]:
         payload = dict(changes or {})
+        existing_state = self._project_state(
+            self.persistence.get_project(user_id, project_id)
+        )
         if "model_type" in payload:
             model_type = str(payload.get("model_type", "")).strip().lower()
             if model_type not in SUPPORTED_MODELS:
@@ -263,14 +274,23 @@ class ProjectService:
                     f"model_type must be one of: {', '.join(SUPPORTED_MODELS)}"
                 )
             payload["model_type"] = model_type
-        if "state" in payload and isinstance(payload.get("state"), dict):
-            payload["state"] = self._normalize_workspace_state(dict(payload["state"]))
+        if "state" in payload:
+            if not isinstance(payload.get("state"), dict):
+                raise ValueError("state must be an object.")
+            payload["state"] = self._normalize_workspace_state(
+                {**existing_state, **dict(payload["state"])}
+            )
         if "workspace_path" in payload:
             # Allow top-level workspace_path convenience field.
-            path = normalize_workspace_path(payload.pop("workspace_path"))
-            state = dict(payload.get("state") or {})
-            if path is not None:
-                state["workspace_path"] = str(path)
+            raw_workspace_path = payload.pop("workspace_path")
+            path = normalize_workspace_path(raw_workspace_path)
+            if path is None:
+                raise ValueError(
+                    "workspace_path must be an existing directory "
+                    f"(got '{raw_workspace_path}')."
+                )
+            state = {**existing_state, **dict(payload.get("state") or {})}
+            state["workspace_path"] = str(path)
             payload["state"] = self._normalize_workspace_state(state)
         project = self.persistence.update_project(user_id, project_id, payload)
         return self._with_workspace_fields(project)
@@ -389,14 +409,19 @@ class ProjectService:
         project_id: str,
         name: str | None = None,
     ) -> Dict[str, Any]:
+        project = self.persistence.get_project(user_id, project_id)
+        existing_state = self._project_state(project)
         runtime = self._runtime(user_id)
         with runtime.lock:
             model_id = runtime.active_model_id
             parameters = _builder_parameters(runtime.current_builder())
+            runtime_state = self._runtime_state(runtime, model_id, parameters)
             changes: Dict[str, Any] = {
                 "model_type": model_id,
                 "parameters": parameters,
-                "state": self._runtime_state(runtime, model_id, parameters),
+                "state": self._normalize_workspace_state(
+                    {**existing_state, **runtime_state}
+                ),
             }
             if isinstance(name, str) and name.strip():
                 changes["name"] = name.strip()
@@ -467,12 +492,132 @@ class ProjectService:
             "applied_parameters": applied,
         }
 
-    def list_conversations(self, user_id: str, project_id: str) -> Dict[str, Any]:
-        return {
-            "conversations": self.persistence.list_conversations(
-                user_id=user_id, project_id=project_id
+    def _enrich_conversation_messages(
+        self,
+        user_id: str,
+        conversation: Dict[str, Any],
+    ) -> Dict[str, Any]:
+        """Reattach hierarchy / multi-agent run details dropped from older message rows."""
+        messages = list(conversation.get("messages") or [])
+        if not messages:
+            return conversation
+        session_id = str(conversation.get("id") or "").strip()
+        project_id = str(conversation.get("project_id") or "").strip()
+        if not session_id:
+            return conversation
+
+        runs_by_id: Dict[str, Dict[str, Any]] = {}
+        runs_by_turn: Dict[str, Dict[str, Any]] = {}
+        list_runs = getattr(self.persistence, "list_multi_agent_runs", None)
+        if callable(list_runs):
+            try:
+                for run in list_runs(
+                    user_id,
+                    project_id=project_id or None,
+                    session_id=session_id,
+                    limit=100,
+                ):
+                    if not isinstance(run, dict):
+                        continue
+                    run_id = str(run.get("run_id") or "").strip()
+                    turn_id = str(run.get("turn_id") or "").strip()
+                    if run_id:
+                        runs_by_id[run_id] = run
+                    if turn_id:
+                        runs_by_turn[turn_id] = run
+            except Exception:
+                runs_by_id = {}
+                runs_by_turn = {}
+
+        enriched: list[Dict[str, Any]] = []
+        for raw in messages:
+            if not isinstance(raw, dict):
+                continue
+            message = dict(raw)
+            content = str(message.get("content") or message.get("text") or "")
+            message["content"] = content
+            if not str(message.get("text") or "").strip():
+                message["text"] = content
+
+            annotations = message.get("annotations")
+            if not isinstance(annotations, list):
+                annotations = []
+            annotations = [item for item in annotations if isinstance(item, dict)]
+
+            for key in (
+                "hierarchy_run",
+                "multi_agent_run_graph",
+                "super_multi_agent_run_graph",
+                "irb",
+                "response_interaction",
+            ):
+                value = message.get(key)
+                if isinstance(value, dict) and value and value not in annotations:
+                    annotations.append(value)
+
+            has_hierarchy = any(
+                str(item.get("schema") or "") == "hierarchy_run_v1"
+                or "hierarchy_mode" in item
+                or (isinstance(item.get("nodes"), list) and item.get("root_id"))
+                for item in annotations
             )
+            if not has_hierarchy and str(message.get("role") or "") == "assistant":
+                run = None
+                run_id = str(
+                    message.get("hierarchy_run_id")
+                    or message.get("multi_agent_run_id")
+                    or message.get("super_multi_agent_run_id")
+                    or ""
+                ).strip()
+                if run_id:
+                    run = runs_by_id.get(run_id)
+                if run is None:
+                    turn_id = str(message.get("turn_id") or "").strip()
+                    if not turn_id:
+                        msg_id = str(message.get("id") or "")
+                        if msg_id.endswith(".assistant"):
+                            turn_id = msg_id[: -len(".assistant")]
+                    if turn_id:
+                        run = runs_by_turn.get(turn_id)
+                if isinstance(run, dict) and run:
+                    message["hierarchy_run"] = run
+                    message.setdefault(
+                        "hierarchy_run_id",
+                        str(run.get("run_id") or run_id or ""),
+                    )
+                    message.setdefault(
+                        "hierarchy_mode",
+                        run.get("hierarchy_mode") or run.get("mode"),
+                    )
+                    annotations.append(run)
+
+            if annotations:
+                message["annotations"] = annotations
+            enriched.append(message)
+
+        out = dict(conversation)
+        out["messages"] = enriched
+        return out
+
+    def list_conversations(self, user_id: str, project_id: str) -> Dict[str, Any]:
+        rows = self.persistence.list_conversations(
+            user_id=user_id, project_id=project_id
+        )
+        return {
+            "conversations": [
+                self._enrich_conversation_messages(user_id, row)
+                for row in rows
+                if isinstance(row, dict)
+            ]
         }
+
+    def get_conversation(
+        self, user_id: str, project_id: str, conversation_id: str
+    ) -> Dict[str, Any]:
+        conversation = self.persistence.get_conversation(user_id, conversation_id)
+        if str(conversation.get("project_id", "")) != str(project_id):
+            raise ValueError("Conversation does not belong to the requested project.")
+        return self._enrich_conversation_messages(user_id, conversation)
 
     def create_conversation(
         self,

@@ -1,0 +1,305 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "model": "cliproxyapi/grok-4.5",
+  "small_model": "cliproxyapi/grok-3-mini-fast",
+  "agent": {
+    "build": {
+      "variant": "high"
+    },
+    "plan": {
+      "variant": "high"
+    },
+    "general": {
+      "variant": "high"
+    }
+  },
+  "provider": {
+    "cliproxyapi": {
+      "npm": "@ai-sdk/openai-compatible",
+      "name": "CLIProxyAPI",
+      "options": {
+        "baseURL": "http://127.0.0.1:8317/v1",
+        "apiKey": "sk-dummy"
+      },
+      "models": {
+        "claude-opus-4-6-thinking": {
+          "id": "claude-opus-4-6-thinking",
+          "name": "Claude Opus 4 6 Thinking",
+          "tool_call": true,
+          "reasoning": true
+        },
+        "claude-sonnet-4-6": {
+          "id": "claude-sonnet-4-6",
+          "name": "Claude Sonnet 4 6",
+          "tool_call": true,
+          "reasoning": true
+        },
+        "codex-auto-review": {
+          "id": "codex-auto-review",
+          "name": "Codex Auto Review",
+          "tool_call": true,
+          "reasoning": true
+        },
+        "gemini-3-flash": {
+          "id": "gemini-3-flash",
+          "name": "Gemini 3 Flash",
+          "tool_call": true,
+          "reasoning": true
+        },
+        "gemini-3-flash-agent": {
+          "id": "gemini-3-flash-agent",
+          "name": "Gemini 3 Flash Agent",
+          "tool_call": true,
+          "reasoning": true
+        },
+        "gemini-3.1-flash-image": {
+          "id": "gemini-3.1-flash-image",
+          "name": "Gemini 3.1 Flash Image",
+          "tool_call": false
+        },
+        "gemini-3.1-flash-lite": {
+          "id": "gemini-3.1-flash-lite",
+          "name": "Gemini 3.1 Flash Lite",
+          "tool_call": true,
+          "reasoning": true
+        },
+        "gemini-3.1-pro-low": {
+          "id": "gemini-3.1-pro-low",
+          "name": "Gemini 3.1 Pro Low",
+          "tool_call": true,
+          "reasoning": true
+        },
+        "gemini-3.5-flash-extra-low": {
+          "id": "gemini-3.5-flash-extra-low",
+          "name": "Gemini 3.5 Flash Extra Low",
+          "tool_call": true,
+          "reasoning": true
+        },
+        "gemini-3.5-flash-low": {
+          "id": "gemini-3.5-flash-low",
+          "name": "Gemini 3.5 Flash Low",
+          "tool_call": true,
+          "reasoning": true
+        },
+        "gemini-pro-agent": {
+          "id": "gemini-pro-agent",
+          "name": "Gemini Pro Agent",
+          "tool_call": true,
+          "reasoning": true
+        },
+        "gpt-5.4": {
+          "id": "gpt-5.4",
+          "name": "GPT 5.4",
+          "tool_call": true,
+          "reasoning": true
+        },
+        "gpt-5.4-mini": {
+          "id": "gpt-5.4-mini",
+          "name": "GPT 5.4 Mini",
+          "tool_call": true,
+          "reasoning": true
+        },
+        "gpt-5.5": {
+          "id": "gpt-5.5",
+          "name": "GPT 5.5",
+          "tool_call": true,
+          "reasoning": true
+        },
+        "gpt-5.6-luna": {
+          "id": "gpt-5.6-luna",
+          "name": "GPT 5.6 Luna",
+          "tool_call": true,
+          "reasoning": true
+        },
+        "gpt-5.6-sol": {
+          "id": "gpt-5.6-sol",
+          "name": "GPT 5.6 Sol",
+          "tool_call": true,
+          "reasoning": true
+        },
+        "gpt-5.6-terra": {
+          "id": "gpt-5.6-terra",
+          "name": "GPT 5.6 Terra",
+          "tool_call": true,
+          "reasoning": true
+        },
+        "gpt-image-2": {
+          "id": "gpt-image-2",
+          "name": "GPT Image 2",
+          "tool_call": false
+        },
+        "gpt-oss-120b-medium": {
+          "id": "gpt-oss-120b-medium",
+          "name": "GPT OSS 120b Medium",
+          "tool_call": true,
+          "reasoning": true
+        },
+        "grok-3-mini": {
+          "id": "grok-3-mini",
+          "name": "Grok 3 Mini",
+          "tool_call": true,
+          "reasoning": true,
+          "variants": {
+            "low": {
+              "reasoningEffort": "low"
+            },
+            "high": {
+              "reasoningEffort": "high"
+            }
+          }
+        },
+        "grok-3-mini-fast": {
+          "id": "grok-3-mini-fast",
+          "name": "Grok 3 Mini Fast",
+          "tool_call": true,
+          "reasoning": true,
+          "variants": {
+            "low": {
+              "reasoningEffort": "low"
+            },
+            "high": {
+              "reasoningEffort": "high"
+            }
+          }
+        },
+        "grok-4.20-0309-non-reasoning": {
+          "id": "grok-4.20-0309-non-reasoning",
+          "name": "Grok 4.20 0309 Non Reasoning",
+          "tool_call": true,
+          "reasoning": true,
+          "variants": {
+            "low": {
+              "reasoningEffort": "low"
+            },
+            "medium": {
+              "reasoningEffort": "medium"
+            },
+            "high": {
+              "reasoningEffort": "high"
+            }
+          }
+        },
+        "grok-4.20-0309-reasoning": {
+          "id": "grok-4.20-0309-reasoning",
+          "name": "Grok 4.20 0309 Reasoning",
+          "tool_call": true,
+          "reasoning": true,
+          "variants": {
+            "low": {
+              "reasoningEffort": "low"
+            },
+            "medium": {
+              "reasoningEffort": "medium"
+            },
+            "high": {
+              "reasoningEffort": "high"
+            }
+          }
+        },
+        "grok-4.20-multi-agent-0309": {
+          "id": "grok-4.20-multi-agent-0309",
+          "name": "Grok 4.20 Multi Agent 0309",
+          "tool_call": true,
+          "reasoning": true,
+          "variants": {
+            "low": {
+              "reasoningEffort": "low"
+            },
+            "medium": {
+              "reasoningEffort": "medium"
+            },
+            "high": {
+              "reasoningEffort": "high"
+            },
+            "xhigh": {
+              "reasoningEffort": "xhigh"
+            }
+          }
+        },
+        "grok-4.3": {
+          "id": "grok-4.3",
+          "name": "Grok 4.3",
+          "tool_call": true,
+          "reasoning": true,
+          "variants": {
+            "low": {
+              "reasoningEffort": "low"
+            },
+            "medium": {
+              "reasoningEffort": "medium"
+            },
+            "high": {
+              "reasoningEffort": "high"
+            }
+          }
+        },
+        "grok-4.5": {
+          "id": "grok-4.5",
+          "name": "Grok 4.5",
+          "tool_call": true,
+          "reasoning": true,
+          "variants": {
+            "low": {
+              "reasoningEffort": "low"
+            },
+            "medium": {
+              "reasoningEffort": "medium"
+            },
+            "high": {
+              "reasoningEffort": "high"
+            }
+          }
+        },
+        "grok-build-0.1": {
+          "id": "grok-build-0.1",
+          "name": "Grok Build 0.1",
+          "tool_call": true,
+          "reasoning": true,
+          "variants": {
+            "low": {
+              "reasoningEffort": "low"
+            },
+            "medium": {
+              "reasoningEffort": "medium"
+            },
+            "high": {
+              "reasoningEffort": "high"
+            }
+          }
+        },
+        "grok-composer-2.5-fast": {
+          "id": "grok-composer-2.5-fast",
+          "name": "Grok Composer 2.5 Fast",
+          "tool_call": true,
+          "reasoning": true,
+          "variants": {
+            "low": {
+              "reasoningEffort": "low"
+            },
+            "medium": {
+              "reasoningEffort": "medium"
+            },
+            "high": {
+              "reasoningEffort": "high"
+            }
+          }
+        },
+        "grok-imagine-image": {
+          "id": "grok-imagine-image",
+          "name": "Grok Imagine Image",
+          "tool_call": false
+        },
+        "grok-imagine-image-quality": {
+          "id": "grok-imagine-image-quality",
+          "name": "Grok Imagine Image Quality",
+          "tool_call": false
+        },
+        "grok-imagine-video": {
+          "id": "grok-imagine-video",
+          "name": "Grok Imagine Video",
+          "tool_call": false
+        }
+      }
+    }
+  }
+}

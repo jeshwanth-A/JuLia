@@ -73,6 +73,13 @@ export interface QueryBarProps {
   accessScope?: string;
   memoryScope?: string;
   taskationMode?: string;
+  /** Empty parent/child arrays mean all models allowed. Specializations guide allocation. */
+  modelAvailability?: {
+    parent: string[];
+    child: string[];
+    parent_specializations?: Record<string, string>;
+    child_specializations?: Record<string, string>;
+  };
   thinkingDisabled?: boolean;
   onChangeMode?: (mode: string) => void;
   onChangeModel?: (model: string) => void;
@@ -83,6 +90,12 @@ export interface QueryBarProps {
   onChangeTaskationMode?: (mode: string) => void;
   onChangeAccessScope?: (scope: string) => void;
   onChangeMemoryScope?: (scope: string) => void;
+  onChangeModelAvailability?: (next: {
+    parent: string[];
+    child: string[];
+    parent_specializations?: Record<string, string>;
+    child_specializations?: Record<string, string>;
+  }) => void;
   onOpenViews?: () => void;
   projectId?: string | null;
   workspaceReady?: boolean;

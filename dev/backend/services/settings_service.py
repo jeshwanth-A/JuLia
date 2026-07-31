@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 from typing import Any, Dict, Set
 
 from dev.backend.runtime import get_runtime
@@ -47,6 +48,10 @@ LEGACY_SETTING_KEYS: Set[str] = {
     "xai_base_url",
     "together_api_key",
     "together_base_url",
+    "cliproxyapi_api_key",
+    "cliproxyapi_base_url",
+    "grok_build_base_url",
+    "grok_build_reasoning_effort",
     "agent_model_presets",
     "agent_routing_mode",
     "agent_active_model",
@@ -73,6 +78,17 @@ def _normalize_permission_values(payload: Dict[str, Any]) -> None:
         permissions[key] = token if token in {"allow", "ask", "deny"} else "ask"
 
 
+def _apply_ultimate_access_policy(payload: Dict[str, Any]) -> None:
+    """Materialize Ultimate when allowed; force-off under publish/production."""
+    from system.settings.ultimate_access import (
+        apply_ultimate_access_profile,
+        clamp_ultimate_for_publish,
+    )
+
+    clamp_ultimate_for_publish(payload)
+    apply_ultimate_access_profile(payload)
+
+
 class SettingsService:
     def __init__(self) -> None:
         self.persistence = PersistenceService()
@@ -87,9 +103,17 @@ class SettingsService:
         with runtime.lock:
             defaults = runtime.settings_registry.load()
             stored = self.persistence.get_user_settings(user_id)
-            if stored is None:
-                return defaults
-            return _deep_merge(defaults, stored)
+            merged = (
+                _deep_merge(defaults, stored) if isinstance(stored, dict) else defaults
+            )
+            # Normalize for the active runtime mode (Ultimate materializes only in Dev).
+            try:
+                return runtime.settings_registry._normalize(copy.deepcopy(merged))
+            except Exception:
+                payload = copy.deepcopy(merged)
+                _normalize_permission_values(payload)
+                _apply_ultimate_access_policy(payload)
+                return payload
 
     def get_schema(self) -> Dict[str, Any]:
         runtime = self._runtime()
@@ -114,6 +138,7 @@ class SettingsService:
             else:
                 merged = _deep_merge(current, changes)
             _normalize_permission_values(merged)
+            _apply_ultimate_access_policy(merged)
             runtime.settings_registry.save(merged)
             self.persistence.set_user_settings(user_id, merged)
             _sync_agent_settings(runtime)

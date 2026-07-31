@@ -140,15 +140,15 @@ describe("ProgramsPanel", () => {
     });
   });
 
-  it("aggregates runnable programs across projects and runs with the owning project id", async () => {
+  it("aggregates runnable files across projects and runs with the owning project id", async () => {
     render(<ProgramsPanel projectId="project-default" />);
 
-    expect(await screen.findByRole("button", { name: /main\.py/i })).toBeInTheDocument();
-    expect(screen.getByText("Programs are runnable files, not Forge tools.")).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: /Open main\.py/i })).toBeInTheDocument();
+    expect(screen.getByText(/Same as Files/i)).toBeInTheDocument();
     expect(screen.getByText("script.js")).toBeInTheDocument();
     expect(screen.getByText("index.html")).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: "Run" }));
+    fireEvent.click(screen.getByRole("button", { name: /Run main\.py/i }));
 
     await waitFor(() => {
       expect(mockedRunRuntimeRunnableFile).toHaveBeenCalledWith(
@@ -156,6 +156,8 @@ describe("ProgramsPanel", () => {
         expect.objectContaining({ project_id: "project-alpha" }),
       );
     });
+    const overview = await screen.findByRole("dialog", { name: "Run overview" });
+    expect(overview).toBeInTheDocument();
     expect(await screen.findByText("hello from Forge")).toBeInTheDocument();
   });
 
@@ -190,8 +192,8 @@ describe("ProgramsPanel", () => {
     await screen.findByRole("button", { name: /Project Beta/i });
     fireEvent.click(screen.getByRole("button", { name: /Project Beta/i }));
 
-    expect(await screen.findByText(/No runnable program files were found in Project Beta/i)).toBeInTheDocument();
-    const addButtons = screen.getAllByRole("button", { name: "Add program" });
+    expect(await screen.findByText(/No runnable files in Project Beta/i)).toBeInTheDocument();
+    const addButtons = screen.getAllByRole("button", { name: "Add runnable" });
     fireEvent.click(addButtons[addButtons.length - 1]);
     fireEvent.click(await screen.findByRole("menuitem", { name: /HTML/i }));
 
@@ -205,7 +207,7 @@ describe("ProgramsPanel", () => {
     });
   });
 
-  it("previews html runnable files without opening the source editor", async () => {
+  it("previews html runnable files in the centered overlay without opening the source editor", async () => {
     mockedRunRuntimeRunnableFile.mockResolvedValueOnce({
       schema: "runtime_runnable_file_run_v1",
       project_id: "project-alpha",
@@ -253,8 +255,7 @@ describe("ProgramsPanel", () => {
 
     render(<ProgramsPanel projectId="project-alpha" />);
 
-    fireEvent.click(await screen.findByRole("button", { name: /index\.html.*Preview/i }));
-    fireEvent.click(screen.getByRole("button", { name: "Preview" }));
+    fireEvent.click(await screen.findByRole("button", { name: /Preview index\.html/i }));
 
     await waitFor(() => {
       expect(mockedRunRuntimeRunnableFile).toHaveBeenCalledWith(
@@ -268,6 +269,7 @@ describe("ProgramsPanel", () => {
         expect.objectContaining({ projectId: "project-alpha" }),
       );
     });
+    expect(await screen.findByRole("dialog", { name: "Run overview" })).toBeInTheDocument();
     expect(await screen.findByRole("region", { name: "HTML preview" })).toBeInTheDocument();
     expect(screen.getByTitle("Preview of index.html")).toHaveAttribute(
       "srcdoc",

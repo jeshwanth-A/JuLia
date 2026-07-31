@@ -21,10 +21,8 @@ def test_workspace_path_from_state(tmp_path: Path) -> None:
     assert workspace_path_from_project(project) == tmp_path.resolve()
 
 
-def test_julia_title_falls_back_to_repo() -> None:
-    path = workspace_path_from_project({"name": "JuLia", "state": {}})
-    assert path is not None
-    assert (path / "AGENTS.md").exists() or (path / "GLANCE.md").exists() or path.is_dir()
+def test_project_title_does_not_grant_implicit_directory_access() -> None:
+    assert workspace_path_from_project({"name": "JuLia", "state": {}}) is None
 
 
 def test_list_and_read_workspace_files(tmp_path: Path) -> None:

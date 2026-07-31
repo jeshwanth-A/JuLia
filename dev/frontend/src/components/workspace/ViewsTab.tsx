@@ -48,7 +48,7 @@ const SETTINGS_SAVE_DEBOUNCE_MS = 500;
 
 const RESOURCE_TAB_OPTIONS: Array<{ value: ResourceSubTab; label: string }> = [
   { value: "files", label: "Files" },
-  { value: "programs", label: "Programs" },
+  { value: "programs", label: "Run" },
   { value: "models", label: "Models" },
   { value: "tools", label: "Tools" },
   { value: "agent", label: "Forge" },
@@ -405,6 +405,7 @@ export function ViewsTab({
   const showToolDetails = readLoopBoolean(settings, "plugin.loop.show_tool_details", false);
   const showGovernedProgress = readLoopBoolean(settings, "plugin.loop.show_governed_progress", false);
   const showFollowUpPrompt = readLoopBoolean(settings, "plugin.loop.show_followup_prompt", true);
+  const showTokenUsage = readLoopBoolean(settings, "plugin.loop.show_token_usage", true);
   const controlPolicy = String(
     getPathValue(settings, "plugin.loop.control_policy") ??
       getPathValue(settings, "plugin.loop.query_mode") ??
@@ -585,6 +586,14 @@ export function ViewsTab({
                 type="checkbox"
               />
               <span>Show follow-up prompt on every response</span>
+            </label>
+            <label className="views-toggle">
+              <input
+                checked={showTokenUsage}
+                onChange={(event) => queuePathPatch("plugin.loop.show_token_usage", event.target.checked)}
+                type="checkbox"
+              />
+              <span>Show input and output tokens</span>
             </label>
           </div>
         </div>

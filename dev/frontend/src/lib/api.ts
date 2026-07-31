@@ -1618,6 +1618,56 @@ function superMultiAgentControlBody(options: SuperMultiAgentControlOptions = {})
   return options.reason ? { reason: options.reason } : {};
 }
 
+export type ProjectConversationMessage = {
+  id?: string;
+  role?: string;
+  content?: string;
+  text?: string;
+  turn_id?: string;
+  created_at?: string;
+  annotations?: Record<string, unknown>[];
+  hierarchy_run?: Record<string, unknown>;
+  hierarchy_run_id?: string;
+  hierarchy_mode?: string;
+  tokens?: Record<string, unknown>;
+  usage?: Record<string, unknown>;
+  [key: string]: unknown;
+};
+
+export type ProjectConversation = {
+  id: string;
+  user_id?: string;
+  project_id?: string;
+  summary?: string;
+  created_at?: string;
+  messages?: ProjectConversationMessage[];
+  [key: string]: unknown;
+};
+
+export function listProjectConversations(
+  projectId: string,
+  signal?: AbortSignal,
+): Promise<{ conversations: ProjectConversation[] }> {
+  return request(`/api/projects/${encodeURIComponent(projectId)}/conversations`, {
+    method: "GET",
+    signal,
+  });
+}
+
+export function getProjectConversation(
+  projectId: string,
+  conversationId: string,
+  signal?: AbortSignal,
+): Promise<{ conversation: ProjectConversation }> {
+  return request(
+    `/api/projects/${encodeURIComponent(projectId)}/conversations/${encodeURIComponent(conversationId)}`,
+    {
+      method: "GET",
+      signal,
+    },
+  );
+}
+
 export function getSuperMultiAgentRun(
   runId: string,
   signal?: AbortSignal,

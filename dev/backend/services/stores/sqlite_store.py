@@ -514,16 +514,56 @@ class SQLitePersistenceStore(StoreBase):
     def _message_from_row(self, row: dict[str, Any]) -> dict[str, Any]:
         metadata = _json_loads(row.get("metadata_json"), {})
         payload = metadata.get("_payload")
+        parts = _json_loads(row.get("parts_json"), [])
+        tool_calls = _json_loads(row.get("tool_calls_json"), [])
+        action_truth = _json_loads(row.get("action_truth_json"), {})
+        irb = _json_loads(row.get("irb_json"), {})
         if isinstance(payload, dict):
-            return deepcopy(payload)
+            message = deepcopy(payload)
+            # Column values fill gaps for older rows that only stored plain content.
+            message.setdefault("id", str(row.get("id", "")))
+            message.setdefault("role", str(row.get("role", "")))
+            content = str(message.get("content") or row.get("content") or "")
+            message["content"] = content
+            if not str(message.get("text") or "").strip():
+                message["text"] = content
+            if parts and not message.get("parts"):
+                message["parts"] = parts
+            if tool_calls and not message.get("tool_calls"):
+                message["tool_calls"] = tool_calls
+            if action_truth and not message.get("action_truth"):
+                message["action_truth"] = action_truth
+            if irb and not message.get("irb"):
+                message["irb"] = irb
+            if not message.get("created_at"):
+                message["created_at"] = str(row.get("created_at", ""))
+            annotations = message.get("annotations")
+            if not isinstance(annotations, list):
+                annotations = []
+            # Promote first-class hierarchy / IRB fields into annotations for UI reload.
+            for key in (
+                "hierarchy_run",
+                "multi_agent_run_graph",
+                "super_multi_agent_run_graph",
+                "irb",
+                "response_interaction",
+            ):
+                value = message.get(key)
+                if isinstance(value, dict) and value and value not in annotations:
+                    annotations.append(value)
+            if annotations:
+                message["annotations"] = annotations
+            return message
+        content = str(row.get("content", ""))
         return {
             "id": str(row.get("id", "")),
             "role": str(row.get("role", "")),
-            "content": str(row.get("content", "")),
-            "parts": _json_loads(row.get("parts_json"), []),
-            "tool_calls": _json_loads(row.get("tool_calls_json"), []),
-            "action_truth": _json_loads(row.get("action_truth_json"), {}),
-            "irb": _json_loads(row.get("irb_json"), {}),
+            "content": content,
+            "text": content,
+            "parts": parts,
+            "tool_calls": tool_calls,
+            "action_truth": action_truth,
+            "irb": irb,
             "metadata": metadata,
             "created_at": str(row.get("created_at", "")),
         }
@@ -660,6 +700,29 @@ class SQLitePersistenceStore(StoreBase):
             message_id = str(payload.get("id") or uuid.uuid4())
             payload.setdefault("id", message_id)
             payload.setdefault("created_at", _utc_now())
+            # Keep frontend/backend text fields aligned for history reload.
+            content = str(payload.get("content") or payload.get("text") or "")
+            payload["content"] = content
+            if not str(payload.get("text") or "").strip():
+                payload["text"] = content
+            irb_payload = payload.get("irb") or payload.get("response_interaction") or {}
+            if isinstance(irb_payload, dict) and irb_payload and not payload.get("irb"):
+                payload["irb"] = irb_payload
+            annotations = payload.get("annotations")
+            if not isinstance(annotations, list):
+                annotations = []
+            for key in (
+                "hierarchy_run",
+                "multi_agent_run_graph",
+                "super_multi_agent_run_graph",
+                "irb",
+                "response_interaction",
+            ):
+                value = payload.get(key)
+                if isinstance(value, dict) and value and value not in annotations:
+                    annotations.append(value)
+            if annotations:
+                payload["annotations"] = annotations
             metadata = _json_object(payload.get("metadata"))
             metadata["_payload"] = payload
             conn.execute(
@@ -676,11 +739,11 @@ class SQLitePersistenceStore(StoreBase):
                     str(user_id).strip(),
                     sequence,
                     str(payload.get("role", "")),
-                    str(payload.get("content", "")),
+                    content,
                     _json_dumps(payload.get("parts", [])),
                     _json_dumps(payload.get("tool_calls", [])),
                     _json_dumps(payload.get("action_truth", {})),
-                    _json_dumps(payload.get("irb", {})),
+                    _json_dumps(irb_payload if isinstance(irb_payload, dict) else {}),
                     _json_dumps(metadata),
                     str(payload.get("created_at") or _utc_now()),
                 ),

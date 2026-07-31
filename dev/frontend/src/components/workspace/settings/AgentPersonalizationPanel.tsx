@@ -40,6 +40,7 @@ export function AgentPersonalizationPanel({
   const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const workspaceInstructionsRef = useRef<HTMLTextAreaElement | null>(null);
   const showFollowUpPrompt = getAtPath(settings, "plugin.loop.show_followup_prompt") !== false;
+  const showTokenUsage = getAtPath(settings, "plugin.loop.show_token_usage") !== false;
 
   useEffect(
     () => () => {
@@ -103,6 +104,13 @@ export function AgentPersonalizationPanel({
   const updateFollowUpPrompt = useCallback(
     (enabled: boolean) => {
       onUpdateSetting?.("plugin.loop.show_followup_prompt", enabled);
+    },
+    [onUpdateSetting],
+  );
+
+  const updateTokenUsage = useCallback(
+    (enabled: boolean) => {
+      onUpdateSetting?.("plugin.loop.show_token_usage", enabled);
     },
     [onUpdateSetting],
   );
@@ -225,6 +233,14 @@ export function AgentPersonalizationPanel({
                   type="checkbox"
                 />
                 <span>Show follow-up prompt on every response</span>
+              </label>
+              <label className="views-toggle">
+                <input
+                  checked={showTokenUsage}
+                  onChange={(event) => updateTokenUsage(event.target.checked)}
+                  type="checkbox"
+                />
+                <span>Show input and output tokens</span>
               </label>
             </div>
 

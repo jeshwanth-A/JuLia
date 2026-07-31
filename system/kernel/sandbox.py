@@ -152,6 +152,7 @@ class SandboxManager:
         network_enabled: Optional[bool] = None,
         compute: Optional[Dict[str, Any]] = None,
         inherit_env: bool = True,
+        cwd: Optional[Path] = None,
     ) -> ExecutionResult:
         """Run code in an isolated subprocess and return structured execution output."""
         started = time.perf_counter()
@@ -212,8 +213,24 @@ class SandboxManager:
         )
 
         allowed = self._normalize_allowed_paths(run_dir, allowed_paths)
+        try:
+            execution_cwd = self._normalize_execution_cwd(run_dir, cwd, allowed)
+        except (OSError, PermissionError, ValueError) as exc:
+            if not self.keep_temp:
+                shutil.rmtree(run_dir, ignore_errors=True)
+            return ExecutionResult(
+                stdout="",
+                stderr=str(exc),
+                exit_code=2,
+                timed_out=False,
+                duration_seconds=max(0.0, time.perf_counter() - started),
+                language=lang,
+                result=None,
+                metadata={"run_dir": str(run_dir)},
+            )
         metadata: Dict[str, Any] = {
             "run_dir": str(run_dir),
+            "cwd": str(execution_cwd),
             "timeout_seconds": timeout,
             "max_memory_mb": max_memory,
             "network_enabled": bool(network_on),
@@ -289,7 +306,7 @@ class SandboxManager:
         try:
             proc = subprocess.Popen(
                 command,
-                cwd=str(run_dir),
+                cwd=str(execution_cwd),
                 env=child_env,
                 stdout=subprocess.PIPE,
                 stderr=subprocess.PIPE,
@@ -365,6 +382,25 @@ class SandboxManager:
             if path not in roots:
                 roots.append(path)
         return roots
+
+    def _normalize_execution_cwd(
+        self,
+        run_dir: Path,
+        cwd: Optional[Path],
+        allowed_paths: List[Path],
+    ) -> Path:
+        if cwd is None:
+            return run_dir.resolve()
+        target = Path(cwd).expanduser().resolve()
+        if not target.exists() or not target.is_dir():
+            raise ValueError("Sandbox cwd must be an existing directory")
+        for root in allowed_paths:
+            try:
+                target.relative_to(root)
+                return target
+            except ValueError:
+                continue
+        raise PermissionError(f"Sandbox cwd is outside allowed paths: {target}")
 
     def _build_python_wrapper(
         self,

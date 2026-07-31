@@ -330,3 +330,80 @@ def test_web_search_accepts_provider_style_search_action(
 
     assert result["query"] == "example query"
     assert len(result["results"]) == 1
+    assert result["results"][0]["url"] == "https://example.com"
+    assert result["source"] == "duckduckgo_html"
+
+
+def test_web_search_prefers_html_endpoint_and_decodes_uddg(
+    monkeypatch: pytest.MonkeyPatch, tmp_path
+) -> None:
+    manager = ToolManager(working_dir=tmp_path)
+    manager.settings_registry.set("plugin.tools.permissions", {"*": "allow"})
+    seen: list[str] = []
+
+    def _fetch_url(url: str, **kwargs):
+        seen.append(url)
+        headers = kwargs.get("headers") or {}
+        assert "Mozilla" in str(headers.get("User-Agent", ""))
+        assert url.startswith("https://html.duckduckgo.com/html/")
+        return _HttpPayload(
+            '<a class="result__a" href="https://duckduckgo.com/l/?uddg=https%3A%2F%2Fexample.com%2Fpage">'
+            "Example Title</a>"
+            '<div class="result__snippet">Example snippet</div>'
+        )
+
+    monkeypatch.setattr("tools.runtime.tool_manager.fetch_url_bytes", _fetch_url)
+
+    result = manager.execute(
+        "web_search",
+        {"query": "decode me", "max_results": 3},
+    )
+
+    assert seen and "html.duckduckgo.com" in seen[0]
+    assert result["count"] == 1
+    assert result["results"][0]["url"] == "https://example.com/page"
+    assert result["results"][0]["title"] == "Example Title"
+    assert "Example snippet" in result["results"][0]["snippet"]
+
+
+def test_web_search_falls_back_to_lite_when_html_blocked(
+    monkeypatch: pytest.MonkeyPatch, tmp_path
+) -> None:
+    manager = ToolManager(working_dir=tmp_path)
+    manager.settings_registry.set("plugin.tools.permissions", {"*": "allow"})
+
+    def _fetch_url(url: str, **_kwargs):
+        if "html.duckduckgo.com" in url:
+            return _HttpPayload(
+                "<html><body>Please complete the following challenge</body></html>"
+            )
+        if "lite.duckduckgo.com" in url:
+            return _HttpPayload(
+                '<a class="result-link" href="https://example.org/lite">Lite Hit</a>'
+                '<td class="result-snippet">From lite</td>'
+            )
+        return _HttpPayload("<html><body>empty</body></html>")
+
+    monkeypatch.setattr("tools.runtime.tool_manager.fetch_url_bytes", _fetch_url)
+
+    result = manager.execute("web_search", {"query": "fallback path"})
+    assert result["source"] == "duckduckgo_lite"
+    assert result["results"][0]["url"] == "https://example.org/lite"
+    assert result["results"][0]["title"] == "Lite Hit"
+
+
+def test_web_search_raises_when_all_providers_blocked(
+    monkeypatch: pytest.MonkeyPatch, tmp_path
+) -> None:
+    manager = ToolManager(working_dir=tmp_path)
+    manager.settings_registry.set("plugin.tools.permissions", {"*": "allow"})
+
+    def _fetch_url(url: str, **_kwargs):
+        return _HttpPayload(
+            "<html><body class='anomaly-modal'>unusual traffic captcha</body></html>"
+        )
+
+    monkeypatch.setattr("tools.runtime.tool_manager.fetch_url_bytes", _fetch_url)
+
+    with pytest.raises(RuntimeError, match="web_search returned no results"):
+        manager.execute("web_search", {"query": "blocked everywhere"})

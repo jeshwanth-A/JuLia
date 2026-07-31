@@ -17,7 +17,7 @@ interface ContextPanelProps {
 
 const RESOURCE_TABS: Array<{ id: ResourceSubTab; label: string }> = [
   { id: "files", label: "Files" },
-  { id: "programs", label: "Programs" },
+  { id: "programs", label: "Run" },
   { id: "models", label: "Models" },
   { id: "tools", label: "Tools" },
   { id: "agent", label: "Forge" },

@@ -362,6 +362,7 @@ const juliaAgentMock = vi.hoisted(() => ({
   statusText: "Agent connected.",
   ingestResponseEnvelope: vi.fn(),
   sendQuery: vi.fn(),
+  cancelQuery: vi.fn(),
 }));
 
 vi.mock("@/lib/api", () => ({
@@ -1851,10 +1852,17 @@ describe("AgentChatPanel", () => {
           thinking_display: "expanded",
           control_policy: "forge_chooses",
           continuation_mode: "reply_once",
-          routing_headings: [
-            { name: "Frontend", default_model: "openai/gpt-5", guidance: "Focus on workspace UX." },
-            { name: "Backend", default_model: "openai/gpt-5-mini" },
-          ],
+          model_availability: {
+            parent: ["openai/gpt-5", "openai/gpt-5-mini"],
+            child: ["openai/gpt-5-mini"],
+            parent_specializations: {
+              "openai/gpt-5": "coordination",
+              "openai/gpt-5-mini": "backend parent",
+            },
+            child_specializations: {
+              "openai/gpt-5-mini": "implementation",
+            },
+          },
         },
         tools: {
           capability_selection: ["use_existing_tools", "create_tools"],
@@ -1887,77 +1895,39 @@ describe("AgentChatPanel", () => {
       expect(juliaAgentMock.sendQuery).toHaveBeenCalledWith(
         "Build this",
         expect.objectContaining({
-          taskation_mode: "multi_agent",
-          multi_agent_guild_presets: [
-            {
-              preset_id: "guild.frontend.1",
-              heading: "Frontend",
-              model_token: "openai/gpt-5",
-              guidance: "Focus on workspace UX.",
-              enabled: true,
-              priority: 1,
-            },
-            {
-              preset_id: "guild.backend.2",
-              heading: "Backend",
-              model_token: "openai/gpt-5-mini",
-              guidance: null,
-              enabled: true,
-              priority: 2,
-            },
-          ],
+          taskation_mode: "parent",
+          model_availability: expect.objectContaining({
+            parent: ["openai/gpt-5", "openai/gpt-5-mini"],
+            child: ["openai/gpt-5-mini"],
+            parent_specializations: expect.objectContaining({
+              "openai/gpt-5": "coordination",
+            }),
+            child_specializations: expect.objectContaining({
+              "openai/gpt-5-mini": "implementation",
+            }),
+          }),
           session_overrides: expect.objectContaining({
             selected_model_token: "openai/gpt-5",
-            taskation_mode: "multi_agent",
-            task_routing_headings: [
-              { name: "Frontend", default_model: "openai/gpt-5", guidance: "Focus on workspace UX." },
-              { name: "Backend", default_model: "openai/gpt-5-mini", guidance: "" },
-            ],
-            multi_agent_guild_presets: [
-              {
-                preset_id: "guild.frontend.1",
-                heading: "Frontend",
-                model_token: "openai/gpt-5",
-                guidance: "Focus on workspace UX.",
-                enabled: true,
-                priority: 1,
-              },
-              {
-                preset_id: "guild.backend.2",
-                heading: "Backend",
-                model_token: "openai/gpt-5-mini",
-                guidance: null,
-                enabled: true,
-                priority: 2,
-              },
-            ],
+            taskation_mode: "parent",
+            model_availability: expect.objectContaining({
+              parent_specializations: expect.objectContaining({
+                "openai/gpt-5": "coordination",
+              }),
+            }),
           }),
           captured_turn_context: expect.objectContaining({
-            taskation_mode: "multi_agent",
-            multi_agent_guild_presets: [
-              {
-                preset_id: "guild.frontend.1",
-                heading: "Frontend",
-                model_token: "openai/gpt-5",
-                guidance: "Focus on workspace UX.",
-                enabled: true,
-                priority: 1,
-              },
-              {
-                preset_id: "guild.backend.2",
-                heading: "Backend",
-                model_token: "openai/gpt-5-mini",
-                guidance: null,
-                enabled: true,
-                priority: 2,
-              },
-            ],
+            taskation_mode: "parent",
+            model_availability: expect.objectContaining({
+              child_specializations: expect.objectContaining({
+                "openai/gpt-5-mini": "implementation",
+              }),
+            }),
           }),
         }),
       );
     });
-
-    const context = juliaAgentMock.sendQuery.mock.calls[0]?.[1] as Record<string, unknown>;
+    const context = juliaAgentMock.sendQuery.mock.calls.at(-1)?.[1] as Record<string, unknown>;
+    expect(context).not.toHaveProperty("multi_agent_guild_presets");
     expect(context.work_item_id).toBeUndefined();
     expect(context.work_item_ref).toBeUndefined();
     expect(context.active_work_item_id).toBeUndefined();
@@ -1975,12 +1945,13 @@ describe("AgentChatPanel", () => {
       expect(juliaAgentMock.sendQuery).toHaveBeenCalledWith(
         "Build this",
         expect.objectContaining({
-          taskation_mode: "super_multi_agent",
+          // Canonical product mode (legacy super_multi_agent → god)
+          taskation_mode: "god",
           session_overrides: expect.objectContaining({
-            taskation_mode: "super_multi_agent",
+            taskation_mode: "god",
           }),
           captured_turn_context: expect.objectContaining({
-            taskation_mode: "super_multi_agent",
+            taskation_mode: "god",
           }),
         }),
       );

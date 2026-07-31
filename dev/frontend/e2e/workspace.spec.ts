@@ -91,7 +91,7 @@ test("switching projects loads the selected workspace project", async ({
     .toBeTruthy();
 });
 
-test("workspace resources expose Files, runnable Programs, and Options controls", async ({
+test("workspace resources expose Files, runnable Run panel, and Options controls", async ({
   page,
   seedAuth,
   waitForWorkspaceChrome,
@@ -112,11 +112,12 @@ test("workspace resources expose Files, runnable Programs, and Options controls"
   await fileOverview.getByRole("button", { name: "Close" }).click();
   await expect(fileOverview).toBeHidden();
 
-  await page.getByRole("tab", { name: "Programs" }).click();
-  const programsPanel = page.getByRole("tabpanel", { name: "Programs" });
-  await expect(programsPanel.getByRole("button", { name: /main\.py/ })).toBeVisible();
-  await programsPanel.getByRole("button", { name: "Run", exact: true }).click();
-  await expect(programsPanel.locator("pre").filter({ hasText: "hello from Forge" })).toBeVisible();
+  await page.getByRole("tab", { name: "Run" }).click();
+  const runPanel = page.getByRole("tabpanel", { name: "Run" });
+  await expect(runPanel.getByRole("button", { name: /Open main\.py/i })).toBeVisible();
+  await runPanel.getByRole("button", { name: /Run main\.py/i }).click();
+  const runOverview = page.getByRole("dialog", { name: "Run overview" });
+  await expect(runOverview.locator("pre").filter({ hasText: "hello from Forge" })).toBeVisible();
 
   await page.getByRole("button", { name: "Options" }).click();
   const optionsDialog = page.getByRole("dialog", { name: "Options" });

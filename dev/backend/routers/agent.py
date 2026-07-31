@@ -1256,3 +1256,143 @@ def delete_scoped_memory(
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except RuntimeError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+
+class GrokBuildLoopRequest(BaseModel):
+    text: str = Field(min_length=1)
+    project_id: str | None = None
+    session_id: str | None = None
+    model: str | None = None
+    cwd: str | None = None
+    timeout_seconds: int | None = Field(default=None, ge=15, le=900)
+    max_turns: int | None = Field(default=None, ge=1, le=40)
+    yolo: bool = True
+
+
+@router.get("/loops")
+def list_agent_loops(
+    current_user: Dict[str, Any] = Depends(get_current_user),
+) -> Dict[str, Any]:
+    del current_user
+    from dev.backend.services.grok_build_loop_service import grok_build_status
+
+    grok = grok_build_status()
+    return {
+        "loops": [
+            {
+                "id": "forge",
+                "label": "Forge",
+                "description": "Forge ReAct product agent (memory, IRB, Forge tools).",
+                "available": True,
+                "detail": "Default governed product loop.",
+            },
+            {
+                "id": "opencode",
+                "label": "OpenCode",
+                "description": "Embedded OpenCode engine coding agent loop.",
+                "available": True,
+                "detail": "Uses the embedded engine session/tool loop.",
+            },
+            {
+                "id": "grok_build",
+                "label": "Grok Build",
+                "description": "Grok Build CLI harness agent loop (headless).",
+                "available": bool(grok.get("available")),
+                "detail": str(grok.get("detail") or ""),
+                "binary": str(grok.get("binary") or ""),
+                "version": str(grok.get("version") or ""),
+            },
+        ],
+        "default": "forge",
+        "grok_build": grok,
+    }
+
+
+@router.get("/loops/grok-build/status")
+def get_grok_build_loop_status(
+    current_user: Dict[str, Any] = Depends(get_current_user),
+) -> Dict[str, Any]:
+    del current_user
+    from dev.backend.services.grok_build_loop_service import grok_build_status
+
+    return grok_build_status()
+
+
+@router.post("/loops/grok-build")
+def run_grok_build_agent_loop(
+    payload: GrokBuildLoopRequest,
+    current_user: Dict[str, Any] = Depends(get_current_user),
+    project_service: ProjectServicePort = Depends(get_project_service),
+) -> Dict[str, Any]:
+    from dev.backend.services.grok_build_loop_service import (
+        GrokBuildLoopError,
+        run_grok_build_loop,
+    )
+
+    user_id = str((current_user or {}).get("id") or "").strip()
+    project_id = str(payload.project_id or "").strip()
+    cwd = str(payload.cwd or "").strip() or None
+
+    if project_id:
+        try:
+            project = project_service.get_project(user_id, project_id)
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        except RuntimeError as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+        if not cwd:
+            try:
+                from system.kernel.project_workspace import workspace_path_from_project
+
+                resolved = workspace_path_from_project(project if isinstance(project, dict) else {})
+                cwd = str(resolved or "").strip() or None
+            except Exception:
+                state = {}
+                if isinstance(project, dict):
+                    state = dict(project.get("state") or {})
+                raw = state.get("workspace_path")
+                cwd = str(raw or "").strip() or None
+
+    try:
+        result = run_grok_build_loop(
+            prompt=payload.text,
+            cwd=cwd,
+            model=payload.model,
+            timeout_seconds=payload.timeout_seconds,
+            max_turns=payload.max_turns,
+            yolo=bool(payload.yolo),
+        )
+    except GrokBuildLoopError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except Exception as exc:
+        logger.exception("Grok Build loop failed")
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+
+    log_event(
+        logger,
+        "grok_build_loop_complete",
+        ok=bool(result.get("ok")),
+        elapsed_ms=int(result.get("elapsed_ms") or 0),
+        project_id=project_id or None,
+    )
+    return {
+        "loop": "grok_build",
+        "output": {
+            "response": str(result.get("response") or ""),
+            "model_used": str(result.get("model") or "grok-build"),
+            "steps": [],
+            "annotation": {
+                "agent_loop": "grok_build",
+                "ok": bool(result.get("ok")),
+                "elapsed_ms": int(result.get("elapsed_ms") or 0),
+                "cwd": str(result.get("cwd") or ""),
+                "exit_code": int(result.get("exit_code") or 0),
+            },
+        },
+        "result": result,
+        "session_id": payload.session_id,
+        "project_id": project_id or None,
+    }

@@ -1,5 +1,7 @@
 "use client";
 
+import { useMemo } from "react";
+
 import { QueryBar } from "./QueryBar";
 import { PermissionDialog } from "./PermissionDialog";
 import { DrawModal } from "./chat/DrawModal";
@@ -7,6 +9,9 @@ import { MessageStream } from "./chat/MessageStream";
 import { NonstopRunPanel } from "./chat/NonstopRunPanel";
 import { ProviderSetupDialog } from "./chat/ProviderSetupDialog";
 import {
+  formatTokenCount,
+  getMessageTokenUsage,
+  sumTokenUsage,
   type AccessScope,
   type AgentChatPanelProps,
   type CapabilityFlag,
@@ -16,6 +21,15 @@ import { useAgentChatController } from "./chat/useAgentChatController";
 
 export function AgentChatPanel(props: AgentChatPanelProps) {
   const chat = useAgentChatController(props);
+
+  const sessionTokenUsage = useMemo(() => {
+    if (!chat.showTokenUsage) {
+      return null;
+    }
+    return sumTokenUsage(
+      chat.displayRecords.map((record) => getMessageTokenUsage(record.message, record.parts)),
+    );
+  }, [chat.displayRecords, chat.showTokenUsage]);
 
   const handleOpenProjects = () => {
     chat.openProjectsPanel();
@@ -48,6 +62,7 @@ export function AgentChatPanel(props: AgentChatPanelProps) {
     capabilitySelection: chat.capabilitySelection,
     taskationMode: chat.taskationMode,
     modelOptions: chat.modelOptions,
+    modelAvailability: chat.modelAvailability,
     thinkingOptions: chat.thinkingOptions,
     controlPolicyOptions: chat.CONTROL_POLICY_OPTIONS,
     continuationModeOptions: chat.CONTINUATION_MODE_OPTIONS,
@@ -64,6 +79,8 @@ export function AgentChatPanel(props: AgentChatPanelProps) {
     onChangeContinuationMode: (mode: string) => void chat.handleContinuationModeChange(mode),
     onChangeTaskationMode: chat.handleTaskationModeChange,
     onChangeCapabilitySelection: (selection: string[]) => void chat.handleCapabilitySelectionChange(selection as CapabilityFlag[]),
+    onChangeModelAvailability: (next: { parent: string[]; child: string[] }) =>
+      void chat.handleModelAvailabilityChange(next),
     onChangeAccessScope: (scope: string) => chat.setAccessScope(scope as AccessScope),
     onChangeMemoryScope: (scope: string) => chat.handleMemoryScopeChange(scope as MemoryScope),
     onOpenViews: chat.openViewsOverlay,
@@ -72,8 +89,6 @@ export function AgentChatPanel(props: AgentChatPanelProps) {
     submitDisabled: chat.isGenerating,
     onSubmit: (value: string) => void chat.handleSubmit(value),
     searchFiles: chat.opencode.connected ? chat.searchFiles : undefined,
-    activeIrb: chat.showIrbSurface ? chat.visibleIrb : null,
-    onIrbAction: chat.handleIrbAction,
     workspaceReady: chat.workspaceReady,
   };
 
@@ -115,7 +130,32 @@ export function AgentChatPanel(props: AgentChatPanelProps) {
         />
       )}
 
-      <div className="workspace-chat-frame">
+      <div className={`workspace-chat-frame${chat.showTokenUsage ? " workspace-chat-frame--with-session-tokens" : ""}`}>
+        {chat.showTokenUsage ? (
+          <div className="workspace-session-tokens" aria-label="Session token usage">
+            <div className="workspace-session-tokens__inner">
+              <span className="workspace-session-tokens__label">Session tokens</span>
+              <span className="workspace-token-usage workspace-token-usage--session">
+                <span className="workspace-token-usage__part">
+                  <span className="workspace-token-usage__value">
+                    {formatTokenCount(sessionTokenUsage?.input ?? 0)}
+                  </span>
+                  <span className="workspace-token-usage__unit">in</span>
+                </span>
+                <span className="workspace-token-usage__sep" aria-hidden="true">
+                  ·
+                </span>
+                <span className="workspace-token-usage__part">
+                  <span className="workspace-token-usage__value">
+                    {formatTokenCount(sessionTokenUsage?.output ?? 0)}
+                  </span>
+                  <span className="workspace-token-usage__unit">out</span>
+                </span>
+              </span>
+            </div>
+          </div>
+        ) : null}
+
         <MessageStream
           displayRecords={chat.displayRecords}
           focusedIndex={chat.focusedIndex}
@@ -139,10 +179,13 @@ export function AgentChatPanel(props: AgentChatPanelProps) {
           onSubmitFollowUp={(messageId, text) => void chat.handleSubmit(text, { followUpMessageId: messageId })}
           onUpdateSaved={(messageId, noteId, text) => void chat.handleUpdateFollowUpMemory(messageId, noteId, text)}
           scrollContainerRef={chat.scrollContainerRef}
+          sessionId={chat.opencode.session?.id ?? null}
+          sessionTitle={chat.opencode.session?.title ?? null}
           showFollowUpPrompt={chat.showFollowUpPrompt}
           showGovernedProgress={chat.showGovernedProgress}
           showIrb={chat.showIrbSurface}
           showReasoning={chat.showReasoning}
+          showTokenUsage={chat.showTokenUsage}
           showToolDetails={chat.showToolDetails}
           thinkingDisplay={chat.thinkingDisplay}
         />
@@ -160,15 +203,16 @@ export function AgentChatPanel(props: AgentChatPanelProps) {
                   <span className="workspace-chat-live__heading">Generating</span>
                   <span className="workspace-chat-live__detail">{chat.generatingDetail}</span>
                 </div>
-                {chat.opencode.streaming && (
+                {chat.isGenerating && (
                   <button
                     type="button"
                     className="workspace-chat-live__abort"
+                    title="Stop generating (Esc)"
                     onClick={() => {
-                      void chat.abortSession();
+                      chat.abortGeneration();
                     }}
                   >
-                    Abort
+                    Stop
                   </button>
                 )}
               </div>

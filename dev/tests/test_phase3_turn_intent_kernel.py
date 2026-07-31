@@ -104,6 +104,21 @@ def test_turn_intent_resolver_treats_scratch_saved_view_cleanup_as_operational(
     assert intent.needs_confirmation is False
 
 
+def test_turn_intent_local_website_is_not_external_gate(
+    tmp_path: Path,
+) -> None:
+    """Creating a local HTML site must not trigger external/approval governance."""
+    resolver = TurnIntentResolver(tool_manager=ToolManager(working_dir=tmp_path))
+
+    intent = resolver.resolve(
+        "create a html website thing in a new folder about gta 8"
+    )
+
+    assert intent.primary_class == TurnClass.OPERATIONAL
+    assert intent.needs_confirmation is False
+    assert TurnClass.EXTERNAL not in intent.matched_classes
+
+
 def test_react_agent_meta_turn_uses_deterministic_context_answer(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,

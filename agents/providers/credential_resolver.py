@@ -33,6 +33,18 @@ PROVIDER_ID_ALIASES: Dict[str, str] = {
     "openrouter": "openrouter",
     "xai": "xai",
     "together": "together",
+    "cliproxyapi": "cliproxyapi",
+    "cliproxy": "cliproxyapi",
+    "cli-proxy-api": "cliproxyapi",
+    "cli_proxy_api": "cliproxyapi",
+    # Short alias: CLIProxyAPI multi-provider OAuth proxy
+    "cp": "cliproxyapi",
+    "grok_build": "grok_build",
+    "grokbuild": "grok_build",
+    "grok-build": "grok_build",
+    "grokbuild-sub": "grok_build",
+    # Short alias: real Grok Build SuperGrok subscription
+    "gb": "grok_build",
 }
 
 SUPPORTED_PROVIDER_IDS: set[str] = {
@@ -46,6 +58,8 @@ SUPPORTED_PROVIDER_IDS: set[str] = {
     "openrouter",
     "xai",
     "together",
+    "cliproxyapi",
+    "grok_build",
 }
 
 _SCOPED_AUTH_JSON_PATH: ContextVar[str] = ContextVar(

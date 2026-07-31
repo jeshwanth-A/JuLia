@@ -77,7 +77,16 @@ class ProxyProvider(ProviderAdapter):
         text, tool_calls = self._extract_response_payload(response_json)
         if not text and not tool_calls:
             raise RuntimeError("Proxy returned an empty response")
-        return LLMResponse(text=text, tool_calls=tool_calls, raw=response_json)
+        from .base import coerce_token_usage
+
+        input_tokens, output_tokens = coerce_token_usage(response_json)
+        return LLMResponse(
+            text=text,
+            tool_calls=tool_calls,
+            raw=response_json,
+            input_tokens=input_tokens,
+            output_tokens=output_tokens,
+        )
 
     def _post_messages(
         self, payload: Dict[str, Any], *, timeout_seconds: int

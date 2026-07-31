@@ -15,23 +15,32 @@ from typing import Any, Dict, Mapping
 SCHEMA_NAME = "forge_irb_v2"
 ENVELOPE_SCHEMA_NAME = "forge_irb_envelope_v1"
 
+# Control policy on the human layer ABOVE hierarchy (not agent roles).
 IRB_MODES = {"forge_chooses", "i_choose"}
+
+# Artifact lifecycle. "auto_submitted" = Forge chooses filled+sent; still editable.
 IRB_STATUSES = {
-    "waiting",
-    "filled",
-    "submitted",
-    "continued",
-    "blocked",
+    "waiting",        # I choose: open, needs first submit
+    "open",           # alias of waiting
+    "filled",         # recommendations applied, not yet submitted (I choose)
+    "auto_submitted", # Forge chooses: filled + auto-sent; visible + editable
+    "submitted",      # user (or resubmit) sent answer to top of hierarchy
+    "continued",      # hierarchy continued after submit (compat)
+    "blocked",        # mandatory gate (e.g. tool approval)
     "paused",
     "nonstop_active",
 }
+
+# Primary decision field types the LLM should use for form shape.
+IRB_PRIMARY_FIELD_TYPES = {"choose", "configuration", "toggle"}
+
 IRB_BLOCK_TYPES = {
     "text",
     "resource",
-    "choose",
-    "toggle",
-    "configuration",
-    "tool_approval",
+    "choose",          # options
+    "toggle",          # on/off
+    "configuration",   # enter value(s)
+    "tool_approval",   # special-case decision ask
     "action_truth",
     "continuation",
     "capability_resolution",
@@ -106,7 +115,23 @@ def _status(value: Any, *, fallback: str = "waiting") -> str:
     token = str(value or "").strip().lower()
     if token == "ready":
         token = "filled"
+    if token == "open":
+        token = "waiting"
     return token if token in IRB_STATUSES else fallback
+
+
+def _positive_int(value: Any, *, default: int = 0) -> int:
+    try:
+        number = int(value)
+    except (TypeError, ValueError):
+        return default
+    return number if number > 0 else default
+
+
+def irb_is_editable(status: Any) -> bool:
+    """Artifacts stay editable after auto-submit / submit so user can revise."""
+    token = _status(status, fallback="waiting")
+    return token not in {"paused"}  # only hard-paused freezes; everything else editable
 
 
 def _block_type(value: Any) -> str:
@@ -187,6 +212,7 @@ def merge_forge_irb_state(
 ) -> Dict[str, Any]:
     state = normalize_forge_irb_state(base)
     for raw_patch in patches:
+        raw = _mapping_to_dict(raw_patch)
         patch = normalize_forge_irb_state(raw_patch)
         for key in (
             "selected_file_refs",
@@ -195,14 +221,18 @@ def merge_forge_irb_state(
             "selected_program_refs",
             "selected_resource_ids",
         ):
-            if patch.get(key):
+            # Explicit empty lists in the raw patch must clear the field
+            # (e.g. protocol "Retry as text" clears selected tools).
+            if key in raw:
+                state[key] = list(patch.get(key) or [])
+            elif patch.get(key):
                 state[key] = list(patch[key])
-        if patch.get("selected_model_token"):
-            state["selected_model_token"] = patch["selected_model_token"]
+        if "selected_model_token" in raw or patch.get("selected_model_token"):
+            state["selected_model_token"] = patch.get("selected_model_token")
         for key in ("choices", "toggles", "configuration", "tool_approvals"):
             state[key] = {**_mapping_to_dict(state.get(key)), **patch.get(key, {})}
-        if patch.get("user_note"):
-            state["user_note"] = str(patch["user_note"])
+        if "user_note" in raw or patch.get("user_note"):
+            state["user_note"] = str(patch.get("user_note") or "")
     return normalize_forge_irb_state(state)
 
 
@@ -437,6 +467,32 @@ def normalize_forge_irb_payload(
         continuity.get("selected_runnable_file_refs")
     )
 
+    status = _status(source.get("status"), fallback="waiting")
+    sequence = _positive_int(
+        source.get("sequence")
+        or source.get("session_index")
+        or metadata.get("irb_sequence")
+        or metadata.get("session_index"),
+        default=0,
+    )
+    revision = max(
+        0,
+        _positive_int(source.get("revision") or metadata.get("irb_revision"), default=0),
+    )
+    # Target of submit is always top of hierarchy (human layer re-enters root).
+    target = _optional_text(source.get("target") or metadata.get("target")) or "hierarchy_top"
+
+    if sequence and not metadata.get("irb_sequence"):
+        metadata = {**metadata, "irb_sequence": sequence}
+    if revision and not metadata.get("irb_revision"):
+        metadata = {**metadata, "irb_revision": revision}
+    metadata = {
+        **metadata,
+        "artifact_kind": "irb",
+        "editable": irb_is_editable(status),
+        "target": target,
+    }
+
     return {
         "schema": SCHEMA_NAME,
         "irb_id": irb_id,
@@ -445,8 +501,13 @@ def normalize_forge_irb_payload(
         "turn_id": effective_turn_id or None,
         "work_item_id": effective_work_item_id,
         "work_item_ref": effective_work_item_ref,
+        # Session artifact number: IRB #1, #2, … (0 means unassigned/legacy)
+        "sequence": sequence,
+        "session_index": sequence,
+        "revision": revision,
+        "target": target,
         "mode": mode,
-        "status": _status(source.get("status"), fallback="waiting"),
+        "status": status,
         "title": str(source.get("title", "") or ""),
         "summary": str(source.get("summary") or source.get("subtitle") or ""),
         "blocks": [
@@ -540,11 +601,13 @@ __all__ = [
     "IRB_ACTION_TYPES",
     "IRB_BLOCK_TYPES",
     "IRB_MODES",
+    "IRB_PRIMARY_FIELD_TYPES",
     "IRB_RESOURCE_KINDS",
     "IRB_STATUSES",
     "SCHEMA_NAME",
     "fill_forge_irb_recommendations",
     "forge_irb_envelope",
+    "irb_is_editable",
     "merge_forge_irb_state",
     "normalize_forge_irb_action",
     "normalize_forge_irb_block",

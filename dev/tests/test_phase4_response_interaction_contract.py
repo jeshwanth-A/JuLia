@@ -342,6 +342,14 @@ def test_phase6_protocol_failure_irb_exposes_retry_controls(
             "response": "Protocol failure.",
             "status": "complete",
             "control_policy": "forge_chooses",
+            "captured_turn_context": {
+                "response_surface_mode": "irb",
+                "project_identity": {
+                    "project_title": "JuLia",
+                    "workspace_path": str(tmp_path),
+                    "creator_name": "Jashu",
+                },
+            },
             "annotation": {
                 "protocol_failure": {
                     "kind": "missing_tool_calls",
@@ -376,6 +384,10 @@ def test_phase6_protocol_failure_irb_exposes_retry_controls(
     assert retry_text["action_type"] == "retry"
     assert retry_text["metadata"]["selected_tool_ids"] == []
     assert any(block["block_type"] == "resource" for block in irb["blocks"])
+    assert irb["title"] == "Retry In JuLia"
+    assert "Jashu" in irb["summary"]
+    assert "TOOL_CALLS" not in str(irb)
+    assert "TOOL_RESULTS" not in str(irb)
 
     continued = service.apply_irb_action(
         {
@@ -394,6 +406,166 @@ def test_phase6_protocol_failure_irb_exposes_retry_controls(
         == "action.retry_text"
     )
     assert "normal text answer" in runtime.agent_manager.calls[-1]["query"]
+
+
+def test_protocol_failure_simple_surface_stays_in_voice_without_irb_and_recovers_context(
+    monkeypatch,
+    tmp_path: Path,
+) -> None:
+    runtime = _RuntimeStub(tmp_path, tool_ids=["list_files_v2"])
+    monkeypatch.setattr(agent_service_module, "get_runtime", lambda: runtime)
+    service = AgentService(
+        turn_kernel=runtime.turn_kernel,
+        proposal_manager=runtime.proposal_manager,
+        task_graph_service=runtime.task_graph_service,
+    )
+    seen_contexts: list[object] = []
+
+    def respond(query: str, context):
+        seen_contexts.append(context)
+        if len(seen_contexts) == 1:
+            return {
+                "response": "run_script: ok",
+                "status": "blocked",
+                "steps": [],
+                "annotation": {
+                    "classification": "provider_tool_protocol_failure",
+                    "protocol_failure": {
+                        "kind": "missing_tool_calls",
+                        "message": "TOOL_CALLS: invalid internal payload",
+                        "selected_tool_ids": ["list_files_v2"],
+                    },
+                },
+            }
+        return {
+            "response": "I inspected the project pipeline and continued.",
+            "status": "complete",
+            "steps": [],
+        }
+
+    runtime.agent_manager.respond = respond
+    session_id = "session.protocol.simple"
+    first = service.query(
+        "Give me a short project update.",
+        {
+            "session_id": session_id,
+            "response_surface_mode": "simple",
+        },
+    )
+
+    assert first.get("irb") is None, {
+        key: first.get(key)
+        for key in ("annotation", "protocol_failure", "public_text", "response")
+    }
+    assert not first.get("response_interaction")
+    assert first["status"] == "blocked"
+    assert first["public_text"].startswith("I'm still Forge")
+    assert "format slipped" not in first["public_text"].lower()
+    assert "try that once more" not in first["public_text"].lower()
+    assert "TOOL_CALLS" not in first["public_text"]
+    assert "run_script: ok" not in first["public_text"]
+    latest = runtime.turn_kernel.get_latest_turn(session_id)
+    assert latest is not None
+    stored_failure = latest.intent_frame["turn_outcome"]["protocol_failure"]
+    assert stored_failure["kind"] == "missing_tool_calls"
+    assert latest.intent_frame["turn_outcome"]["irb"] == {}
+
+    second = service.query(
+        "fix it",
+        {
+            "session_id": session_id,
+            "response_surface_mode": "simple",
+        },
+    )
+    assert second["public_text"] == "I inspected the project pipeline and continued."
+    previous_failure = getattr(seen_contexts[1], "previous_protocol_failure")
+    assert getattr(
+        seen_contexts[1], "recovery_requires_project_inspection"
+    ) is True
+    assert previous_failure["kind"] == "missing_tool_calls"
+    assert previous_failure["selected_tool_ids"] == ["list_files_v2"]
+    assert "agents/implementations/react/react_loop.py" in previous_failure[
+        "inspection_paths"
+    ]
+
+
+def test_simple_protocol_surface_never_hides_mandatory_approval() -> None:
+    service = AgentService()
+    payload = service._apply_protocol_failure_surface(
+        payload={
+            "public_text": "TOOL_CALLS: invalid",
+            "annotation": {
+                "protocol_failure": {
+                    "kind": "malformed_tool_calls",
+                    "message": "TOOL_RESULTS: invalid",
+                }
+            },
+            "irb": {
+                "schema": "forge_irb_v2",
+                "title": "Approval required",
+                "blocks": [
+                    {
+                        "block_id": "approval.tools",
+                        "block_type": "tool_approval",
+                        "label": "Approve tools",
+                    }
+                ],
+                "metadata": {},
+            },
+        },
+        context={"response_surface_mode": "simple"},
+    )
+
+    assert payload["irb"]["blocks"][0]["block_type"] == "tool_approval"
+    assert payload["public_text"].startswith("I'm still Forge")
+    assert "format slipped" not in payload["public_text"].lower()
+    assert "try that once more" not in payload["public_text"].lower()
+    assert "TOOL_CALLS" not in str(payload["irb"])
+    assert "TOOL_RESULTS" not in str(payload["irb"])
+
+
+def test_simple_protocol_irb_builder_gives_mandatory_approval_precedence(
+    tmp_path: Path,
+) -> None:
+    runtime = _RuntimeStub(tmp_path, tool_ids=["write_file"])
+    service = AgentService()
+
+    canvas = service._build_forge_irb(
+        runtime=runtime,
+        session_id="session.safety-precedence",
+        turn_id="turn.safety-precedence",
+        work_item_id="work.safety-precedence",
+        work_item_ref=None,
+        raw_output={
+            "project_id": "project.safety-precedence",
+            "response_surface_mode": "simple",
+            "protocol_failure": {
+                "kind": "malformed_tool_calls",
+                "message": "TOOL_CALLS: invalid",
+                "selected_tool_ids": ["write_file"],
+            },
+            "governance_requirement": {
+                "requires_proposal": True,
+                "scope_satisfied": False,
+                "destructive": True,
+                "reason": "destructive",
+            },
+            "selection_state": {
+                "proposal_selection": {"proposed_tool_ids": ["write_file"]},
+            },
+        },
+        raw_steps=[],
+    )
+
+    assert canvas["status"] == "blocked"
+    assert any(
+        block.get("block_type") == "tool_approval"
+        for block in canvas["blocks"]
+    )
+    assert not any(
+        block.get("block_id") == "protocol.recovery"
+        for block in canvas["blocks"]
+    )
 
 
 def test_phase4_blocked_irb_approval_resumes_inside_irb(

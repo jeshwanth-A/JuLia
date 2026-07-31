@@ -267,7 +267,7 @@ export function NonstopRunPanel({
         />
         <ResourceButton
           icon={<SquareTerminal aria-hidden="true" size={14} />}
-          label="Programs"
+          label="Run"
           onClick={() => onOpenResource("programs")}
         />
         <ResourceButton

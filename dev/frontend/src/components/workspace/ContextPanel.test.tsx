@@ -125,7 +125,7 @@ describe("ContextPanel", () => {
     );
 
     expect(screen.getByRole("tab", { name: "Files" })).toBeInTheDocument();
-    expect(screen.getByRole("tab", { name: "Programs" })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Run" })).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: "Models" })).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: "Tools" })).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: "Forge" })).toBeInTheDocument();

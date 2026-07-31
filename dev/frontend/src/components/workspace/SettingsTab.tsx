@@ -27,7 +27,6 @@ import {
   McpServersSection,
   OpenCodeProviderSettingsSection,
   PermissionsSettingsSection,
-  TaskRoutingSection,
 } from "@/components/workspace/settings/SettingsPanels";
 import {
   closeProviderAuthorizationWindow,
@@ -38,7 +37,6 @@ import {
   extractAuthorizationCode,
   getAtPath,
   mergePatch,
-  normalizeTaskRoutingHeadings,
   publishSettingsChanged,
   resolvePermission,
   toMcpServerEntries,
@@ -49,8 +47,8 @@ import type {
   OpenCodeOAuthDialogState,
   PermissionState,
   SaveState,
-  TaskRoutingHeading,
 } from "@/components/workspace/settings/settingsTypes";
+import { getActiveForgeRuntimeMode } from "@/lib/forgeRuntimeMode";
 
 const SAVE_DEBOUNCE_MS = 500;
 const PERMISSION_OPTIONS: PermissionState[] = ["allow", "ask", "deny"];
@@ -162,6 +160,7 @@ type SettingsTabSurface =
   | "models"
   | "options"
   | "personalization"
+  | "permissions"
   | "compaction"
   | "compactionToggle"
   | "composerToggles";
@@ -179,6 +178,7 @@ export function SettingsTab({ surface = "full" }: SettingsTabProps = {}) {
     surface === "compactionToggle" ||
     surface === "composerToggles";
   const showProviders = surface === "full" || surface === "models";
+  const showPermissions = surface === "full" || surface === "forge" || surface === "permissions";
   const showWorkspaceSettings = surface === "full" || surface === "forge";
 
   const {
@@ -226,10 +226,6 @@ export function SettingsTab({ surface = "full" }: SettingsTabProps = {}) {
 
   const mcpEntries = useMemo(
     () => toMcpServerEntries(getAtPath(settings, "plugin.tools.mcp_servers")),
-    [settings],
-  );
-  const routingHeadings = useMemo(
-    () => normalizeTaskRoutingHeadings(getAtPath(settings, "plugin.loop.routing_headings")),
     [settings],
   );
 
@@ -419,44 +415,6 @@ export function SettingsTab({ surface = "full" }: SettingsTabProps = {}) {
     },
     [settings, updateValue],
   );
-
-  const updateRoutingHeadings = useCallback((next: TaskRoutingHeading[]) => {
-    updateValue("plugin.loop.routing_headings", next);
-  }, [updateValue]);
-
-  const addRoutingHeading = useCallback(() => {
-    const activeModel = String(getAtPath(settings, "plugin.router.active_model") ?? "gpt-5").trim() || "gpt-5";
-    const fallbackModel = activeModel.includes("/") ? activeModel : `openai/${activeModel}`;
-    const existingKeys = new Set(routingHeadings.map((item) => item.name.toLowerCase()));
-    let index = routingHeadings.length + 1;
-    let nextName = `Heading ${index}`;
-    while (existingKeys.has(nextName.toLowerCase())) {
-      index += 1;
-      nextName = `Heading ${index}`;
-    }
-    updateRoutingHeadings([
-      ...routingHeadings,
-      { name: nextName, default_model: fallbackModel, guidance: "" },
-    ]);
-  }, [routingHeadings, settings, updateRoutingHeadings]);
-
-  const patchRoutingHeading = useCallback((index: number, patch: Partial<TaskRoutingHeading>) => {
-    updateRoutingHeadings(
-      routingHeadings.map((item, itemIndex) =>
-        itemIndex === index
-          ? {
-              name: String(patch.name ?? item.name).trim(),
-              default_model: String(patch.default_model ?? item.default_model).trim(),
-              guidance: String(patch.guidance ?? item.guidance ?? "").trim(),
-            }
-          : item,
-      ),
-    );
-  }, [routingHeadings, updateRoutingHeadings]);
-
-  const removeRoutingHeading = useCallback((index: number) => {
-    updateRoutingHeadings(routingHeadings.filter((_, itemIndex) => itemIndex !== index));
-  }, [routingHeadings, updateRoutingHeadings]);
 
   useEffect(() => {
     if (forgeCompatibleOpenCodeProviders.length === 0) {
@@ -737,6 +695,8 @@ export function SettingsTab({ surface = "full" }: SettingsTabProps = {}) {
 
   const currentSettings: SettingsPayload = settings ?? {};
   const defaultPermission = resolvePermission(getAtPath(settings, "plugin.tools.permissions.*"));
+  const ultimateAccess = Boolean(getAtPath(settings, "plugin.tools.ultimate_access"));
+  const ultimateAvailable = getActiveForgeRuntimeMode() === "dev";
 
   return (
     <div className="route-stack">
@@ -824,13 +784,19 @@ export function SettingsTab({ surface = "full" }: SettingsTabProps = {}) {
         />
       ) : null}
 
-      {showWorkspaceSettings ? (
+      {showPermissions ? (
         <PermissionsSettingsSection
           defaultPermission={defaultPermission}
           permissionPolicies={permissionPolicies}
           permissionOptions={PERMISSION_OPTIONS}
+          ultimateAccess={ultimateAccess}
+          ultimateAvailable={ultimateAvailable}
           onChangeDefaultPermission={(permission) => updateValue("plugin.tools.permissions.*", permission)}
           onChangePermissionPolicy={updatePermissionPolicy}
+          onChangeUltimateAccess={(enabled) => {
+            // Master switch: backend materializes full-power gates when true.
+            updateValue("plugin.tools.ultimate_access", enabled);
+          }}
         />
       ) : null}
 
@@ -848,16 +814,6 @@ export function SettingsTab({ surface = "full" }: SettingsTabProps = {}) {
           onToggleEnabled={(name, enabled) => updateValue(`plugin.tools.mcp_servers.${name}.enabled`, enabled)}
           onRemove={removeMcpServer}
           onAdd={addMcpServer}
-        />
-      ) : null}
-
-      {showWorkspaceSettings ? (
-        <TaskRoutingSection
-          headings={routingHeadings}
-          modelOptions={(openCodeState.supportedModels ?? []).map((m) => `${m.providerID}/${m.id}`)}
-          onAdd={addRoutingHeading}
-          onPatch={patchRoutingHeading}
-          onRemove={removeRoutingHeading}
         />
       ) : null}
 

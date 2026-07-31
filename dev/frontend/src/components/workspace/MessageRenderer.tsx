@@ -8,6 +8,7 @@ import { isHiddenSyntheticTextPart, sanitizeVisibleText } from "@/lib/publicText
 import { normalizeCodeLanguage } from "@/lib/syntax";
 import type { ForgeIrbActionHandler } from "@/types/forgeIrb";
 import { normalizeForgeIrbCanvas } from "@/types/forgeIrb";
+import { normalizeHierarchyRun } from "@/types/hierarchyAgent";
 import { normalizeMultiAgentRunGraph } from "@/types/multiAgentGraph";
 import { normalizeSuperMultiAgentRunGraph } from "@/types/superMultiAgentGraph";
 import { CheckCircle2 } from "lucide-react";
@@ -17,6 +18,7 @@ import { WorkspaceSigil } from "./WorkspaceSigil";
 import { ThinkingDisplay } from "./ThinkingDisplay";
 import { ToolExecutionDisplay } from "./ToolExecutionDisplay";
 import { ForgeIrbInline } from "./irb/ForgeIrbInline";
+import { HierarchyEventLoopAttachment } from "./HierarchyEventLoopAttachment";
 import { MultiAgentGraphView } from "./MultiAgentGraphView";
 import { SuperMultiAgentGraphView } from "./SuperMultiAgentGraphView";
 
@@ -163,6 +165,7 @@ export interface MessageRendererProps {
   defaultIrbExpanded?: boolean;
   showReasoning?: boolean;
   thinkingDisplay?: "collapsible" | "expanded" | "hidden";
+  showTokenUsage?: boolean;
   showToolDetails?: boolean;
   showGovernedProgress?: boolean;
   annotations?: Record<string, unknown>[];
@@ -176,6 +179,7 @@ export function MessageRenderer({
   defaultIrbExpanded,
   showReasoning = true,
   thinkingDisplay = "collapsible",
+  showTokenUsage = true,
   showToolDetails = true,
   showGovernedProgress = false,
   annotations,
@@ -239,7 +243,26 @@ export function MessageRenderer({
               return <GovernedProgressView key={`anno-${idx}`} state={anno} />;
             }
 
-            /* - Multi Agent run graph - */
+            /* - Hierarchy run (Child / Parent / God) as clickable event-loop attachment - */
+            const hierarchyRun = normalizeHierarchyRun(anno);
+            if (hierarchyRun) {
+              const live =
+                ["running", "idle", "queued", "waiting_user", "waiting"].includes(
+                  hierarchyRun.status.toLowerCase(),
+                ) ||
+                hierarchyRun.nodes.some((n) =>
+                  ["running", "queued"].includes(n.status.toLowerCase()),
+                );
+              return (
+                <HierarchyEventLoopAttachment
+                  key={`anno-${idx}`}
+                  live={live}
+                  run={hierarchyRun}
+                />
+              );
+            }
+
+            /* - Multi Agent run graph (legacy) - */
             const multiAgentGraph = normalizeMultiAgentRunGraph(anno);
             if (multiAgentGraph) {
               return (
@@ -250,7 +273,7 @@ export function MessageRenderer({
               );
             }
 
-            /* - Super Multi Agent recursive run graph - */
+            /* - Super Multi Agent recursive run graph (legacy) - */
             const superMultiAgentGraph = normalizeSuperMultiAgentRunGraph(anno);
             if (superMultiAgentGraph) {
               return (
@@ -317,7 +340,16 @@ export function MessageRenderer({
             return (
               <div key={part.id} className="flex justify-between items-center text-[12px] text-app-text-muted bg-app-surface-muted/30 px-3 py-1.5 rounded-md border-none-subtle">
                 <span className="flex items-center gap-1.5"><CheckCircle2 className="w-3.5 h-3.5 text-app-success" /> Step finished</span>
-                <span className="font-mono">${part.cost?.toFixed(4) || "0.0000"} <span className="opacity-40">|</span> {part.tokens?.input || 0} in <span className="opacity-40">·</span> {part.tokens?.output || 0} out</span>
+                <span className="font-mono">
+                  ${part.cost?.toFixed(4) || "0.0000"}
+                  {showTokenUsage ? (
+                    <>
+                      {" "}
+                      <span className="opacity-40">|</span> {part.tokens?.input || 0} in{" "}
+                      <span className="opacity-40">·</span> {part.tokens?.output || 0} out
+                    </>
+                  ) : null}
+                </span>
               </div>
             );
           case "patch":

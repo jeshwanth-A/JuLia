@@ -4,7 +4,9 @@ export type ForgeIrbMode = "forge_chooses" | "i_choose";
 
 export type ForgeIrbStatus =
   | "waiting"
+  | "open"
   | "filled"
+  | "auto_submitted"
   | "submitted"
   | "continued"
   | "blocked"
@@ -316,6 +318,10 @@ export interface ForgeIrbCanvas {
   turn_id?: string | null;
   work_item_id?: string | null;
   work_item_ref?: string | null;
+  sequence?: number;
+  session_index?: number;
+  revision?: number;
+  target?: string;
   mode: ForgeIrbMode;
   status: ForgeIrbStatus;
   title: string;
@@ -342,12 +348,26 @@ export type ForgeIrbActionHandler = (
 
 const FORGE_IRB_STATUSES = new Set<ForgeIrbStatus>([
   "waiting",
+  "open",
   "filled",
+  "auto_submitted",
   "submitted",
   "continued",
   "blocked",
   "paused",
   "nonstop_active",
+]);
+
+const IRB_REAL_BLOCK_TYPES = new Set([
+  "choose",
+  "toggle",
+  "configuration",
+  "tool_approval",
+]);
+
+const IRB_BANNED_BLOCK_TYPES = new Set([
+  "continuation",
+  "capability_resolution",
 ]);
 const FORGE_IRB_MODES = new Set<ForgeIrbMode>(["forge_chooses", "i_choose"]);
 const FORGE_IRB_RESOURCE_KINDS = new Set<ForgeIrbResourceKind>([
@@ -630,9 +650,34 @@ function normalizeForgeIrbResource(value: unknown, index: number): ForgeIrbResou
   } as ForgeIrbResource;
 }
 
+export function forgeIrbHasRealDecision(value: unknown): boolean {
+  const record = asRecord(value);
+  if (record.schema !== "forge_irb_v2") return false;
+  const blocks = Array.isArray(record.blocks) ? record.blocks : [];
+  if (blocks.some((block) => IRB_REAL_BLOCK_TYPES.has(asString(asRecord(block).block_type)))) {
+    return true;
+  }
+  return Boolean(asRecord(record.governance).requires_approval);
+}
+
+/** Safety gates that must remain visible even when Simple (IRB off). */
+export function forgeIrbRequiresMandatoryApproval(value: unknown): boolean {
+  const record = asRecord(value);
+  if (record.schema !== "forge_irb_v2") return false;
+  if (Boolean(asRecord(record.governance).requires_approval)) return true;
+  const blocks = Array.isArray(record.blocks) ? record.blocks : [];
+  return blocks.some((block) => {
+    const type = asString(asRecord(block).block_type).toLowerCase();
+    return type === "tool_approval" || type === "agent_approval" || type === "approval";
+  });
+}
+
 export function normalizeForgeIrbCanvas(value: unknown): ForgeIrbCanvas | null {
   const record = asRecord(value);
   if (record.schema !== "forge_irb_v2") {
+    return null;
+  }
+  if (!forgeIrbHasRealDecision(record)) {
     return null;
   }
   const statusToken = asString(record.status) as ForgeIrbStatus;
@@ -644,17 +689,40 @@ export function normalizeForgeIrbCanvas(value: unknown): ForgeIrbCanvas | null {
         ? "i_choose"
         : rawModeToken
   ) as ForgeIrbMode;
-  const status = FORGE_IRB_STATUSES.has(statusToken) ? statusToken : "waiting";
+  const statusRaw = FORGE_IRB_STATUSES.has(statusToken) ? statusToken : "waiting";
+  const status = statusRaw === "open" ? "waiting" : statusRaw;
   const mode = FORGE_IRB_MODES.has(modeToken) ? modeToken : "forge_chooses";
   const blocks = Array.isArray(record.blocks)
-    ? record.blocks.map(normalizeForgeIrbBlock).filter((block): block is ForgeIrbBlock => Boolean(block))
+    ? record.blocks
+        .map(normalizeForgeIrbBlock)
+        .filter((block): block is ForgeIrbBlock => Boolean(block))
+        .filter((block) => !IRB_BANNED_BLOCK_TYPES.has(String(block.block_type)))
     : [];
   const actions = Array.isArray(record.actions)
-    ? record.actions.map(normalizeForgeIrbAction).filter((action): action is ForgeIrbAction => Boolean(action))
+    ? record.actions
+        .map(normalizeForgeIrbAction)
+        .filter((action): action is ForgeIrbAction => Boolean(action))
+        .filter((action) => {
+          const t = String(action.action_type || "").toLowerCase();
+          return !["start_nonstop", "pause", "stop", "switch_agent_mode"].includes(t);
+        })
     : [];
   const resources = Array.isArray(record.resources)
     ? record.resources.map(normalizeForgeIrbResource).filter((resource): resource is ForgeIrbResource => Boolean(resource))
     : [];
+
+  const stillReal =
+    blocks.some((block) => IRB_REAL_BLOCK_TYPES.has(String(block.block_type)))
+    || Boolean(asRecord(record.governance).requires_approval);
+  if (!stillReal) return null;
+
+  const meta = asRecord(record.metadata);
+  const sequenceRaw = Number(record.sequence ?? record.session_index ?? meta.irb_sequence ?? 0);
+  const sequence = Number.isFinite(sequenceRaw) && sequenceRaw > 0 ? Math.floor(sequenceRaw) : 0;
+  let title = asString(record.title);
+  if (!title || title === "Response choices" || title === "IRB" || title === "Decision") {
+    title = sequence > 0 ? `IRB #${sequence}` : "IRB";
+  }
 
   return {
     ...record,
@@ -665,9 +733,13 @@ export function normalizeForgeIrbCanvas(value: unknown): ForgeIrbCanvas | null {
     turn_id: asString(record.turn_id) || null,
     work_item_id: asString(record.work_item_id) || null,
     work_item_ref: asString(record.work_item_ref) || null,
+    sequence,
+    session_index: sequence,
+    revision: Math.max(0, Math.floor(Number(record.revision ?? meta.irb_revision ?? 0) || 0)),
+    target: asString(record.target) || asString(meta.target) || "hierarchy_top",
     mode,
     status,
-    title: asString(record.title) || "Response choices",
+    title,
     summary: asString(record.summary) || undefined,
     blocks,
     actions,
@@ -679,7 +751,7 @@ export function normalizeForgeIrbCanvas(value: unknown): ForgeIrbCanvas | null {
     source: asRecord(record.source),
     created_at: asString(record.created_at) || undefined,
     updated_at: asString(record.updated_at) || undefined,
-    metadata: asRecord(record.metadata),
+    metadata: meta,
   };
 }
 

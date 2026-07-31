@@ -4,7 +4,6 @@ import { useEffect, useState } from "react";
 
 import { AttachmentManager } from "@/components/workspace/queryBar/AttachmentManager";
 import { FileReferenceMenu } from "@/components/workspace/queryBar/FileReferenceMenu";
-import { ForgeIrbDock } from "@/components/workspace/irb/ForgeIrbDock";
 import { QueryOptionsPanel } from "@/components/workspace/queryBar/QueryOptionsPanel";
 import { QueryToolbar } from "@/components/workspace/queryBar/QueryToolbar";
 import { SlashCommandMenu } from "@/components/workspace/queryBar/SlashCommandMenu";
@@ -51,20 +50,9 @@ export function QueryBar(props: QueryBarProps) {
     onHover: query.setSelectedIndex,
   };
 
-  const activeIrb = query.activeIrb;
-  const dockIrb = activeIrb ?? null;
-
+  // IRB only lives in the assistant message stream — never docked on the query bar.
   return (
-    <div className={`query-shell${query.shellExpanded ? " query-shell--expanded" : ""}${dockIrb ? " query-shell--has-interaction" : ""}`}>
-      {dockIrb ? (
-        <ForgeIrbDock
-          activeIrb={dockIrb}
-          expanded={query.interactionExpanded}
-          onAction={query.onIrbAction}
-          onToggleExpanded={() => query.setInteractionExpanded((current) => !current)}
-        />
-      ) : null}
-
+    <div className={`query-shell${query.shellExpanded ? " query-shell--expanded" : ""}`}>
       <QueryToolbar
         inputId={query.inputId}
         showModeTabs={query.showModeTabs}
@@ -129,6 +117,8 @@ export function QueryBar(props: QueryBarProps) {
           capabilitySelectionOptions={query.capabilitySelectionOptions}
           accessScope={query.accessScope}
           memoryScope={query.memoryScope}
+          modelOptions={query.modelOptions}
+          modelAvailability={query.modelAvailability}
           keyboardShortcuts={query.keyboardShortcuts}
           onChangeControlPolicy={query.onChangeControlPolicy}
           onChangeContinuationMode={query.onChangeContinuationMode}
@@ -136,6 +126,7 @@ export function QueryBar(props: QueryBarProps) {
           onChangeAccessScope={query.onChangeAccessScope}
           onChangeMemoryScope={query.onChangeMemoryScope}
           onChangeCapabilitySelection={query.onChangeCapabilitySelection}
+          onChangeModelAvailability={query.onChangeModelAvailability}
           onChangeKeyboardShortcut={query.setKeyboardShortcut}
           onResetKeyboardShortcuts={query.resetKeyboardShortcuts}
         />

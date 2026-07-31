@@ -121,6 +121,7 @@ describe("ViewsTab", () => {
           show_tool_details: false,
           show_governed_progress: false,
           show_followup_prompt: true,
+          show_token_usage: true,
           thinking_display: "collapsible",
         },
       },

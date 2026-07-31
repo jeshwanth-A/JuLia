@@ -71,16 +71,26 @@ export function AgentStatusBar() {
   const variantOptions = Object.keys(selectedModel?.variants ?? {});
   const preferredAgents = opencode.agents.filter((agent) => agent.name === "build" || agent.name === "plan");
 
-  // Calculate total tokens
-  const totalTokens = opencode.messages.reduce((acc, msg) => {
-    const parts = opencode.parts.get(msg.id) || [];
-    parts.forEach((p) => {
-      if (p.type === "step-finish" && p.tokens) {
-        acc += (p.tokens.input || 0) + (p.tokens.output || 0);
+  // Session input / output tokens (message.tokens preferred, else step-finish)
+  const sessionTokens = opencode.messages.reduce(
+    (acc, msg) => {
+      const msgTokens = (msg as { tokens?: { input?: number; output?: number } }).tokens;
+      if (msgTokens && ((msgTokens.input || 0) > 0 || (msgTokens.output || 0) > 0)) {
+        acc.input += msgTokens.input || 0;
+        acc.output += msgTokens.output || 0;
+        return acc;
       }
-    });
-    return acc;
-  }, 0);
+      const parts = opencode.parts.get(msg.id) || [];
+      parts.forEach((p) => {
+        if (p.type === "step-finish" && p.tokens) {
+          acc.input += p.tokens.input || 0;
+          acc.output += p.tokens.output || 0;
+        }
+      });
+      return acc;
+    },
+    { input: 0, output: 0 },
+  );
 
   return (
     <div className="flex items-center justify-between shrink-0 px-4 py-2 text-sm text-[var(--app-foreground-muted)] bg-[var(--app-surface-subtle)] border-b border-[var(--app-border)]">
@@ -195,7 +205,14 @@ export function AgentStatusBar() {
           </select>
         )}
 
-        <span className="font-mono text-xs opacity-70">{totalTokens} tokens</span>
+        {(sessionTokens.input > 0 || sessionTokens.output > 0) && (
+          <span
+            className="font-mono text-xs opacity-70"
+            title="Session input and output tokens"
+          >
+            {sessionTokens.input.toLocaleString()} in · {sessionTokens.output.toLocaleString()} out
+          </span>
+        )}
       </div>
 
       <div>
