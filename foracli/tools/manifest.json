@@ -1,0 +1,12 @@
+{
+  "schema": "forgeforacli_workspace_tools_v1",
+  "tools": [
+    {
+      "id": "hello_workspace",
+      "file": "hello_workspace.ts",
+      "description": "Sample workspace tool — echoes input. Safe demo.",
+      "enabled": true,
+      "updated_at": "2026-07-19T00:00:00.000Z"
+    }
+  ]
+}
