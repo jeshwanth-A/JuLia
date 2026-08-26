@@ -1,3 +1,0 @@
-{
-  "rewrites": [{ "source": "/api/:path*", "destination": "https://api.julia.design/api/:path*" }]
-}

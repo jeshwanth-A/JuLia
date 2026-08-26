@@ -1,7 +1,7 @@
 {
   "$schema": "https://opencode.ai/config.json",
-  "model": "cliproxyapi/grok-4.5",
-  "small_model": "cliproxyapi/grok-3-mini-fast",
+  "model": "gb/grok-4.6",
+  "small_model": "gb/grok-composer-2.5-fast",
   "agent": {
     "build": {
       "variant": "high"
@@ -16,7 +16,7 @@
   "provider": {
     "cliproxyapi": {
       "npm": "@ai-sdk/openai-compatible",
-      "name": "CLIProxyAPI",
+      "name": "CLIProxy (cp)",
       "options": {
         "baseURL": "http://127.0.0.1:8317/v1",
         "apiKey": "sk-dummy"
@@ -26,31 +26,106 @@
           "id": "claude-opus-4-6-thinking",
           "name": "Claude Opus 4 6 Thinking",
           "tool_call": true,
-          "reasoning": true
+          "reasoning": true,
+          "default_variant": "high",
+          "variants": {
+            "low": {
+              "reasoningEffort": "low"
+            },
+            "medium": {
+              "reasoningEffort": "medium"
+            },
+            "high": {
+              "reasoningEffort": "high"
+            },
+            "xhigh": {
+              "reasoningEffort": "xhigh"
+            }
+          }
         },
         "claude-sonnet-4-6": {
           "id": "claude-sonnet-4-6",
           "name": "Claude Sonnet 4 6",
           "tool_call": true,
-          "reasoning": true
+          "reasoning": true,
+          "default_variant": "high",
+          "variants": {
+            "low": {
+              "reasoningEffort": "low"
+            },
+            "medium": {
+              "reasoningEffort": "medium"
+            },
+            "high": {
+              "reasoningEffort": "high"
+            },
+            "xhigh": {
+              "reasoningEffort": "xhigh"
+            }
+          }
         },
         "codex-auto-review": {
           "id": "codex-auto-review",
           "name": "Codex Auto Review",
           "tool_call": true,
-          "reasoning": true
+          "reasoning": true,
+          "default_variant": "medium",
+          "variants": {
+            "low": {
+              "reasoningEffort": "low"
+            },
+            "medium": {
+              "reasoningEffort": "medium"
+            },
+            "high": {
+              "reasoningEffort": "high"
+            },
+            "xhigh": {
+              "reasoningEffort": "xhigh"
+            }
+          }
         },
         "gemini-3-flash": {
           "id": "gemini-3-flash",
           "name": "Gemini 3 Flash",
           "tool_call": true,
-          "reasoning": true
+          "reasoning": true,
+          "default_variant": "medium",
+          "variants": {
+            "minimal": {
+              "reasoningEffort": "minimal"
+            },
+            "low": {
+              "reasoningEffort": "low"
+            },
+            "medium": {
+              "reasoningEffort": "medium"
+            },
+            "high": {
+              "reasoningEffort": "high"
+            }
+          }
         },
         "gemini-3-flash-agent": {
           "id": "gemini-3-flash-agent",
           "name": "Gemini 3 Flash Agent",
           "tool_call": true,
-          "reasoning": true
+          "reasoning": true,
+          "default_variant": "medium",
+          "variants": {
+            "minimal": {
+              "reasoningEffort": "minimal"
+            },
+            "low": {
+              "reasoningEffort": "low"
+            },
+            "medium": {
+              "reasoningEffort": "medium"
+            },
+            "high": {
+              "reasoningEffort": "high"
+            }
+          }
         },
         "gemini-3.1-flash-image": {
           "id": "gemini-3.1-flash-image",
@@ -61,67 +136,225 @@
           "id": "gemini-3.1-flash-lite",
           "name": "Gemini 3.1 Flash Lite",
           "tool_call": true,
-          "reasoning": true
+          "reasoning": true,
+          "default_variant": "medium",
+          "variants": {
+            "minimal": {
+              "reasoningEffort": "minimal"
+            },
+            "low": {
+              "reasoningEffort": "low"
+            },
+            "medium": {
+              "reasoningEffort": "medium"
+            },
+            "high": {
+              "reasoningEffort": "high"
+            }
+          }
         },
         "gemini-3.1-pro-low": {
           "id": "gemini-3.1-pro-low",
           "name": "Gemini 3.1 Pro Low",
           "tool_call": true,
-          "reasoning": true
+          "reasoning": true,
+          "default_variant": "low",
+          "variants": {
+            "low": {
+              "reasoningEffort": "low"
+            },
+            "medium": {
+              "reasoningEffort": "medium"
+            },
+            "high": {
+              "reasoningEffort": "high"
+            }
+          }
         },
         "gemini-3.5-flash-extra-low": {
           "id": "gemini-3.5-flash-extra-low",
           "name": "Gemini 3.5 Flash Extra Low",
           "tool_call": true,
-          "reasoning": true
+          "reasoning": true,
+          "default_variant": "low",
+          "variants": {
+            "low": {
+              "reasoningEffort": "low"
+            },
+            "medium": {
+              "reasoningEffort": "medium"
+            },
+            "high": {
+              "reasoningEffort": "high"
+            }
+          }
         },
         "gemini-3.5-flash-low": {
           "id": "gemini-3.5-flash-low",
           "name": "Gemini 3.5 Flash Low",
           "tool_call": true,
-          "reasoning": true
+          "reasoning": true,
+          "default_variant": "low",
+          "variants": {
+            "low": {
+              "reasoningEffort": "low"
+            },
+            "medium": {
+              "reasoningEffort": "medium"
+            },
+            "high": {
+              "reasoningEffort": "high"
+            }
+          }
+        },
+        "gemini-3.6-flash-high": {
+          "id": "gemini-3.6-flash-high",
+          "name": "Gemini 3.6 Flash High",
+          "tool_call": true,
+          "reasoning": true,
+          "default_variant": "high",
+          "variants": {
+            "minimal": {
+              "reasoningEffort": "minimal"
+            },
+            "low": {
+              "reasoningEffort": "low"
+            },
+            "medium": {
+              "reasoningEffort": "medium"
+            },
+            "high": {
+              "reasoningEffort": "high"
+            }
+          }
+        },
+        "gemini-3.7-flash-high": {
+          "id": "gemini-3.7-flash-high",
+          "name": "Gemini 3.7 Flash High",
+          "tool_call": true,
+          "reasoning": true,
+          "default_variant": "high",
+          "variants": {
+            "minimal": {
+              "reasoningEffort": "minimal"
+            },
+            "low": {
+              "reasoningEffort": "low"
+            },
+            "medium": {
+              "reasoningEffort": "medium"
+            },
+            "high": {
+              "reasoningEffort": "high"
+            }
+          }
         },
         "gemini-pro-agent": {
           "id": "gemini-pro-agent",
           "name": "Gemini Pro Agent",
           "tool_call": true,
-          "reasoning": true
-        },
-        "gpt-5.4": {
-          "id": "gpt-5.4",
-          "name": "GPT 5.4",
-          "tool_call": true,
-          "reasoning": true
+          "reasoning": true,
+          "default_variant": "medium",
+          "variants": {
+            "low": {
+              "reasoningEffort": "low"
+            },
+            "medium": {
+              "reasoningEffort": "medium"
+            },
+            "high": {
+              "reasoningEffort": "high"
+            }
+          }
         },
         "gpt-5.4-mini": {
           "id": "gpt-5.4-mini",
           "name": "GPT 5.4 Mini",
           "tool_call": true,
-          "reasoning": true
+          "reasoning": true,
+          "default_variant": "medium",
+          "variants": {
+            "low": {
+              "reasoningEffort": "low"
+            },
+            "medium": {
+              "reasoningEffort": "medium"
+            },
+            "high": {
+              "reasoningEffort": "high"
+            },
+            "xhigh": {
+              "reasoningEffort": "xhigh"
+            }
+          }
         },
         "gpt-5.5": {
           "id": "gpt-5.5",
           "name": "GPT 5.5",
           "tool_call": true,
-          "reasoning": true
+          "reasoning": true,
+          "default_variant": "medium",
+          "variants": {
+            "low": {
+              "reasoningEffort": "low"
+            },
+            "medium": {
+              "reasoningEffort": "medium"
+            },
+            "high": {
+              "reasoningEffort": "high"
+            },
+            "xhigh": {
+              "reasoningEffort": "xhigh"
+            }
+          }
         },
         "gpt-5.6-luna": {
           "id": "gpt-5.6-luna",
           "name": "GPT 5.6 Luna",
           "tool_call": true,
-          "reasoning": true
-        },
-        "gpt-5.6-sol": {
-          "id": "gpt-5.6-sol",
-          "name": "GPT 5.6 Sol",
-          "tool_call": true,
-          "reasoning": true
+          "reasoning": true,
+          "default_variant": "medium",
+          "variants": {
+            "low": {
+              "reasoningEffort": "low"
+            },
+            "medium": {
+              "reasoningEffort": "medium"
+            },
+            "high": {
+              "reasoningEffort": "high"
+            },
+            "xhigh": {
+              "reasoningEffort": "xhigh"
+            }
+          }
         },
         "gpt-5.6-terra": {
           "id": "gpt-5.6-terra",
           "name": "GPT 5.6 Terra",
           "tool_call": true,
-          "reasoning": true
+          "reasoning": true,
+          "default_variant": "medium",
+          "variants": {
+            "low": {
+              "reasoningEffort": "low"
+            },
+            "medium": {
+              "reasoningEffort": "medium"
+            },
+            "high": {
+              "reasoningEffort": "high"
+            },
+            "xhigh": {
+              "reasoningEffort": "xhigh"
+            }
+          }
+        },
+        "gpt-image-1.5": {
+          "id": "gpt-image-1.5",
+          "name": "GPT Image 1.5",
+          "tool_call": false
         },
         "gpt-image-2": {
           "id": "gpt-image-2",
@@ -132,13 +365,29 @@
           "id": "gpt-oss-120b-medium",
           "name": "GPT OSS 120b Medium",
           "tool_call": true,
-          "reasoning": true
+          "reasoning": true,
+          "default_variant": "medium",
+          "variants": {
+            "low": {
+              "reasoningEffort": "low"
+            },
+            "medium": {
+              "reasoningEffort": "medium"
+            },
+            "high": {
+              "reasoningEffort": "high"
+            },
+            "xhigh": {
+              "reasoningEffort": "xhigh"
+            }
+          }
         },
         "grok-3-mini": {
           "id": "grok-3-mini",
           "name": "Grok 3 Mini",
           "tool_call": true,
           "reasoning": true,
+          "default_variant": "high",
           "variants": {
             "low": {
               "reasoningEffort": "low"
@@ -153,6 +402,7 @@
           "name": "Grok 3 Mini Fast",
           "tool_call": true,
           "reasoning": true,
+          "default_variant": "high",
           "variants": {
             "low": {
               "reasoningEffort": "low"
@@ -165,25 +415,14 @@
         "grok-4.20-0309-non-reasoning": {
           "id": "grok-4.20-0309-non-reasoning",
           "name": "Grok 4.20 0309 Non Reasoning",
-          "tool_call": true,
-          "reasoning": true,
-          "variants": {
-            "low": {
-              "reasoningEffort": "low"
-            },
-            "medium": {
-              "reasoningEffort": "medium"
-            },
-            "high": {
-              "reasoningEffort": "high"
-            }
-          }
+          "tool_call": true
         },
         "grok-4.20-0309-reasoning": {
           "id": "grok-4.20-0309-reasoning",
           "name": "Grok 4.20 0309 Reasoning",
           "tool_call": true,
           "reasoning": true,
+          "default_variant": "high",
           "variants": {
             "low": {
               "reasoningEffort": "low"
@@ -201,6 +440,7 @@
           "name": "Grok 4.20 Multi Agent 0309",
           "tool_call": true,
           "reasoning": true,
+          "default_variant": "high",
           "variants": {
             "low": {
               "reasoningEffort": "low"
@@ -221,6 +461,7 @@
           "name": "Grok 4.3",
           "tool_call": true,
           "reasoning": true,
+          "default_variant": "high",
           "variants": {
             "low": {
               "reasoningEffort": "low"
@@ -230,6 +471,671 @@
             },
             "high": {
               "reasoningEffort": "high"
+            }
+          }
+        },
+        "grok-4.5": {
+          "id": "grok-4.5",
+          "name": "Grok 4.5",
+          "tool_call": true,
+          "reasoning": true,
+          "default_variant": "high",
+          "variants": {
+            "low": {
+              "reasoningEffort": "low"
+            },
+            "medium": {
+              "reasoningEffort": "medium"
+            },
+            "high": {
+              "reasoningEffort": "high"
+            }
+          }
+        },
+        "grok-build-0.1": {
+          "id": "grok-build-0.1",
+          "name": "Grok Build 0.1",
+          "tool_call": true,
+          "reasoning": true,
+          "default_variant": "high",
+          "variants": {
+            "low": {
+              "reasoningEffort": "low"
+            },
+            "medium": {
+              "reasoningEffort": "medium"
+            },
+            "high": {
+              "reasoningEffort": "high"
+            }
+          }
+        },
+        "grok-composer-2.5-fast": {
+          "id": "grok-composer-2.5-fast",
+          "name": "Grok Composer 2.5 Fast",
+          "tool_call": true,
+          "reasoning": true,
+          "default_variant": "high",
+          "variants": {
+            "low": {
+              "reasoningEffort": "low"
+            },
+            "medium": {
+              "reasoningEffort": "medium"
+            },
+            "high": {
+              "reasoningEffort": "high"
+            }
+          }
+        },
+        "grok-imagine-image": {
+          "id": "grok-imagine-image",
+          "name": "Grok Imagine Image",
+          "tool_call": false
+        },
+        "grok-imagine-image-2.0": {
+          "id": "grok-imagine-image-2.0",
+          "name": "Grok Imagine Image 2.0",
+          "tool_call": false
+        },
+        "grok-imagine-image-quality": {
+          "id": "grok-imagine-image-quality",
+          "name": "Grok Imagine Image Quality",
+          "tool_call": false
+        },
+        "grok-imagine-video": {
+          "id": "grok-imagine-video",
+          "name": "Grok Imagine Video",
+          "tool_call": false
+        },
+        "grok-imagine-video-1.5": {
+          "id": "grok-imagine-video-1.5",
+          "name": "Grok Imagine Video 1.5",
+          "tool_call": false
+        },
+        "grok-imagine-video-1.5-preview": {
+          "id": "grok-imagine-video-1.5-preview",
+          "name": "Grok Imagine Video 1.5 Preview",
+          "tool_call": false
+        }
+      }
+    },
+    "cp": {
+      "npm": "@ai-sdk/openai-compatible",
+      "name": "CLIProxy (cp)",
+      "options": {
+        "baseURL": "http://127.0.0.1:8317/v1",
+        "apiKey": "sk-dummy"
+      },
+      "models": {
+        "claude-opus-4-6-thinking": {
+          "id": "claude-opus-4-6-thinking",
+          "name": "Claude Opus 4 6 Thinking",
+          "tool_call": true,
+          "reasoning": true,
+          "default_variant": "high",
+          "variants": {
+            "low": {
+              "reasoningEffort": "low"
+            },
+            "medium": {
+              "reasoningEffort": "medium"
+            },
+            "high": {
+              "reasoningEffort": "high"
+            },
+            "xhigh": {
+              "reasoningEffort": "xhigh"
+            }
+          }
+        },
+        "claude-sonnet-4-6": {
+          "id": "claude-sonnet-4-6",
+          "name": "Claude Sonnet 4 6",
+          "tool_call": true,
+          "reasoning": true,
+          "default_variant": "high",
+          "variants": {
+            "low": {
+              "reasoningEffort": "low"
+            },
+            "medium": {
+              "reasoningEffort": "medium"
+            },
+            "high": {
+              "reasoningEffort": "high"
+            },
+            "xhigh": {
+              "reasoningEffort": "xhigh"
+            }
+          }
+        },
+        "codex-auto-review": {
+          "id": "codex-auto-review",
+          "name": "Codex Auto Review",
+          "tool_call": true,
+          "reasoning": true,
+          "default_variant": "medium",
+          "variants": {
+            "low": {
+              "reasoningEffort": "low"
+            },
+            "medium": {
+              "reasoningEffort": "medium"
+            },
+            "high": {
+              "reasoningEffort": "high"
+            },
+            "xhigh": {
+              "reasoningEffort": "xhigh"
+            }
+          }
+        },
+        "gemini-3-flash": {
+          "id": "gemini-3-flash",
+          "name": "Gemini 3 Flash",
+          "tool_call": true,
+          "reasoning": true,
+          "default_variant": "medium",
+          "variants": {
+            "minimal": {
+              "reasoningEffort": "minimal"
+            },
+            "low": {
+              "reasoningEffort": "low"
+            },
+            "medium": {
+              "reasoningEffort": "medium"
+            },
+            "high": {
+              "reasoningEffort": "high"
+            }
+          }
+        },
+        "gemini-3-flash-agent": {
+          "id": "gemini-3-flash-agent",
+          "name": "Gemini 3 Flash Agent",
+          "tool_call": true,
+          "reasoning": true,
+          "default_variant": "medium",
+          "variants": {
+            "minimal": {
+              "reasoningEffort": "minimal"
+            },
+            "low": {
+              "reasoningEffort": "low"
+            },
+            "medium": {
+              "reasoningEffort": "medium"
+            },
+            "high": {
+              "reasoningEffort": "high"
+            }
+          }
+        },
+        "gemini-3.1-flash-image": {
+          "id": "gemini-3.1-flash-image",
+          "name": "Gemini 3.1 Flash Image",
+          "tool_call": false
+        },
+        "gemini-3.1-flash-lite": {
+          "id": "gemini-3.1-flash-lite",
+          "name": "Gemini 3.1 Flash Lite",
+          "tool_call": true,
+          "reasoning": true,
+          "default_variant": "medium",
+          "variants": {
+            "minimal": {
+              "reasoningEffort": "minimal"
+            },
+            "low": {
+              "reasoningEffort": "low"
+            },
+            "medium": {
+              "reasoningEffort": "medium"
+            },
+            "high": {
+              "reasoningEffort": "high"
+            }
+          }
+        },
+        "gemini-3.1-pro-low": {
+          "id": "gemini-3.1-pro-low",
+          "name": "Gemini 3.1 Pro Low",
+          "tool_call": true,
+          "reasoning": true,
+          "default_variant": "low",
+          "variants": {
+            "low": {
+              "reasoningEffort": "low"
+            },
+            "medium": {
+              "reasoningEffort": "medium"
+            },
+            "high": {
+              "reasoningEffort": "high"
+            }
+          }
+        },
+        "gemini-3.5-flash-extra-low": {
+          "id": "gemini-3.5-flash-extra-low",
+          "name": "Gemini 3.5 Flash Extra Low",
+          "tool_call": true,
+          "reasoning": true,
+          "default_variant": "low",
+          "variants": {
+            "low": {
+              "reasoningEffort": "low"
+            },
+            "medium": {
+              "reasoningEffort": "medium"
+            },
+            "high": {
+              "reasoningEffort": "high"
+            }
+          }
+        },
+        "gemini-3.5-flash-low": {
+          "id": "gemini-3.5-flash-low",
+          "name": "Gemini 3.5 Flash Low",
+          "tool_call": true,
+          "reasoning": true,
+          "default_variant": "low",
+          "variants": {
+            "low": {
+              "reasoningEffort": "low"
+            },
+            "medium": {
+              "reasoningEffort": "medium"
+            },
+            "high": {
+              "reasoningEffort": "high"
+            }
+          }
+        },
+        "gemini-3.6-flash-high": {
+          "id": "gemini-3.6-flash-high",
+          "name": "Gemini 3.6 Flash High",
+          "tool_call": true,
+          "reasoning": true,
+          "default_variant": "high",
+          "variants": {
+            "minimal": {
+              "reasoningEffort": "minimal"
+            },
+            "low": {
+              "reasoningEffort": "low"
+            },
+            "medium": {
+              "reasoningEffort": "medium"
+            },
+            "high": {
+              "reasoningEffort": "high"
+            }
+          }
+        },
+        "gemini-3.7-flash-high": {
+          "id": "gemini-3.7-flash-high",
+          "name": "Gemini 3.7 Flash High",
+          "tool_call": true,
+          "reasoning": true,
+          "default_variant": "high",
+          "variants": {
+            "minimal": {
+              "reasoningEffort": "minimal"
+            },
+            "low": {
+              "reasoningEffort": "low"
+            },
+            "medium": {
+              "reasoningEffort": "medium"
+            },
+            "high": {
+              "reasoningEffort": "high"
+            }
+          }
+        },
+        "gemini-pro-agent": {
+          "id": "gemini-pro-agent",
+          "name": "Gemini Pro Agent",
+          "tool_call": true,
+          "reasoning": true,
+          "default_variant": "medium",
+          "variants": {
+            "low": {
+              "reasoningEffort": "low"
+            },
+            "medium": {
+              "reasoningEffort": "medium"
+            },
+            "high": {
+              "reasoningEffort": "high"
+            }
+          }
+        },
+        "gpt-5.4-mini": {
+          "id": "gpt-5.4-mini",
+          "name": "GPT 5.4 Mini",
+          "tool_call": true,
+          "reasoning": true,
+          "default_variant": "medium",
+          "variants": {
+            "low": {
+              "reasoningEffort": "low"
+            },
+            "medium": {
+              "reasoningEffort": "medium"
+            },
+            "high": {
+              "reasoningEffort": "high"
+            },
+            "xhigh": {
+              "reasoningEffort": "xhigh"
+            }
+          }
+        },
+        "gpt-5.5": {
+          "id": "gpt-5.5",
+          "name": "GPT 5.5",
+          "tool_call": true,
+          "reasoning": true,
+          "default_variant": "medium",
+          "variants": {
+            "low": {
+              "reasoningEffort": "low"
+            },
+            "medium": {
+              "reasoningEffort": "medium"
+            },
+            "high": {
+              "reasoningEffort": "high"
+            },
+            "xhigh": {
+              "reasoningEffort": "xhigh"
+            }
+          }
+        },
+        "gpt-5.6-luna": {
+          "id": "gpt-5.6-luna",
+          "name": "GPT 5.6 Luna",
+          "tool_call": true,
+          "reasoning": true,
+          "default_variant": "medium",
+          "variants": {
+            "low": {
+              "reasoningEffort": "low"
+            },
+            "medium": {
+              "reasoningEffort": "medium"
+            },
+            "high": {
+              "reasoningEffort": "high"
+            },
+            "xhigh": {
+              "reasoningEffort": "xhigh"
+            }
+          }
+        },
+        "gpt-5.6-terra": {
+          "id": "gpt-5.6-terra",
+          "name": "GPT 5.6 Terra",
+          "tool_call": true,
+          "reasoning": true,
+          "default_variant": "medium",
+          "variants": {
+            "low": {
+              "reasoningEffort": "low"
+            },
+            "medium": {
+              "reasoningEffort": "medium"
+            },
+            "high": {
+              "reasoningEffort": "high"
+            },
+            "xhigh": {
+              "reasoningEffort": "xhigh"
+            }
+          }
+        },
+        "gpt-image-1.5": {
+          "id": "gpt-image-1.5",
+          "name": "GPT Image 1.5",
+          "tool_call": false
+        },
+        "gpt-image-2": {
+          "id": "gpt-image-2",
+          "name": "GPT Image 2",
+          "tool_call": false
+        },
+        "gpt-oss-120b-medium": {
+          "id": "gpt-oss-120b-medium",
+          "name": "GPT OSS 120b Medium",
+          "tool_call": true,
+          "reasoning": true,
+          "default_variant": "medium",
+          "variants": {
+            "low": {
+              "reasoningEffort": "low"
+            },
+            "medium": {
+              "reasoningEffort": "medium"
+            },
+            "high": {
+              "reasoningEffort": "high"
+            },
+            "xhigh": {
+              "reasoningEffort": "xhigh"
+            }
+          }
+        },
+        "grok-3-mini": {
+          "id": "grok-3-mini",
+          "name": "Grok 3 Mini",
+          "tool_call": true,
+          "reasoning": true,
+          "default_variant": "high",
+          "variants": {
+            "low": {
+              "reasoningEffort": "low"
+            },
+            "high": {
+              "reasoningEffort": "high"
+            }
+          }
+        },
+        "grok-3-mini-fast": {
+          "id": "grok-3-mini-fast",
+          "name": "Grok 3 Mini Fast",
+          "tool_call": true,
+          "reasoning": true,
+          "default_variant": "high",
+          "variants": {
+            "low": {
+              "reasoningEffort": "low"
+            },
+            "high": {
+              "reasoningEffort": "high"
+            }
+          }
+        },
+        "grok-4.20-0309-non-reasoning": {
+          "id": "grok-4.20-0309-non-reasoning",
+          "name": "Grok 4.20 0309 Non Reasoning",
+          "tool_call": true
+        },
+        "grok-4.20-0309-reasoning": {
+          "id": "grok-4.20-0309-reasoning",
+          "name": "Grok 4.20 0309 Reasoning",
+          "tool_call": true,
+          "reasoning": true,
+          "default_variant": "high",
+          "variants": {
+            "low": {
+              "reasoningEffort": "low"
+            },
+            "medium": {
+              "reasoningEffort": "medium"
+            },
+            "high": {
+              "reasoningEffort": "high"
+            }
+          }
+        },
+        "grok-4.20-multi-agent-0309": {
+          "id": "grok-4.20-multi-agent-0309",
+          "name": "Grok 4.20 Multi Agent 0309",
+          "tool_call": true,
+          "reasoning": true,
+          "default_variant": "high",
+          "variants": {
+            "low": {
+              "reasoningEffort": "low"
+            },
+            "medium": {
+              "reasoningEffort": "medium"
+            },
+            "high": {
+              "reasoningEffort": "high"
+            },
+            "xhigh": {
+              "reasoningEffort": "xhigh"
+            }
+          }
+        },
+        "grok-4.3": {
+          "id": "grok-4.3",
+          "name": "Grok 4.3",
+          "tool_call": true,
+          "reasoning": true,
+          "default_variant": "high",
+          "variants": {
+            "low": {
+              "reasoningEffort": "low"
+            },
+            "medium": {
+              "reasoningEffort": "medium"
+            },
+            "high": {
+              "reasoningEffort": "high"
+            }
+          }
+        },
+        "grok-4.5": {
+          "id": "grok-4.5",
+          "name": "Grok 4.5",
+          "tool_call": true,
+          "reasoning": true,
+          "default_variant": "high",
+          "variants": {
+            "low": {
+              "reasoningEffort": "low"
+            },
+            "medium": {
+              "reasoningEffort": "medium"
+            },
+            "high": {
+              "reasoningEffort": "high"
+            }
+          }
+        },
+        "grok-build-0.1": {
+          "id": "grok-build-0.1",
+          "name": "Grok Build 0.1",
+          "tool_call": true,
+          "reasoning": true,
+          "default_variant": "high",
+          "variants": {
+            "low": {
+              "reasoningEffort": "low"
+            },
+            "medium": {
+              "reasoningEffort": "medium"
+            },
+            "high": {
+              "reasoningEffort": "high"
+            }
+          }
+        },
+        "grok-composer-2.5-fast": {
+          "id": "grok-composer-2.5-fast",
+          "name": "Grok Composer 2.5 Fast",
+          "tool_call": true,
+          "reasoning": true,
+          "default_variant": "high",
+          "variants": {
+            "low": {
+              "reasoningEffort": "low"
+            },
+            "medium": {
+              "reasoningEffort": "medium"
+            },
+            "high": {
+              "reasoningEffort": "high"
+            }
+          }
+        },
+        "grok-imagine-image": {
+          "id": "grok-imagine-image",
+          "name": "Grok Imagine Image",
+          "tool_call": false
+        },
+        "grok-imagine-image-2.0": {
+          "id": "grok-imagine-image-2.0",
+          "name": "Grok Imagine Image 2.0",
+          "tool_call": false
+        },
+        "grok-imagine-image-quality": {
+          "id": "grok-imagine-image-quality",
+          "name": "Grok Imagine Image Quality",
+          "tool_call": false
+        },
+        "grok-imagine-video": {
+          "id": "grok-imagine-video",
+          "name": "Grok Imagine Video",
+          "tool_call": false
+        },
+        "grok-imagine-video-1.5": {
+          "id": "grok-imagine-video-1.5",
+          "name": "Grok Imagine Video 1.5",
+          "tool_call": false
+        },
+        "grok-imagine-video-1.5-preview": {
+          "id": "grok-imagine-video-1.5-preview",
+          "name": "Grok Imagine Video 1.5 Preview",
+          "tool_call": false
+        }
+      }
+    },
+    "gb": {
+      "npm": "@ai-sdk/openai-compatible",
+      "name": "Grok Build (gb)",
+      "options": {
+        "baseURL": "https://cli-chat-proxy.grok.com/v1",
+        "apiKey": "eyJ0eXAiOiJhdCtqd3QiLCJhbGciOiJFUzI1NiIsImtpZCI6Im9hdXRoMi1wcm9kdWN0aW9uLTIwMjYtMDItMTkifQ.eyJpc3MiOiJodHRwczovL2F1dGgueC5haSIsInN1YiI6IjY4ZTNlYzcyLTdiZjMtNGI4Ni05YWViLTI0YjE4MzE0MjlmOCIsImF1ZCI6ImIxYTAwNDkyLTA3M2EtNDdlYS04MTZmLTRjMzI5MjY0YTgyOCIsImV4cCI6MTc4NzEyODg4OCwiaWF0IjoxNzg3MTA3Mjg4LCJzY29wZSI6Im9wZW5pZCBwcm9maWxlIGVtYWlsIG9mZmxpbmVfYWNjZXNzIGdyb2stY2xpOmFjY2VzcyBhcGk6YWNjZXNzIGNvbnZlcnNhdGlvbnM6cmVhZCBjb252ZXJzYXRpb25zOndyaXRlIHdvcmtzcGFjZXM6cmVhZCB3b3Jrc3BhY2VzOndyaXRlIiwicHJpbmNpcGFsX3R5cGUiOiJVc2VyIiwicHJpbmNpcGFsX2lkIjoiNjhlM2VjNzItN2JmMy00Yjg2LTlhZWItMjRiMTgzMTQyOWY4IiwiY2xpZW50X2lkIjoiYjFhMDA0OTItMDczYS00N2VhLTgxNmYtNGMzMjkyNjRhODI4IiwianRpIjoiZWZmNWJhY2MtMjEwZS00MDUwLWE1NjktMzgwNjliMjU0MDYwIiwidGllciI6MSwidGVhbV9pZCI6ImRlYzcyNmIwLTc1NTgtNDM3MC04ZWRlLTk3YTQ2ZmUwZmMyOSJ9.-CIcP-lQmUY6ytCN7tMXobuLOBNq1SlbvJyWSnXrNS4z1YFvv8kCTjkYE59KdqnDTMx7zvPTLSI8XiEIvQRpkA",
+        "headers": {
+          "X-XAI-Token-Auth": "xai-grok-cli",
+          "x-grok-client-version": "1.0.5",
+          "x-grok-client-surface": "grok-build"
+        }
+      },
+      "models": {
+        "grok-4.6": {
+          "id": "grok-4.6",
+          "name": "Grok 4.6",
+          "tool_call": true,
+          "reasoning": true,
+          "variants": {
+            "low": {
+              "reasoningEffort": "low"
+            },
+            "medium": {
+              "reasoningEffort": "medium"
+            },
+            "high": {
+              "reasoningEffort": "high"
+            },
+            "xhigh": {
+              "reasoningEffort": "xhigh"
             }
           }
         },
@@ -264,6 +1170,9 @@
             },
             "high": {
               "reasoningEffort": "high"
+            },
+            "xhigh": {
+              "reasoningEffort": "xhigh"
             }
           }
         },
@@ -283,21 +1192,166 @@
               "reasoningEffort": "high"
             }
           }
+        }
+      }
+    },
+    "grok_build": {
+      "npm": "@ai-sdk/openai-compatible",
+      "name": "Grok Build (gb)",
+      "options": {
+        "baseURL": "https://cli-chat-proxy.grok.com/v1",
+        "apiKey": "eyJ0eXAiOiJhdCtqd3QiLCJhbGciOiJFUzI1NiIsImtpZCI6Im9hdXRoMi1wcm9kdWN0aW9uLTIwMjYtMDItMTkifQ.eyJpc3MiOiJodHRwczovL2F1dGgueC5haSIsInN1YiI6IjY4ZTNlYzcyLTdiZjMtNGI4Ni05YWViLTI0YjE4MzE0MjlmOCIsImF1ZCI6ImIxYTAwNDkyLTA3M2EtNDdlYS04MTZmLTRjMzI5MjY0YTgyOCIsImV4cCI6MTc4NzEyODg4OCwiaWF0IjoxNzg3MTA3Mjg4LCJzY29wZSI6Im9wZW5pZCBwcm9maWxlIGVtYWlsIG9mZmxpbmVfYWNjZXNzIGdyb2stY2xpOmFjY2VzcyBhcGk6YWNjZXNzIGNvbnZlcnNhdGlvbnM6cmVhZCBjb252ZXJzYXRpb25zOndyaXRlIHdvcmtzcGFjZXM6cmVhZCB3b3Jrc3BhY2VzOndyaXRlIiwicHJpbmNpcGFsX3R5cGUiOiJVc2VyIiwicHJpbmNpcGFsX2lkIjoiNjhlM2VjNzItN2JmMy00Yjg2LTlhZWItMjRiMTgzMTQyOWY4IiwiY2xpZW50X2lkIjoiYjFhMDA0OTItMDczYS00N2VhLTgxNmYtNGMzMjkyNjRhODI4IiwianRpIjoiZWZmNWJhY2MtMjEwZS00MDUwLWE1NjktMzgwNjliMjU0MDYwIiwidGllciI6MSwidGVhbV9pZCI6ImRlYzcyNmIwLTc1NTgtNDM3MC04ZWRlLTk3YTQ2ZmUwZmMyOSJ9.-CIcP-lQmUY6ytCN7tMXobuLOBNq1SlbvJyWSnXrNS4z1YFvv8kCTjkYE59KdqnDTMx7zvPTLSI8XiEIvQRpkA",
+        "headers": {
+          "X-XAI-Token-Auth": "xai-grok-cli",
+          "x-grok-client-version": "1.0.5",
+          "x-grok-client-surface": "grok-build"
+        }
+      },
+      "models": {
+        "grok-4.6": {
+          "id": "grok-4.6",
+          "name": "Grok 4.6",
+          "tool_call": true,
+          "reasoning": true,
+          "variants": {
+            "low": {
+              "reasoningEffort": "low"
+            },
+            "medium": {
+              "reasoningEffort": "medium"
+            },
+            "high": {
+              "reasoningEffort": "high"
+            },
+            "xhigh": {
+              "reasoningEffort": "xhigh"
+            }
+          }
         },
-        "grok-imagine-image": {
-          "id": "grok-imagine-image",
-          "name": "Grok Imagine Image",
-          "tool_call": false
+        "grok-4.5": {
+          "id": "grok-4.5",
+          "name": "Grok 4.5",
+          "tool_call": true,
+          "reasoning": true,
+          "variants": {
+            "low": {
+              "reasoningEffort": "low"
+            },
+            "medium": {
+              "reasoningEffort": "medium"
+            },
+            "high": {
+              "reasoningEffort": "high"
+            }
+          }
         },
-        "grok-imagine-image-quality": {
-          "id": "grok-imagine-image-quality",
-          "name": "Grok Imagine Image Quality",
-          "tool_call": false
+        "grok-build-0.1": {
+          "id": "grok-build-0.1",
+          "name": "Grok Build 0.1",
+          "tool_call": true,
+          "reasoning": true,
+          "variants": {
+            "low": {
+              "reasoningEffort": "low"
+            },
+            "medium": {
+              "reasoningEffort": "medium"
+            },
+            "high": {
+              "reasoningEffort": "high"
+            },
+            "xhigh": {
+              "reasoningEffort": "xhigh"
+            }
+          }
         },
-        "grok-imagine-video": {
-          "id": "grok-imagine-video",
-          "name": "Grok Imagine Video",
-          "tool_call": false
+        "grok-composer-2.5-fast": {
+          "id": "grok-composer-2.5-fast",
+          "name": "Grok Composer 2.5 Fast",
+          "tool_call": true,
+          "reasoning": true,
+          "variants": {
+            "low": {
+              "reasoningEffort": "low"
+            },
+            "medium": {
+              "reasoningEffort": "medium"
+            },
+            "high": {
+              "reasoningEffort": "high"
+            }
+          }
+        }
+      }
+    },
+    "openrouter": {
+      "npm": "@openrouter/ai-sdk-provider",
+      "name": "OpenRouter",
+      "env": [
+        "OPENROUTER_API_KEY"
+      ],
+      "whitelist": [
+        "stealth/ox-alpha"
+      ],
+      "options": {
+        "baseURL": "https://openrouter.ai/api/v1",
+        "headers": {
+          "HTTP-Referer": "https://forgefora.com",
+          "X-Title": "Fora"
+        }
+      },
+      "models": {
+        "stealth/ox-alpha": {
+          "id": "stealth/ox-alpha",
+          "name": "Ox Alpha",
+          "tool_call": true,
+          "reasoning": true,
+          "attachment": true,
+          "temperature": true,
+          "default_variant": "high",
+          "interleaved": {
+            "field": "reasoning_details"
+          },
+          "limit": {
+            "context": 1048576,
+            "output": 131072
+          },
+          "modalities": {
+            "input": [
+              "text",
+              "image",
+              "video"
+            ],
+            "output": [
+              "text"
+            ]
+          },
+          "variants": {
+            "low": {
+              "reasoning": {
+                "enabled": true,
+                "effort": "low"
+              }
+            },
+            "medium": {
+              "reasoning": {
+                "enabled": true,
+                "effort": "medium"
+              }
+            },
+            "high": {
+              "reasoning": {
+                "enabled": true,
+                "effort": "high"
+              }
+            },
+            "max": {
+              "reasoning": {
+                "enabled": true,
+                "effort": "max"
+              }
+            }
+          }
         }
       }
     }

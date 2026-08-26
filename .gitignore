@@ -9,6 +9,7 @@ __pycache__/
 .coverage
 .coverage.*
 htmlcov/
+.venv
 .venv/
 venv/
 env/
@@ -16,6 +17,8 @@ env/
 # Node and frontend build artifacts
 node_modules/
 .next/
+.next-*/
+*.bak-ntfs
 out/
 output/
 coverage/
@@ -24,6 +27,10 @@ dev/frontend/lint_results.txt
 dev/frontend/playwright-report/
 dev/frontend/test-results/
 dev/frontend/blob-report/
+harness/fora/frontend/lint_results.txt
+harness/fora/frontend/playwright-report/
+harness/fora/frontend/test-results/
+harness/fora/frontend/blob-report/
 
 # Local environment files
 .env
@@ -33,7 +40,12 @@ dev/frontend/blob-report/
 !dev/deploy/.env.production.example
 !dev/deploy/.env.server.example
 extra/deploy/client_secret_*.json
+**/client_secret_*.json
 **/*_key.pem
+*.db
+*.db-*
+*.sqlite
+*.sqlite3
 
 # Editor and OS noise
 .idea/
@@ -67,6 +79,11 @@ dev/remote/logs/
 # Runtime-generated marketplace packages
 system/packages/available/
 system/packages/installed/
+**/system/packages/available/
+**/system/packages/installed/
+
+# Playwright / browser dumps
+.playwright-cli/
 
 # Creator personal continuity mirrors (keep pack templates; ignore live logs/uploads)
 creator/memory/chat-log/*.md
@@ -74,9 +91,14 @@ creator/memory/chat-log/*.md
 creator/memory/uploads/*
 !creator/memory/uploads/.gitkeep
 
+# Dev session-feedback reports (transcripts stay local)
+harness/fora/reports/inbox/*.md
+!harness/fora/reports/inbox/README.md
+
 # Local JuLia runtime state
 user/active_profile.json
 user/profiles/local/cache/
+user/profiles/local/drawings/
 user/profiles/local/files/
 user/profiles/local/logs/
 user/profiles/local/projects/
@@ -85,3 +107,7 @@ user/profiles/local/state/
 user/profiles/local/visions/
 user/profiles/local/settings/*
 !user/profiles/local/settings/settings.example.json
+harness/fora/user/
+
+# Session-report dumps (stay local)
+docs/reports/

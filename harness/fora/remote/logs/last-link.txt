@@ -1,0 +1,5 @@
+local=http://127.0.0.1:8790/#access=eYXK8nYuNb6T0OGbbGOd8hsQ9H4h
+tailscale=http://100.106.223.70:8790/#access=eYXK8nYuNb6T0OGbbGOd8hsQ9H4h
+public=https://thorough-saskatchewan-nylon-mat.trycloudflare.com/#access=eYXK8nYuNb6T0OGbbGOd8hsQ9H4h
+key=eYXK8nYuNb6T0OGbbGOd8hsQ9H4h
+serve_enable=https://login.tailscale.com/f/serve?node=nJJttMjWrp11CNTRL

@@ -1,0 +1,4969 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>NTC — Desk 4</title>
+  <style>
+    /* ==========================================================================
+       Northline Transit Command (NTC) — Desk 4
+       Control-Room Design System (Vanilla CSS Variables)
+       ========================================================================== */
+    :root {
+      /* Theme: Dark (Default) */
+      --bg-base: #0b0f17;
+      --bg-surface: #111827;
+      --bg-elevated: #1a2234;
+      --bg-card: #141d2d;
+      --bg-card-hover: #1c273c;
+      --bg-overlay: rgba(5, 8, 14, 0.85);
+      
+      --border-subtle: #1e293b;
+      --border-mid: #334155;
+      --border-bright: #475569;
+      --border-focus: #38bdf8;
+      
+      --text-primary: #f8fafc;
+      --text-secondary: #94a3b8;
+      --text-muted: #64748b;
+      --text-inverse: #0b0f17;
+      
+      --color-red: #ef4444;
+      --color-red-dim: rgba(239, 68, 68, 0.15);
+      --color-red-border: rgba(239, 68, 68, 0.4);
+      --color-blue: #3b82f6;
+      --color-blue-dim: rgba(59, 130, 246, 0.15);
+      --color-blue-border: rgba(59, 130, 246, 0.4);
+      --color-green: #10b981;
+      --color-green-dim: rgba(16, 185, 129, 0.15);
+      --color-green-border: rgba(16, 185, 129, 0.4);
+      --color-amber: #f59e0b;
+      --color-amber-dim: rgba(245, 158, 11, 0.15);
+      --color-amber-border: rgba(245, 158, 11, 0.4);
+      
+      --color-s1: #ef4444;
+      --color-s2: #f97316;
+      --color-s3: #eab308;
+      --color-s4: #38bdf8;
+      
+      --color-accent: #0284c7;
+      --color-accent-hover: #0369a1;
+      --color-accent-dim: rgba(2, 132, 199, 0.2);
+      
+      --color-success: #10b981;
+      --color-warning: #f59e0b;
+      --color-danger: #ef4444;
+      --color-info: #0284c7;
+      
+      /* Density: Comfortable */
+      --spacing-xs: 4px;
+      --spacing-sm: 8px;
+      --spacing-md: 12px;
+      --spacing-lg: 16px;
+      --spacing-xl: 24px;
+      --font-size-xs: 11px;
+      --font-size-sm: 12px;
+      --font-size-base: 13px;
+      --font-size-md: 14px;
+      --font-size-lg: 16px;
+      --font-size-xl: 18px;
+      --font-size-xxl: 22px;
+      --header-height: 48px;
+      --status-height: 28px;
+      --rail-width: 64px;
+      --radius-sm: 4px;
+      --radius-md: 6px;
+      --radius-lg: 8px;
+      
+      /* Motion */
+      --transition-fast: 0.15s ease;
+      --transition-normal: 0.25s ease;
+      --shadow-sm: 0 1px 2px 0 rgba(0, 0, 0, 0.4);
+      --shadow-md: 0 4px 12px 0 rgba(0, 0, 0, 0.5);
+      --shadow-lg: 0 12px 24px -4px rgba(0, 0, 0, 0.7);
+      
+      /* Control-room glow */
+      --glow-s1: 0 0 15px rgba(239, 68, 68, 0.6);
+      --glow-active: 0 0 10px rgba(56, 189, 248, 0.5);
+    }
+
+    /* Theme: Light */
+    [data-theme="light"] {
+      --bg-base: #f1f5f9;
+      --bg-surface: #ffffff;
+      --bg-elevated: #f8fafc;
+      --bg-card: #ffffff;
+      --bg-card-hover: #f1f5f9;
+      --bg-overlay: rgba(15, 23, 42, 0.6);
+      
+      --border-subtle: #e2e8f0;
+      --border-mid: #cbd5e1;
+      --border-bright: #94a3b8;
+      --border-focus: #0284c7;
+      
+      --text-primary: #0f172a;
+      --text-secondary: #475569;
+      --text-muted: #64748b;
+      --text-inverse: #ffffff;
+      
+      --color-red: #dc2626;
+      --color-red-dim: rgba(220, 38, 38, 0.1);
+      --color-red-border: rgba(220, 38, 38, 0.3);
+      --color-blue: #2563eb;
+      --color-blue-dim: rgba(37, 99, 235, 0.1);
+      --color-blue-border: rgba(37, 99, 235, 0.3);
+      --color-green: #059669;
+      --color-green-dim: rgba(5, 150, 105, 0.1);
+      --color-green-border: rgba(5, 150, 105, 0.3);
+      --color-amber: #d97706;
+      --color-amber-dim: rgba(217, 119, 6, 0.1);
+      --color-amber-border: rgba(217, 119, 6, 0.3);
+      
+      --color-s1: #dc2626;
+      --color-s2: #ea580c;
+      --color-s3: #ca8a04;
+      --color-s4: #0284c7;
+      
+      --color-accent: #0284c7;
+      --color-accent-hover: #0369a1;
+      --color-accent-dim: rgba(2, 132, 199, 0.15);
+      
+      --shadow-sm: 0 1px 3px rgba(0,0,0,0.08);
+      --shadow-md: 0 4px 10px rgba(0,0,0,0.12);
+      --shadow-lg: 0 10px 20px rgba(0,0,0,0.16);
+      --glow-s1: 0 0 12px rgba(220, 38, 38, 0.4);
+      --glow-active: 0 0 8px rgba(2, 132, 199, 0.4);
+    }
+
+    /* Theme: High Contrast */
+    [data-theme="high-contrast"] {
+      --bg-base: #000000;
+      --bg-surface: #000000;
+      --bg-elevated: #0a0a0a;
+      --bg-card: #000000;
+      --bg-card-hover: #171717;
+      --bg-overlay: rgba(0, 0, 0, 0.95);
+      
+      --border-subtle: #525252;
+      --border-mid: #a3a3a3;
+      --border-bright: #ffffff;
+      --border-focus: #ffff00;
+      
+      --text-primary: #ffffff;
+      --text-secondary: #e5e5e5;
+      --text-muted: #a3a3a3;
+      --text-inverse: #000000;
+      
+      --color-red: #ff3333;
+      --color-red-dim: #330000;
+      --color-red-border: #ff3333;
+      --color-blue: #3399ff;
+      --color-blue-dim: #001a33;
+      --color-blue-border: #3399ff;
+      --color-green: #00ff66;
+      --color-green-dim: #003311;
+      --color-green-border: #00ff66;
+      --color-amber: #ffcc00;
+      --color-amber-dim: #332600;
+      --color-amber-border: #ffcc00;
+      
+      --color-s1: #ff0000;
+      --color-s2: #ff6600;
+      --color-s3: #ffff00;
+      --color-s4: #00ffff;
+      
+      --color-accent: #ffff00;
+      --color-accent-hover: #e6e600;
+      --color-accent-dim: rgba(255, 255, 0, 0.2);
+      
+      --shadow-sm: none;
+      --shadow-md: none;
+      --shadow-lg: 0 0 0 2px #ffffff;
+      --glow-s1: 0 0 10px #ff0000;
+      --glow-active: 0 0 10px #ffff00;
+    }
+
+    /* Density: Compact */
+    [data-density="compact"] {
+      --spacing-xs: 2px;
+      --spacing-sm: 4px;
+      --spacing-md: 8px;
+      --spacing-lg: 12px;
+      --spacing-xl: 16px;
+      --font-size-xs: 10px;
+      --font-size-sm: 11px;
+      --font-size-base: 12px;
+      --font-size-md: 13px;
+      --font-size-lg: 14px;
+      --font-size-xl: 16px;
+      --font-size-xxl: 18px;
+      --header-height: 40px;
+      --status-height: 24px;
+      --rail-width: 54px;
+    }
+
+    /* Reduced Motion */
+    @media (prefers-reduced-motion: reduce) {
+      *, ::before, ::after {
+        animation-duration: 0.001ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.001ms !important;
+      }
+    }
+    .reduced-motion *, .reduced-motion ::before, .reduced-motion ::after {
+      animation: none !important;
+      transition: none !important;
+    }
+
+    /* Base Reset */
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+      font-size: var(--font-size-base);
+      line-height: 1.4;
+      background-color: var(--bg-base);
+      color: var(--text-primary);
+      overflow: hidden;
+      height: 100vh;
+      width: 100vw;
+      user-select: none;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    code, pre, .font-mono, .badge, .mono-data {
+      font-family: 'SF Mono', 'Segoe UI Mono', 'Cascadia Code', 'Roboto Mono', Menlo, Consolas, monospace;
+    }
+
+    /* Focus rings */
+    :focus-visible {
+      outline: 2px solid var(--border-focus);
+      outline-offset: 2px;
+    }
+
+    /* Scrollbars */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: var(--bg-base);
+    }
+    ::-webkit-scrollbar-thumb {
+      background: var(--border-mid);
+      border-radius: 3px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: var(--border-bright);
+    }
+
+    /* Main App Layout Grid */
+    #app-container {
+      display: grid;
+      grid-template-rows: var(--header-height) 1fr var(--status-height);
+      grid-template-columns: var(--rail-width) 1fr;
+      grid-template-areas:
+        "header header"
+        "rail   main"
+        "status status";
+      height: 100vh;
+      width: 100vw;
+      background-color: var(--bg-base);
+      position: relative;
+    }
+
+    /* Top Bar */
+    #top-bar {
+      grid-area: header;
+      background: var(--bg-surface);
+      border-bottom: 1px solid var(--border-subtle);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 var(--spacing-md);
+      z-index: 40;
+    }
+
+    .brand-group {
+      display: flex;
+      align-items: center;
+      gap: var(--spacing-md);
+    }
+
+    .brand-logo {
+      display: flex;
+      align-items: center;
+      gap: var(--spacing-sm);
+      font-weight: 800;
+      font-size: var(--font-size-md);
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--text-primary);
+    }
+
+    .brand-icon {
+      width: 22px;
+      height: 22px;
+      background: linear-gradient(135deg, var(--color-red), var(--color-blue));
+      border-radius: var(--radius-sm);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: #fff;
+      font-size: 11px;
+      font-weight: 900;
+    }
+
+    .live-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: rgba(16, 185, 129, 0.12);
+      border: 1px solid rgba(16, 185, 129, 0.3);
+      color: var(--color-green);
+      padding: 2px 8px;
+      border-radius: 12px;
+      font-size: var(--font-size-xs);
+      font-weight: 700;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+    }
+
+    .pulse-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background-color: var(--color-green);
+      animation: livePulse 2s infinite;
+    }
+
+    @keyframes livePulse {
+      0% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.7); }
+      70% { box-shadow: 0 0 0 6px rgba(16, 185, 129, 0); }
+      100% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0); }
+    }
+
+    .topbar-center {
+      display: flex;
+      align-items: center;
+      gap: var(--spacing-lg);
+    }
+
+    .clock-display {
+      font-family: 'SF Mono', Consolas, monospace;
+      font-size: var(--font-size-sm);
+      font-weight: 600;
+      color: var(--text-secondary);
+      display: flex;
+      align-items: center;
+      gap: var(--spacing-sm);
+      background: var(--bg-elevated);
+      padding: 4px 10px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border-subtle);
+    }
+
+    .day-selector {
+      background: var(--bg-elevated);
+      border: 1px solid var(--border-subtle);
+      color: var(--text-primary);
+      font-size: var(--font-size-xs);
+      font-weight: 600;
+      padding: 4px 8px;
+      border-radius: var(--radius-sm);
+      cursor: pointer;
+    }
+
+    .topbar-actions {
+      display: flex;
+      align-items: center;
+      gap: var(--spacing-sm);
+    }
+
+    .palette-btn {
+      background: var(--bg-elevated);
+      border: 1px solid var(--border-subtle);
+      color: var(--text-secondary);
+      font-size: var(--font-size-xs);
+      padding: 4px 10px;
+      border-radius: var(--radius-sm);
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: var(--spacing-sm);
+      transition: var(--transition-fast);
+    }
+    .palette-btn:hover {
+      background: var(--bg-card-hover);
+      border-color: var(--border-mid);
+      color: var(--text-primary);
+    }
+
+    .kbd-tag {
+      background: var(--bg-base);
+      border: 1px solid var(--border-mid);
+      color: var(--text-muted);
+      font-size: 10px;
+      padding: 1px 4px;
+      border-radius: 3px;
+    }
+
+    .operator-badge {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      background: var(--bg-elevated);
+      border: 1px solid var(--border-subtle);
+      padding: 3px 10px;
+      border-radius: var(--radius-sm);
+      font-size: var(--font-size-xs);
+      font-weight: 700;
+      color: var(--color-accent);
+    }
+
+    /* Left Icon Rail */
+    #left-rail {
+      grid-area: rail;
+      background: var(--bg-surface);
+      border-right: 1px solid var(--border-subtle);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: var(--spacing-sm) 0;
+      gap: var(--spacing-xs);
+      z-index: 30;
+    }
+
+    .rail-btn {
+      width: calc(var(--rail-width) - 16px);
+      height: calc(var(--rail-width) - 16px);
+      border-radius: var(--radius-md);
+      background: transparent;
+      border: 1px solid transparent;
+      color: var(--text-secondary);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      position: relative;
+      transition: var(--transition-fast);
+      text-decoration: none;
+      font-size: 10px;
+      gap: 2px;
+    }
+    .rail-btn:hover {
+      background: var(--bg-elevated);
+      color: var(--text-primary);
+      border-color: var(--border-subtle);
+    }
+    .rail-btn.active {
+      background: var(--color-accent-dim);
+      border-color: var(--color-accent);
+      color: var(--color-accent);
+      font-weight: 700;
+    }
+    .rail-btn svg {
+      width: 18px;
+      height: 18px;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 2;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+    .rail-badge {
+      position: absolute;
+      top: 2px;
+      right: 2px;
+      background: var(--color-s1);
+      color: #fff;
+      font-size: 9px;
+      font-weight: 800;
+      padding: 1px 4px;
+      border-radius: 8px;
+      min-width: 14px;
+      text-align: center;
+      line-height: 1;
+    }
+
+    .rail-spacer {
+      flex: 1;
+    }
+
+    /* Main View Area */
+    #main-content {
+      grid-area: main;
+      position: relative;
+      overflow: hidden;
+      background: var(--bg-base);
+    }
+
+    .view-panel {
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      display: none;
+      flex-direction: column;
+      overflow: hidden;
+      background: var(--bg-base);
+    }
+    .view-panel.active {
+      display: flex;
+    }
+
+    /* Bottom Status Bar */
+    #status-bar {
+      grid-area: status;
+      background: var(--bg-surface);
+      border-top: 1px solid var(--border-subtle);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 var(--spacing-md);
+      font-size: var(--font-size-xs);
+      color: var(--text-muted);
+      z-index: 40;
+    }
+
+    .status-left, .status-right {
+      display: flex;
+      align-items: center;
+      gap: var(--spacing-md);
+    }
+
+    .status-item {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .status-val {
+      font-weight: 700;
+      color: var(--text-primary);
+    }
+
+    .status-theme-toggle {
+      background: transparent;
+      border: none;
+      color: var(--text-secondary);
+      cursor: pointer;
+      font-size: var(--font-size-xs);
+      padding: 2px 6px;
+      border-radius: var(--radius-sm);
+    }
+    .status-theme-toggle:hover {
+      background: var(--bg-elevated);
+      color: var(--text-primary);
+    }
+
+    /* Outage Simulator Alert Banner */
+    #outage-banner {
+      background: #7f1d1d;
+      color: #fef2f2;
+      border-bottom: 2px solid #ef4444;
+      padding: 6px var(--spacing-md);
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      font-size: var(--font-size-sm);
+      font-weight: 700;
+      z-index: 50;
+    }
+    #outage-banner.active {
+      display: flex;
+    }
+
+    /* ==========================================================================
+       MAP VIEW (#/map)
+       ========================================================================== */
+    .map-container {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #080c14;
+      user-select: none;
+    }
+
+    [data-theme="light"] .map-container {
+      background: #e2e8f0;
+    }
+    [data-theme="high-contrast"] .map-container {
+      background: #000000;
+    }
+
+    .map-svg-canvas {
+      width: 100%;
+      height: 100%;
+      cursor: grab;
+    }
+    .map-svg-canvas:active {
+      cursor: grabbing;
+    }
+
+    /* Map Controls Float */
+    .map-toolbar {
+      position: absolute;
+      top: var(--spacing-md);
+      left: var(--spacing-md);
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      padding: var(--spacing-sm);
+      display: flex;
+      align-items: center;
+      gap: var(--spacing-sm);
+      box-shadow: var(--shadow-md);
+      z-index: 20;
+    }
+
+    .map-filter-chip {
+      background: var(--bg-elevated);
+      border: 1px solid var(--border-subtle);
+      color: var(--text-secondary);
+      font-size: var(--font-size-xs);
+      padding: 3px 8px;
+      border-radius: var(--radius-sm);
+      cursor: pointer;
+      font-weight: 600;
+    }
+    .map-filter-chip.active {
+      background: var(--color-accent-dim);
+      border-color: var(--color-accent);
+      color: var(--color-accent);
+    }
+    .map-filter-chip.active[data-line="red"] {
+      background: var(--color-red-dim);
+      border-color: var(--color-red);
+      color: var(--color-red);
+    }
+    .map-filter-chip.active[data-line="blue"] {
+      background: var(--color-blue-dim);
+      border-color: var(--color-blue);
+      color: var(--color-blue);
+    }
+    .map-filter-chip.active[data-line="green"] {
+      background: var(--color-green-dim);
+      border-color: var(--color-green);
+      color: var(--color-green);
+    }
+    .map-filter-chip.active[data-line="amber"] {
+      background: var(--color-amber-dim);
+      border-color: var(--color-amber);
+      color: var(--color-amber);
+    }
+
+    .map-nav-controls {
+      position: absolute;
+      bottom: var(--spacing-md);
+      right: var(--spacing-md);
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      display: flex;
+      flex-direction: column;
+      box-shadow: var(--shadow-md);
+      z-index: 20;
+    }
+
+    .map-nav-btn {
+      background: transparent;
+      border: none;
+      color: var(--text-primary);
+      width: 32px;
+      height: 32px;
+      font-size: var(--font-size-md);
+      font-weight: 700;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .map-nav-btn:hover {
+      background: var(--bg-elevated);
+    }
+    .map-nav-btn:not(:last-child) {
+      border-bottom: 1px solid var(--border-subtle);
+    }
+
+    /* Map Minimap */
+    .map-minimap {
+      position: absolute;
+      bottom: var(--spacing-md);
+      left: var(--spacing-md);
+      width: 160px;
+      height: 110px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      overflow: hidden;
+      box-shadow: var(--shadow-md);
+      z-index: 20;
+    }
+    .minimap-rect {
+      fill: none;
+      stroke: var(--color-accent);
+      stroke-width: 1.5;
+    }
+
+    /* SVG schematic styles */
+    .track-line {
+      fill: none;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+      transition: opacity 0.2s;
+    }
+    .track-line-glow {
+      fill: none;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+      opacity: 0.15;
+    }
+    .track-red { stroke: var(--color-red); }
+    .track-blue { stroke: var(--color-blue); }
+    .track-green { stroke: var(--color-green); }
+    .track-amber { stroke: var(--color-amber); }
+
+    .station-node {
+      cursor: pointer;
+      transition: transform 0.15s;
+    }
+    .station-node:hover {
+      transform: scale(1.2);
+    }
+    .station-label {
+      font-family: system-ui, sans-serif;
+      font-size: 11px;
+      font-weight: 700;
+      fill: var(--text-primary);
+      pointer-events: none;
+      text-shadow: 0 1px 3px rgba(0,0,0,0.9);
+    }
+    .station-code {
+      font-family: 'SF Mono', monospace;
+      font-size: 9px;
+      font-weight: 600;
+      fill: var(--text-muted);
+    }
+
+    .vehicle-marker {
+      cursor: pointer;
+      transition: transform 0.2s linear;
+    }
+    .vehicle-marker:hover circle {
+      stroke: #ffffff !important;
+      stroke-width: 2.5 !important;
+    }
+    .vehicle-pulse {
+      animation: vehiclePulse 1.5s infinite;
+    }
+    @keyframes vehiclePulse {
+      0% { transform: scale(1); opacity: 0.8; }
+      50% { transform: scale(1.6); opacity: 0; }
+      100% { transform: scale(1); opacity: 0; }
+    }
+
+    /* ==========================================================================
+       BOARD VIEW (#/board - KANBAN)
+       ========================================================================== */
+    .board-container {
+      display: flex;
+      flex-direction: column;
+      height: 100%;
+      overflow: hidden;
+    }
+
+    .board-header {
+      padding: var(--spacing-md);
+      background: var(--bg-surface);
+      border-bottom: 1px solid var(--border-subtle);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--spacing-md);
+      flex-wrap: wrap;
+    }
+
+    .board-filters {
+      display: flex;
+      align-items: center;
+      gap: var(--spacing-sm);
+      flex-wrap: wrap;
+    }
+
+    .select-input, .text-input {
+      background: var(--bg-elevated);
+      border: 1px solid var(--border-subtle);
+      color: var(--text-primary);
+      font-size: var(--font-size-xs);
+      padding: 5px 8px;
+      border-radius: var(--radius-sm);
+    }
+    .select-input:focus, .text-input:focus {
+      border-color: var(--border-focus);
+    }
+
+    .board-columns-grid {
+      display: grid;
+      grid-template-columns: repeat(6, minmax(220px, 1fr));
+      gap: var(--spacing-md);
+      padding: var(--spacing-md);
+      flex: 1;
+      overflow-x: auto;
+      overflow-y: hidden;
+      background: var(--bg-base);
+    }
+
+    .kanban-col {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      min-width: 220px;
+    }
+    .kanban-col.drag-over {
+      border-color: var(--color-accent);
+      background: var(--color-accent-dim);
+    }
+
+    .kanban-col-header {
+      padding: var(--spacing-sm) var(--spacing-md);
+      background: var(--bg-elevated);
+      border-bottom: 1px solid var(--border-subtle);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-weight: 700;
+      font-size: var(--font-size-xs);
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+
+    .kanban-col-count {
+      background: var(--bg-base);
+      color: var(--text-secondary);
+      padding: 1px 6px;
+      border-radius: 10px;
+      font-size: 10px;
+      font-weight: 800;
+    }
+
+    .kanban-card-list {
+      flex: 1;
+      padding: var(--spacing-sm);
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: var(--spacing-sm);
+    }
+
+    /* Incident Card */
+    .incident-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border-subtle);
+      border-left: 3px solid var(--border-mid);
+      border-radius: var(--radius-sm);
+      padding: var(--spacing-sm);
+      cursor: grab;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      transition: var(--transition-fast);
+      position: relative;
+    }
+    .incident-card:hover {
+      background: var(--bg-card-hover);
+      border-color: var(--border-mid);
+      transform: translateY(-1px);
+      box-shadow: var(--shadow-sm);
+    }
+    .incident-card.dragging {
+      opacity: 0.5;
+      cursor: grabbing;
+    }
+
+    .incident-card[data-severity="S1"] { border-left-color: var(--color-s1); }
+    .incident-card[data-severity="S2"] { border-left-color: var(--color-s2); }
+    .incident-card[data-severity="S3"] { border-left-color: var(--color-s3); }
+    .incident-card[data-severity="S4"] { border-left-color: var(--color-s4); }
+
+    .incident-card.sla-overdue {
+      animation: overduePulse 2s infinite;
+      box-shadow: var(--glow-s1);
+    }
+    @keyframes overduePulse {
+      0%, 100% { border-color: var(--color-s1); }
+      50% { border-color: #ff8888; }
+    }
+
+    .card-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 4px;
+    }
+
+    .card-badges {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .sev-badge {
+      font-size: 10px;
+      font-weight: 800;
+      padding: 1px 5px;
+      border-radius: 3px;
+      color: #fff;
+    }
+    .sev-badge.S1 { background: var(--color-s1); }
+    .sev-badge.S2 { background: var(--color-s2); }
+    .sev-badge.S3 { background: var(--color-s3); color: #000; }
+    .sev-badge.S4 { background: var(--color-s4); color: #000; }
+
+    .line-pip {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      display: inline-block;
+    }
+
+    .card-title {
+      font-size: var(--font-size-xs);
+      font-weight: 600;
+      color: var(--text-primary);
+      line-height: 1.3;
+    }
+
+    .card-meta {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 10px;
+      color: var(--text-muted);
+    }
+
+    .card-tags {
+      display: flex;
+      gap: 3px;
+      flex-wrap: wrap;
+    }
+    .tag-chip {
+      background: var(--bg-elevated);
+      border: 1px solid var(--border-subtle);
+      color: var(--text-secondary);
+      font-size: 9px;
+      padding: 0 4px;
+      border-radius: 2px;
+    }
+
+    .sla-timer {
+      font-family: monospace;
+      font-size: 10px;
+      font-weight: 700;
+      padding: 1px 4px;
+      border-radius: 2px;
+    }
+    .sla-timer.ok {
+      background: var(--color-amber-dim);
+      color: var(--color-amber);
+    }
+    .sla-timer.overdue {
+      background: var(--color-red-dim);
+      color: var(--color-red);
+    }
+
+    /* ==========================================================================
+       TIMETABLE VIEW (#/timetable - GANTT)
+       ========================================================================== */
+    .timetable-container {
+      display: flex;
+      flex-direction: column;
+      height: 100%;
+      overflow: hidden;
+    }
+
+    .timetable-toolbar {
+      padding: var(--spacing-sm) var(--spacing-md);
+      background: var(--bg-surface);
+      border-bottom: 1px solid var(--border-subtle);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--spacing-md);
+    }
+
+    .timetable-scroll-area {
+      flex: 1;
+      overflow: auto;
+      position: relative;
+      background: var(--bg-base);
+    }
+
+    .gantt-chart {
+      min-width: 1400px;
+      position: relative;
+      padding-bottom: var(--spacing-xl);
+    }
+
+    .gantt-time-header {
+      display: flex;
+      height: 32px;
+      background: var(--bg-surface);
+      border-bottom: 1px solid var(--border-subtle);
+      position: sticky;
+      top: 0;
+      z-index: 10;
+    }
+
+    .gantt-run-col-header {
+      width: 160px;
+      min-width: 160px;
+      padding: 6px var(--spacing-sm);
+      font-size: var(--font-size-xs);
+      font-weight: 700;
+      color: var(--text-secondary);
+      border-right: 1px solid var(--border-subtle);
+      position: sticky;
+      left: 0;
+      background: var(--bg-surface);
+      z-index: 15;
+    }
+
+    .gantt-hour-cell {
+      flex: 1;
+      padding: 6px var(--spacing-xs);
+      font-size: 10px;
+      font-family: monospace;
+      color: var(--text-muted);
+      border-right: 1px dashed var(--border-subtle);
+      text-align: center;
+    }
+
+    .gantt-row {
+      display: flex;
+      height: 28px;
+      border-bottom: 1px solid var(--border-subtle);
+      align-items: center;
+      position: relative;
+    }
+    .gantt-row:hover {
+      background: var(--bg-elevated);
+    }
+
+    .gantt-run-label {
+      width: 160px;
+      min-width: 160px;
+      padding: 0 var(--spacing-sm);
+      font-size: var(--font-size-xs);
+      font-weight: 600;
+      color: var(--text-primary);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      border-right: 1px solid var(--border-subtle);
+      position: sticky;
+      left: 0;
+      background: var(--bg-surface);
+      z-index: 5;
+      height: 100%;
+    }
+
+    .gantt-track-area {
+      flex: 1;
+      position: relative;
+      height: 100%;
+    }
+
+    .gantt-block {
+      position: absolute;
+      top: 4px;
+      height: 20px;
+      border-radius: var(--radius-sm);
+      display: flex;
+      align-items: center;
+      padding: 0 6px;
+      font-size: 10px;
+      font-weight: 700;
+      color: #fff;
+      cursor: pointer;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      box-shadow: var(--shadow-sm);
+      transition: var(--transition-fast);
+    }
+    .gantt-block:hover {
+      filter: brightness(1.2);
+      transform: scaleY(1.1);
+      z-index: 8;
+    }
+
+    .gantt-block.delayed {
+      background-image: repeating-linear-gradient(
+        45deg,
+        rgba(0, 0, 0, 0.25),
+        rgba(0, 0, 0, 0.25) 6px,
+        rgba(255, 255, 255, 0.15) 6px,
+        rgba(255, 255, 255, 0.15) 12px
+      );
+      border: 1px solid #ffffff;
+    }
+
+    .gantt-now-line {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      width: 2px;
+      background: #ef4444;
+      z-index: 12;
+      pointer-events: none;
+    }
+    .gantt-now-line::after {
+      content: 'NOW';
+      position: absolute;
+      top: 2px;
+      left: -14px;
+      background: #ef4444;
+      color: #fff;
+      font-size: 8px;
+      font-weight: 900;
+      padding: 1px 3px;
+      border-radius: 2px;
+    }
+
+    /* Headway Heatmap Strip */
+    .headway-strip {
+      background: var(--bg-surface);
+      border-top: 1px solid var(--border-subtle);
+      padding: var(--spacing-sm) var(--spacing-md);
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .headway-line-row {
+      display: flex;
+      align-items: center;
+      gap: var(--spacing-sm);
+      font-size: 10px;
+    }
+    .headway-cells {
+      flex: 1;
+      display: flex;
+      height: 10px;
+      border-radius: 2px;
+      overflow: hidden;
+      gap: 1px;
+    }
+    .headway-cell {
+      flex: 1;
+      height: 100%;
+    }
+    .headway-good { background: var(--color-green); }
+    .headway-warn { background: var(--color-amber); }
+    .headway-alert { background: var(--color-red); }
+
+    /* ==========================================================================
+       ANALYTICS VIEW (#/analytics - SVG CHARTS)
+       ========================================================================== */
+    .analytics-container {
+      padding: var(--spacing-md);
+      overflow-y: auto;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      gap: var(--spacing-md);
+    }
+
+    .analytics-topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: var(--bg-surface);
+      padding: var(--spacing-sm) var(--spacing-md);
+      border-radius: var(--radius-md);
+      border: 1px solid var(--border-subtle);
+    }
+
+    .kpi-strip {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: var(--spacing-md);
+    }
+
+    .kpi-card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      padding: var(--spacing-md);
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .kpi-label {
+      font-size: var(--font-size-xs);
+      font-weight: 600;
+      color: var(--text-muted);
+      text-transform: uppercase;
+    }
+    .kpi-value {
+      font-size: var(--font-size-xxl);
+      font-weight: 800;
+      color: var(--text-primary);
+      font-family: monospace;
+    }
+    .kpi-sub {
+      font-size: 10px;
+      color: var(--text-secondary);
+    }
+
+    .charts-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(420px, 1fr));
+      gap: var(--spacing-md);
+    }
+
+    .chart-card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      padding: var(--spacing-md);
+      display: flex;
+      flex-direction: column;
+      gap: var(--spacing-sm);
+      min-height: 260px;
+    }
+
+    .chart-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: var(--font-size-xs);
+      font-weight: 700;
+      color: var(--text-primary);
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+
+    .chart-body {
+      flex: 1;
+      width: 100%;
+      position: relative;
+    }
+
+    .chart-svg {
+      width: 100%;
+      height: 100%;
+    }
+
+    /* ==========================================================================
+       DISPATCH VIEW (#/dispatch - 5-STEP WIZARD)
+       ========================================================================== */
+    .dispatch-container {
+      padding: var(--spacing-xl);
+      max-width: 800px;
+      margin: 0 auto;
+      overflow-y: auto;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      gap: var(--spacing-lg);
+    }
+
+    .wizard-steps {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      padding: var(--spacing-md);
+    }
+
+    .step-item {
+      display: flex;
+      align-items: center;
+      gap: var(--spacing-sm);
+      font-size: var(--font-size-xs);
+      font-weight: 700;
+      color: var(--text-muted);
+    }
+    .step-item.active {
+      color: var(--color-accent);
+    }
+    .step-item.completed {
+      color: var(--color-green);
+    }
+
+    .step-circle {
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      border: 2px solid var(--border-mid);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 11px;
+    }
+    .step-item.active .step-circle {
+      border-color: var(--color-accent);
+      background: var(--color-accent-dim);
+    }
+    .step-item.completed .step-circle {
+      border-color: var(--color-green);
+      background: var(--color-green);
+      color: #fff;
+    }
+
+    .wizard-card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      padding: var(--spacing-xl);
+      display: flex;
+      flex-direction: column;
+      gap: var(--spacing-lg);
+    }
+
+    .form-group {
+      display: flex;
+      flex-direction: column;
+      gap: var(--spacing-xs);
+    }
+    .form-label {
+      font-size: var(--font-size-xs);
+      font-weight: 700;
+      color: var(--text-secondary);
+      text-transform: uppercase;
+    }
+
+    .radio-preview-box {
+      background: #000;
+      border: 1px solid var(--color-amber-border);
+      border-radius: var(--radius-sm);
+      padding: var(--spacing-md);
+      font-family: monospace;
+      font-size: var(--font-size-xs);
+      color: var(--color-amber);
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .wizard-footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding-top: var(--spacing-md);
+      border-top: 1px solid var(--border-subtle);
+    }
+
+    .btn {
+      background: var(--bg-elevated);
+      border: 1px solid var(--border-mid);
+      color: var(--text-primary);
+      font-size: var(--font-size-xs);
+      font-weight: 700;
+      padding: 6px 14px;
+      border-radius: var(--radius-sm);
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: var(--transition-fast);
+    }
+    .btn:hover {
+      background: var(--bg-card-hover);
+      border-color: var(--border-bright);
+    }
+    .btn-primary {
+      background: var(--color-accent);
+      border-color: var(--color-accent);
+      color: #fff;
+    }
+    .btn-primary:hover {
+      background: var(--color-accent-hover);
+    }
+    .btn-danger {
+      background: var(--color-danger);
+      border-color: var(--color-danger);
+      color: #fff;
+    }
+
+    /* ==========================================================================
+       YARDS VIEW (#/yards)
+       ========================================================================== */
+    .yards-container {
+      padding: var(--spacing-md);
+      overflow-y: auto;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      gap: var(--spacing-md);
+    }
+
+    .depots-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+      gap: var(--spacing-md);
+    }
+
+    .depot-card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      padding: var(--spacing-md);
+      display: flex;
+      flex-direction: column;
+      gap: var(--spacing-md);
+      cursor: pointer;
+      transition: var(--transition-fast);
+    }
+    .depot-card:hover {
+      border-color: var(--border-mid);
+      background: var(--bg-elevated);
+    }
+
+    .depot-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .depot-title {
+      font-size: var(--font-size-md);
+      font-weight: 700;
+      color: var(--text-primary);
+    }
+
+    .gauge-bar {
+      height: 6px;
+      background: var(--bg-base);
+      border-radius: 3px;
+      overflow: hidden;
+      display: flex;
+    }
+    .gauge-fill {
+      height: 100%;
+      background: var(--color-green);
+      transition: width 0.3s ease;
+    }
+
+    /* Table styles */
+    .data-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: var(--font-size-xs);
+    }
+    .data-table th, .data-table td {
+      padding: 6px 10px;
+      text-align: left;
+      border-bottom: 1px solid var(--border-subtle);
+    }
+    .data-table th {
+      background: var(--bg-elevated);
+      color: var(--text-secondary);
+      font-weight: 700;
+      text-transform: uppercase;
+      font-size: 10px;
+      cursor: pointer;
+    }
+    .data-table tr:hover td {
+      background: var(--bg-elevated);
+    }
+
+    /* ==========================================================================
+       SETTINGS VIEW (#/settings)
+       ========================================================================== */
+    .settings-container {
+      padding: var(--spacing-xl);
+      max-width: 800px;
+      margin: 0 auto;
+      overflow-y: auto;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      gap: var(--spacing-lg);
+    }
+
+    .settings-section {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      padding: var(--spacing-md) var(--spacing-lg);
+      display: flex;
+      flex-direction: column;
+      gap: var(--spacing-md);
+    }
+
+    .settings-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: var(--spacing-sm) 0;
+      border-bottom: 1px solid var(--border-subtle);
+    }
+    .settings-row:last-child {
+      border-bottom: none;
+    }
+
+    /* ==========================================================================
+       DRAWERS & MODALS
+       ========================================================================== */
+    .drawer-backdrop {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      background: var(--bg-overlay);
+      z-index: 100;
+      display: none;
+      align-items: center;
+      justify-content: flex-end;
+    }
+    .drawer-backdrop.active {
+      display: flex;
+    }
+
+    .drawer-panel {
+      width: 480px;
+      max-width: 90vw;
+      height: 100%;
+      background: var(--bg-surface);
+      border-left: 1px solid var(--border-mid);
+      display: flex;
+      flex-direction: column;
+      box-shadow: var(--shadow-lg);
+      overflow: hidden;
+      animation: slideDrawer 0.2s ease-out;
+    }
+    @keyframes slideDrawer {
+      from { transform: translateX(100%); }
+      to { transform: translateX(0); }
+    }
+
+    .drawer-header {
+      padding: var(--spacing-md);
+      background: var(--bg-elevated);
+      border-bottom: 1px solid var(--border-subtle);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .drawer-body {
+      flex: 1;
+      padding: var(--spacing-md);
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: var(--spacing-md);
+    }
+
+    .drawer-footer {
+      padding: var(--spacing-md);
+      background: var(--bg-elevated);
+      border-top: 1px solid var(--border-subtle);
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: var(--spacing-sm);
+    }
+
+    /* Command Palette Modal */
+    .modal-backdrop {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      background: var(--bg-overlay);
+      z-index: 150;
+      display: none;
+      align-items: flex-start;
+      justify-content: center;
+      padding-top: 10vh;
+    }
+    .modal-backdrop.active {
+      display: flex;
+    }
+
+    .palette-box {
+      width: 580px;
+      max-width: 90vw;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-mid);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow-lg);
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .palette-input-box {
+      padding: var(--spacing-md);
+      border-bottom: 1px solid var(--border-subtle);
+      display: flex;
+      align-items: center;
+      gap: var(--spacing-sm);
+    }
+    .palette-input {
+      flex: 1;
+      background: transparent;
+      border: none;
+      font-size: var(--font-size-md);
+      color: var(--text-primary);
+      outline: none;
+    }
+
+    .palette-results {
+      max-height: 380px;
+      overflow-y: auto;
+      padding: var(--spacing-xs) 0;
+    }
+
+    .palette-group-title {
+      padding: 6px var(--spacing-md);
+      font-size: 10px;
+      font-weight: 800;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+
+    .palette-item {
+      padding: var(--spacing-sm) var(--spacing-md);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      cursor: pointer;
+      font-size: var(--font-size-xs);
+      color: var(--text-primary);
+    }
+    .palette-item:hover, .palette-item.selected {
+      background: var(--color-accent-dim);
+      color: var(--color-accent);
+    }
+
+    /* Toasts Container */
+    #toast-container {
+      position: fixed;
+      bottom: calc(var(--status-height) + var(--spacing-md));
+      right: var(--spacing-md);
+      display: flex;
+      flex-direction: column;
+      gap: var(--spacing-sm);
+      z-index: 200;
+      max-width: 340px;
+      pointer-events: none;
+    }
+
+    .toast {
+      pointer-events: auto;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-mid);
+      border-left: 4px solid var(--color-info);
+      border-radius: var(--radius-sm);
+      padding: var(--spacing-sm) var(--spacing-md);
+      box-shadow: var(--shadow-lg);
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: var(--spacing-sm);
+      font-size: var(--font-size-xs);
+      animation: toastIn 0.2s ease-out;
+    }
+    .toast.success { border-left-color: var(--color-success); }
+    .toast.warning { border-left-color: var(--color-warning); }
+    .toast.danger { border-left-color: var(--color-danger); }
+
+    @keyframes toastIn {
+      from { transform: translateX(100%); opacity: 0; }
+      to { transform: translateX(0); opacity: 1; }
+    }
+
+    /* Skeleton Loading Screen */
+    #skeleton-loader {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      background: var(--bg-base);
+      z-index: 999;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: var(--spacing-lg);
+    }
+    .skeleton-spinner {
+      width: 40px;
+      height: 40px;
+      border: 3px solid var(--border-mid);
+      border-top-color: var(--color-accent);
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+    }
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+
+    /* Empty state & error state cards */
+    .empty-state-box, .error-state-box {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: var(--spacing-xl);
+      text-align: center;
+      gap: var(--spacing-sm);
+      color: var(--text-muted);
+    }
+  </style>
+</head>
+<body>
+
+  <!-- First paint fake skeleton loader -->
+  <div id="skeleton-loader">
+    <div class="skeleton-spinner"></div>
+    <div style="font-weight: 700; font-size: 13px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--text-secondary);">
+      Connecting to Northline Transit SCADA Telemetry...
+    </div>
+  </div>
+
+  <div id="app-container">
+    
+    <!-- Top Bar -->
+    <header id="top-bar">
+      <div class="brand-group">
+        <div class="brand-logo">
+          <div class="brand-icon">N</div>
+          <span>NTC — Northline Command</span>
+        </div>
+        <div class="live-chip">
+          <div class="pulse-dot"></div>
+          <span>LIVE Mock (1Hz)</span>
+        </div>
+      </div>
+
+      <div class="topbar-center">
+        <div class="clock-display" id="live-clock">
+          <span id="clock-utc">UTC: --:--:--</span>
+          <span>•</span>
+          <span id="clock-local" style="color: var(--text-primary);">LOC: --:--:--</span>
+        </div>
+        <select class="day-selector" id="service-day-select" title="Select Historical Service Day">
+          <option value="12" selected>Day 12 (Today — Aug 17)</option>
+          <option value="11">Day 11 (Aug 16)</option>
+          <option value="10">Day 10 (Aug 15)</option>
+          <option value="9">Day 09 (Aug 14)</option>
+          <option value="8">Day 08 (Aug 13)</option>
+          <option value="7">Day 07 (Aug 12)</option>
+          <option value="6">Day 06 (Aug 11)</option>
+        </select>
+      </div>
+
+      <div class="topbar-actions">
+        <button class="palette-btn" id="palette-trigger-btn" title="Command Palette (Ctrl+K)">
+          <span>Search or Command...</span>
+          <span class="kbd-tag">Ctrl K</span>
+        </button>
+        <div class="operator-badge" id="top-operator-badge">
+          <span>Desk 4 / Rao</span>
+        </div>
+      </div>
+    </header>
+
+    <!-- Outage Simulator Alert Banner -->
+    <div id="outage-banner">
+      <div style="display: flex; align-items: center; gap: 8px;">
+        <span style="font-size: 16px;">⚠️</span>
+        <span>SCADA TELEMETRY LOSS SIMULATED — Signal dropped on all field repeaters</span>
+      </div>
+      <button class="btn" id="restore-telemetry-btn" style="background: #fff; color: #000; padding: 2px 8px; font-size: 11px;">
+        Restore Telemetry
+      </button>
+    </div>
+
+    <!-- Left Icon Rail -->
+    <nav id="left-rail">
+      <a href="#/map" class="rail-btn active" id="nav-map" title="Map (Schematic) [g m]">
+        <svg viewBox="0 0 24 24"><polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2 1 6"></polygon><line x1="8" y1="2" x2="8" y2="18"></line><line x1="16" y1="6" x2="16" y2="22"></line></svg>
+        <span>Map</span>
+      </a>
+      <a href="#/board" class="rail-btn" id="nav-board" title="Incident Board [g b]">
+        <svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect><line x1="9" y1="3" x2="9" y2="21"></line><line x1="15" y1="3" x2="15" y2="21"></line></svg>
+        <span>Board</span>
+        <span class="rail-badge" id="rail-incident-badge">4</span>
+      </a>
+      <a href="#/timetable" class="rail-btn" id="nav-timetable" title="Timetable Gantt [g t]">
+        <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>
+        <span>Gantt</span>
+      </a>
+      <a href="#/analytics" class="rail-btn" id="nav-analytics" title="Analytics [g a]">
+        <svg viewBox="0 0 24 24"><line x1="18" y1="20" x2="18" y2="10"></line><line x1="12" y1="20" x2="12" y2="4"></line><line x1="6" y1="20" x2="6" y2="14"></line></svg>
+        <span>Analytics</span>
+      </a>
+      <a href="#/dispatch" class="rail-btn" id="nav-dispatch" title="Dispatch Wizard [g d]">
+        <svg viewBox="0 0 24 24"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon></svg>
+        <span>Dispatch</span>
+      </a>
+      <a href="#/yards" class="rail-btn" id="nav-yards" title="Yards & Fleet [g y]">
+        <svg viewBox="0 0 24 24"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path><polyline points="9 22 9 12 15 12 15 22"></polyline></svg>
+        <span>Yards</span>
+      </a>
+      
+      <div class="rail-spacer"></div>
+
+      <button class="rail-btn" id="nav-help" title="Keyboard Shortcuts (?)">
+        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"></circle><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"></path><line x1="12" y1="17" x2="12.01" y2="17"></line></svg>
+        <span>Help</span>
+      </button>
+      <a href="#/settings" class="rail-btn" id="nav-settings" title="Settings [g s]">
+        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
+        <span>Config</span>
+      </a>
+    </nav>
+
+    <!-- Main Workspace -->
+    <main id="main-content">
+      
+      <!-- MAP VIEW -->
+      <section class="view-panel active" id="view-map">
+        <div class="map-container" id="map-viewport">
+          
+          <!-- Map Floating Filters -->
+          <div class="map-toolbar">
+            <span style="font-size: 11px; font-weight: 700; color: var(--text-muted);">FILTER:</span>
+            <button class="map-filter-chip active" data-line="all">All Lines</button>
+            <button class="map-filter-chip" data-line="red">Red</button>
+            <button class="map-filter-chip" data-line="blue">Blue</button>
+            <button class="map-filter-chip" data-line="green">Green</button>
+            <button class="map-filter-chip" data-line="amber">Amber</button>
+            <span style="border-left: 1px solid var(--border-subtle); height: 16px; margin: 0 4px;"></span>
+            <label style="font-size: 11px; display: flex; align-items: center; gap: 4px; color: var(--text-secondary); cursor: pointer;">
+              <input type="checkbox" id="map-filter-delayed"> Delay &gt; 3m
+            </label>
+            <label style="font-size: 11px; display: flex; align-items: center; gap: 4px; color: var(--text-secondary); cursor: pointer;">
+              <input type="checkbox" id="map-filter-crowded"> Load &gt; 80%
+            </label>
+            <label style="font-size: 11px; display: flex; align-items: center; gap: 4px; color: var(--text-secondary); cursor: pointer;">
+              <input type="checkbox" id="map-filter-depot"> Depot only
+            </label>
+          </div>
+
+          <!-- SVG Canvas for Tracks, Stations, Vehicles -->
+          <svg class="map-svg-canvas" id="main-map-svg" viewBox="0 0 1200 800">
+            <defs>
+              <pattern id="grid-pattern" width="40" height="40" patternUnits="userSpaceOnUse">
+                <path d="M 40 0 L 0 0 0 40" fill="none" stroke="rgba(255,255,255,0.03)" stroke-width="1"/>
+              </pattern>
+            </defs>
+            <rect width="100%" height="100%" fill="url(#grid-pattern)" />
+
+            <!-- Transform Root Group for Zoom/Pan -->
+            <g id="map-transform-root">
+              <!-- Zone Background Boundaries -->
+              <g id="map-zones-layer" opacity="0.15"></g>
+              
+              <!-- Track Polylines Background Glow -->
+              <g id="map-tracks-glow"></g>
+              
+              <!-- Track Polylines -->
+              <g id="map-tracks-layer"></g>
+
+              <!-- Station Nodes -->
+              <g id="map-stations-layer"></g>
+
+              <!-- Vehicle Markers -->
+              <g id="map-vehicles-layer"></g>
+            </g>
+          </svg>
+
+          <!-- Minimap Radar -->
+          <div class="map-minimap">
+            <svg id="minimap-svg" viewBox="0 0 1200 800" width="100%" height="100%">
+              <g id="minimap-tracks-layer" stroke-width="8"></g>
+              <rect class="minimap-rect" id="minimap-viewport-rect" x="0" y="0" width="1200" height="800"></rect>
+            </svg>
+          </div>
+
+          <!-- Zoom / Pan Controls -->
+          <div class="map-nav-controls">
+            <button class="map-nav-btn" id="map-zoom-in" title="Zoom In (+)">+</button>
+            <button class="map-nav-btn" id="map-zoom-out" title="Zoom Out (-)">−</button>
+            <button class="map-nav-btn" id="map-zoom-fit" title="Fit Map (F)" style="font-size: 11px;">FIT</button>
+          </div>
+
+        </div>
+      </section>
+
+      <!-- BOARD VIEW (#/board - KANBAN) -->
+      <section class="view-panel" id="view-board">
+        <div class="board-container">
+          
+          <div class="board-header">
+            <div class="board-filters">
+              <span style="font-size: 11px; font-weight: 700; color: var(--text-muted);">FILTERS:</span>
+              <select class="select-input" id="board-filter-severity">
+                <option value="all">All Severities</option>
+                <option value="S1">S1 — Critical Halt</option>
+                <option value="S2">S2 — Major Degraded</option>
+                <option value="S3">S3 — Moderate Advisory</option>
+                <option value="S4">S4 — Minor Info</option>
+              </select>
+              <select class="select-input" id="board-filter-line">
+                <option value="all">All Lines</option>
+                <option value="red">Red Line</option>
+                <option value="blue">Blue Line</option>
+                <option value="green">Green Line</option>
+                <option value="amber">Amber Line</option>
+              </select>
+              <select class="select-input" id="board-filter-zone">
+                <option value="all">All Zones</option>
+                <option value="zone_1">Zone 1 — Core Central</option>
+                <option value="zone_2">Zone 2 — North Corridor</option>
+                <option value="zone_3">Zone 3 — East Port</option>
+                <option value="zone_4">Zone 4 — South Industrial</option>
+                <option value="zone_5">Zone 5 — West Hills</option>
+                <option value="zone_6">Zone 6 — Aeroport</option>
+              </select>
+              <input type="text" class="text-input" id="board-filter-text" placeholder="Search incidents, tags...">
+            </div>
+
+            <div style="display: flex; align-items: center; gap: 8px;">
+              <button class="btn btn-primary" id="board-new-dispatch-btn">+ Dispatch Action</button>
+            </div>
+          </div>
+
+          <!-- Kanban 6 Columns -->
+          <div class="board-columns-grid" id="kanban-grid">
+            <!-- Rendered by JS -->
+          </div>
+
+        </div>
+      </section>
+
+      <!-- TIMETABLE VIEW (#/timetable - GANTT) -->
+      <section class="view-panel" id="view-timetable">
+        <div class="timetable-container">
+          
+          <div class="timetable-toolbar">
+            <div style="display: flex; align-items: center; gap: 8px;">
+              <span style="font-size: 11px; font-weight: 700; color: var(--text-muted);">VIEW:</span>
+              <button class="btn active" id="timetable-group-line">Group by Line</button>
+              <button class="btn" id="timetable-group-depot">Group by Depot</button>
+              <label style="font-size: 11px; display: flex; align-items: center; gap: 4px; margin-left: 8px; color: var(--text-secondary);">
+                <input type="checkbox" id="timetable-only-delayed"> Only Delayed
+              </label>
+            </div>
+            <div style="font-size: 11px; color: var(--text-muted); font-family: monospace;">
+              Operating Window: 04:00 – 01:00 (+1d)
+            </div>
+          </div>
+
+          <div class="timetable-scroll-area" id="gantt-scroll-container">
+            <div class="gantt-chart" id="gantt-chart-inner">
+              <!-- Rendered by JS -->
+            </div>
+          </div>
+
+          <!-- Headway Heatmap Strip -->
+          <div class="headway-strip" id="headway-strip-container">
+            <!-- Rendered by JS -->
+          </div>
+
+        </div>
+      </section>
+
+      <!-- ANALYTICS VIEW (#/analytics) -->
+      <section class="view-panel" id="view-analytics">
+        <div class="analytics-container">
+          
+          <div class="analytics-topbar">
+            <span style="font-weight: 700; font-size: var(--font-size-md); text-transform: uppercase;">
+              Transit Operations Performance Telemetry
+            </span>
+            <div style="display: flex; align-items: center; gap: 6px;">
+              <button class="btn map-filter-chip active" data-range="today">Today</button>
+              <button class="btn map-filter-chip" data-range="7d">7 Days</button>
+              <button class="btn map-filter-chip" data-range="30d">30 Days</button>
+            </div>
+          </div>
+
+          <!-- KPI Strip -->
+          <div class="kpi-strip" id="analytics-kpis">
+            <div class="kpi-card">
+              <span class="kpi-label">On-Time Performance (OTP)</span>
+              <span class="kpi-value" style="color: var(--color-green);" id="kpi-otp">92.4%</span>
+              <span class="kpi-sub">Target: 95.0% (Δ -2.6%)</span>
+            </div>
+            <div class="kpi-card">
+              <span class="kpi-label">Mean System Delay</span>
+              <span class="kpi-value" style="color: var(--color-amber);" id="kpi-delay">2.8 min</span>
+              <span class="kpi-sub">Peak line: Red (+4.2m)</span>
+            </div>
+            <div class="kpi-card">
+              <span class="kpi-label">Peak Fleet Occupancy</span>
+              <span class="kpi-value" id="kpi-peak-load">88%</span>
+              <span class="kpi-sub">Midtown Exchange (08:15)</span>
+            </div>
+            <div class="kpi-card">
+              <span class="kpi-label">Open Critical (S1)</span>
+              <span class="kpi-value" style="color: var(--color-s1);" id="kpi-open-s1">2</span>
+              <span class="kpi-sub">Within SLA Target: 100%</span>
+            </div>
+            <div class="kpi-card">
+              <span class="kpi-label">Active Consists Available</span>
+              <span class="kpi-value" id="kpi-available-fleet">42 / 48</span>
+              <span class="kpi-sub">87.5% Fleet Readiness</span>
+            </div>
+          </div>
+
+          <!-- Charts Grid -->
+          <div class="charts-grid">
+            
+            <!-- Chart 1: 12-day Ridership Stacked Bar -->
+            <div class="chart-card">
+              <div class="chart-header">
+                <span>1. 12-Day Ridership Stacked by Line (k-passengers)</span>
+                <div style="display: flex; gap: 8px; font-size: 10px;">
+                  <span style="color: var(--color-red);">● Red</span>
+                  <span style="color: var(--color-blue);">● Blue</span>
+                  <span style="color: var(--color-green);">● Green</span>
+                  <span style="color: var(--color-amber);">● Amber</span>
+                </div>
+              </div>
+              <div class="chart-body" id="chart-ridership-container"></div>
+            </div>
+
+            <!-- Chart 2: Delay Minutes by Hour -->
+            <div class="chart-card">
+              <div class="chart-header">
+                <span>2. Delay Minutes Accumulation by Hour (Today)</span>
+                <span style="color: var(--color-red); font-size: 10px;">-- Max Threshold (15m)</span>
+              </div>
+              <div class="chart-body" id="chart-delay-container"></div>
+            </div>
+
+            <!-- Chart 3: Farebox vs Budget Bullet -->
+            <div class="chart-card">
+              <div class="chart-header">
+                <span>3. Farebox Revenue vs Daily Budget Target</span>
+                <span style="font-size: 10px; color: var(--text-muted);">$1.20M Daily Target</span>
+              </div>
+              <div class="chart-body" id="chart-farebox-container"></div>
+            </div>
+
+            <!-- Chart 4: Occupancy Histogram -->
+            <div class="chart-card">
+              <div class="chart-header">
+                <span>4. Fleet Occupancy Distribution Histogram</span>
+                <span style="font-size: 10px; color: var(--text-muted);">Current Active Runs</span>
+              </div>
+              <div class="chart-body" id="chart-occupancy-container"></div>
+            </div>
+
+            <!-- Chart 5: Incident Mix Donut -->
+            <div class="chart-card">
+              <div class="chart-header">
+                <span>5. Incident Severity Mix (S1–S4 Distribution)</span>
+                <div style="display: flex; gap: 6px; font-size: 10px;">
+                  <span style="color: var(--color-s1);">● S1</span>
+                  <span style="color: var(--color-s2);">● S2</span>
+                  <span style="color: var(--color-s3);">● S3</span>
+                  <span style="color: var(--color-s4);">● S4</span>
+                </div>
+              </div>
+              <div class="chart-body" id="chart-incident-donut-container"></div>
+            </div>
+
+          </div>
+
+        </div>
+      </section>
+
+      <!-- DISPATCH VIEW (#/dispatch) -->
+      <section class="view-panel" id="view-dispatch">
+        <div class="dispatch-container">
+          
+          <div class="wizard-steps">
+            <div class="step-item active" data-step="1">
+              <div class="step-circle">1</div>
+              <span>Type</span>
+            </div>
+            <div class="step-item" data-step="2">
+              <div class="step-circle">2</div>
+              <span>Location</span>
+            </div>
+            <div class="step-item" data-step="3">
+              <div class="step-circle">3</div>
+              <span>Resource</span>
+            </div>
+            <div class="step-item" data-step="4">
+              <div class="step-circle">4</div>
+              <span>Instructions</span>
+            </div>
+            <div class="step-item" data-step="5">
+              <div class="step-circle">5</div>
+              <span>Confirm</span>
+            </div>
+          </div>
+
+          <div class="wizard-card" id="wizard-card-body">
+            <!-- Step contents injected dynamically -->
+          </div>
+
+        </div>
+      </section>
+
+      <!-- YARDS VIEW (#/yards) -->
+      <section class="view-panel" id="view-yards">
+        <div class="yards-container">
+          
+          <div style="display: flex; align-items: center; justify-content: space-between; background: var(--bg-surface); padding: var(--spacing-sm) var(--spacing-md); border-radius: var(--radius-md); border: 1px solid var(--border-subtle);">
+            <div>
+              <h2 style="font-size: var(--font-size-md); font-weight: 700;">Depot Fleet Operations & Staging Barns</h2>
+              <p style="font-size: var(--font-size-xs); color: var(--text-muted);">8 Regional Yard Facilities • Consist Health & Reserve Readiness</p>
+            </div>
+            <span class="badge font-mono" style="background: var(--bg-elevated); padding: 4px 8px; border-radius: var(--radius-sm);">
+              Fleet Health Index: 96.4%
+            </span>
+          </div>
+
+          <div class="depots-grid" id="depots-grid-container">
+            <!-- Rendered by JS -->
+          </div>
+
+        </div>
+      </section>
+
+      <!-- SETTINGS VIEW (#/settings) -->
+      <section class="view-panel" id="view-settings">
+        <div class="settings-container">
+          
+          <div class="settings-section">
+            <h3 style="font-size: var(--font-size-md); font-weight: 700;">Display & Appearance</h3>
+            
+            <div class="settings-row">
+              <div>
+                <div style="font-weight: 600;">Color Theme</div>
+                <div style="font-size: var(--font-size-xs); color: var(--text-muted);">Switch between control-room palettes</div>
+              </div>
+              <div style="display: flex; gap: 6px;">
+                <button class="btn" id="theme-btn-dark">Dark (Default)</button>
+                <button class="btn" id="theme-btn-light">Light</button>
+                <button class="btn" id="theme-btn-hc">High Contrast</button>
+              </div>
+            </div>
+
+            <div class="settings-row">
+              <div>
+                <div style="font-weight: 600;">Interface Density</div>
+                <div style="font-size: var(--font-size-xs); color: var(--text-muted);">Adjust data density and spacing</div>
+              </div>
+              <div style="display: flex; gap: 6px;">
+                <button class="btn" id="density-btn-comfortable">Comfortable</button>
+                <button class="btn" id="density-btn-compact">Compact</button>
+              </div>
+            </div>
+
+            <div class="settings-row">
+              <div>
+                <div style="font-weight: 600;">Reduced Motion</div>
+                <div style="font-size: var(--font-size-xs); color: var(--text-muted);">Disable vehicle animations and pulsing alerts</div>
+              </div>
+              <label style="cursor: pointer; display: flex; align-items: center; gap: 6px;">
+                <input type="checkbox" id="setting-reduced-motion">
+                <span>Disable animations</span>
+              </label>
+            </div>
+          </div>
+
+          <div class="settings-section">
+            <h3 style="font-size: var(--font-size-md); font-weight: 700;">Operator & Console Configuration</h3>
+            
+            <div class="settings-row">
+              <div>
+                <div style="font-weight: 600;">Operator Callsign / Station</div>
+                <div style="font-size: var(--font-size-xs); color: var(--text-muted);">Persisted identifier on logs and dispatches</div>
+              </div>
+              <div style="display: flex; gap: 6px;">
+                <input type="text" class="text-input" id="setting-operator-callsign" value="Desk 4 / Rao" style="width: 180px;">
+                <button class="btn btn-primary" id="save-operator-btn">Save</button>
+              </div>
+            </div>
+
+            <div class="settings-row">
+              <div>
+                <div style="font-weight: 600;">Simulate SCADA Telemetry Outage</div>
+                <div style="font-size: var(--font-size-xs); color: var(--text-muted);">Trigger simulated signal failure across UI</div>
+              </div>
+              <button class="btn btn-danger" id="simulate-outage-toggle-btn">Simulate Signal Loss</button>
+            </div>
+
+            <div class="settings-row">
+              <div>
+                <div style="font-weight: 600;">Reset Mock World Data</div>
+                <div style="font-size: var(--font-size-xs); color: var(--text-muted);">Restore seed state in localStorage (ntc.v1)</div>
+              </div>
+              <button class="btn" id="reset-world-btn" style="border-color: var(--color-danger); color: var(--color-danger);">
+                Reset to Factory Seed
+              </button>
+            </div>
+          </div>
+
+          <div class="settings-section">
+            <h3 style="font-size: var(--font-size-md); font-weight: 700;">Keyboard Cheat-sheet</h3>
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Key Chord</th>
+                  <th>Action</th>
+                  <th>Scope</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr><td><span class="kbd-tag">Ctrl / Cmd + K</span></td><td>Open Command Palette / Search</td><td>Global</td></tr>
+                <tr><td><span class="kbd-tag">g</span> then <span class="kbd-tag">m</span></td><td>Jump to Map View</td><td>Global</td></tr>
+                <tr><td><span class="kbd-tag">g</span> then <span class="kbd-tag">b</span></td><td>Jump to Incident Board</td><td>Global</td></tr>
+                <tr><td><span class="kbd-tag">g</span> then <span class="kbd-tag">t</span></td><td>Jump to Timetable Gantt</td><td>Global</td></tr>
+                <tr><td><span class="kbd-tag">g</span> then <span class="kbd-tag">a</span></td><td>Jump to Analytics</td><td>Global</td></tr>
+                <tr><td><span class="kbd-tag">g</span> then <span class="kbd-tag">d</span></td><td>Jump to Dispatch Wizard</td><td>Global</td></tr>
+                <tr><td><span class="kbd-tag">g</span> then <span class="kbd-tag">y</span></td><td>Jump to Yards / Fleets</td><td>Global</td></tr>
+                <tr><td><span class="kbd-tag">g</span> then <span class="kbd-tag">s</span></td><td>Jump to Settings</td><td>Global</td></tr>
+                <tr><td><span class="kbd-tag">?</span></td><td>Open Keyboard Help</td><td>Global</td></tr>
+                <tr><td><span class="kbd-tag">Esc</span></td><td>Close Active Drawer / Palette / Dismiss Top Toast</td><td>Global</td></tr>
+                <tr><td><span class="kbd-tag">+</span> / <span class="kbd-tag">-</span> / <span class="kbd-tag">F</span></td><td>Map Zoom In / Out / Fit View</td><td>Map View</td></tr>
+                <tr><td><span class="kbd-tag">Arrow Keys</span></td><td>Pan Map Schematic</td><td>Map View</td></tr>
+                <tr><td><span class="kbd-tag">Ctrl + Enter</span></td><td>Execute Dispatch on Step 5</td><td>Dispatch</td></tr>
+              </tbody>
+            </table>
+          </div>
+
+        </div>
+      </section>
+
+    </main>
+
+    <!-- Bottom Status Bar -->
+    <footer id="status-bar">
+      <div class="status-left">
+        <div class="status-item">
+          <span style="color: var(--color-green);">●</span>
+          <span>WS: <span class="status-val">CONNECTED (24ms)</span></span>
+        </div>
+        <div class="status-item">
+          <span>Tick: <span class="status-val font-mono" id="status-tick-age">0s ago</span></span>
+        </div>
+        <div class="status-item">
+          <span>Active Consists: <span class="status-val font-mono" id="status-vehicle-count">42 / 48</span></span>
+        </div>
+        <div class="status-item">
+          <span>Incidents: <span class="status-val font-mono" id="status-incident-count">24 (6 S1/S2)</span></span>
+        </div>
+        <div class="status-item">
+          <span>System Delay: <span class="status-val font-mono" id="status-delay-mins" style="color: var(--color-amber);">+38 min</span></span>
+        </div>
+      </div>
+
+      <div class="status-right">
+        <button class="status-theme-toggle" id="quick-theme-toggle">Theme: Dark ▾</button>
+        <span class="status-item">Desk 4 / Online</span>
+      </div>
+    </footer>
+
+  </div>
+
+  <!-- DRAWERS -->
+
+  <!-- 1. Station Live Board Drawer -->
+  <div class="drawer-backdrop" id="station-drawer" role="dialog" aria-modal="true" aria-label="Station Live Board">
+    <div class="drawer-panel">
+      <div class="drawer-header">
+        <div>
+          <div style="display: flex; align-items: center; gap: 8px;">
+            <h3 id="station-drawer-name" style="font-size: var(--font-size-lg); font-weight: 800;">Central Terminal</h3>
+            <span class="badge font-mono" id="station-drawer-code" style="background: var(--bg-card); padding: 2px 6px;">CTR</span>
+          </div>
+          <p id="station-drawer-zone" style="font-size: var(--font-size-xs); color: var(--text-muted);">Zone 1 — Core Central</p>
+        </div>
+        <button class="btn" onclick="closeDrawer()" title="Close (Esc)">✕</button>
+      </div>
+
+      <div class="drawer-body">
+        
+        <!-- Live Status Metrics -->
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: var(--spacing-sm);">
+          <div style="background: var(--bg-card); border: 1px solid var(--border-subtle); padding: var(--spacing-sm); border-radius: var(--radius-sm);">
+            <div style="font-size: 10px; color: var(--text-muted); text-transform: uppercase;">Crowd Density</div>
+            <div id="station-drawer-crowd" style="font-size: var(--font-size-lg); font-weight: 800; color: var(--color-amber);">84% Surge</div>
+          </div>
+          <div style="background: var(--bg-card); border: 1px solid var(--border-subtle); padding: var(--spacing-sm); border-radius: var(--radius-sm);">
+            <div style="font-size: 10px; color: var(--text-muted); text-transform: uppercase;">Accessibility</div>
+            <div id="station-drawer-elevators" style="font-size: 11px; font-weight: 700; color: var(--color-green);">All Lifts Operational</div>
+          </div>
+        </div>
+
+        <!-- Next 3 Arrivals -->
+        <div>
+          <div style="font-size: var(--font-size-xs); font-weight: 700; text-transform: uppercase; color: var(--text-secondary); margin-bottom: 6px;">
+            Upcoming Platform Arrivals
+          </div>
+          <table class="data-table" id="station-arrivals-table">
+            <thead>
+              <tr>
+                <th>Line</th>
+                <th>Run</th>
+                <th>Destination</th>
+                <th>Plat</th>
+                <th>ETA</th>
+              </tr>
+            </thead>
+            <tbody id="station-arrivals-body"></tbody>
+          </table>
+        </div>
+
+        <!-- Active Node Incidents -->
+        <div>
+          <div style="font-size: var(--font-size-xs); font-weight: 700; text-transform: uppercase; color: var(--text-secondary); margin-bottom: 6px;">
+            Station Incidents & Alerts
+          </div>
+          <div id="station-incidents-list" style="display: flex; flex-direction: column; gap: 6px;"></div>
+        </div>
+
+      </div>
+
+      <div class="drawer-footer">
+        <button class="btn" id="station-hold-btn" style="border-color: var(--color-amber); color: var(--color-amber);">
+          Hold Trains at Station
+        </button>
+        <button class="btn btn-primary" onclick="closeDrawer()">Done</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 2. Vehicle Inspector Drawer -->
+  <div class="drawer-backdrop" id="vehicle-drawer" role="dialog" aria-modal="true" aria-label="Vehicle Inspector">
+    <div class="drawer-panel">
+      <div class="drawer-header">
+        <div>
+          <div style="display: flex; align-items: center; gap: 8px;">
+            <span class="line-pip" id="veh-drawer-line-pip" style="width: 12px; height: 12px;"></span>
+            <h3 id="veh-drawer-id" style="font-size: var(--font-size-lg); font-weight: 800;">R-102</h3>
+            <span class="badge font-mono" id="veh-drawer-run" style="background: var(--bg-card); padding: 2px 6px;">RED-04</span>
+          </div>
+          <p id="veh-drawer-type" style="font-size: var(--font-size-xs); color: var(--text-muted);">Heavy Rail (6-Car Consist)</p>
+        </div>
+        <button class="btn" onclick="closeDrawer()" title="Close (Esc)">✕</button>
+      </div>
+
+      <div class="drawer-body">
+        
+        <!-- Status & Telemetry Grid -->
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: var(--spacing-sm);">
+          <div style="background: var(--bg-card); border: 1px solid var(--border-subtle); padding: var(--spacing-sm); border-radius: var(--radius-sm);">
+            <div style="font-size: 10px; color: var(--text-muted); text-transform: uppercase;">Current Status</div>
+            <div id="veh-drawer-status" style="font-size: var(--font-size-md); font-weight: 800; color: var(--color-green);">In Service</div>
+          </div>
+          <div style="background: var(--bg-card); border: 1px solid var(--border-subtle); padding: var(--spacing-sm); border-radius: var(--radius-sm);">
+            <div style="font-size: 10px; color: var(--text-muted); text-transform: uppercase;">Headway / Schedule</div>
+            <div id="veh-drawer-headway" style="font-size: var(--font-size-md); font-weight: 800;">+1m 10s</div>
+          </div>
+          <div style="background: var(--bg-card); border: 1px solid var(--border-subtle); padding: var(--spacing-sm); border-radius: var(--radius-sm);">
+            <div style="font-size: 10px; color: var(--text-muted); text-transform: uppercase;">Occupancy Load</div>
+            <div id="veh-drawer-occupancy" style="font-size: var(--font-size-md); font-weight: 800;">72% (Nominal)</div>
+          </div>
+          <div style="background: var(--bg-card); border: 1px solid var(--border-subtle); padding: var(--spacing-sm); border-radius: var(--radius-sm);">
+            <div style="font-size: 10px; color: var(--text-muted); text-transform: uppercase;">GPS Fix Age</div>
+            <div id="veh-drawer-gps" style="font-size: var(--font-size-md); font-weight: 800; font-family: monospace;">1s ago (100%)</div>
+          </div>
+        </div>
+
+        <!-- Driver & Radio -->
+        <div style="background: var(--bg-card); border: 1px solid var(--border-subtle); padding: var(--spacing-sm); border-radius: var(--radius-sm); display: flex; flex-direction: column; gap: 4px;">
+          <div style="display: flex; justify-content: space-between; font-size: 11px;">
+            <span style="color: var(--text-muted);">Assigned Driver:</span>
+            <span id="veh-drawer-driver" style="font-weight: 700;">D. Vance #402</span>
+          </div>
+          <div style="display: flex; justify-content: space-between; font-size: 11px;">
+            <span style="color: var(--text-muted);">Radio Comms:</span>
+            <span id="veh-drawer-radio" class="font-mono" style="color: var(--color-amber);">CH-01 (452.125 MHz)</span>
+          </div>
+        </div>
+
+        <!-- Next 4 Stops -->
+        <div>
+          <div style="font-size: var(--font-size-xs); font-weight: 700; text-transform: uppercase; color: var(--text-secondary); margin-bottom: 6px;">
+            Next 4 Station Calls
+          </div>
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Seq</th>
+                <th>Station</th>
+                <th>Est. Arrival</th>
+              </tr>
+            </thead>
+            <tbody id="veh-drawer-stops-body"></tbody>
+          </table>
+        </div>
+
+      </div>
+
+      <div class="drawer-footer">
+        <button class="btn" id="veh-action-hold" style="border-color: var(--color-amber); color: var(--color-amber);">
+          Hold at Next Stop
+        </button>
+        <button class="btn" id="veh-action-page">Page Driver</button>
+        <button class="btn btn-primary" onclick="closeDrawer()">Done</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 3. Incident Detail Drawer -->
+  <div class="drawer-backdrop" id="incident-drawer" role="dialog" aria-modal="true" aria-label="Incident Details">
+    <div class="drawer-panel" style="width: 520px;">
+      <div class="drawer-header">
+        <div>
+          <div style="display: flex; align-items: center; gap: 8px;">
+            <span class="sev-badge S1" id="inc-drawer-sev">S1</span>
+            <h3 id="inc-drawer-id" style="font-size: var(--font-size-md); font-weight: 800;">INC-2026-0801</h3>
+          </div>
+          <p id="inc-drawer-title" style="font-size: var(--font-size-xs); color: var(--text-secondary); margin-top: 2px;">
+            Signal Interlocking Failure
+          </p>
+        </div>
+        <button class="btn" onclick="closeDrawer()" title="Close (Esc)">✕</button>
+      </div>
+
+      <div class="drawer-body">
+        
+        <!-- Metadata pills -->
+        <div style="display: flex; gap: 6px; flex-wrap: wrap; font-size: 11px;">
+          <span class="badge" id="inc-drawer-line" style="background: var(--color-red-dim); color: var(--color-red); padding: 2px 6px; border-radius: 3px;">Red Line</span>
+          <span class="badge" id="inc-drawer-station" style="background: var(--bg-card); padding: 2px 6px; border-radius: 3px;">Central Terminal</span>
+          <span class="badge" id="inc-drawer-zone" style="background: var(--bg-card); padding: 2px 6px; border-radius: 3px;">Zone 1</span>
+          <span class="badge" id="inc-drawer-owner" style="background: var(--bg-card); padding: 2px 6px; border-radius: 3px;">Desk 4 / Rao</span>
+        </div>
+
+        <!-- SLA Progress -->
+        <div style="background: var(--bg-card); border: 1px solid var(--border-subtle); padding: var(--spacing-sm); border-radius: var(--radius-sm);">
+          <div style="display: flex; justify-content: space-between; font-size: 11px; margin-bottom: 4px;">
+            <span style="color: var(--text-muted); font-weight: 700;">SLA RESOLUTION TARGET</span>
+            <span id="inc-drawer-sla-val" class="font-mono" style="font-weight: 800; color: var(--color-s1);">12m remaining</span>
+          </div>
+          <div class="gauge-bar">
+            <div class="gauge-fill" id="inc-drawer-sla-bar" style="width: 70%; background: var(--color-s1);"></div>
+          </div>
+        </div>
+
+        <!-- Event Timeline -->
+        <div>
+          <div style="font-size: var(--font-size-xs); font-weight: 700; text-transform: uppercase; color: var(--text-secondary); margin-bottom: 6px;">
+            Operational Event Timeline
+          </div>
+          <div id="inc-drawer-timeline" style="display: flex; flex-direction: column; gap: 6px; max-height: 180px; overflow-y: auto;"></div>
+        </div>
+
+        <!-- Radio Comms Log -->
+        <div>
+          <div style="font-size: var(--font-size-xs); font-weight: 700; text-transform: uppercase; color: var(--text-secondary); margin-bottom: 6px;">
+            Radio Transmission Transcripts
+          </div>
+          <div id="inc-drawer-radiolog" style="display: flex; flex-direction: column; gap: 4px; max-height: 140px; overflow-y: auto; background: #000; padding: 6px; border-radius: var(--radius-sm); border: 1px solid var(--border-subtle);"></div>
+        </div>
+
+        <!-- Actions in Drawer -->
+        <div style="display: flex; gap: 6px; flex-wrap: wrap;">
+          <button class="btn" id="inc-action-escalate" style="border-color: var(--color-s1); color: var(--color-s1);">
+            Escalate Severity
+          </button>
+          <button class="btn" id="inc-action-page-yard">
+            Page Yard Supervisor
+          </button>
+          <button class="btn" id="inc-action-hold-line" style="border-color: var(--color-amber); color: var(--color-amber);">
+            Hold Line at Station
+          </button>
+        </div>
+
+      </div>
+
+      <div class="drawer-footer">
+        <button class="btn btn-primary" id="inc-action-resolve" style="background: var(--color-green); border-color: var(--color-green);">
+          Mark Resolved
+        </button>
+        <button class="btn" onclick="closeDrawer()">Done</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 4. Depot Fleet Consists Drawer -->
+  <div class="drawer-backdrop" id="depot-drawer" role="dialog" aria-modal="true" aria-label="Depot Fleet Consists">
+    <div class="drawer-panel" style="width: 580px;">
+      <div class="drawer-header">
+        <div>
+          <h3 id="depot-drawer-title" style="font-size: var(--font-size-lg); font-weight: 800;">Oakridge Yards</h3>
+          <p id="depot-drawer-sub" style="font-size: var(--font-size-xs); color: var(--text-muted);">Consist Roster & Yard Track Assignments</p>
+        </div>
+        <button class="btn" onclick="closeDrawer()" title="Close (Esc)">✕</button>
+      </div>
+
+      <div class="drawer-body">
+        <table class="data-table" id="depot-consist-table">
+          <thead>
+            <tr>
+              <th onclick="sortDepotTable('id')">Consist ID ▾</th>
+              <th onclick="sortDepotTable('type')">Type</th>
+              <th onclick="sortDepotTable('status')">Status</th>
+              <th onclick="sortDepotTable('health')">Health %</th>
+              <th>Action</th>
+            </tr>
+          </thead>
+          <tbody id="depot-consist-body"></tbody>
+        </table>
+      </div>
+
+      <div class="drawer-footer">
+        <button class="btn btn-primary" onclick="closeDrawer()">Done</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- COMMAND PALETTE MODAL (Ctrl+K) -->
+  <div class="modal-backdrop" id="palette-modal" role="dialog" aria-modal="true" aria-label="Command Palette">
+    <div class="palette-box">
+      <div class="palette-input-box">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+        <input type="text" class="palette-input" id="palette-input" placeholder="Type station, vehicle, incident or command..." autocomplete="off">
+        <span class="kbd-tag">ESC to close</span>
+      </div>
+      <div class="palette-results" id="palette-results-list">
+        <!-- Injected by JS -->
+      </div>
+    </div>
+  </div>
+
+  <!-- KEYBOARD CHEAT SHEET MODAL (?) -->
+  <div class="modal-backdrop" id="help-modal" role="dialog" aria-modal="true" aria-label="Keyboard Shortcuts">
+    <div class="palette-box" style="width: 500px; padding: var(--spacing-md);">
+      <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: var(--spacing-md);">
+        <h3 style="font-size: var(--font-size-md); font-weight: 800;">Northline Console Shortcuts</h3>
+        <button class="btn" onclick="closeModal('help-modal')">✕</button>
+      </div>
+      <table class="data-table">
+        <thead>
+          <tr><th>Key Chord</th><th>Action</th></tr>
+        </thead>
+        <tbody>
+          <tr><td><span class="kbd-tag">Ctrl / Cmd + K</span></td><td>Command Palette</td></tr>
+          <tr><td><span class="kbd-tag">g then m/b/t/a/d/y/s</span></td><td>Navigate views</td></tr>
+          <tr><td><span class="kbd-tag">?</span></td><td>This cheat sheet</td></tr>
+          <tr><td><span class="kbd-tag">Esc</span></td><td>Close drawers / Dismiss toast</td></tr>
+          <tr><td><span class="kbd-tag">+</span> / <span class="kbd-tag">-</span> / <span class="kbd-tag">F</span></td><td>Map Zoom / Fit</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- TOAST CONTAINER -->
+  <div id="toast-container"></div>
+
+  <!-- ==========================================================================
+       VANILLA JAVASCRIPT ENGINE & APPLICATION LOGIC
+       ========================================================================== -->
+  <script>
+    /* Global Namespace and Schema Definitions */
+    const SCHEMA_VERSION = 1;
+    const STORAGE_KEY = 'ntc.v1';
+
+    // 18 Stations Seed Data
+    const SEED_STATIONS = [
+      { id: "st_1", name: "North Gateway", code: "NGW", zone: "zone_2", x: 180, y: 90, lines: ["red"], crowd: 42, platforms: 2, elevator: "Operational", escalator: "Operational" },
+      { id: "st_2", name: "University Heights", code: "UNH", zone: "zone_2", x: 300, y: 170, lines: ["red", "green"], crowd: 78, platforms: 4, elevator: "Operational", escalator: "Operational" },
+      { id: "st_3", name: "Parkside", code: "PKS", zone: "zone_2", x: 420, y: 250, lines: ["red"], crowd: 55, platforms: 2, elevator: "Operational", escalator: "Operational" },
+      { id: "st_4", name: "Central Terminal", code: "CTR", zone: "zone_1", x: 550, y: 380, lines: ["red", "blue", "amber"], crowd: 94, platforms: 8, elevator: "OOS (Maintenance)", escalator: "Operational" },
+      { id: "st_5", name: "Civic Plaza", code: "CVP", zone: "zone_1", x: 550, y: 490, lines: ["red"], crowd: 68, platforms: 2, elevator: "Operational", escalator: "Operational" },
+      { id: "st_6", name: "Midtown Exchange", code: "MDX", zone: "zone_1", x: 550, y: 600, lines: ["red", "green"], crowd: 85, platforms: 4, elevator: "Operational", escalator: "Operational" },
+      { id: "st_7", name: "Ironworks", code: "IRW", zone: "zone_4", x: 550, y: 690, lines: ["red"], crowd: 35, platforms: 2, elevator: "Operational", escalator: "Operational" },
+      { id: "st_8", name: "South Point", code: "STP", zone: "zone_4", x: 640, y: 740, lines: ["red", "amber"], crowd: 60, platforms: 3, elevator: "Operational", escalator: "Operational" },
+      { id: "st_9", name: "West End", code: "WND", zone: "zone_5", x: 120, y: 380, lines: ["blue"], crowd: 48, platforms: 2, elevator: "Operational", escalator: "Operational" },
+      { id: "st_10", name: "Grand Union", code: "GRU", zone: "zone_5", x: 300, y: 380, lines: ["blue"], crowd: 72, platforms: 4, elevator: "Operational", escalator: "Operational" },
+      { id: "st_11", name: "Tech District", code: "TCH", zone: "zone_1", x: 750, y: 380, lines: ["blue", "green"], crowd: 89, platforms: 4, elevator: "Operational", escalator: "Operational" },
+      { id: "st_12", name: "East Ferry", code: "EFR", zone: "zone_3", x: 920, y: 380, lines: ["blue"], crowd: 50, platforms: 2, elevator: "Operational", escalator: "Operational" },
+      { id: "st_13", name: "Aeroport Central", code: "APC", zone: "zone_6", x: 1060, y: 440, lines: ["blue", "amber"], crowd: 91, platforms: 4, elevator: "Operational", escalator: "Operational" },
+      { id: "st_14", name: "Harbor North", code: "HBN", zone: "zone_2", x: 200, y: 260, lines: ["green", "amber"], crowd: 45, platforms: 3, elevator: "Operational", escalator: "Operational" },
+      { id: "st_15", name: "Riverside", code: "RVS", zone: "zone_1", x: 440, y: 170, lines: ["green"], crowd: 62, platforms: 2, elevator: "Operational", escalator: "Operational" },
+      { id: "st_16", name: "Bayview Harbor", code: "BVH", zone: "zone_3", x: 880, y: 600, lines: ["green", "amber"], crowd: 70, platforms: 4, elevator: "Operational", escalator: "Operational" },
+      { id: "st_17", name: "Valley Junction", code: "VLJ", zone: "zone_4", x: 380, y: 690, lines: ["green"], crowd: 38, platforms: 2, elevator: "Operational", escalator: "Operational" },
+      { id: "st_18", name: "Old Town", code: "OTN", zone: "zone_5", x: 140, y: 170, lines: ["amber"], crowd: 58, platforms: 2, elevator: "Operational", escalator: "Operational" }
+    ];
+
+    // 4 Lines Definition
+    const SEED_LINES = {
+      red: {
+        id: "red",
+        name: "Red Line",
+        code: "RED",
+        color: "var(--color-red)",
+        hex: "#ef4444",
+        type: "Heavy Rail Spine",
+        stations: ["st_1", "st_2", "st_3", "st_4", "st_5", "st_6", "st_7", "st_8"]
+      },
+      blue: {
+        id: "blue",
+        name: "Blue Line",
+        code: "BLU",
+        color: "var(--color-blue)",
+        hex: "#3b82f6",
+        type: "Cross-City Express",
+        stations: ["st_9", "st_10", "st_4", "st_11", "st_12", "st_13"]
+      },
+      green: {
+        id: "green",
+        name: "Green Line",
+        code: "GRN",
+        color: "var(--color-green)",
+        hex: "#10b981",
+        type: "Orbital & Riverway Light Rail",
+        stations: ["st_14", "st_2", "st_15", "st_11", "st_16", "st_6", "st_17"]
+      },
+      amber: {
+        id: "amber",
+        name: "Amber Line",
+        code: "AMB",
+        color: "var(--color-amber)",
+        hex: "#f59e0b",
+        type: "Rapid Bus Transit & Airport Spur",
+        stations: ["st_18", "st_14", "st_4", "st_16", "st_8", "st_13"]
+      }
+    };
+
+    // 6 Control Zones
+    const SEED_ZONES = [
+      { id: "zone_1", name: "Zone 1 — Core Central" },
+      { id: "zone_2", name: "Zone 2 — North Corridor" },
+      { id: "zone_3", name: "Zone 3 — East Port / Maritime" },
+      { id: "zone_4", name: "Zone 4 — South Industrial" },
+      { id: "zone_5", name: "Zone 5 — West Hills & Heritage" },
+      { id: "zone_6", name: "Zone 6 — Aeroport & Logistics" }
+    ];
+
+    // 8 Depots
+    const SEED_DEPOTS = [
+      { id: "depot_1", name: "Oakridge Yards", linesServed: ["red"], spareConsists: ["R-111", "R-112"], oosList: [{ consist: "R-108", reason: "Traction Inverter Fault", eta: "4h" }], fuelChargePct: 98, nextPullOut: "04:30", capacity: 16, supervisorCar: "SUP-01" },
+      { id: "depot_2", name: "North Yard Complex", linesServed: ["red", "green"], spareConsists: ["R-113", "G-311"], oosList: [{ consist: "G-308", reason: "Wheel Truing", eta: "12h" }], fuelChargePct: 92, nextPullOut: "05:00", capacity: 14, supervisorCar: "SUP-02" },
+      { id: "depot_3", name: "Riverside Maintenance", linesServed: ["green"], spareConsists: ["G-312"], oosList: [{ consist: "G-305", reason: "Door Interlock Glitch", eta: "1h" }], fuelChargePct: 88, nextPullOut: "05:15", capacity: 10, supervisorCar: "SUP-03" },
+      { id: "depot_4", name: "Baypoint Depot", linesServed: ["blue", "green"], spareConsists: ["B-209", "B-210"], oosList: [{ consist: "B-206", reason: "HVAC Overhaul", eta: "8h" }], fuelChargePct: 95, nextPullOut: "04:45", capacity: 15, supervisorCar: "SUP-04" },
+      { id: "depot_5", name: "Valley Maintenance Facility", linesServed: ["green", "amber"], spareConsists: ["A-409", "G-313"], oosList: [], fuelChargePct: 90, nextPullOut: "05:20", capacity: 12, supervisorCar: "SUP-05" },
+      { id: "depot_6", name: "Airport Rail Barn", linesServed: ["blue", "amber"], spareConsists: ["B-211", "A-410"], oosList: [{ consist: "A-404", reason: "Tire Replacement", eta: "3h" }], fuelChargePct: 100, nextPullOut: "04:15", capacity: 10, supervisorCar: "SUP-06" },
+      { id: "depot_7", name: "Eastside Bus Depot", linesServed: ["amber"], spareConsists: ["A-411", "A-412"], oosList: [{ consist: "A-407", reason: "Brake Caliper Service", eta: "6h" }], fuelChargePct: 84, nextPullOut: "05:10", capacity: 18, supervisorCar: "SUP-07" },
+      { id: "depot_8", name: "Central Overhaul Depot", linesServed: ["red", "blue"], spareConsists: ["R-114", "B-212"], oosList: [{ consist: "R-104", reason: "Pantograph Replacement", eta: "24h" }], fuelChargePct: 96, nextPullOut: "06:00", capacity: 20, supervisorCar: "SUP-08" }
+    ];
+
+    // Generate 44 Vehicles Seed Data
+    function generateSeedVehicles() {
+      const vehicles = [];
+      const lines = ["red", "blue", "green", "amber"];
+      const prefixes = { red: "R", blue: "B", green: "G", amber: "A" };
+      const runCounts = { red: 12, blue: 10, green: 12, amber: 10 };
+      const drivers = [
+        "D. Vance #402", "M. Kroll #219", "T. Sato #881", "J. Morales #104",
+        "S. Lind #552", "A. Patel #309", "E. Rossi #711", "K. Novak #920",
+        "H. Becker #118", "C. Diaz #443", "L. Zhang #612", "R. Burke #805"
+      ];
+
+      lines.forEach(lineKey => {
+        const count = runCounts[lineKey];
+        const prefix = prefixes[lineKey];
+        for (let i = 1; i <= count; i++) {
+          const num = (lineKey === "red" ? 100 : lineKey === "blue" ? 200 : lineKey === "green" ? 300 : 400) + i;
+          const id = `${prefix}-${num}`;
+          const runId = `${lineKey.toUpperCase()}-${String(i).padStart(2, '0')}`;
+          const progress = (i / count);
+          const isDelayed = (i === 3 || i === 7);
+          const isHolding = (i === 5);
+          const isOOS = (i === 11);
+
+          vehicles.push({
+            id,
+            runId,
+            lineId: lineKey,
+            type: lineKey === "amber" ? "Rapid Articulated Bus" : lineKey === "green" ? "LRV (3-Car Unit)" : "Heavy Metro (6-Car)",
+            progress: progress,
+            direction: i % 2 === 0 ? 1 : -1,
+            speed: isHolding || isOOS ? 0 : 38 + (i % 5) * 4,
+            status: isOOS ? "out_of_service" : isHolding ? "holding" : isDelayed ? "delayed" : "in_service",
+            delayMinutes: isDelayed ? 4 + (i % 6) : isHolding ? 8 : 0,
+            headwaySecs: 180 + (i * 20),
+            occupancy: Math.min(98, Math.max(18, 35 + (i * 7) % 60)),
+            driver: drivers[(i + num) % drivers.length],
+            radio: `CH-0${(i % 4) + 1} (${450 + (i % 5)}.125 MHz)`,
+            lastGpsAge: (i % 4) + 1,
+            depotId: `depot_${(i % 8) + 1}`,
+            startTime: `${String(4 + Math.floor(i / 2)).padStart(2, '0')}:${(i % 2) * 30 === 0 ? "00" : "30"}`,
+            durationHours: 8 + (i % 4)
+          });
+        }
+      });
+      return vehicles;
+    }
+
+    // 24 Incidents Seed Data
+    const SEED_INCIDENTS = [
+      {
+        id: "INC-2026-0801",
+        title: "Track 2 Signal Interlocking Fault",
+        description: "Points detection lost on North Gateway crossover switch.",
+        severity: "S1",
+        status: "holding",
+        lineId: "red",
+        stationId: "st_1",
+        zoneId: "zone_2",
+        createdAt: "22m ago",
+        owner: "Desk 4 / Rao",
+        tags: ["signal", "power"],
+        slaTotalSecs: 900,
+        slaRemainingSecs: 180,
+        linkedVehicles: ["R-101", "R-105"],
+        eventTimeline: [
+          { time: "14:10", user: "SCADA-Auto", msg: "Telemetry alert: Relay contact bounce detected on Switch 4B." },
+          { time: "14:14", user: "Desk 4 / Rao", msg: "Awaiting field supervisor on site. Line speed restricted to 15km/h." }
+        ],
+        radioLog: [
+          { time: "14:12", from: "R-101", chan: "CH-01", msg: "Holding at signal NGW-202 red aspect." },
+          { time: "14:13", from: "Desk 4", chan: "CH-01", msg: "Copy R-101, hold position for switch inspection." }
+        ]
+      },
+      {
+        id: "INC-2026-0802",
+        title: "Platform 3 Overcrowding Surge",
+        description: "Post-event passenger surge exceeds nominal platform safety threshold.",
+        severity: "S2",
+        status: "on_scene",
+        lineId: "blue",
+        stationId: "st_4",
+        zoneId: "zone_1",
+        createdAt: "14m ago",
+        owner: "Desk 4 / Rao",
+        tags: ["crowd"],
+        slaTotalSecs: 1800,
+        slaRemainingSecs: 940,
+        linkedVehicles: ["B-203", "B-204"],
+        eventTimeline: [
+          { time: "14:18", user: "Desk 2 / Silva", msg: "Crowd density camera tripped 90% capacity alert." },
+          { time: "14:22", user: "Desk 4 / Rao", msg: "Dispatched transit security for platform crowd metering." }
+        ],
+        radioLog: [
+          { time: "14:20", from: "CTR-STA", chan: "CH-02", msg: "Holding turnstiles at north mezzanine." }
+        ]
+      },
+      {
+        id: "INC-2026-0803",
+        title: "Medical Assistance Required Car 4",
+        description: "Passenger fainting reported on eastbound consist.",
+        severity: "S2",
+        status: "en_route",
+        lineId: "blue",
+        stationId: "st_11",
+        zoneId: "zone_1",
+        createdAt: "9m ago",
+        owner: "Desk 4 / Rao",
+        tags: ["medical"],
+        slaTotalSecs: 1200,
+        slaRemainingSecs: 410,
+        linkedVehicles: ["B-205"],
+        eventTimeline: [
+          { time: "14:23", user: "Desk 4 / Rao", msg: "Paramedics paged to Tech District Platform 2." }
+        ],
+        radioLog: [
+          { time: "14:24", from: "B-205", chan: "CH-02", msg: "EMS requested at Tech District. Vehicle holding doors." }
+        ]
+      },
+      {
+        id: "INC-2026-0804",
+        title: "Traction Substation 4 Breaker Trip",
+        description: "Feeder 4A high impedance fault, 750V DC section de-energized.",
+        severity: "S1",
+        status: "new",
+        lineId: "green",
+        stationId: "st_15",
+        zoneId: "zone_1",
+        createdAt: "4m ago",
+        owner: "Desk 1 / Chen",
+        tags: ["power"],
+        slaTotalSecs: 900,
+        slaRemainingSecs: 720,
+        linkedVehicles: ["G-303"],
+        eventTimeline: [
+          { time: "14:28", user: "SCADA", msg: "Substation 4 Breaker 752 tripped on overcurrent." }
+        ],
+        radioLog: []
+      },
+      {
+        id: "INC-2026-0805",
+        title: "Debris on Track 1 Near River Bridge",
+        description: "Tree branch obstruction reported across overhead catenary wire.",
+        severity: "S3",
+        status: "acknowledged",
+        lineId: "green",
+        stationId: "st_2",
+        zoneId: "zone_2",
+        createdAt: "35m ago",
+        owner: "Desk 3 / Kim",
+        tags: ["weather"],
+        slaTotalSecs: 3600,
+        slaRemainingSecs: 1500,
+        linkedVehicles: ["G-301"],
+        eventTimeline: [],
+        radioLog: []
+      },
+      {
+        id: "INC-2026-0806",
+        title: "Vandalism / Emergency Stop Activated",
+        description: "Unwarranted e-brake handle pull at South Point depot approach.",
+        severity: "S4",
+        status: "resolved",
+        lineId: "amber",
+        stationId: "st_8",
+        zoneId: "zone_4",
+        createdAt: "52m ago",
+        owner: "Desk 4 / Rao",
+        tags: ["vandalism"],
+        slaTotalSecs: 3600,
+        slaRemainingSecs: 0,
+        linkedVehicles: ["A-402"],
+        eventTimeline: [
+          { time: "13:40", user: "Desk 4 / Rao", msg: "E-brake reset by driver, cleared to roll." }
+        ],
+        radioLog: []
+      }
+    ];
+
+    // Synthesize remaining 18 incidents to reach total 24
+    (function addExtraIncidents() {
+      const types = [
+        { title: "Point Heater Low Temp Advisory", sev: "S4", tag: "weather", status: "resolved", line: "red", st: "st_3", zone: "zone_2" },
+        { title: "Turnstile Gate Interlock Sensor Glitch", sev: "S4", tag: "signal", status: "resolved", line: "blue", st: "st_9", zone: "zone_5" },
+        { title: "Elevator #2 Hydraulic Fluid Leak", sev: "S3", tag: "power", status: "acknowledged", line: "red", st: "st_4", zone: "zone_1" },
+        { title: "Bus Lane Obstruction by Delivery Van", sev: "S3", tag: "crowd", status: "en_route", line: "amber", st: "st_18", zone: "zone_5" },
+        { title: "PA System Feedback Noise Alert", sev: "S4", tag: "signal", status: "resolved", line: "green", st: "st_14", zone: "zone_2" },
+        { title: "Platform Glass Barrier Tagged", sev: "S4", tag: "vandalism", status: "acknowledged", line: "blue", st: "st_12", zone: "zone_3" },
+        { title: "Catenary Sparking Under Overpass", sev: "S2", tag: "power", status: "holding", line: "green", st: "st_16", zone: "zone_3" },
+        { title: "Suspect Package on Concourse Bench", sev: "S1", tag: "vandalism", status: "new", line: "blue", st: "st_13", zone: "zone_6" },
+        { title: "HVAC Unit Trip on Car 2", sev: "S3", tag: "power", status: "acknowledged", line: "red", st: "st_6", zone: "zone_1" },
+        { title: "Speed Restriction Sign Misaligned", sev: "S4", tag: "signal", status: "resolved", line: "green", st: "st_17", zone: "zone_4" },
+        { title: "Passenger Slip on Wet Stairs", sev: "S3", tag: "medical", status: "on_scene", line: "red", st: "st_5", zone: "zone_1" },
+        { title: "Fare Validator Network Packet Drop", sev: "S4", tag: "signal", status: "new", line: "amber", st: "st_14", zone: "zone_2" },
+        { title: "Track Lubricator Tank Depleted", sev: "S4", tag: "weather", status: "acknowledged", line: "red", st: "st_7", zone: "zone_4" },
+        { title: "Bus Bay 4 Signal Preemption Failure", sev: "S3", tag: "signal", status: "en_route", line: "amber", st: "st_13", zone: "zone_6" },
+        { title: "Platform Screen Door 5 Jammed Open", sev: "S2", tag: "power", status: "on_scene", line: "blue", st: "st_10", zone: "zone_5" },
+        { title: "High Wind Speed Advisory Bridge Crossing", sev: "S3", tag: "weather", status: "holding", line: "amber", st: "st_8", zone: "zone_4" },
+        { title: "Intrusion Alarm Yard Perimeter North", sev: "S2", tag: "vandalism", status: "new", line: "green", st: "st_14", zone: "zone_2" },
+        { title: "Supervisor Vehicle Tire Pressure Low", sev: "S4", tag: "power", status: "resolved", line: "red", st: "st_1", zone: "zone_2" }
+      ];
+
+      types.forEach((item, idx) => {
+        const num = String(idx + 7).padStart(2, '0');
+        SEED_INCIDENTS.push({
+          id: `INC-2026-08${num}`,
+          title: item.title,
+          description: `Field incident reported at ${item.st} affecting line ${item.line}.`,
+          severity: item.sev,
+          status: item.status,
+          lineId: item.line,
+          stationId: item.st,
+          zoneId: item.zone,
+          createdAt: `${10 + idx * 4}m ago`,
+          owner: idx % 3 === 0 ? "Desk 4 / Rao" : idx % 3 === 1 ? "Desk 2 / Silva" : "Desk 1 / Chen",
+          tags: [item.tag],
+          slaTotalSecs: item.sev === "S1" ? 900 : item.sev === "S2" ? 1800 : 3600,
+          slaRemainingSecs: item.sev === "S1" ? 300 : item.sev === "S2" ? 800 : 2100,
+          linkedVehicles: [`${SEED_LINES[item.line].code[0]}-${(item.line === 'red' ? 100 : item.line === 'blue' ? 200 : item.line === 'green' ? 300 : 400) + (idx % 6) + 1}`],
+          eventTimeline: [
+            { time: "14:00", user: "Console", msg: `Incident logged for ${item.title}` }
+          ],
+          radioLog: []
+        });
+      });
+    })();
+
+    // 12 Days Ridership Dataset (stacked by lines)
+    const SEED_RIDERSHIP = [
+      { day: "Aug 06", red: 142, blue: 118, green: 84, amber: 49, total: 393, otp: 93.1 },
+      { day: "Aug 07", red: 148, blue: 122, green: 87, amber: 51, total: 408, otp: 92.4 },
+      { day: "Aug 08", red: 155, blue: 128, green: 91, amber: 53, total: 427, otp: 91.8 },
+      { day: "Aug 09", red: 160, blue: 131, green: 93, amber: 55, total: 439, otp: 90.2 },
+      { day: "Aug 10", red: 110, blue: 85, green: 65, amber: 38, total: 298, otp: 95.6 }, // Weekend
+      { day: "Aug 11", red: 105, blue: 82, green: 62, amber: 36, total: 285, otp: 96.1 }, // Weekend
+      { day: "Aug 12", red: 150, blue: 125, green: 89, amber: 52, total: 416, otp: 93.5 },
+      { day: "Aug 13", red: 158, blue: 130, green: 92, amber: 54, total: 434, otp: 91.2 },
+      { day: "Aug 14", red: 162, blue: 134, green: 95, amber: 56, total: 447, otp: 89.9 },
+      { day: "Aug 15", red: 159, blue: 132, green: 94, amber: 55, total: 440, otp: 92.1 },
+      { day: "Aug 16", red: 164, blue: 136, green: 96, amber: 58, total: 454, otp: 90.8 },
+      { day: "Aug 17", red: 161, blue: 133, green: 95, amber: 57, total: 446, otp: 92.4 } // Today
+    ];
+
+    /* ==========================================================================
+       CENTRAL IN-MEMORY STORE WITH PUB/SUB AND LOCALSTORAGE PERSISTENCE
+       ========================================================================== */
+    class TransitStore {
+      constructor() {
+        this.listeners = {};
+        this.state = this.loadState();
+      }
+
+      getInitialState() {
+        return {
+          version: SCHEMA_VERSION,
+          theme: 'dark',
+          density: 'comfortable',
+          reducedMotion: false,
+          operatorCallsign: 'Desk 4 / Rao',
+          selectedServiceDay: 12,
+          simulatedOutage: false,
+          stations: JSON.parse(JSON.stringify(SEED_STATIONS)),
+          lines: JSON.parse(JSON.stringify(SEED_LINES)),
+          vehicles: generateSeedVehicles(),
+          incidents: JSON.parse(JSON.stringify(SEED_INCIDENTS)),
+          depots: JSON.parse(JSON.stringify(SEED_DEPOTS)),
+          zones: JSON.parse(JSON.stringify(SEED_ZONES)),
+          ridership: JSON.parse(JSON.stringify(SEED_RIDERSHIP)),
+          activeDrawer: null,
+          selectedDepotForTable: null,
+          depotTableSort: { field: 'id', asc: true }
+        };
+      }
+
+      loadState() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (raw) {
+            const parsed = JSON.parse(raw);
+            if (parsed && parsed.version === SCHEMA_VERSION) {
+              return parsed;
+            }
+          }
+        } catch (e) {
+          console.warn("NTC: Corrupt localStorage state, falling back to seed.", e);
+        }
+        return this.getInitialState();
+      }
+
+      save() {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(this.state));
+        } catch (e) {
+          console.error("NTC: Storage quota exceeded or save error", e);
+        }
+      }
+
+      subscribe(event, callback) {
+        if (!this.listeners[event]) this.listeners[event] = [];
+        this.listeners[event].push(callback);
+      }
+
+      emit(event, data) {
+        if (this.listeners[event]) {
+          this.listeners[event].forEach(fn => fn(data, this.state));
+        }
+        if (event !== 'TICK') {
+          this.save();
+        }
+      }
+
+      reset() {
+        this.state = this.getInitialState();
+        this.save();
+        this.emit('STATE_RESET', this.state);
+      }
+    }
+
+    const store = new TransitStore();
+
+    /* ==========================================================================
+       TOAST NOTIFICATION MANAGER (Max 4, bottom-right)
+       ========================================================================== */
+    const Toast = {
+      toasts: [],
+      maxToasts: 4,
+
+      show(title, message, type = 'info', duration = 5000) {
+        const container = document.getElementById('toast-container');
+        const id = 'toast_' + Date.now() + '_' + Math.random().toString(36).substr(2, 4);
+
+        const toastEl = document.createElement('div');
+        toastEl.className = `toast ${type}`;
+        toastEl.id = id;
+        toastEl.innerHTML = `
+          <div>
+            <div style="font-weight: 700; color: var(--text-primary); margin-bottom: 2px;">${title}</div>
+            <div style="color: var(--text-secondary); font-size: 11px;">${message}</div>
+          </div>
+          <button style="background: none; border: none; color: var(--text-muted); cursor: pointer; font-size: 12px;" onclick="Toast.dismiss('${id}')">✕</button>
+        `;
+
+        container.appendChild(toastEl);
+        this.toasts.push({ id, el: toastEl });
+
+        if (this.toasts.length > this.maxToasts) {
+          const oldest = this.toasts.shift();
+          if (oldest.el && oldest.el.parentNode) {
+            oldest.el.parentNode.removeChild(oldest.el);
+          }
+        }
+
+        setTimeout(() => {
+          this.dismiss(id);
+        }, duration);
+      },
+
+      dismiss(id) {
+        const idx = this.toasts.findIndex(t => t.id === id);
+        if (idx !== -1) {
+          const t = this.toasts[idx];
+          if (t.el && t.el.parentNode) {
+            t.el.parentNode.removeChild(t.el);
+          }
+          this.toasts.splice(idx, 1);
+        }
+      },
+
+      dismissTop() {
+        if (this.toasts.length > 0) {
+          const top = this.toasts.pop();
+          if (top.el && top.el.parentNode) {
+            top.el.parentNode.removeChild(top.el);
+          }
+          return true;
+        }
+        return false;
+      }
+    };
+
+    /* ==========================================================================
+       HASH ROUTER & VIEW NAVIGATION
+       ========================================================================== */
+    const VALID_ROUTES = ['#/map', '#/board', '#/timetable', '#/analytics', '#/dispatch', '#/yards', '#/settings'];
+
+    function initRouter() {
+      function handleRoute() {
+        let hash = window.location.hash || '#/map';
+        if (hash === '#/overview' || !VALID_ROUTES.includes(hash)) {
+          hash = '#/map';
+        }
+
+        // Update Nav Rail
+        document.querySelectorAll('.rail-btn').forEach(btn => {
+          if (btn.getAttribute('href') === hash) {
+            btn.classList.add('active');
+          } else {
+            btn.classList.remove('active');
+          }
+        });
+
+        // Update View Panels
+        document.querySelectorAll('.view-panel').forEach(panel => {
+          panel.classList.remove('active');
+        });
+
+        const activePanelId = 'view-' + hash.replace('#/', '');
+        const activePanel = document.getElementById(activePanelId);
+        if (activePanel) {
+          activePanel.classList.add('active');
+          renderActiveView(hash);
+        }
+      }
+
+      window.addEventListener('hashchange', handleRoute);
+      handleRoute();
+    }
+
+    function renderActiveView(route) {
+      if (route === '#/map') renderMapView();
+      else if (route === '#/board') renderBoardView();
+      else if (route === '#/timetable') renderTimetableView();
+      else if (route === '#/analytics') renderAnalyticsView();
+      else if (route === '#/dispatch') initDispatchWizard();
+      else if (route === '#/yards') renderYardsView();
+      else if (route === '#/settings') renderSettingsView();
+    }
+
+    /* ==========================================================================
+       MAP VIEW LOGIC & SCHEMATIC RENDERING (SVG)
+       ========================================================================== */
+    let mapZoom = 1;
+    let mapPanX = 0;
+    let mapPanY = 0;
+    let isMapDragging = false;
+    let mapDragStart = { x: 0, y: 0 };
+    let mapActiveFilter = 'all';
+
+    function getStationCoord(stId) {
+      const st = store.state.stations.find(s => s.id === stId);
+      return st ? { x: st.x, y: st.y } : { x: 0, y: 0 };
+    }
+
+    function renderMapView() {
+      const tracksLayer = document.getElementById('map-tracks-layer');
+      const tracksGlow = document.getElementById('map-tracks-glow');
+      const stationsLayer = document.getElementById('map-stations-layer');
+      const minimapTracks = document.getElementById('minimap-tracks-layer');
+      
+      tracksLayer.innerHTML = '';
+      tracksGlow.innerHTML = '';
+      stationsLayer.innerHTML = '';
+      minimapTracks.innerHTML = '';
+
+      // Draw Lines
+      Object.values(store.state.lines).forEach(line => {
+        if (mapActiveFilter !== 'all' && mapActiveFilter !== line.id) return;
+
+        let pathD = '';
+        line.stations.forEach((stId, idx) => {
+          const pt = getStationCoord(stId);
+          if (idx === 0) pathD += `M ${pt.x} ${pt.y}`;
+          else pathD += ` L ${pt.x} ${pt.y}`;
+        });
+
+        // Main track stroke
+        const pathEl = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+        pathEl.setAttribute('d', pathD);
+        pathEl.setAttribute('class', `track-line track-${line.id}`);
+        pathEl.setAttribute('stroke-width', line.id === 'amber' ? '4' : '6');
+        if (line.id === 'amber') pathEl.setAttribute('stroke-dasharray', '8,4');
+        tracksLayer.appendChild(pathEl);
+
+        // Glow stroke
+        const glowEl = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+        glowEl.setAttribute('d', pathD);
+        glowEl.setAttribute('class', `track-line-glow track-${line.id}`);
+        glowEl.setAttribute('stroke-width', '16');
+        tracksGlow.appendChild(glowEl);
+
+        // Minimap path
+        const miniPath = pathEl.cloneNode(true);
+        miniPath.setAttribute('stroke-width', '12');
+        minimapTracks.appendChild(miniPath);
+      });
+
+      // Draw Stations
+      store.state.stations.forEach(st => {
+        const isVisible = mapActiveFilter === 'all' || st.lines.includes(mapActiveFilter);
+        if (!isVisible) return;
+
+        const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+        g.setAttribute('class', 'station-node');
+        g.setAttribute('transform', `translate(${st.x}, ${st.y})`);
+        g.setAttribute('data-station-id', st.id);
+        g.onclick = () => openStationDrawer(st.id);
+
+        // Circle node
+        const circle = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+        circle.setAttribute('r', st.lines.length > 1 ? '9' : '6');
+        circle.setAttribute('fill', st.lines.length > 1 ? '#ffffff' : 'var(--bg-base)');
+        circle.setAttribute('stroke', st.lines.length > 1 ? '#000000' : SEED_LINES[st.lines[0]].hex);
+        circle.setAttribute('stroke-width', '3');
+        g.appendChild(circle);
+
+        // Incident marker badge on station if incident open here
+        const hasIncident = store.state.incidents.some(inc => inc.stationId === st.id && inc.status !== 'resolved');
+        if (hasIncident) {
+          const incBadge = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+          incBadge.setAttribute('r', '5');
+          incBadge.setAttribute('cx', '7');
+          incBadge.setAttribute('cy', '-7');
+          incBadge.setAttribute('fill', 'var(--color-s1)');
+          incBadge.setAttribute('class', 'vehicle-pulse');
+          g.appendChild(incBadge);
+        }
+
+        // Text label
+        const text = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+        text.setAttribute('class', 'station-label');
+        text.setAttribute('x', '12');
+        text.setAttribute('y', '4');
+        text.textContent = st.name;
+        g.appendChild(text);
+
+        const code = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+        code.setAttribute('class', 'station-code');
+        code.setAttribute('x', '12');
+        code.setAttribute('y', '15');
+        code.textContent = st.code;
+        g.appendChild(code);
+
+        stationsLayer.appendChild(g);
+      });
+
+      renderVehicleMarkers();
+      updateMapTransform();
+    }
+
+    function renderVehicleMarkers() {
+      const vehiclesLayer = document.getElementById('map-vehicles-layer');
+      vehiclesLayer.innerHTML = '';
+
+      const filterDelayed = document.getElementById('map-filter-delayed')?.checked;
+      const filterCrowded = document.getElementById('map-filter-crowded')?.checked;
+      const filterDepot = document.getElementById('map-filter-depot')?.checked;
+
+      store.state.vehicles.forEach(v => {
+        if (mapActiveFilter !== 'all' && v.lineId !== mapActiveFilter) return;
+        if (filterDelayed && v.delayMinutes < 3) return;
+        if (filterCrowded && v.occupancy < 80) return;
+        if (filterDepot && v.status !== 'out_of_service') return;
+        if (v.status === 'out_of_service' && !filterDepot) return;
+
+        const line = store.state.lines[v.lineId];
+        const stationCount = line.stations.length;
+        const totalSegments = stationCount - 1;
+        const progressPos = v.progress * totalSegments;
+        const segIdx = Math.min(Math.floor(progressPos), totalSegments - 1);
+        const segFrac = progressPos - segIdx;
+
+        const stA = getStationCoord(line.stations[segIdx]);
+        const stB = getStationCoord(line.stations[segIdx + 1]);
+
+        const posX = stA.x + (stB.x - stA.x) * segFrac;
+        const posY = stA.y + (stB.y - stA.y) * segFrac;
+
+        const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+        g.setAttribute('class', 'vehicle-marker');
+        g.setAttribute('transform', `translate(${posX}, ${posY})`);
+        g.onclick = (e) => {
+          e.stopPropagation();
+          openVehicleDrawer(v.id);
+        };
+
+        // Status halo
+        if (v.status === 'holding') {
+          const halo = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+          halo.setAttribute('r', '14');
+          halo.setAttribute('fill', 'none');
+          halo.setAttribute('stroke', 'var(--color-amber)');
+          halo.setAttribute('stroke-width', '2');
+          halo.setAttribute('class', 'vehicle-pulse');
+          g.appendChild(halo);
+        } else if (v.status === 'delayed') {
+          const halo = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+          halo.setAttribute('r', '12');
+          halo.setAttribute('fill', 'none');
+          halo.setAttribute('stroke', 'var(--color-red)');
+          halo.setAttribute('stroke-width', '1.5');
+          g.appendChild(halo);
+        }
+
+        // Vehicle dot
+        const dot = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+        dot.setAttribute('r', '7');
+        dot.setAttribute('fill', line.hex);
+        dot.setAttribute('stroke', '#ffffff');
+        dot.setAttribute('stroke-width', '1.5');
+        g.appendChild(dot);
+
+        // Text ID
+        const label = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+        label.setAttribute('x', '9');
+        label.setAttribute('y', '-6');
+        label.setAttribute('font-family', 'monospace');
+        label.setAttribute('font-size', '9');
+        label.setAttribute('font-weight', '700');
+        label.setAttribute('fill', '#ffffff');
+        label.textContent = v.id;
+        g.appendChild(label);
+
+        vehiclesLayer.appendChild(g);
+      });
+    }
+
+    function updateMapTransform() {
+      const root = document.getElementById('map-transform-root');
+      if (root) {
+        root.setAttribute('transform', `translate(${mapPanX}, ${mapPanY}) scale(${mapZoom})`);
+      }
+      // Update minimap rectangle
+      const rect = document.getElementById('minimap-viewport-rect');
+      if (rect) {
+        const w = 1200 / mapZoom;
+        const h = 800 / mapZoom;
+        const x = -mapPanX / mapZoom;
+        const y = -mapPanY / mapZoom;
+        rect.setAttribute('x', Math.max(0, x));
+        rect.setAttribute('y', Math.max(0, y));
+        rect.setAttribute('width', Math.min(1200, w));
+        rect.setAttribute('height', Math.min(800, h));
+      }
+    }
+
+    function initMapInteractions() {
+      const svg = document.getElementById('main-map-svg');
+
+      svg.addEventListener('mousedown', (e) => {
+        if (e.target.closest('.station-node') || e.target.closest('.vehicle-marker')) return;
+        isMapDragging = true;
+        mapDragStart = { x: e.clientX - mapPanX, y: e.clientY - mapPanY };
+      });
+
+      window.addEventListener('mousemove', (e) => {
+        if (!isMapDragging) return;
+        mapPanX = e.clientX - mapDragStart.x;
+        mapPanY = e.clientY - mapDragStart.y;
+        updateMapTransform();
+      });
+
+      window.addEventListener('mouseup', () => {
+        isMapDragging = false;
+      });
+
+      svg.addEventListener('wheel', (e) => {
+        e.preventDefault();
+        const factor = e.deltaY < 0 ? 1.1 : 0.9;
+        mapZoom = Math.min(3, Math.max(0.6, mapZoom * factor));
+        updateMapTransform();
+      });
+
+      document.getElementById('map-zoom-in')?.addEventListener('click', () => {
+        mapZoom = Math.min(3, mapZoom * 1.25);
+        updateMapTransform();
+      });
+      document.getElementById('map-zoom-out')?.addEventListener('click', () => {
+        mapZoom = Math.max(0.5, mapZoom * 0.8);
+        updateMapTransform();
+      });
+      document.getElementById('map-zoom-fit')?.addEventListener('click', () => {
+        mapZoom = 1;
+        mapPanX = 0;
+        mapPanY = 0;
+        updateMapTransform();
+      });
+
+      // Filter chips
+      document.querySelectorAll('.map-toolbar .map-filter-chip').forEach(btn => {
+        btn.addEventListener('click', (e) => {
+          document.querySelectorAll('.map-toolbar .map-filter-chip').forEach(b => b.classList.remove('active'));
+          btn.classList.add('active');
+          mapActiveFilter = btn.getAttribute('data-line');
+          renderMapView();
+        });
+      });
+
+      ['map-filter-delayed', 'map-filter-crowded', 'map-filter-depot'].forEach(id => {
+        document.getElementById(id)?.addEventListener('change', renderVehicleMarkers);
+      });
+    }
+
+    /* ==========================================================================
+       BOARD VIEW LOGIC (KANBAN & DRAG-AND-DROP)
+       ========================================================================== */
+    const KANBAN_COLUMNS = [
+      { id: "new", label: "New Alerts" },
+      { id: "acknowledged", label: "Acknowledged" },
+      { id: "en_route", label: "En-Route" },
+      { id: "on_scene", label: "On-Scene" },
+      { id: "holding", label: "Holding" },
+      { id: "resolved", label: "Resolved" }
+    ];
+
+    let draggedIncidentId = null;
+
+    function renderBoardView() {
+      const grid = document.getElementById('kanban-grid');
+      grid.innerHTML = '';
+
+      const filterSev = document.getElementById('board-filter-severity').value;
+      const filterLine = document.getElementById('board-filter-line').value;
+      const filterZone = document.getElementById('board-filter-zone').value;
+      const filterText = (document.getElementById('board-filter-text').value || '').toLowerCase().trim();
+
+      const incidents = store.state.incidents.filter(inc => {
+        if (filterSev !== 'all' && inc.severity !== filterSev) return false;
+        if (filterLine !== 'all' && inc.lineId !== filterLine) return false;
+        if (filterZone !== 'all' && inc.zoneId !== filterZone) return false;
+        if (filterText) {
+          const matchTitle = inc.title.toLowerCase().includes(filterText);
+          const matchId = inc.id.toLowerCase().includes(filterText);
+          const matchTag = inc.tags.some(t => t.toLowerCase().includes(filterText));
+          if (!matchTitle && !matchId && !matchTag) return false;
+        }
+        return true;
+      });
+
+      // Update badge in rail
+      const openS1Count = store.state.incidents.filter(i => (i.severity === 'S1' || i.severity === 'S2') && i.status !== 'resolved').length;
+      document.getElementById('rail-incident-badge').textContent = openS1Count;
+
+      KANBAN_COLUMNS.forEach(col => {
+        const colEl = document.createElement('div');
+        colEl.className = 'kanban-col';
+        colEl.setAttribute('data-col-id', col.id);
+
+        const colCards = incidents.filter(i => i.status === col.id);
+
+        colEl.innerHTML = `
+          <div class="kanban-col-header">
+            <span>${col.label}</span>
+            <span class="kanban-col-count">${colCards.length}</span>
+          </div>
+          <div class="kanban-card-list" data-col-id="${col.id}"></div>
+        `;
+
+        const cardList = colEl.querySelector('.kanban-card-list');
+
+        // Dragover events on column
+        cardList.addEventListener('dragover', (e) => {
+          e.preventDefault();
+          colEl.classList.add('drag-over');
+        });
+        cardList.addEventListener('dragleave', () => {
+          colEl.classList.remove('drag-over');
+        });
+        cardList.addEventListener('drop', (e) => {
+          e.preventDefault();
+          colEl.classList.remove('drag-over');
+          if (draggedIncidentId) {
+            moveIncidentToColumn(draggedIncidentId, col.id);
+          }
+        });
+
+        colCards.forEach(inc => {
+          const card = createIncidentCardElement(inc);
+          cardList.appendChild(card);
+        });
+
+        grid.appendChild(colEl);
+      });
+
+      // If empty filter result
+      if (incidents.length === 0) {
+        const emptyEl = document.createElement('div');
+        emptyEl.className = 'empty-state-box';
+        emptyEl.style.gridColumn = '1 / -1';
+        emptyEl.innerHTML = `
+          <div style="font-size: 24px;">🔍</div>
+          <div style="font-weight: 700; color: var(--text-primary);">No incidents match active filters</div>
+          <button class="btn btn-primary" onclick="clearBoardFilters()">Clear All Filters</button>
+        `;
+        grid.appendChild(emptyEl);
+      }
+    }
+
+    function createIncidentCardElement(inc) {
+      const card = document.createElement('div');
+      card.className = 'incident-card';
+      card.setAttribute('draggable', 'true');
+      card.setAttribute('data-incident-id', inc.id);
+      card.setAttribute('data-severity', inc.severity);
+
+      const isOverdue = (inc.severity === 'S1' || inc.severity === 'S2') && inc.slaRemainingSecs <= 0 && inc.status !== 'resolved';
+      if (isOverdue) card.classList.add('sla-overdue');
+
+      const lineHex = SEED_LINES[inc.lineId]?.hex || '#fff';
+      const st = store.state.stations.find(s => s.id === inc.stationId);
+
+      card.innerHTML = `
+        <div class="card-top">
+          <div class="card-badges">
+            <span class="sev-badge ${inc.severity}">${inc.severity}</span>
+            <span class="line-pip" style="background: ${lineHex};"></span>
+            <span class="font-mono" style="font-size: 10px; font-weight: 700;">${inc.id}</span>
+          </div>
+          <span style="font-size: 10px; color: var(--text-muted);">${inc.createdAt}</span>
+        </div>
+        <div class="card-title">${inc.title}</div>
+        <div class="card-meta">
+          <span>📍 ${st ? st.name : inc.stationId}</span>
+          <span style="color: var(--text-muted);">${inc.owner}</span>
+        </div>
+        <div style="display: flex; align-items: center; justify-content: space-between; margin-top: 2px;">
+          <div class="card-tags">
+            ${inc.tags.map(t => `<span class="tag-chip">#${t}</span>`).join('')}
+          </div>
+          ${(inc.severity === 'S1' || inc.severity === 'S2') && inc.status !== 'resolved' ? `
+            <span class="sla-timer ${inc.slaRemainingSecs <= 0 ? 'overdue' : 'ok'}">
+              ${inc.slaRemainingSecs <= 0 ? 'SLA OVERDUE' : Math.floor(inc.slaRemainingSecs / 60) + 'm ' + (inc.slaRemainingSecs % 60) + 's'}
+            </span>
+          ` : ''}
+        </div>
+      `;
+
+      card.onclick = () => openIncidentDrawer(inc.id);
+
+      card.addEventListener('dragstart', (e) => {
+        draggedIncidentId = inc.id;
+        card.classList.add('dragging');
+        e.dataTransfer.setData('text/plain', inc.id);
+      });
+      card.addEventListener('dragend', () => {
+        draggedIncidentId = null;
+        card.classList.remove('dragging');
+      });
+
+      return card;
+    }
+
+    function moveIncidentToColumn(incId, targetStatus) {
+      const inc = store.state.incidents.find(i => i.id === incId);
+      if (inc && inc.status !== targetStatus) {
+        inc.status = targetStatus;
+        inc.eventTimeline.push({
+          time: new Date().toLocaleTimeString('en-US', { hour12: false, hour: '2-digit', minute: '2-digit' }),
+          user: store.state.operatorCallsign,
+          msg: `Moved incident status to ${targetStatus.toUpperCase()}`
+        });
+
+        store.emit('INCIDENT_UPDATED', inc);
+        Toast.show("Incident Updated", `${inc.id} moved to ${targetStatus.toUpperCase()}`, "info");
+        renderBoardView();
+        renderMapView();
+      }
+    }
+
+    function clearBoardFilters() {
+      document.getElementById('board-filter-severity').value = 'all';
+      document.getElementById('board-filter-line').value = 'all';
+      document.getElementById('board-filter-zone').value = 'all';
+      document.getElementById('board-filter-text').value = '';
+      renderBoardView();
+    }
+
+    /* ==========================================================================
+       TIMETABLE GANTT VIEW & HEADWAY HEATMAP
+       ========================================================================== */
+    let timetableGrouping = 'line';
+
+    function renderTimetableView() {
+      const container = document.getElementById('gantt-chart-inner');
+      container.innerHTML = '';
+
+      const onlyDelayed = document.getElementById('timetable-only-delayed')?.checked;
+
+      // Gantt header 04:00 to 01:00 (21 hours)
+      const headerEl = document.createElement('div');
+      headerEl.className = 'gantt-time-header';
+      headerEl.innerHTML = `<div class="gantt-run-col-header">Consist / Run</div>`;
+
+      for (let h = 4; h <= 24; h++) {
+        const hourStr = String(h % 24).padStart(2, '0') + ':00';
+        headerEl.innerHTML += `<div class="gantt-hour-cell">${hourStr}</div>`;
+      }
+      container.appendChild(headerEl);
+
+      // Now line positioning (assumes mock time is 14:32 -> 10.5 hours from 04:00)
+      const nowLinePct = ((14.5 - 4) / 21) * 100;
+      const nowLine = document.createElement('div');
+      nowLine.className = 'gantt-now-line';
+      nowLine.style.left = `calc(160px + (100% - 160px) * ${nowLinePct / 100})`;
+      container.appendChild(nowLine);
+
+      // Filter vehicles
+      let list = store.state.vehicles;
+      if (onlyDelayed) {
+        list = list.filter(v => v.delayMinutes > 0);
+      }
+
+      list.forEach(v => {
+        const row = document.createElement('div');
+        row.className = 'gantt-row';
+
+        const line = store.state.lines[v.lineId];
+        const startH = parseInt(v.startTime.split(':')[0], 10);
+        const startM = parseInt(v.startTime.split(':')[1], 10);
+        const startOffsetHours = (startH + startM / 60) - 4;
+        const leftPct = (Math.max(0, startOffsetHours) / 21) * 100;
+        const widthPct = (v.durationHours / 21) * 100;
+
+        row.innerHTML = `
+          <div class="gantt-run-label">
+            <span class="line-pip" style="background: ${line.hex};"></span>
+            <span class="font-mono">${v.runId}</span>
+            <span style="color: var(--text-muted); font-size: 9px;">(${v.id})</span>
+          </div>
+          <div class="gantt-track-area">
+            <div class="gantt-block ${v.delayMinutes > 0 ? 'delayed' : ''}" 
+                 style="left: ${leftPct}%; width: ${widthPct}%; background-color: ${line.hex};"
+                 onclick="openVehicleDrawer('${v.id}')">
+              <span>${v.runId} • ${v.type.split(' ')[0]}</span>
+              ${v.delayMinutes > 0 ? `<span style="margin-left: 6px; background: rgba(0,0,0,0.4); padding: 1px 3px; border-radius: 2px;">+${v.delayMinutes}m</span>` : ''}
+            </div>
+          </div>
+        `;
+
+        container.appendChild(row);
+      });
+
+      renderHeadwayStrip();
+    }
+
+    function renderHeadwayStrip() {
+      const strip = document.getElementById('headway-strip-container');
+      strip.innerHTML = '<div style="font-size: 10px; font-weight: 700; color: var(--text-secondary); text-transform: uppercase;">Headway Uniformity & Bunching Monitor</div>';
+
+      Object.values(store.state.lines).forEach(line => {
+        const row = document.createElement('div');
+        row.className = 'headway-line-row';
+        row.innerHTML = `
+          <span style="width: 70px; font-weight: 700; color: ${line.hex};">${line.code} LINE</span>
+          <div class="headway-cells">
+            <div class="headway-cell headway-good" title="Normal Spacing (3m)"></div>
+            <div class="headway-cell headway-good" title="Normal Spacing (3m)"></div>
+            <div class="headway-cell headway-warn" title="Minor Gap (6m)"></div>
+            <div class="headway-cell headway-good" title="Normal Spacing (3m)"></div>
+            <div class="headway-cell ${line.id === 'red' ? 'headway-alert' : 'headway-good'}" title="${line.id === 'red' ? 'Bunching Alert (12m gap)' : 'Normal'}"></div>
+            <div class="headway-cell headway-good"></div>
+            <div class="headway-cell headway-good"></div>
+            <div class="headway-cell headway-warn"></div>
+          </div>
+        `;
+        strip.appendChild(row);
+      });
+    }
+
+    /* ==========================================================================
+       ANALYTICS CHARTS (VANILLA SVG RENDERING)
+       ========================================================================== */
+    let analyticsActiveRange = 'today';
+
+    function setAnalyticsRange(range) {
+      analyticsActiveRange = range;
+      document.querySelectorAll('#view-analytics [data-range]').forEach(btn => {
+        if (btn.getAttribute('data-range') === range) {
+          btn.classList.add('active');
+        } else {
+          btn.classList.remove('active');
+        }
+      });
+      renderAnalyticsView();
+    }
+
+    function renderAnalyticsView() {
+      renderStackedRidershipChart();
+      renderDelayByHourChart();
+      renderFareboxBulletChart();
+      renderOccupancyHistogram();
+      renderIncidentDonutChart();
+    }
+
+    // Helper to get range-adjusted ridership dataset
+    function getRidershipDataForRange() {
+      const all = store.state.ridership;
+      if (analyticsActiveRange === 'today') {
+        return all.slice(-1);
+      } else if (analyticsActiveRange === '7d') {
+        return all.slice(-7);
+      }
+      // 30d synthesized
+      const synthesized30 = [];
+      for (let i = 29; i >= 0; i--) {
+        const base = all[(30 - i) % all.length];
+        synthesized30.push({
+          day: `D-${i+1}`,
+          red: Math.round(base.red * (0.9 + (i % 5) * 0.05)),
+          blue: Math.round(base.blue * (0.9 + (i % 4) * 0.05)),
+          green: Math.round(base.green * (0.9 + (i % 3) * 0.05)),
+          amber: Math.round(base.amber * (0.9 + (i % 6) * 0.04)),
+          total: base.total,
+          otp: base.otp
+        });
+      }
+      return synthesized30;
+    }
+
+    // Chart 1: Stacked Bar Ridership
+    function renderStackedRidershipChart() {
+      const container = document.getElementById('chart-ridership-container');
+      const data = getRidershipDataForRange();
+      const w = 500, h = 200, padL = 40, padB = 30, padT = 10, padR = 10;
+      const chartW = w - padL - padR;
+      const chartH = h - padT - padB;
+      const maxVal = 500;
+
+      let svg = `<svg viewBox="0 0 ${w} ${h}" class="chart-svg">`;
+
+      // Y Grid
+      for (let i = 0; i <= 4; i++) {
+        const y = padT + (chartH / 4) * i;
+        const val = maxVal - (maxVal / 4) * i;
+        svg += `<line x1="${padL}" y1="${y}" x2="${w - padR}" y2="${y}" stroke="var(--border-subtle)" stroke-dasharray="2,2"/>`;
+        svg += `<text x="${padL - 6}" y="${y + 4}" font-size="9" fill="var(--text-muted)" text-anchor="end">${val}k</text>`;
+      }
+
+      // Stacked bars
+      const barW = Math.max(4, chartW / data.length - 4);
+      data.forEach((d, idx) => {
+        const x = padL + idx * (chartW / data.length) + 2;
+        let curY = padT + chartH;
+
+        const hRed = (d.red / maxVal) * chartH;
+        const hBlue = (d.blue / maxVal) * chartH;
+        const hGreen = (d.green / maxVal) * chartH;
+        const hAmber = (d.amber / maxVal) * chartH;
+
+        curY -= hRed;
+        svg += `<rect x="${x}" y="${curY}" width="${barW}" height="${hRed}" fill="var(--color-red)"/>`;
+        curY -= hBlue;
+        svg += `<rect x="${x}" y="${curY}" width="${barW}" height="${hBlue}" fill="var(--color-blue)"/>`;
+        curY -= hGreen;
+        svg += `<rect x="${x}" y="${curY}" width="${barW}" height="${hGreen}" fill="var(--color-green)"/>`;
+        curY -= hAmber;
+        svg += `<rect x="${x}" y="${curY}" width="${barW}" height="${hAmber}" fill="var(--color-amber)"/>`;
+
+        // X Label (skip some if 30d)
+        if (data.length <= 12 || idx % 4 === 0) {
+          const label = d.day.includes(' ') ? d.day.split(' ')[1] : d.day;
+          svg += `<text x="${x + barW / 2}" y="${h - 10}" font-size="8" fill="var(--text-muted)" text-anchor="middle">${label}</text>`;
+        }
+      });
+
+      svg += `</svg>`;
+      container.innerHTML = svg;
+    }
+
+    // Chart 2: Delay by Hour Area/Bar
+    function renderDelayByHourChart() {
+      const container = document.getElementById('chart-delay-container');
+      const hours = [4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23];
+      const delays = [2, 3, 8, 22, 38, 28, 14, 12, 16, 18, 24, 19, 32, 41, 35, 20, 15, 8, 4, 2];
+      const w = 500, h = 200, padL = 35, padB = 30, padT = 10, padR = 10;
+      const chartW = w - padL - padR;
+      const chartH = h - padT - padB;
+      const maxVal = 50;
+
+      let svg = `<svg viewBox="0 0 ${w} ${h}" class="chart-svg">`;
+
+      // Threshold line
+      const threshY = padT + chartH - (15 / maxVal) * chartH;
+      svg += `<line x1="${padL}" y1="${threshY}" x2="${w - padR}" y2="${threshY}" stroke="var(--color-red)" stroke-width="1.5" stroke-dasharray="4,4"/>`;
+
+      const barW = chartW / hours.length - 4;
+      hours.forEach((hr, idx) => {
+        const x = padL + idx * (chartW / hours.length) + 2;
+        const val = delays[idx];
+        const barH = (val / maxVal) * chartH;
+        const y = padT + chartH - barH;
+
+        svg += `<rect x="${x}" y="${y}" width="${barW}" height="${barH}" fill="${val > 15 ? 'var(--color-red)' : 'var(--color-accent)'}" rx="2"/>`;
+        svg += `<text x="${x + barW / 2}" y="${h - 10}" font-size="8" fill="var(--text-muted)" text-anchor="middle">${hr}</text>`;
+      });
+
+      svg += `</svg>`;
+      container.innerHTML = svg;
+    }
+
+    // Chart 3: Farebox Bullet Chart
+    function renderFareboxBulletChart() {
+      const container = document.getElementById('chart-farebox-container');
+      const lines = [
+        { name: "Red Line", target: 450, actual: 480, max: 600, color: "var(--color-red)" },
+        { name: "Blue Line", target: 350, actual: 330, max: 600, color: "var(--color-blue)" },
+        { name: "Green Line", target: 250, actual: 265, max: 600, color: "var(--color-green)" },
+        { name: "Amber Line", target: 150, actual: 140, max: 600, color: "var(--color-amber)" }
+      ];
+
+      let svg = `<svg viewBox="0 0 500 200" class="chart-svg">`;
+      lines.forEach((l, idx) => {
+        const y = 20 + idx * 45;
+        const wTotal = 340;
+        const actualW = (l.actual / l.max) * wTotal;
+        const targetX = 100 + (l.target / l.max) * wTotal;
+
+        svg += `<text x="10" y="${y + 14}" font-size="11" font-weight="700" fill="var(--text-primary)">${l.name}</text>`;
+        // Range bar background
+        svg += `<rect x="100" y="${y}" width="${wTotal}" height="20" fill="var(--bg-elevated)" rx="3"/>`;
+        // Actual bar
+        svg += `<rect x="100" y="${y + 4}" width="${actualW}" height="12" fill="${l.color}" rx="2"/>`;
+        // Target marker
+        svg += `<line x1="${targetX}" y1="${y - 2}" x2="${targetX}" y2="${y + 22}" stroke="#ffffff" stroke-width="2.5"/>`;
+        svg += `<text x="${100 + wTotal + 10}" y="${y + 14}" font-size="10" font-family="monospace" fill="var(--text-secondary)">$${l.actual}k / $${l.target}k</text>`;
+      });
+
+      svg += `</svg>`;
+      container.innerHTML = svg;
+    }
+
+    // Chart 4: Occupancy Histogram
+    function renderOccupancyHistogram() {
+      const container = document.getElementById('chart-occupancy-container');
+      const bins = [
+        { label: "0-20%", count: 6 },
+        { label: "20-40%", count: 12 },
+        { label: "40-60%", count: 15 },
+        { label: "60-80%", count: 8 },
+        { label: "80-100%", count: 3 }
+      ];
+      const maxCount = 20;
+
+      let svg = `<svg viewBox="0 0 500 200" class="chart-svg">`;
+      const barW = 60;
+      bins.forEach((b, idx) => {
+        const x = 50 + idx * 85;
+        const barH = (b.count / maxCount) * 140;
+        const y = 160 - barH;
+
+        svg += `<rect x="${x}" y="${y}" width="${barW}" height="${barH}" fill="${idx >= 4 ? 'var(--color-red)' : 'var(--color-accent)'}" rx="3"/>`;
+        svg += `<text x="${x + barW / 2}" y="${y - 6}" font-size="10" font-weight="700" fill="var(--text-primary)" text-anchor="middle">${b.count}</text>`;
+        svg += `<text x="${x + barW / 2}" y="180}" font-size="9" fill="var(--text-muted)" text-anchor="middle">${b.label}</text>`;
+      });
+      svg += `</svg>`;
+      container.innerHTML = svg;
+    }
+
+    // Chart 5: Incident Mix Donut
+    function renderIncidentDonutChart() {
+      const container = document.getElementById('chart-incident-donut-container');
+      const counts = { S1: 0, S2: 0, S3: 0, S4: 0 };
+      store.state.incidents.forEach(i => {
+        if (counts[i.severity] !== undefined) counts[i.severity]++;
+      });
+      const total = store.state.incidents.length;
+
+      const colors = { S1: '#ef4444', S2: '#f97316', S3: '#eab308', S4: '#38bdf8' };
+      let cumulativeAngle = 0;
+
+      let svg = `<svg viewBox="0 0 500 200" class="chart-svg">`;
+      svg += `<g transform="translate(140, 100)">`;
+
+      Object.entries(counts).forEach(([sev, val]) => {
+        const sliceAngle = (val / total) * 360;
+        const startRad = (cumulativeAngle - 90) * (Math.PI / 180);
+        const endRad = (cumulativeAngle + sliceAngle - 90) * (Math.PI / 180);
+
+        const rOut = 70;
+        const rIn = 45;
+
+        const x1 = rOut * Math.cos(startRad);
+        const y1 = rOut * Math.sin(startRad);
+        const x2 = rOut * Math.cos(endRad);
+        const y2 = rOut * Math.sin(endRad);
+
+        const x3 = rIn * Math.cos(endRad);
+        const y3 = rIn * Math.sin(endRad);
+        const x4 = rIn * Math.cos(startRad);
+        const y4 = rIn * Math.sin(startRad);
+
+        const largeArc = sliceAngle > 180 ? 1 : 0;
+        const d = `M ${x1} ${y1} A ${rOut} ${rOut} 0 ${largeArc} 1 ${x2} ${y2} L ${x3} ${y3} A ${rIn} ${rIn} 0 ${largeArc} 0 ${x4} ${y4} Z`;
+
+        svg += `<path d="${d}" fill="${colors[sev]}" stroke="var(--bg-surface)" stroke-width="2"/>`;
+        cumulativeAngle += sliceAngle;
+      });
+
+      svg += `<text x="0" y="4" font-size="16" font-weight="800" fill="var(--text-primary)" text-anchor="middle">${total}</text>`;
+      svg += `<text x="0" y="16" font-size="8" fill="var(--text-muted)" text-anchor="middle">TOTAL</text>`;
+      svg += `</g>`;
+
+      // Legend
+      let legY = 40;
+      Object.entries(counts).forEach(([sev, val]) => {
+        svg += `<circle cx="260" cy="${legY}" r="5" fill="${colors[sev]}"/>`;
+        svg += `<text x="275" y="${legY + 4}" font-size="11" font-weight="700" fill="var(--text-primary)">${sev} Severity: <tspan font-family="monospace">${val} (${Math.round((val/total)*100)}%)</tspan></text>`;
+        legY += 28;
+      });
+
+      svg += `</svg>`;
+      container.innerHTML = svg;
+    }
+
+    /* ==========================================================================
+       DISPATCH WIZARD (5-STEP ENGINE)
+       ========================================================================== */
+    let wizardStep = 1;
+    let dispatchData = {
+      type: "hold",
+      stationId: "st_4",
+      resourceDepotId: "depot_1",
+      instructions: "Hold all incoming runs at terminal approach until track telemetry confirms switch clearance.",
+      priority: "high"
+    };
+
+    function initDispatchWizard() {
+      wizardStep = 1;
+      renderDispatchStep();
+    }
+
+    function renderDispatchStep() {
+      const card = document.getElementById('wizard-card-body');
+      
+      // Update step dots
+      document.querySelectorAll('.wizard-steps .step-item').forEach(item => {
+        const s = parseInt(item.getAttribute('data-step'), 10);
+        item.classList.remove('active', 'completed');
+        if (s === wizardStep) item.classList.add('active');
+        else if (s < wizardStep) item.classList.add('completed');
+      });
+
+      if (wizardStep === 1) {
+        card.innerHTML = `
+          <h3 style="font-size: var(--font-size-md); font-weight: 700;">Step 1: Select Dispatch Action Type</h3>
+          <div class="form-group">
+            <label class="form-label">Incident / Action Type</label>
+            <select class="select-input" id="disp-type-select" style="font-size: var(--font-size-md); padding: 8px;">
+              <option value="hold" ${dispatchData.type === 'hold' ? 'selected' : ''}>Hold Line / Station Stop Order</option>
+              <option value="short_turn" ${dispatchData.type === 'short_turn' ? 'selected' : ''}>Short-Turn Consist Reroute</option>
+              <option value="extra" ${dispatchData.type === 'extra' ? 'selected' : ''}>Deploy Extra Reserve Consist</option>
+              <option value="bus_bridge" ${dispatchData.type === 'bus_bridge' ? 'selected' : ''}>Establish Emergency Bus Bridge</option>
+              <option value="medical" ${dispatchData.type === 'medical' ? 'selected' : ''}>Medical Emergency Response Dispatch</option>
+              <option value="police" ${dispatchData.type === 'police' ? 'selected' : ''}>Transit Police / Security Intervention</option>
+              <option value="power_isolation" ${dispatchData.type === 'power_isolation' ? 'selected' : ''}>Traction Power Isolation / SCADA Cut</option>
+            </select>
+          </div>
+          <div class="wizard-footer">
+            <span></span>
+            <button class="btn btn-primary" onclick="nextDispatchStep()">Next: Location →</button>
+          </div>
+        `;
+      } else if (wizardStep === 2) {
+        card.innerHTML = `
+          <h3 style="font-size: var(--font-size-md); font-weight: 700;">Step 2: Location & Station Target</h3>
+          <div class="form-group">
+            <label class="form-label">Station Node</label>
+            <select class="select-input" id="disp-station-select" style="font-size: var(--font-size-md); padding: 8px;">
+              ${store.state.stations.map(s => `
+                <option value="${s.id}" ${dispatchData.stationId === s.id ? 'selected' : ''}>
+                  ${s.name} (${s.code}) — ${SEED_ZONES.find(z => z.id === s.zone)?.name || s.zone}
+                </option>
+              `).join('')}
+            </select>
+          </div>
+          <div class="wizard-footer">
+            <button class="btn" onclick="prevDispatchStep()">← Back</button>
+            <button class="btn btn-primary" onclick="nextDispatchStep()">Next: Resource →</button>
+          </div>
+        `;
+      } else if (wizardStep === 3) {
+        card.innerHTML = `
+          <h3 style="font-size: var(--font-size-md); font-weight: 700;">Step 3: Allocate Field Resource & Depot</h3>
+          <div class="form-group">
+            <label class="form-label">Assigned Staging Depot / Barn</label>
+            <select class="select-input" id="disp-depot-select" style="font-size: var(--font-size-md); padding: 8px;">
+              ${store.state.depots.map(d => `
+                <option value="${d.id}" ${dispatchData.resourceDepotId === d.id ? 'selected' : ''}>
+                  ${d.name} (${d.spareConsists.length} Spares • ${d.supervisorCar})
+                </option>
+              `).join('')}
+            </select>
+          </div>
+          <div class="wizard-footer">
+            <button class="btn" onclick="prevDispatchStep()">← Back</button>
+            <button class="btn btn-primary" onclick="nextDispatchStep()">Next: Instructions →</button>
+          </div>
+        `;
+      } else if (wizardStep === 4) {
+        card.innerHTML = `
+          <h3 style="font-size: var(--font-size-md); font-weight: 700;">Step 4: Dispatch Directives & Radio Broadcast</h3>
+          <div class="form-group">
+            <label class="form-label">Instructions / Directive Template</label>
+            <textarea class="text-input" id="disp-instructions-input" rows="3" style="font-size: var(--font-size-sm);">${dispatchData.instructions}</textarea>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Live 280-Char Radio Broadcast Preview</label>
+            <div class="radio-preview-box">
+              <span id="disp-radio-preview-text"></span>
+              <span style="font-size: 10px; color: var(--text-muted); align-self: flex-end;" id="disp-char-counter">280 left</span>
+            </div>
+          </div>
+          <div class="wizard-footer">
+            <button class="btn" onclick="prevDispatchStep()">← Back</button>
+            <button class="btn btn-primary" onclick="nextDispatchStep()">Next: Review & Confirm →</button>
+          </div>
+        `;
+        updateRadioPreview();
+        document.getElementById('disp-instructions-input').addEventListener('input', updateRadioPreview);
+      } else if (wizardStep === 5) {
+        const st = store.state.stations.find(s => s.id === dispatchData.stationId);
+        const dep = store.state.depots.find(d => d.id === dispatchData.resourceDepotId);
+
+        card.innerHTML = `
+          <h3 style="font-size: var(--font-size-md); font-weight: 700; color: var(--color-green);">Step 5: Review & Confirm Dispatch Order</h3>
+          <div style="background: var(--bg-card); border: 1px solid var(--border-subtle); padding: var(--spacing-md); border-radius: var(--radius-sm); display: flex; flex-direction: column; gap: 8px; font-size: var(--font-size-xs);">
+            <div><strong>ACTION TYPE:</strong> ${dispatchData.type.toUpperCase()}</div>
+            <div><strong>TARGET NODE:</strong> ${st ? st.name : dispatchData.stationId}</div>
+            <div><strong>RESPONSE DEPOT:</strong> ${dep ? dep.name : dispatchData.resourceDepotId}</div>
+            <div><strong>ISSUED BY:</strong> ${store.state.operatorCallsign}</div>
+            <div><strong>DIRECTIVE:</strong> ${dispatchData.instructions}</div>
+          </div>
+          <div style="font-size: 11px; color: var(--text-muted);">
+            Press <span class="kbd-tag">Cmd/Ctrl + Enter</span> to broadcast immediately.
+          </div>
+          <div class="wizard-footer">
+            <button class="btn" onclick="prevDispatchStep()">← Back</button>
+            <button class="btn btn-primary" style="background: var(--color-green); border-color: var(--color-green);" onclick="confirmDispatch()">
+              ✓ Execute & Transmit Dispatch
+            </button>
+          </div>
+        `;
+      }
+    }
+
+    function updateRadioPreview() {
+      const input = document.getElementById('disp-instructions-input');
+      const preview = document.getElementById('disp-radio-preview-text');
+      const counter = document.getElementById('disp-char-counter');
+      if (!input || !preview || !counter) return;
+
+      dispatchData.instructions = input.value;
+      const fullMsg = `[DISPATCH - ${store.state.operatorCallsign}]: ${input.value}`;
+      preview.textContent = fullMsg;
+      const left = 280 - fullMsg.length;
+      counter.textContent = `${left} chars remaining`;
+      if (left < 0) counter.style.color = 'var(--color-red)';
+      else counter.style.color = 'var(--text-muted)';
+    }
+
+    function nextDispatchStep() {
+      if (wizardStep === 1) {
+        dispatchData.type = document.getElementById('disp-type-select').value;
+      } else if (wizardStep === 2) {
+        dispatchData.stationId = document.getElementById('disp-station-select').value;
+      } else if (wizardStep === 3) {
+        dispatchData.resourceDepotId = document.getElementById('disp-depot-select').value;
+      } else if (wizardStep === 4) {
+        dispatchData.instructions = document.getElementById('disp-instructions-input').value;
+      }
+      wizardStep = Math.min(5, wizardStep + 1);
+      renderDispatchStep();
+    }
+
+    function prevDispatchStep() {
+      wizardStep = Math.max(1, wizardStep - 1);
+      renderDispatchStep();
+    }
+
+    function confirmDispatch() {
+      const newId = `INC-2026-08${String(store.state.incidents.length + 1).padStart(2, '0')}`;
+      const st = store.state.stations.find(s => s.id === dispatchData.stationId);
+      const lineId = st && st.lines.length > 0 ? st.lines[0] : "red";
+
+      const newInc = {
+        id: newId,
+        title: `Dispatch: ${dispatchData.type.toUpperCase()} at ${st ? st.name : dispatchData.stationId}`,
+        description: dispatchData.instructions,
+        severity: "S2",
+        status: "en_route",
+        lineId: lineId,
+        stationId: dispatchData.stationId,
+        zoneId: st ? st.zone : "zone_1",
+        createdAt: "Just now",
+        owner: store.state.operatorCallsign,
+        tags: ["signal", "crowd"],
+        slaTotalSecs: 1800,
+        slaRemainingSecs: 1800,
+        linkedVehicles: [],
+        eventTimeline: [
+          { time: new Date().toLocaleTimeString('en-US', { hour12: false, hour: '2-digit', minute: '2-digit' }), user: store.state.operatorCallsign, msg: dispatchData.instructions }
+        ],
+        radioLog: [
+          { time: new Date().toLocaleTimeString('en-US', { hour12: false, hour: '2-digit', minute: '2-digit' }), from: "Desk 4", chan: "CH-01", msg: dispatchData.instructions }
+        ]
+      };
+
+      store.state.incidents.unshift(newInc);
+      store.emit('INCIDENT_CREATED', newInc);
+
+      Toast.show("Dispatch Executed", `${newId} transmitted to field units.`, "success");
+      window.location.hash = '#/board';
+    }
+
+    /* ==========================================================================
+       YARDS & DEPOTS VIEW
+       ========================================================================== */
+    function renderYardsView() {
+      const grid = document.getElementById('depots-grid-container');
+      grid.innerHTML = '';
+
+      store.state.depots.forEach(d => {
+        const card = document.createElement('div');
+        card.className = 'depot-card';
+        card.onclick = () => openDepotDrawer(d.id);
+
+        card.innerHTML = `
+          <div class="depot-header">
+            <span class="depot-title">${d.name}</span>
+            <span class="badge font-mono" style="background: var(--bg-card); padding: 2px 6px;">${d.supervisorCar}</span>
+          </div>
+
+          <div style="display: flex; gap: 4px;">
+            ${d.linesServed.map(l => `<span class="badge" style="background: ${SEED_LINES[l].hex}; color: #fff; padding: 1px 6px; border-radius: 3px; font-size: 10px;">${SEED_LINES[l].code}</span>`).join('')}
+          </div>
+
+          <div style="display: flex; flex-direction: column; gap: 4px;">
+            <div style="display: flex; justify-content: space-between; font-size: 11px;">
+              <span style="color: var(--text-muted);">Traction Battery / Fuel</span>
+              <span style="font-weight: 700; color: var(--color-green);">${d.fuelChargePct}%</span>
+            </div>
+            <div class="gauge-bar">
+              <div class="gauge-fill" style="width: ${d.fuelChargePct}%;"></div>
+            </div>
+          </div>
+
+          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: var(--spacing-sm); font-size: 11px;">
+            <div style="background: var(--bg-card); padding: 6px; border-radius: var(--radius-sm);">
+              <div style="color: var(--text-muted); font-size: 9px;">SPARE CONSISTS</div>
+              <div style="font-weight: 800; font-size: 14px; color: var(--color-accent);">${d.spareConsists.length} Ready</div>
+            </div>
+            <div style="background: var(--bg-card); padding: 6px; border-radius: var(--radius-sm);">
+              <div style="color: var(--text-muted); font-size: 9px;">NEXT PULL-OUT</div>
+              <div style="font-weight: 800; font-size: 14px;">${d.nextPullOut}</div>
+            </div>
+          </div>
+
+          ${d.oosList.length > 0 ? `
+            <div style="background: var(--color-red-dim); border: 1px solid var(--color-red-border); padding: 6px; border-radius: var(--radius-sm); font-size: 10px; color: var(--color-red);">
+              ⚠️ ${d.oosList[0].consist}: ${d.oosList[0].reason} (ETA: ${d.oosList[0].eta})
+            </div>
+          ` : `
+            <div style="font-size: 10px; color: var(--color-green);">✓ Zero defects recorded in yard maintenance bay</div>
+          `}
+        `;
+
+        grid.appendChild(card);
+      });
+    }
+
+    function openDepotDrawer(depotId) {
+      const d = store.state.depots.find(dep => dep.id === depotId);
+      if (!d) return;
+
+      store.state.selectedDepotForTable = depotId;
+      document.getElementById('depot-drawer-title').textContent = d.name;
+      document.getElementById('depot-drawer-sub').textContent = `Servicing lines: ${d.linesServed.join(', ').toUpperCase()} • Supervisor: ${d.supervisorCar}`;
+
+      renderDepotConsistsTable(d);
+      openDrawer('depot-drawer');
+    }
+
+    let depotTableSortField = 'id';
+    let depotTableSortAsc = true;
+
+    function sortDepotTable(field) {
+      if (depotTableSortField === field) {
+        depotTableSortAsc = !depotTableSortAsc;
+      } else {
+        depotTableSortField = field;
+        depotTableSortAsc = true;
+      }
+      const depot = store.state.depots.find(d => d.id === store.state.selectedDepotForTable);
+      if (depot) {
+        renderDepotConsistsTable(depot);
+      }
+    }
+
+    function renderDepotConsistsTable(depot) {
+      const tbody = document.getElementById('depot-consist-body');
+      tbody.innerHTML = '';
+
+      // Merge active vehicles from this depot, spares, and OOS
+      const list = [];
+      depot.spareConsists.forEach(id => {
+        list.push({ id, type: "Heavy Metro", status: "Spare (Ready)", health: 98, canRelease: true });
+      });
+      depot.oosList.forEach(item => {
+        list.push({ id: item.consist, type: "Heavy Metro", status: `OOS: ${item.reason}`, health: 62, canRelease: false });
+      });
+
+      // Also add in-service vehicles assigned to this depot
+      store.state.vehicles.filter(v => v.depotId === depot.id).forEach(v => {
+        list.push({ id: v.id, type: v.type, status: v.status, health: 92, canRelease: false });
+      });
+
+      // Sort list
+      list.sort((a, b) => {
+        let valA = a[depotTableSortField];
+        let valB = b[depotTableSortField];
+        if (typeof valA === 'string') {
+          valA = valA.toLowerCase();
+          valB = (valB || '').toLowerCase();
+        }
+        if (valA < valB) return depotTableSortAsc ? -1 : 1;
+        if (valA > valB) return depotTableSortAsc ? 1 : -1;
+        return 0;
+      });
+
+      list.forEach(item => {
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+          <td class="font-mono font-weight-700">${item.id}</td>
+          <td>${item.type}</td>
+          <td><span class="badge">${item.status}</span></td>
+          <td class="font-mono">${item.health}%</td>
+          <td>
+            ${item.canRelease ? `
+              <button class="btn btn-primary" style="padding: 2px 8px; font-size: 10px;" onclick="releaseConsistToService('${depot.id}', '${item.id}')">
+                Release to Service
+              </button>
+            ` : `<span style="color: var(--text-muted); font-size: 10px;">In Operation / Maintenance</span>`}
+          </td>
+        `;
+        tbody.appendChild(tr);
+      });
+    }
+
+    function releaseConsistToService(depotId, consistId) {
+      const depot = store.state.depots.find(d => d.id === depotId);
+      if (!depot) return;
+
+      const idx = depot.spareConsists.indexOf(consistId);
+      if (idx !== -1) {
+        depot.spareConsists.splice(idx, 1);
+      }
+
+      // Add to active vehicles
+      const lineKey = depot.linesServed[0] || 'red';
+      const newVeh = {
+        id: consistId,
+        runId: `${lineKey.toUpperCase()}-EXTRA`,
+        lineId: lineKey,
+        type: "Heavy Metro (6-Car)",
+        progress: 0.1,
+        direction: 1,
+        speed: 42,
+        status: "in_service",
+        delayMinutes: 0,
+        headwaySecs: 180,
+        occupancy: 25,
+        driver: "Reserve Driver #09",
+        radio: "CH-01 (452.125 MHz)",
+        lastGpsAge: 1,
+        depotId: depotId,
+        startTime: "14:30",
+        durationHours: 6
+      };
+
+      store.state.vehicles.push(newVeh);
+      store.emit('VEHICLE_RELEASED', newVeh);
+
+      Toast.show("Consist Released", `${consistId} is now live on ${lineKey.toUpperCase()} line.`, "success");
+      renderDepotConsistsTable(depot);
+      renderYardsView();
+      renderMapView();
+    }
+
+    /* ==========================================================================
+       SETTINGS & PREFERENCES
+       ========================================================================== */
+    function renderSettingsView() {
+      document.getElementById('setting-operator-callsign').value = store.state.operatorCallsign;
+      document.getElementById('setting-reduced-motion').checked = store.state.reducedMotion;
+    }
+
+    function applyTheme(theme) {
+      document.documentElement.setAttribute('data-theme', theme);
+      store.state.theme = theme;
+      store.emit('THEME_CHANGED', theme);
+      document.getElementById('quick-theme-toggle').textContent = `Theme: ${theme.charAt(0).toUpperCase() + theme.slice(1)} ▾`;
+    }
+
+    function applyDensity(density) {
+      document.documentElement.setAttribute('data-density', density);
+      store.state.density = density;
+      store.emit('DENSITY_CHANGED', density);
+    }
+
+    /* ==========================================================================
+       DRAWERS CONTROLLER & INSPECTORS
+       ========================================================================== */
+    let currentlyFocusedElement = null;
+
+    function openDrawer(drawerId) {
+      currentlyFocusedElement = document.activeElement;
+      const el = document.getElementById(drawerId);
+      if (el) {
+        el.classList.add('active');
+        const firstFocusable = el.querySelector('button, input, select, [tabindex="0"]');
+        if (firstFocusable) firstFocusable.focus();
+      }
+    }
+
+    function closeDrawer() {
+      document.querySelectorAll('.drawer-backdrop').forEach(d => d.classList.remove('active'));
+      if (currentlyFocusedElement && currentlyFocusedElement.focus) {
+        currentlyFocusedElement.focus();
+      }
+    }
+
+    function openStationDrawer(stId) {
+      const st = store.state.stations.find(s => s.id === stId);
+      if (!st) return;
+
+      document.getElementById('station-drawer-name').textContent = st.name;
+      document.getElementById('station-drawer-code').textContent = st.code;
+      document.getElementById('station-drawer-zone').textContent = SEED_ZONES.find(z => z.id === st.zone)?.name || st.zone;
+      document.getElementById('station-drawer-crowd').textContent = `${st.crowd}% Surge`;
+      document.getElementById('station-drawer-elevators').textContent = st.elevator;
+
+      // Render next 3 arrivals
+      const tbody = document.getElementById('station-arrivals-body');
+      tbody.innerHTML = '';
+      st.lines.forEach((lineKey, idx) => {
+        const line = store.state.lines[lineKey];
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+          <td><span class="badge" style="background: ${line.hex}; color: #fff; padding: 2px 4px; border-radius: 2px;">${line.code}</span></td>
+          <td class="font-mono">${line.code}-0${idx + 2}</td>
+          <td>${line.stations[line.stations.length - 1] === st.id ? 'Terminal Call' : 'Southbound Express'}</td>
+          <td>Plat ${idx + 1}</td>
+          <td class="font-mono font-weight-700">${2 + idx * 3}m</td>
+        `;
+        tbody.appendChild(tr);
+      });
+
+      // Render station incidents
+      const incContainer = document.getElementById('station-incidents-list');
+      incContainer.innerHTML = '';
+      const stationIncs = store.state.incidents.filter(i => i.stationId === st.id && i.status !== 'resolved');
+      if (stationIncs.length === 0) {
+        incContainer.innerHTML = '<div style="font-size: 11px; color: var(--color-green);">✓ No active safety halts or incidents at this node</div>';
+      } else {
+        stationIncs.forEach(inc => {
+          const div = document.createElement('div');
+          div.className = 'incident-card';
+          div.setAttribute('data-severity', inc.severity);
+          div.innerHTML = `
+            <div style="display: flex; justify-content: space-between; font-size: 11px; font-weight: 700;">
+              <span>${inc.severity} • ${inc.title}</span>
+              <span class="badge">${inc.status}</span>
+            </div>
+          `;
+          div.onclick = () => {
+            closeDrawer();
+            openIncidentDrawer(inc.id);
+          };
+          incContainer.appendChild(div);
+        });
+      }
+
+      document.getElementById('station-hold-btn').onclick = () => {
+        executeHoldCommand(st.lines[0] || 'red', st.id);
+        closeDrawer();
+      };
+
+      openDrawer('station-drawer');
+    }
+
+    function executeHoldCommand(lineId, stationId) {
+      const st = store.state.stations.find(s => s.id === stationId);
+      const line = store.state.lines[lineId];
+      const newId = `INC-2026-08${String(store.state.incidents.length + 1).padStart(2, '0')}`;
+      
+      // Hold vehicles on this line
+      store.state.vehicles.forEach(v => {
+        if (v.lineId === lineId) {
+          v.status = 'holding';
+          v.speed = 0;
+        }
+      });
+
+      const newInc = {
+        id: newId,
+        title: `Hold Order: ${line ? line.name : lineId.toUpperCase()} at ${st ? st.name : stationId}`,
+        description: `Operational hold issued by command console for ${line ? line.name : lineId.toUpperCase()} at ${st ? st.name : stationId}.`,
+        severity: "S1",
+        status: "holding",
+        lineId: lineId,
+        stationId: stationId,
+        zoneId: st ? st.zone : "zone_1",
+        createdAt: "Just now",
+        owner: store.state.operatorCallsign,
+        tags: ["signal", "crowd"],
+        slaTotalSecs: 900,
+        slaRemainingSecs: 900,
+        linkedVehicles: store.state.vehicles.filter(v => v.lineId === lineId).slice(0, 3).map(v => v.id),
+        eventTimeline: [
+          { time: new Date().toLocaleTimeString('en-US', { hour12: false, hour: '2-digit', minute: '2-digit' }), user: store.state.operatorCallsign, msg: `Hold command issued for ${line ? line.name : lineId} at ${st ? st.name : stationId}` }
+        ],
+        radioLog: [
+          { time: new Date().toLocaleTimeString('en-US', { hour12: false, hour: '2-digit', minute: '2-digit' }), from: "Desk 4", chan: "CH-01", msg: `All ${lineId.toUpperCase()} trains hold positions approaching ${st ? st.name : stationId}.` }
+        ]
+      };
+
+      store.state.incidents.unshift(newInc);
+      store.emit('HOLD_COMMAND_EXECUTED', { lineId, stationId, incident: newInc });
+      Toast.show("Hold Command Broadcast", `${line ? line.name : lineId.toUpperCase()} holding at ${st ? st.name : stationId}. ${newId} logged.`, "warning");
+      renderBoardView();
+      renderMapView();
+    }
+
+    function openVehicleDrawer(vehId) {
+      const v = store.state.vehicles.find(veh => veh.id === vehId);
+      if (!v) return;
+
+      const line = store.state.lines[v.lineId];
+      document.getElementById('veh-drawer-id').textContent = v.id;
+      document.getElementById('veh-drawer-run').textContent = v.runId;
+      document.getElementById('veh-drawer-type').textContent = v.type;
+      document.getElementById('veh-drawer-line-pip').style.background = line.hex;
+      document.getElementById('veh-drawer-status').textContent = v.status.toUpperCase();
+      document.getElementById('veh-drawer-headway').textContent = v.delayMinutes > 0 ? `+${v.delayMinutes}m Delayed` : 'On Schedule';
+      document.getElementById('veh-drawer-occupancy').textContent = `${v.occupancy}% Load`;
+      document.getElementById('veh-drawer-gps').textContent = `${v.lastGpsAge}s ago (Fix 100%)`;
+      document.getElementById('veh-drawer-driver').textContent = v.driver;
+      document.getElementById('veh-drawer-radio').textContent = v.radio;
+
+      // Next 4 stops
+      const tbody = document.getElementById('veh-drawer-stops-body');
+      tbody.innerHTML = '';
+      line.stations.slice(0, 4).forEach((stId, idx) => {
+        const st = store.state.stations.find(s => s.id === stId);
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+          <td>${idx + 1}</td>
+          <td>${st ? st.name : stId}</td>
+          <td class="font-mono">${(idx + 1) * 3} min</td>
+        `;
+        tbody.appendChild(tr);
+      });
+
+      // Actions
+      document.getElementById('veh-action-hold').onclick = () => {
+        v.status = 'holding';
+        v.speed = 0;
+        store.emit('VEHICLE_UPDATED', v);
+        Toast.show("Vehicle Held", `${v.id} holding command acknowledged.`, "warning");
+        openVehicleDrawer(v.id);
+        renderMapView();
+      };
+
+      document.getElementById('veh-action-page').onclick = () => {
+        Toast.show("Driver Paged", `Selective radio call transmitted to ${v.driver} on ${v.radio}`, "info");
+      };
+
+      openDrawer('vehicle-drawer');
+    }
+
+    function openIncidentDrawer(incId) {
+      const inc = store.state.incidents.find(i => i.id === incId);
+      if (!inc) return;
+
+      document.getElementById('inc-drawer-id').textContent = inc.id;
+      document.getElementById('inc-drawer-sev').className = `sev-badge ${inc.severity}`;
+      document.getElementById('inc-drawer-sev').textContent = inc.severity;
+      document.getElementById('inc-drawer-title').textContent = inc.title;
+      document.getElementById('inc-drawer-line').textContent = `${SEED_LINES[inc.lineId]?.name || inc.lineId}`;
+      
+      const st = store.state.stations.find(s => s.id === inc.stationId);
+      document.getElementById('inc-drawer-station').textContent = st ? st.name : inc.stationId;
+      document.getElementById('inc-drawer-zone').textContent = SEED_ZONES.find(z => z.id === inc.zoneId)?.name || inc.zoneId;
+      document.getElementById('inc-drawer-owner').textContent = inc.owner;
+
+      // SLA
+      const slaBar = document.getElementById('inc-drawer-sla-bar');
+      const slaVal = document.getElementById('inc-drawer-sla-val');
+      const pct = Math.max(0, Math.min(100, (inc.slaRemainingSecs / inc.slaTotalSecs) * 100));
+      slaBar.style.width = `${pct}%`;
+      slaVal.textContent = inc.slaRemainingSecs <= 0 ? "SLA OVERDUE" : `${Math.floor(inc.slaRemainingSecs / 60)}m ${inc.slaRemainingSecs % 60}s remaining`;
+
+      // Timeline
+      const timelineBox = document.getElementById('inc-drawer-timeline');
+      timelineBox.innerHTML = '';
+      inc.eventTimeline.forEach(ev => {
+        const item = document.createElement('div');
+        item.style.fontSize = '11px';
+        item.style.borderBottom = '1px solid var(--border-subtle)';
+        item.style.paddingBottom = '3px';
+        item.innerHTML = `<span class="font-mono" style="color: var(--text-muted);">${ev.time}</span> <strong>${ev.user}:</strong> ${ev.msg}`;
+        timelineBox.appendChild(item);
+      });
+
+      // Radio log
+      const radioBox = document.getElementById('inc-drawer-radiolog');
+      radioBox.innerHTML = '';
+      if (inc.radioLog.length === 0) {
+        radioBox.innerHTML = '<span style="color: #666; font-size: 10px;">No radio transcripts recorded</span>';
+      } else {
+        inc.radioLog.forEach(r => {
+          const line = document.createElement('div');
+          line.style.fontSize = '10px';
+          line.style.color = 'var(--color-amber)';
+          line.innerHTML = `[${r.time}] ${r.chan} &lt;${r.from}&gt;: ${r.msg}`;
+          radioBox.appendChild(line);
+        });
+      }
+
+      // Drawer Actions
+      document.getElementById('inc-action-escalate').onclick = () => {
+        if (inc.severity === 'S4') inc.severity = 'S3';
+        else if (inc.severity === 'S3') inc.severity = 'S2';
+        else if (inc.severity === 'S2') inc.severity = 'S1';
+        inc.eventTimeline.push({ time: new Date().toLocaleTimeString(), user: store.state.operatorCallsign, msg: `Escalated severity to ${inc.severity}` });
+        store.emit('INCIDENT_UPDATED', inc);
+        Toast.show("Incident Escalated", `${inc.id} upgraded to ${inc.severity}`, "warning");
+        openIncidentDrawer(inc.id);
+        renderBoardView();
+      };
+
+      document.getElementById('inc-action-resolve').onclick = () => {
+        inc.status = 'resolved';
+        inc.eventTimeline.push({ time: new Date().toLocaleTimeString(), user: store.state.operatorCallsign, msg: "Incident marked as Resolved." });
+        store.emit('INCIDENT_UPDATED', inc);
+        Toast.show("Incident Resolved", `${inc.id} closed and marked resolved.`, "success");
+        closeDrawer();
+        renderBoardView();
+      };
+
+      openDrawer('incident-drawer');
+    }
+
+    /* ==========================================================================
+       COMMAND PALETTE MODAL (Ctrl+K FUZZY SEARCH)
+       ========================================================================== */
+    let paletteSelectedIdx = 0;
+    let paletteFilteredResults = [];
+
+    function openCommandPalette() {
+      const modal = document.getElementById('palette-modal');
+      const input = document.getElementById('palette-input');
+      modal.classList.add('active');
+      input.value = '';
+      paletteSelectedIdx = 0;
+      updatePaletteResults('');
+      input.focus();
+    }
+
+    function closeCommandPalette() {
+      document.getElementById('palette-modal').classList.remove('active');
+    }
+
+    function updatePaletteResults(query) {
+      const list = document.getElementById('palette-results-list');
+      list.innerHTML = '';
+      paletteFilteredResults = [];
+      const q = query.toLowerCase().trim();
+
+      // 1. Commands
+      const systemCommands = [
+        { title: "hold Red at Central", cat: "Commands", run: () => {
+          const st = store.state.stations.find(s => s.name.includes("Central") || s.code === "CTR");
+          executeHoldCommand("red", st ? st.id : "st_4");
+        }},
+        { title: "hold Blue at Grand Union", cat: "Commands", run: () => {
+          const st = store.state.stations.find(s => s.name.includes("Grand Union") || s.code === "GRU");
+          executeHoldCommand("blue", st ? st.id : "st_10");
+        }},
+        { title: "hold Green at Midtown", cat: "Commands", run: () => {
+          const st = store.state.stations.find(s => s.name.includes("Midtown") || s.code === "MDX");
+          executeHoldCommand("green", st ? st.id : "st_6");
+        }},
+        { title: "hold Amber at South Point", cat: "Commands", run: () => {
+          const st = store.state.stations.find(s => s.name.includes("South Point") || s.code === "STP");
+          executeHoldCommand("amber", st ? st.id : "st_8");
+        }},
+        { title: "goto board", cat: "Commands", run: () => { window.location.hash = '#/board'; } },
+        { title: "goto map", cat: "Commands", run: () => { window.location.hash = '#/map'; } },
+        { title: "goto timetable", cat: "Commands", run: () => { window.location.hash = '#/timetable'; } },
+        { title: "goto analytics", cat: "Commands", run: () => { window.location.hash = '#/analytics'; } },
+        { title: "goto dispatch", cat: "Commands", run: () => { window.location.hash = '#/dispatch'; } },
+        { title: "goto yards", cat: "Commands", run: () => { window.location.hash = '#/yards'; } },
+        { title: "goto settings", cat: "Commands", run: () => { window.location.hash = '#/settings'; } },
+        { title: "theme dark", cat: "Commands", run: () => { applyTheme('dark'); } },
+        { title: "theme light", cat: "Commands", run: () => { applyTheme('light'); } },
+        { title: "theme high-contrast", cat: "Commands", run: () => { applyTheme('high-contrast'); } },
+        { title: "density compact", cat: "Commands", run: () => { applyDensity('compact'); } },
+        { title: "density comfortable", cat: "Commands", run: () => { applyDensity('comfortable'); } },
+        { title: "simulate outage", cat: "Commands", run: () => { toggleOutage(true); } },
+        { title: "restore outage / telemetry", cat: "Commands", run: () => { toggleOutage(false); } }
+      ];
+
+      // Dynamic "hold <line> at <station>" match
+      if (q.startsWith("hold ")) {
+        const parts = q.replace("hold ", "").split(" at ");
+        if (parts.length === 2) {
+          const lineQ = parts[0].trim().toLowerCase();
+          const stationQ = parts[1].trim().toLowerCase();
+          const matchedLine = Object.keys(store.state.lines).find(k => k.includes(lineQ));
+          const matchedSt = store.state.stations.find(s => s.name.toLowerCase().includes(stationQ) || s.code.toLowerCase().includes(stationQ));
+          if (matchedLine && matchedSt) {
+            paletteFilteredResults.push({
+              title: `Hold ${matchedLine.toUpperCase()} Line at ${matchedSt.name}`,
+              cat: "Commands",
+              run: () => executeHoldCommand(matchedLine, matchedSt.id)
+            });
+          }
+        }
+      }
+
+      // Match commands
+      systemCommands.forEach(cmd => {
+        if (!q || cmd.title.toLowerCase().includes(q) || q.split(' ').every(token => cmd.title.toLowerCase().includes(token))) {
+          paletteFilteredResults.push(cmd);
+        }
+      });
+
+      // 2. Stations
+      store.state.stations.forEach(st => {
+        if (!q || st.name.toLowerCase().includes(q) || st.code.toLowerCase().includes(q)) {
+          paletteFilteredResults.push({
+            title: `${st.name} (${st.code})`,
+            cat: "Stations",
+            run: () => {
+              window.location.hash = '#/map';
+              openStationDrawer(st.id);
+            }
+          });
+        }
+      });
+
+      // 3. Vehicles
+      store.state.vehicles.forEach(v => {
+        if (!q || v.id.toLowerCase().includes(q) || v.runId.toLowerCase().includes(q)) {
+          paletteFilteredResults.push({
+            title: `Vehicle ${v.id} (${v.runId} • ${v.lineId.toUpperCase()})`,
+            cat: "Vehicles",
+            run: () => {
+              window.location.hash = '#/map';
+              openVehicleDrawer(v.id);
+            }
+          });
+        }
+      });
+
+      // 4. Incidents
+      store.state.incidents.forEach(inc => {
+        if (!q || inc.id.toLowerCase().includes(q) || inc.title.toLowerCase().includes(q)) {
+          paletteFilteredResults.push({
+            title: `${inc.id}: ${inc.title} [${inc.severity}]`,
+            cat: "Incidents",
+            run: () => {
+              window.location.hash = '#/board';
+              openIncidentDrawer(inc.id);
+            }
+          });
+        }
+      });
+
+      // Render grouped
+      const groups = {};
+      paletteFilteredResults.slice(0, 25).forEach((item, index) => {
+        if (!groups[item.cat]) groups[item.cat] = [];
+        groups[item.cat].push({ item, index });
+      });
+
+      Object.entries(groups).forEach(([cat, items]) => {
+        const titleEl = document.createElement('div');
+        titleEl.className = 'palette-group-title';
+        titleEl.textContent = cat;
+        list.appendChild(titleEl);
+
+        items.forEach(({ item, index }) => {
+          const row = document.createElement('div');
+          row.className = `palette-item ${index === paletteSelectedIdx ? 'selected' : ''}`;
+          row.innerHTML = `
+            <span>${item.title}</span>
+            <span class="kbd-tag">Select ↵</span>
+          `;
+          row.onclick = () => {
+            closeCommandPalette();
+            item.run();
+          };
+          list.appendChild(row);
+        });
+      });
+    }
+
+    function initCommandPalette() {
+      const input = document.getElementById('palette-input');
+      input.addEventListener('input', (e) => {
+        paletteSelectedIdx = 0;
+        updatePaletteResults(e.target.value);
+      });
+
+      input.addEventListener('keydown', (e) => {
+        if (e.key === 'ArrowDown') {
+          e.preventDefault();
+          paletteSelectedIdx = Math.min(paletteFilteredResults.length - 1, paletteSelectedIdx + 1);
+          updatePaletteResults(input.value);
+        } else if (e.key === 'ArrowUp') {
+          e.preventDefault();
+          paletteSelectedIdx = Math.max(0, paletteSelectedIdx - 1);
+          updatePaletteResults(input.value);
+        } else if (e.key === 'Enter') {
+          e.preventDefault();
+          if (paletteFilteredResults[paletteSelectedIdx]) {
+            const chosen = paletteFilteredResults[paletteSelectedIdx];
+            closeCommandPalette();
+            chosen.run();
+          }
+        }
+      });
+    }
+
+    /* ==========================================================================
+       OUTAGE SIMULATION & ERROR STATES
+       ========================================================================== */
+    function toggleOutage(forceState) {
+      store.state.simulatedOutage = forceState !== undefined ? forceState : !store.state.simulatedOutage;
+      const banner = document.getElementById('outage-banner');
+      if (store.state.simulatedOutage) {
+        banner.classList.add('active');
+        Toast.show("SCADA Failure", "Telemetry connection dropped across repeater network.", "danger");
+      } else {
+        banner.classList.remove('active');
+        Toast.show("Telemetry Restored", "All field nodes synchronized and reporting.", "success");
+      }
+    }
+
+    /* ==========================================================================
+       ONE-SECOND TICK LOOP
+       ========================================================================== */
+    let lastTickTime = Date.now();
+
+    function initTickLoop() {
+      setInterval(() => {
+        lastTickTime = Date.now();
+
+        // 1. Advance vehicle positions
+        store.state.vehicles.forEach(v => {
+          if (v.status === 'in_service' || v.status === 'delayed') {
+            v.progress += (v.speed / 3600) * 0.05; // Simulation speed multiplier
+            if (v.progress >= 1.0) v.progress = 0.0;
+            v.lastGpsAge = (v.lastGpsAge % 4) + 1;
+          }
+        });
+
+        // 2. Count down SLA on S1/S2 incidents
+        store.state.incidents.forEach(inc => {
+          if ((inc.severity === 'S1' || inc.severity === 'S2') && inc.status !== 'resolved') {
+            if (inc.slaRemainingSecs > 0) inc.slaRemainingSecs--;
+          }
+        });
+
+        // 3. Update Clock
+        const now = new Date();
+        document.getElementById('clock-utc').textContent = `UTC: ${now.toUTCString().split(' ')[4]}`;
+        document.getElementById('clock-local').textContent = `LOC: ${now.toLocaleTimeString('en-US', { hour12: false })}`;
+
+        // 4. Update statusbar tick counter
+        document.getElementById('status-tick-age').textContent = '1s ago';
+
+        // 5. Reactive map markers update
+        if (window.location.hash === '#/map') {
+          renderVehicleMarkers();
+        }
+
+        store.emit('TICK', store.state);
+      }, 1000);
+    }
+
+    /* ==========================================================================
+       GLOBAL KEYBOARD SHORTCUTS & EVENT BINDINGS
+       ========================================================================== */
+    let pendingGChord = false;
+    let gChordTimeout = null;
+
+    function initKeyboardShortcuts() {
+      window.addEventListener('keydown', (e) => {
+        // Ignore if user is typing inside an input/textarea (except Cmd+K, Escape)
+        const isInput = ['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName);
+
+        // Palette Trigger (Ctrl+K or Cmd+K)
+        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+          e.preventDefault();
+          openCommandPalette();
+          return;
+        }
+
+        // Ctrl+Enter on Dispatch Step 5
+        if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && window.location.hash === '#/dispatch' && wizardStep === 5) {
+          e.preventDefault();
+          confirmDispatch();
+          return;
+        }
+
+        // Escape: close open drawers, palette, help, or dismiss top toast
+        if (e.key === 'Escape') {
+          const activeBackdrop = document.querySelector('.modal-backdrop.active, .drawer-backdrop.active');
+          if (activeBackdrop) {
+            activeBackdrop.classList.remove('active');
+            return;
+          }
+          if (Toast.dismissTop()) return;
+        }
+
+        if (isInput) return;
+
+        // Help Modal (?)
+        if (e.key === '?') {
+          e.preventDefault();
+          document.getElementById('help-modal').classList.add('active');
+          return;
+        }
+
+        // Map View Shortcuts (+, -, F, Arrows)
+        if (window.location.hash === '#/map') {
+          if (e.key === '+' || e.key === '=') {
+            mapZoom = Math.min(3, mapZoom * 1.2);
+            updateMapTransform();
+          } else if (e.key === '-' || e.key === '_') {
+            mapZoom = Math.max(0.5, mapZoom * 0.8);
+            updateMapTransform();
+          } else if (e.key.toLowerCase() === 'f') {
+            mapZoom = 1;
+            mapPanX = 0;
+            mapPanY = 0;
+            updateMapTransform();
+          } else if (e.key === 'ArrowUp') {
+            mapPanY += 40;
+            updateMapTransform();
+          } else if (e.key === 'ArrowDown') {
+            mapPanY -= 40;
+            updateMapTransform();
+          } else if (e.key === 'ArrowLeft') {
+            mapPanX += 40;
+            updateMapTransform();
+          } else if (e.key === 'ArrowRight') {
+            mapPanX -= 40;
+            updateMapTransform();
+          }
+        }
+
+        // G Chords: g then m/b/t/a/d/y/s
+        if (e.key.toLowerCase() === 'g') {
+          pendingGChord = true;
+          clearTimeout(gChordTimeout);
+          gChordTimeout = setTimeout(() => { pendingGChord = false; }, 1000);
+          return;
+        }
+
+        if (pendingGChord) {
+          pendingGChord = false;
+          clearTimeout(gChordTimeout);
+          const k = e.key.toLowerCase();
+          if (k === 'm') window.location.hash = '#/map';
+          else if (k === 'b') window.location.hash = '#/board';
+          else if (k === 't') window.location.hash = '#/timetable';
+          else if (k === 'a') window.location.hash = '#/analytics';
+          else if (k === 'd') window.location.hash = '#/dispatch';
+          else if (k === 'y') window.location.hash = '#/yards';
+          else if (k === 's') window.location.hash = '#/settings';
+        }
+      });
+    }
+
+    function closeModal(id) {
+      document.getElementById(id)?.classList.remove('active');
+    }
+
+    /* ==========================================================================
+       DOM INITIALIZATION & BOOTSTRAP
+       ========================================================================== */
+    window.addEventListener('DOMContentLoaded', () => {
+      // 1. Apply persisted theme & density
+      applyTheme(store.state.theme || 'dark');
+      applyDensity(store.state.density || 'comfortable');
+      if (store.state.reducedMotion) {
+        document.body.classList.add('reduced-motion');
+      }
+
+      // 2. Bind top bar controls
+      document.getElementById('palette-trigger-btn').addEventListener('click', openCommandPalette);
+      document.getElementById('top-operator-badge').textContent = store.state.operatorCallsign;
+      document.getElementById('nav-help').addEventListener('click', () => {
+        document.getElementById('help-modal').classList.add('active');
+      });
+
+      // Quick Theme toggle in footer
+      document.getElementById('quick-theme-toggle').addEventListener('click', () => {
+        const nextTheme = store.state.theme === 'dark' ? 'light' : store.state.theme === 'light' ? 'high-contrast' : 'dark';
+        applyTheme(nextTheme);
+      });
+
+      // Outage toggle restore
+      document.getElementById('restore-telemetry-btn').addEventListener('click', () => toggleOutage(false));
+      document.getElementById('simulate-outage-toggle-btn').addEventListener('click', () => toggleOutage());
+
+      // Settings theme buttons
+      document.getElementById('theme-btn-dark').addEventListener('click', () => applyTheme('dark'));
+      document.getElementById('theme-btn-light').addEventListener('click', () => applyTheme('light'));
+      document.getElementById('theme-btn-hc').addEventListener('click', () => applyTheme('high-contrast'));
+      document.getElementById('density-btn-comfortable').addEventListener('click', () => applyDensity('comfortable'));
+      document.getElementById('density-btn-compact').addEventListener('click', () => applyDensity('compact'));
+
+      document.getElementById('setting-reduced-motion').addEventListener('change', (e) => {
+        store.state.reducedMotion = e.target.checked;
+        if (e.target.checked) document.body.classList.add('reduced-motion');
+        else document.body.classList.remove('reduced-motion');
+        store.save();
+      });
+
+      document.getElementById('save-operator-btn').addEventListener('click', () => {
+        const val = document.getElementById('setting-operator-callsign').value.trim();
+        if (val) {
+          store.state.operatorCallsign = val;
+          document.getElementById('top-operator-badge').textContent = val;
+          store.save();
+          Toast.show("Operator Saved", `Callsign updated to ${val}`, "success");
+        }
+      });
+
+      document.getElementById('reset-world-btn').addEventListener('click', () => {
+        if (confirm("Reset mock transit world to initial seed? All custom dispatches will be cleared.")) {
+          store.reset();
+          Toast.show("System Reset", "Mock world restored to factory seed.", "warning");
+          setTimeout(() => window.location.reload(), 300);
+        }
+      });
+
+      // Board filters change
+      ['board-filter-severity', 'board-filter-line', 'board-filter-zone'].forEach(id => {
+        document.getElementById(id)?.addEventListener('change', renderBoardView);
+      });
+      document.getElementById('board-filter-text')?.addEventListener('input', renderBoardView);
+      document.getElementById('board-new-dispatch-btn')?.addEventListener('click', () => {
+        window.location.hash = '#/dispatch';
+      });
+
+      // Timetable toggles
+      document.getElementById('timetable-group-line')?.addEventListener('click', () => {
+        document.getElementById('timetable-group-line').classList.add('active');
+        document.getElementById('timetable-group-depot').classList.remove('active');
+        timetableGrouping = 'line';
+        renderTimetableView();
+      });
+      document.getElementById('timetable-group-depot')?.addEventListener('click', () => {
+        document.getElementById('timetable-group-depot').classList.add('active');
+        document.getElementById('timetable-group-line').classList.remove('active');
+        timetableGrouping = 'depot';
+        renderTimetableView();
+      });
+      document.getElementById('timetable-only-delayed')?.addEventListener('change', renderTimetableView);
+
+      // Analytics range chips
+      document.querySelectorAll('#view-analytics [data-range]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          setAnalyticsRange(btn.getAttribute('data-range'));
+        });
+      });
+
+      // Initialize subsystems
+      initMapInteractions();
+      initCommandPalette();
+      initKeyboardShortcuts();
+      initRouter();
+      initTickLoop();
+
+      // First paint: fake 400ms skeleton load
+      setTimeout(() => {
+        const loader = document.getElementById('skeleton-loader');
+        if (loader) {
+          loader.style.transition = 'opacity 0.3s ease';
+          loader.style.opacity = '0';
+          setTimeout(() => {
+            loader.style.display = 'none';
+          }, 300);
+        }
+        Toast.show("NTC Online", `Logged in as ${store.state.operatorCallsign}. SCADA feed active.`, "info");
+      }, 400);
+    });
+  </script>
+</body>
+</html>

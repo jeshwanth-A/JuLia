@@ -1,28 +1,19 @@
-# Locked decisions (creator × product)
+# Locked Decisions
 
-Update when we lock something. Do not re-litigate without cause.
+Decisions Jashu and Forge locked in. Do not relitigate without the creator.
 
-## Runtime model
+## Product / Architecture
 
-- Visible runtime views: **Dev** and **Publish** only.
-- Old names Forge / Production / Desktop are aliases only.
-- Electron desktop launches as **Publish** with switcher off (current code).
+- **Forge letter server (`host_letter_v1`)** — standalone, `POST /v1/letter`, separate codecs in Fora / Forge / forge_test, HTTP only, no shared Python. SHIPPED.
+- **Options panel** — Don't Stop, Max Tool Hops, Max Pulses, Max Tree Nodes: QueryOptionsPanel → `host_context` → letter `world` → `decide` / `activate`. SHIPPED.
+- **Creator continuity on letter briefs** — `CREATOR_HOME_BLOCK` / `creator_block` packed into prompts. SHIPPED.
 
-## Creator continuity model
+## Process
 
-- **JuLia project** = home for building Forge itself (generalized project pattern).
-- Creator identity and partnership rules live in **project instructions** + `creator/` markdown.
-- Full Q&A lives in **sessions** (backend DB) and optional **chat-log** markdown mirrors.
-- Distilled continuity lives in **`creator/ourmemory.md`** + `creator/memory/about/*`.
-- Forgefora self-dev **toggle removed** from UI. Continuity = JuLia project + `creator/` only.
+- Live files on disk are source of truth over session context or chat history.
+- Creator memory: distilled index in `ourmemory.md`; details in `creator/memory/about/*`; raw Q&A mirrors in `creator/memory/chat-log/*`. No secrets in markdown.
+- When product truth changes, update `GLANCE.md` (and `AGENTS.md`) in the same pass.
 
-## Memory philosophy
+## Active direction
 
-- Sessions = full transcript storage.
-- Memory / ourmemory = curated residue.
-- Not every message becomes durable memory.
-
-## Economics / products (context)
-
-- Forge/Forgefora = company mission product.
-- Fora = personal venture desk (separate repo/app).
+- **Durable Forge runtimes** — persist run trees inside the agent so restarts resume the same `runtime_id` tree; context stays in Fora. IN PROGRESS.

@@ -1,5 +1,0 @@
-- navigation "Skip links" [ref=e2]:
-  - link "Skip to main content" [ref=e3] [cursor=pointer]:
-    - /url: "#main-content"
-  - link "Skip to chat" [ref=e4] [cursor=pointer]:
-    - /url: "#workspace-chat"

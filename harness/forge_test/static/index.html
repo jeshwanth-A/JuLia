@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>forge_test</title>
+    <link rel="stylesheet" href="/app.css?v=6" />
+  </head>
+  <body>
+    <noscript>forge_test needs JavaScript. Open http://127.0.0.1:7300</noscript>
+    <div id="app" class="app">
+      <section id="response-view" class="col-chat is-active" data-view="response">
+        <header class="col-head">
+          <h1>Chat</h1>
+          <p class="hint" id="chat-status"></p>
+          <button type="button" id="new-chat" class="btn btn-ghost">New</button>
+        </header>
+        <div id="transcript" class="transcript"></div>
+        <aside id="ask-list" class="ask-list" hidden></aside>
+
+        <div class="query-shell">
+          <div class="composer-tabs">
+            <label class="tab">
+              <select id="mode-select" class="mode-select" aria-label="Agent structure">
+                <option value="child">Child</option>
+                <option value="parent">Parent</option>
+                <option value="god" selected>God</option>
+              </select>
+            </label>
+            <div class="tab tab-model" id="model-picker">
+              <div class="model-combo">
+                <input
+                  id="model-search"
+                  class="model-search"
+                  type="text"
+                  autocomplete="off"
+                  spellcheck="false"
+                  placeholder="model"
+                  aria-label="Search models"
+                  aria-autocomplete="list"
+                  aria-controls="model-menu"
+                  aria-expanded="false"
+                />
+                <button type="button" id="model-open" class="model-open" aria-label="Open model list">▾</button>
+              </div>
+              <select id="model-select" class="sr-only" aria-label="Model"></select>
+              <div id="model-menu" class="model-menu" hidden role="listbox"></div>
+            </div>
+            <label class="tab">
+              <select id="thinking-select" aria-label="Model thinking">
+                <option value="off">off</option>
+                <option value="low">low</option>
+                <option value="medium">medium</option>
+                <option value="high" selected>high</option>
+              </select>
+            </label>
+          </div>
+          <div class="query-bar">
+            <div class="query-bar__main">
+              <textarea
+                id="query-input"
+                class="query-input"
+                rows="2"
+                placeholder="Tell Forge what to build…"
+                aria-label="Query"
+              ></textarea>
+            </div>
+            <button type="button" id="send-btn" class="query-bar__send">Send</button>
+          </div>
+        </div>
+      </section>
+
+      <div class="gutter" id="gutter-left" role="separator" aria-orientation="vertical" aria-label="Resize chat"></div>
+
+      <section id="node-view" class="col-tree is-active" data-view="node">
+        <header class="col-head">
+          <h1>Tree</h1>
+          <p class="hint" id="runtime-meta">U0 above the first LLM.</p>
+          <p class="work-status" id="work-status" hidden>Activating…</p>
+        </header>
+        <div id="graph-pane" class="graph-pane">
+          <canvas id="graph-canvas" aria-hidden="true"></canvas>
+          <div id="graph-empty" class="graph-empty">
+            <strong>No tree yet</strong>
+            <span>Send from Chat. The selected model is used for every node.</span>
+          </div>
+          <div id="graph-board" class="graph-board" hidden></div>
+        </div>
+      </section>
+
+      <div class="gutter" id="gutter-right" role="separator" aria-orientation="vertical" aria-label="Resize events"></div>
+
+      <aside class="col-side" id="node-side">
+        <header class="col-head">
+          <h1>Events</h1>
+        </header>
+        <section id="activation-log" class="activation-log" aria-live="polite">
+          <ol id="activation-list">
+            <li class="activation-empty">Every create, letter, up, and stop, in order.</li>
+          </ol>
+        </section>
+      </aside>
+    </div>
+
+    <div id="node-overlay" class="overlay" hidden>
+      <div id="node-detail" class="overlay-card" role="dialog" aria-modal="true" aria-labelledby="overlay-title">
+        <button type="button" id="overlay-close" class="overlay-close" aria-label="Close">✕</button>
+        <header class="overlay-head">
+          <span id="overlay-code" class="overlay-code">—</span>
+          <span id="overlay-role" class="overlay-role"></span>
+          <h2 id="overlay-title" class="sr-only">Node</h2>
+        </header>
+        <dl id="node-detail-body" class="overlay-facts"></dl>
+        <h3 class="overlay-sub">Sends &amp; receives</h3>
+        <ol id="node-mail" class="mail-list">
+          <li class="activation-empty">Nothing yet for this node.</li>
+        </ol>
+      </div>
+    </div>
+
+    <div class="sr-only" id="query-options-panel">
+      <button type="button" id="options-btn" aria-expanded="true">Stack</button>
+      <select id="agent-select" aria-label="Agent"></select>
+      <select id="engine-select" aria-label="Engine"></select>
+      <button type="button" id="apply-start">Apply &amp; start</button>
+      <div id="stack-status"></div>
+      <input type="checkbox" id="show-nodes" checked />
+      <select id="options-thinking-select" aria-label="Options thinking">
+        <option value="off">off</option>
+        <option value="low">low</option>
+        <option value="medium">medium</option>
+        <option value="high" selected>high</option>
+      </select>
+    </div>
+    <script src="/views.js?v=6"></script>
+    <script src="/graph.js?v=6"></script>
+    <script src="/letter.js?v=6"></script>
+    <script src="/app.js?v=6"></script>
+  </body>
+</html>

@@ -47,7 +47,8 @@ You are talking with the human who owns this tree (Jashu).
 | `creator/memory/uploads/*` | Long notes filed from creator |
 | Rest of JuLia tree | Product code/docs when the task requires it |
 
-When product truth changes, update `GLANCE.md` (and `AGENTS.md` if agent rules change) in the same pass.
+When product truth changes, update `GLANCE.md` 
+(and `AGENTS.md` if agent rules change) in the same pass.
 
 ## Creator memory rules
 

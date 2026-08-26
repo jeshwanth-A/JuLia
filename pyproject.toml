@@ -1,13 +1,14 @@
 [tool.ruff]
 target-version = "py311"
 extend-exclude = [
-  "dev/frontend",
-  "dev/engine",
+  "harness/fora/frontend",
+  "engine/opencode",
+  "harness/foracli",
   "extra",
 ]
 
 [tool.ruff.lint.per-file-ignores]
-"dev/backend/runtime.py" = ["E402"]
+"harness/fora/backend/runtime.py" = ["E402"]
 
 [tool.mypy]
 python_version = "3.11"
@@ -44,16 +45,16 @@ ignore_missing_imports = true
 
 [[tool.mypy.overrides]]
 module = [
-  "dev.backend.runtime",
-  "dev.backend.services.auth_service",
-  "dev.backend.services.connector_service",
-  "dev.backend.services.container",
-  "dev.backend.services.model_service",
-  "dev.backend.services.opencode_engine_service",
-  "dev.backend.services.persistence_service",
-  "dev.backend.services.query_attachment_service",
+  "harness.fora.backend.runtime",
+  "harness.fora.backend.services.auth_service",
+  "harness.fora.backend.services.connector_service",
+  "harness.fora.backend.services.container",
+  "harness.fora.backend.services.model_service",
+  "harness.fora.backend.services.opencode_engine_service",
+  "harness.fora.backend.services.persistence_service",
+  "harness.fora.backend.services.query_attachment_service",
 ]
 follow_imports = "skip"
 
 [tool.bandit]
-exclude_dirs = ["dev/tests", "extra"]
+exclude_dirs = ["harness/fora/tests", "extra"]

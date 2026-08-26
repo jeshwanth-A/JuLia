@@ -1,0 +1,13 @@
+{
+  "id": "opencode",
+  "kind": "engine",
+  "title": "OpenCode",
+  "version": "0.1.0",
+  "start": {
+    "cwd": "engine/opencode",
+    "command": ["bun", "run", "serve.ts"],
+    "port_env": "JULIA_OPENCODE_PORT",
+    "default_port": 4096,
+    "health": "/global/health"
+  }
+}

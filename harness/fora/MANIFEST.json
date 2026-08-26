@@ -1,0 +1,17 @@
+{
+  "id": "fora",
+  "kind": "harness",
+  "title": "Fora",
+  "version": "0.1.0",
+  "start": {
+    "cwd": ".",
+    "command": ["python", "harness/fora/scripts/dev.py", "dev"],
+    "homes": {
+      "frontend": "harness/fora/frontend",
+      "backend": "harness/fora/backend",
+      "tools": "harness/fora/tools",
+      "desktop": "harness/fora/apps/desktop"
+    },
+    "default_ports": { "web": 3000, "api": 8000 }
+  }
+}

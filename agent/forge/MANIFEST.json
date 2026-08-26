@@ -1,0 +1,14 @@
+{
+  "id": "forge",
+  "kind": "agent",
+  "title": "Forge",
+  "version": "0.1.0",
+  "start": {
+    "cwd": "agent/forge",
+    "command": ["python", "-m", "forge_server"],
+    "port_env": "FORGE_AGENT_PORT",
+    "default_port": 7201,
+    "health": "/health"
+  },
+  "needs_engine": true
+}

@@ -1,0 +1,120 @@
+"""Launchable Forge agent HTTP server. No Fora imports."""
+
+from __future__ import annotations
+
+import json
+import os
+import sys
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from typing import Any, Dict
+from urllib.parse import urlparse
+
+_JULIA_ROOT = Path(__file__).resolve().parents[2]
+# Repo root only — so `from agent.forge...` works. Do not put Fora on this path.
+_root = str(_JULIA_ROOT)
+if _root not in sys.path:
+    sys.path.insert(0, _root)
+
+from agent.forge.contract.host_letter_v1 import parse_letter  # noqa: E402
+from agent.forge.engine_client import (  # noqa: E402
+    default_engine_url,
+    list_models,
+    probe_engine,
+)
+from agent.forge.runtime.decide import decide_letter  # noqa: E402
+from agent.forge.runtime.run_store import RunStore, default_runtime_root  # noqa: E402
+
+STORE = RunStore(root=default_runtime_root())
+ENGINE_URL = default_engine_url()
+
+
+def bind_engine(url: str) -> str:
+    global ENGINE_URL
+    ENGINE_URL = str(url or "").strip().rstrip("/")
+    return ENGINE_URL
+
+
+def handle_letter(payload: Dict[str, Any]) -> Dict[str, Any]:
+    return decide_letter(payload, store=STORE, engine_url=ENGINE_URL)
+
+
+def health_payload() -> Dict[str, Any]:
+    url = ENGINE_URL
+    return {
+        "ok": True,
+        "id": "forge",
+        "engine": {"url": url, "ok": probe_engine(url)},
+    }
+
+
+class ForgeHandler(BaseHTTPRequestHandler):
+    def log_message(self, format: str, *args: Any) -> None:  # noqa: A003
+        return
+
+    def _send(self, status: int, payload: Dict[str, Any]) -> None:
+        body = json.dumps(payload).encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _read_json(self) -> Dict[str, Any]:
+        length = int(self.headers.get("Content-Length") or 0)
+        raw = self.rfile.read(length) if length else b"{}"
+        data = json.loads(raw.decode("utf-8") or "{}")
+        if not isinstance(data, dict):
+            raise ValueError("JSON object required")
+        return data
+
+    def do_GET(self) -> None:  # noqa: N802
+        path = urlparse(self.path).path
+        if path == "/health":
+            self._send(200, health_payload())
+            return
+        if path == "/v1/models":
+            self._send(200, list_models(ENGINE_URL))
+            return
+        self._send(404, {"error": "not_found"})
+
+    def do_POST(self) -> None:  # noqa: N802
+        path = urlparse(self.path).path
+        try:
+            data = self._read_json()
+        except (ValueError, json.JSONDecodeError) as exc:
+            self._send(400, {"error": str(exc)})
+            return
+        if path == "/v1/engine/bind":
+            url = str(data.get("engine_url") or "")
+            self._send(200, {"engine_url": bind_engine(url)})
+            return
+        if path == "/v1/letter":
+            try:
+                parse_letter(data)
+                self._send(200, handle_letter(data))
+            except ValueError as exc:
+                self._send(400, {"error": str(exc)})
+            return
+        self._send(404, {"error": "not_found"})
+
+
+def serve(host: str = "127.0.0.1", port: int = 7201) -> ThreadingHTTPServer:
+    return ThreadingHTTPServer((host, int(port)), ForgeHandler)
+
+
+def main() -> None:
+    host = os.environ.get("FORGE_AGENT_HOST", "127.0.0.1")
+    port = int(os.environ.get("FORGE_AGENT_PORT") or 7201)
+    httpd = serve(host, port)
+    print(f"forge agent listening on http://{host}:{port}", flush=True)
+    try:
+        httpd.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        httpd.server_close()
+
+
+if __name__ == "__main__":
+    main()

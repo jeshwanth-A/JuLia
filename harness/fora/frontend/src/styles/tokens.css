@@ -1,0 +1,23 @@
+:root {
+  --bg-base: #f4f6f8;
+  --bg-context: #eceff1;
+  --primary: #4643ef;
+  --accent: #6366f1;
+  --text-primary: #374151;
+  --text-muted: #9ca3af;
+  --text-on-primary: #ffffff;
+  --danger: #ef4444;
+  --success: #10b981;
+  --warning: #f59e0b;
+  --shadow-soft: 0 2px 8px rgba(0, 0, 0, 0.03);
+  --shadow-float: 0 8px 30px rgba(0, 0, 0, 0.06);
+  --shadow-glow: 0 0 20px rgba(70, 67, 239, 0.15);
+  --radius-sm: 0px;
+  --radius-md: 0px;
+  --radius-lg: 0px;
+  --radius-xl: 0px;
+  --radius-2xl: 0px;
+  --font-display: var(--font-display-loaded, "Space Grotesk");
+  --font-body: var(--font-body-loaded, Inter, Satoshi);
+  --font-mono: var(--font-jetbrains-mono), "JetBrains Mono", ui-monospace, monospace;
+}

@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+# Launch the forge_test harness. Default: http://127.0.0.1:7300
+set -euo pipefail
+HERE="$(cd "$(dirname "$0")" && pwd)"
+exec python3 "$HERE/__main__.py" "$@"
