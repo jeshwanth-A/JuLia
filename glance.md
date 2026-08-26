@@ -9,7 +9,7 @@
 | --- | --- |
 | Last audited | 2026-08-27 |
 | Folder / repo | `JuLia/` |
-| GitHub | Local `origin` is `https://github.com/jeshwanth-A/forgefora.git`. This Linux box has no git credentials; Grok’s GitHub app can read `jeshwanth-A` but cannot create repos. Intended private repo name: `JuLia`. |
+| GitHub | Private **`jeshwanth-A/JuLia`** — https://github.com/jeshwanth-A/JuLia (`origin`). Renamed from `forgefora`. |
 | House | Forgefora (`forgefora.com`) |
 | Harnesses | **Fora** (web/desktop) · **foracli** · **forge_test** |
 | Agent | **Forge** — not printed in Fora chrome |
@@ -18,7 +18,7 @@
 | Fora run | `python harness/fora/scripts/dev.py dev` from JuLia root |
 | Forge run | `python -m agent.forge.forge_server` from JuLia root |
 | Engine run | `cd engine/opencode && bun run serve.ts` |
-| Latest change | Local snapshot of the three-tree layout (`harness/` / `agent/` / `engine/`) for a private GitHub push. Next caches, `.venv`, Fora runtime `user/`, and secrets stay gitignored. |
+| Latest change | `main` pushed to private `jeshwanth-A/JuLia` (`42a9d20`). Three-tree layout; Next caches, `.venv`, runtime `user/`, and secrets stay gitignored. |
 
 ## How To Read This File
 
@@ -124,7 +124,7 @@ No secret values in this file.
 - Fora letter codec is local. Forge `sys.path` is JuLia root only.
 - User persist is `JuLia/user` (not `harness/fora/user`). Creator `repo_root()` is JuLia.
 - Leftover: Fora `system/` + Forge `agents/` still couple **only** when `FORA_INLINE_AGENT=1`.
-- Git remote `origin` is still `forgefora`. Push from this box needs GitHub auth (no stored credentials, no `gh`).
+- Git remote `origin` is `https://github.com/jeshwanth-A/JuLia.git` (private). `gh` logged in as `jeshwanth-A`.
 
 ## Known Risks And Caveats
 
