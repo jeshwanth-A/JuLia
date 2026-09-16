@@ -11,7 +11,7 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 const baseStyle: CSSProperties = {
   appearance: "none",
   border: "none",
-  borderRadius: 0,
+  borderRadius: "var(--app-btn-radius, 6px)",
   boxShadow: "var(--shadow-soft)",
   cursor: "pointer",
   fontSize: "0.9rem",

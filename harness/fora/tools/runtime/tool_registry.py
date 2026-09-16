@@ -1179,6 +1179,7 @@ class ToolRegistryMixin:
                 "id": tool.name,
                 "name": tool.name,
                 "description": tool.description,
+                "category": getattr(tool, "category", "") or "",
                 "tool_type": tool.tool_type,
                 "interaction_type": tool.interaction_type,
                 "enabled": bool(tool.enabled),

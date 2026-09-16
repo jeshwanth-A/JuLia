@@ -873,6 +873,8 @@ export interface WorkspaceFileSummary {
   title: string;
   media_type?: string;
   size_bytes?: number;
+  role?: string;
+  is_dir?: boolean;
 }
 
 export interface ProjectWorkspaceFilesResponse {
@@ -1109,7 +1111,7 @@ function resolveServerAuthToken(): string | null {
 
 async function fetchWithAbort(input: RequestInfo | URL, init: RequestInit = {}): Promise<Response> {
   const controller = new AbortController();
-  const upstream = init.signal;
+  const upstream = init.signal ?? (input instanceof Request ? input.signal : undefined);
   const relayAbort = () => controller.abort();
   if (upstream) {
     if (upstream.aborted) {
@@ -1232,7 +1234,14 @@ function isLocalDevHost(): boolean {
     return false;
   }
   const host = String(window.location.hostname || "").trim().toLowerCase();
-  return host === "localhost" || host === "127.0.0.1";
+  return (
+    host === "localhost" ||
+    host === "127.0.0.1" ||
+    host === "0.0.0.0" ||
+    host === "::1" ||
+    host.endsWith(".local") ||
+    host.endsWith(".localhost")
+  );
 }
 
 function isE2eAppHost(): boolean {
@@ -1274,7 +1283,7 @@ function getDevBypassPersonaRuntime(): DevBypassPersona | null {
   if (cookiePersona) {
     return cookiePersona;
   }
-  if (isLocalDevHost() && !isPublicOrAuthPathname(window.location.pathname)) {
+  if ((isLocalDevHost() || isDevModeEnabled()) && !isPublicOrAuthPathname(window.location.pathname)) {
     persistDevBypassPersona("developer");
     return "developer";
   }
@@ -1318,7 +1327,14 @@ export function isDevModeEnabled(): boolean {
     return true;
   }
   const host = String(window.location.hostname || "").trim().toLowerCase();
-  return host === "localhost" || host === "127.0.0.1";
+  return (
+    host === "localhost" ||
+    host === "127.0.0.1" ||
+    host === "0.0.0.0" ||
+    host === "::1" ||
+    host.endsWith(".local") ||
+    host.endsWith(".localhost")
+  );
 }
 
 export function enableDevBypassMode(persona: DevBypassPersona = "developer"): void {
@@ -1500,20 +1516,72 @@ function applyRuntimeModeHeaders(headers: Headers): void {
 }
 
 export async function fetchApi(input: RequestInfo | URL, init: RequestInit = {}): Promise<Response> {
-  const requestInput = input instanceof Request ? input : new Request(input, init);
-  const requestUrl = new URL(requestInput.url, API_BASE_URL);
+  if (input instanceof Request) {
+    const requestUrl = new URL(input.url, API_BASE_URL);
+    await ensureFreshAuthSession(requestUrl.pathname);
+
+    const headers = new Headers(input.headers);
+    applyRuntimeModeHeaders(headers);
+    applyApiAuthHeaders(headers);
+
+    const requestWithAuth = new Request(input, { headers });
+    return fetchWithAbort(requestWithAuth, {
+      ...init,
+      cache: "no-store",
+      credentials: "include",
+    });
+  }
+
+  const targetUrl =
+    typeof input === "string" && input.startsWith("/")
+      ? `${API_BASE_URL}${input}`
+      : input instanceof URL
+        ? input.toString()
+        : String(input);
+  const requestUrl = new URL(targetUrl, API_BASE_URL);
   await ensureFreshAuthSession(requestUrl.pathname);
 
-  const headers = new Headers(requestInput.headers);
+  const headers = new Headers(init.headers);
   applyRuntimeModeHeaders(headers);
   applyApiAuthHeaders(headers);
 
-  return fetchWithAbort(requestInput, {
+  return fetchWithAbort(targetUrl, {
+    ...init,
     headers,
     cache: "no-store",
     credentials: "include",
-    signal: init.signal ?? requestInput.signal,
   });
+}
+
+export async function transcribeVoiceAudio(payload: {
+  audio: string;
+  mime?: string;
+  model?: string;
+}): Promise<{ text: string }> {
+  return request<{ text: string }>("/api/voice/stt", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function synthesizeVoiceSpeech(text: string): Promise<Blob> {
+  const pathToken = "/api/voice/tts";
+  await ensureFreshAuthSession(pathToken);
+  const headers = new Headers({ "Content-Type": "application/json" });
+  applyRuntimeModeHeaders(headers);
+  applyApiAuthHeaders(headers);
+
+  const response = await fetchWithAbort(`${API_BASE_URL}${pathToken}`, {
+    method: "POST",
+    headers,
+    cache: "no-store",
+    credentials: "include",
+    body: JSON.stringify({ text }),
+  });
+  if (!response.ok) {
+    throw await parseRequestError(response);
+  }
+  return response.blob();
 }
 
 export async function request<T>(path: ApiPath | string, init: RequestInit = {}): Promise<T> {

@@ -10,32 +10,33 @@ const getSettingsMock = vi.hoisted(() => vi.fn(async () => ({})));
 const listProjectsMock = vi.hoisted(() =>
   vi.fn(async () => ({ projects: [{ id: "project-1", name: "Project 1" }] })),
 );
+const mockOpenCodeContextValue = vi.hoisted(() => ({
+  state: {
+    connected: true,
+    supportedModels: [],
+    currentModel: "openai/gpt-5",
+    currentAgent: "build",
+    currentVariant: "medium",
+    agents: [],
+    models: [],
+  },
+  refreshRuntimeConnection: vi.fn(async () => true),
+  listAvailableProviders: vi.fn(async () => ({ all: [], connected: [] })),
+  listProviderAuthMethods: vi.fn(async () => ({})),
+  connectProviderApiKey: vi.fn(async () => {}),
+  reconnectProvider: vi.fn(async () => {}),
+  authorizeProviderOAuth: vi.fn(async () => ({ instructions: "", url: "", method: "code" })),
+  completeProviderOAuth: vi.fn(async () => {}),
+  disconnectProvider: vi.fn(async () => {}),
+  deleteProviderCredentials: vi.fn(async () => {}),
+}));
 
 vi.mock("./ProjectHubTab", () => ({
   ProjectHubTab: () => <div>Projects body</div>,
 }));
 
 vi.mock("@/hooks/OpenCodeProvider", () => ({
-  useOpenCodeContext: () => ({
-    state: {
-      connected: true,
-      supportedModels: [],
-      currentModel: "openai/gpt-5",
-      currentAgent: "build",
-      currentVariant: "medium",
-      agents: [],
-      models: [],
-    },
-    refreshRuntimeConnection: vi.fn(async () => true),
-    listAvailableProviders: vi.fn(async () => ({ all: [], connected: [] })),
-    listProviderAuthMethods: vi.fn(async () => ({})),
-    connectProviderApiKey: vi.fn(async () => {}),
-    reconnectProvider: vi.fn(async () => {}),
-    authorizeProviderOAuth: vi.fn(async () => ({ instructions: "", url: "", method: "code" })),
-    completeProviderOAuth: vi.fn(async () => {}),
-    disconnectProvider: vi.fn(async () => {}),
-    deleteProviderCredentials: vi.fn(async () => {}),
-  }),
+  useOpenCodeContext: () => mockOpenCodeContextValue,
 }));
 
 vi.mock("@/hooks/useForgeAccountProfile", () => ({
@@ -250,6 +251,7 @@ describe("ContextPanel", () => {
 
   it("wraps the Models tab in a scroll container and keeps provider runtime out of Forge", async () => {
     getSettingsMock.mockClear();
+    listProjectsMock.mockClear();
     render(
       <WorkspaceEventsProvider>
         <WorkspaceStateProvider>
@@ -257,6 +259,10 @@ describe("ContextPanel", () => {
         </WorkspaceStateProvider>
       </WorkspaceEventsProvider>,
     );
+
+    await waitFor(() => {
+      expect(listProjectsMock).toHaveBeenCalled();
+    });
 
     fireEvent.click(screen.getByRole("tab", { name: "Models" }));
 

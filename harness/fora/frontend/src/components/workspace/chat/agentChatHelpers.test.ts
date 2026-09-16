@@ -466,4 +466,16 @@ describe("slash commands parsing and inventory", () => {
     expect(normalizeSlashCommand("redo")).toBe("redo");
     expect(REMOVED_SLASH_COMMANDS.has("redo")).toBe(false);
   });
+
+  it("returns null for bare slash or whitespace after slash", () => {
+    expect(parseSlashInput("/")).toBeNull();
+    expect(parseSlashInput("/   ")).toBeNull();
+    expect(parseSlashInput("")).toBeNull();
+  });
+
+  it("normalizes stop and cancel commands to abort", () => {
+    expect(normalizeSlashCommand("stop")).toBe("abort");
+    expect(normalizeSlashCommand("cancel")).toBe("abort");
+    expect(normalizeSlashCommand("clear")).toBe("new");
+  });
 });

@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import type { SettingsPayload } from "@/lib/api";
 import { SearchableDropdown, type DropdownOption } from "@/components/ui/SearchableDropdown";
 import {
@@ -575,6 +576,270 @@ export function PermissionsSettingsSection({
               )}
             </div>
           ))}
+        </div>
+      </div>
+    </section>
+  );
+}
+
+interface GitHubSettingsSectionProps {
+  token: string;
+  tokenSaved: boolean;
+  baseUrl: string;
+  timeoutSeconds: number;
+  defaultOwner: string;
+  defaultRepo: string;
+  onTokenChange: (value: string) => void;
+  onTokenSave: () => void;
+  onTokenClear: () => void;
+  onBaseUrlChange: (value: string) => void;
+  onTimeoutChange: (value: number) => void;
+  onDefaultOwnerChange: (value: string) => void;
+  onDefaultRepoChange: (value: string) => void;
+}
+
+export function GitHubSettingsSection({
+  token,
+  tokenSaved,
+  baseUrl,
+  timeoutSeconds,
+  defaultOwner,
+  defaultRepo,
+  onTokenChange,
+  onTokenSave,
+  onTokenClear,
+  onBaseUrlChange,
+  onTimeoutChange,
+  onDefaultOwnerChange,
+  onDefaultRepoChange,
+}: GitHubSettingsSectionProps) {
+  const [revealed, setRevealed] = useState(false);
+  return (
+    <section className="route-card">
+      <div
+        className="route-inline"
+        style={{ justifyContent: "space-between", alignItems: "flex-start", gap: 16, flexWrap: "wrap" }}
+      >
+        <div className="route-stack" style={{ gap: 6 }}>
+          <h3 className="route-card-title" style={{ marginBottom: 0 }}>GitHub</h3>
+          <p className="route-copy" style={{ margin: 0 }}>
+            Paste a personal access token once. Fine-grained PAT (repo access) or classic PAT with repo scope.
+            Never commit it — it stays in your Fora settings.
+          </p>
+        </div>
+        <span className="route-chip">{tokenSaved ? "Connected" : "Not connected"}</span>
+      </div>
+      <div className="route-stack" style={{ marginTop: 16 }}>
+        <label className="route-field">
+          <span className="route-label">Personal access token</span>
+          <div className="route-inline" style={{ gap: 8, alignItems: "center" }}>
+            <input
+              aria-label="GitHub personal access token"
+              autoComplete="new-password"
+              className="route-input"
+              onChange={(event) => onTokenChange(event.target.value)}
+              placeholder={tokenSaved ? "Saved — paste a new token to replace" : "ghp_... or github_pat_..."}
+              type={revealed ? "text" : "password"}
+              value={token}
+              style={{ flex: 1 }}
+            />
+            <button
+              aria-label={revealed ? "Hide GitHub token" : "Reveal GitHub token"}
+              className="route-btn route-btn--small route-btn--secondary"
+              onClick={() => setRevealed((current) => !current)}
+              type="button"
+            >
+              {revealed ? "Hide" : "Reveal"}
+            </button>
+          </div>
+        </label>
+        <div className="route-inline" style={{ gap: 8 }}>
+          <button
+            className="route-btn route-btn--small route-btn--primary"
+            disabled={!token.trim()}
+            onClick={onTokenSave}
+            type="button"
+          >
+            Save token
+          </button>
+          {tokenSaved ? (
+            <button
+              className="route-btn route-btn--small route-btn--secondary"
+              onClick={onTokenClear}
+              type="button"
+            >
+              Remove
+            </button>
+          ) : null}
+        </div>
+        <div className="route-grid-2">
+          <label className="route-field">
+            <span className="route-label">Default owner (optional)</span>
+            <input
+              className="route-input"
+              onChange={(event) => onDefaultOwnerChange(event.target.value)}
+              placeholder="octocat"
+              type="text"
+              value={defaultOwner}
+            />
+          </label>
+          <label className="route-field">
+            <span className="route-label">Default repo (optional)</span>
+            <input
+              className="route-input"
+              onChange={(event) => onDefaultRepoChange(event.target.value)}
+              placeholder="hello-world"
+              type="text"
+              value={defaultRepo}
+            />
+          </label>
+          <label className="route-field">
+            <span className="route-label">API base URL</span>
+            <input
+              className="route-input"
+              onChange={(event) => onBaseUrlChange(event.target.value)}
+              placeholder="https://api.github.com"
+              type="text"
+              value={baseUrl}
+            />
+          </label>
+          <label className="route-field">
+            <span className="route-label">Request timeout (s)</span>
+            <input
+              className="route-input"
+              max={120}
+              min={5}
+              onChange={(event) => onTimeoutChange(Number(event.target.value))}
+              step={1}
+              type="number"
+              value={timeoutSeconds}
+            />
+          </label>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+export interface FigmaSettingsSectionProps {
+  token: string;
+  tokenSaved: boolean;
+  baseUrl: string;
+  defaultFileKey: string;
+  timeoutSeconds: number;
+  onTokenChange: (value: string) => void;
+  onTokenSave: () => void;
+  onTokenClear: () => void;
+  onBaseUrlChange: (value: string) => void;
+  onDefaultFileKeyChange: (value: string) => void;
+  onTimeoutChange: (value: number) => void;
+}
+
+export function FigmaSettingsSection({
+  token,
+  tokenSaved,
+  baseUrl,
+  defaultFileKey,
+  timeoutSeconds,
+  onTokenChange,
+  onTokenSave,
+  onTokenClear,
+  onBaseUrlChange,
+  onDefaultFileKeyChange,
+  onTimeoutChange,
+}: FigmaSettingsSectionProps) {
+  const [revealed, setRevealed] = useState(false);
+  return (
+    <section className="route-card">
+      <div
+        className="route-inline"
+        style={{ justifyContent: "space-between", alignItems: "flex-start", gap: 16, flexWrap: "wrap" }}
+      >
+        <div className="route-stack" style={{ gap: 6 }}>
+          <h3 className="route-card-title" style={{ marginBottom: 0 }}>Figma</h3>
+          <p className="route-copy" style={{ margin: 0 }}>
+            Paste a Figma Personal Access Token (starts with figd_). Generate from Figma Account Settings &gt; Personal access tokens.
+            Never commit it — it stays in your Fora settings.
+          </p>
+        </div>
+        <span className="route-chip">{tokenSaved ? "Connected" : "Not connected"}</span>
+      </div>
+      <div className="route-stack" style={{ marginTop: 16 }}>
+        <label className="route-field">
+          <span className="route-label">Personal access token</span>
+          <div className="route-inline" style={{ gap: 8, alignItems: "center" }}>
+            <input
+              aria-label="Figma personal access token"
+              autoComplete="new-password"
+              className="route-input"
+              onChange={(event) => onTokenChange(event.target.value)}
+              placeholder={tokenSaved ? "Saved — paste a new token to replace" : "figd_..."}
+              type={revealed ? "text" : "password"}
+              value={token}
+              style={{ flex: 1 }}
+            />
+            <button
+              aria-label={revealed ? "Hide Figma token" : "Reveal Figma token"}
+              className="route-btn route-btn--small route-btn--secondary"
+              onClick={() => setRevealed((current) => !current)}
+              type="button"
+            >
+              {revealed ? "Hide" : "Reveal"}
+            </button>
+          </div>
+        </label>
+        <div className="route-inline" style={{ gap: 8 }}>
+          <button
+            className="route-btn route-btn--small route-btn--primary"
+            disabled={!token.trim()}
+            onClick={onTokenSave}
+            type="button"
+          >
+            Save token
+          </button>
+          {tokenSaved ? (
+            <button
+              className="route-btn route-btn--small route-btn--secondary"
+              onClick={onTokenClear}
+              type="button"
+            >
+              Remove
+            </button>
+          ) : null}
+        </div>
+        <div className="route-grid-2">
+          <label className="route-field">
+            <span className="route-label">Default file key or URL (optional)</span>
+            <input
+              className="route-input"
+              onChange={(event) => onDefaultFileKeyChange(event.target.value)}
+              placeholder="e.g. 1a2b3c... or https://figma.com/design/..."
+              type="text"
+              value={defaultFileKey}
+            />
+          </label>
+          <label className="route-field">
+            <span className="route-label">API base URL</span>
+            <input
+              className="route-input"
+              onChange={(event) => onBaseUrlChange(event.target.value)}
+              placeholder="https://api.figma.com"
+              type="text"
+              value={baseUrl}
+            />
+          </label>
+          <label className="route-field">
+            <span className="route-label">Request timeout (s)</span>
+            <input
+              className="route-input"
+              max={120}
+              min={5}
+              onChange={(event) => onTimeoutChange(Number(event.target.value))}
+              step={1}
+              type="number"
+              value={timeoutSeconds}
+            />
+          </label>
         </div>
       </div>
     </section>

@@ -14,15 +14,15 @@ const AUTO_DISMISS_MS = 3600;
 
 function toneColors(tone: ToastTone): { border: string; background: string } {
   if (tone === "success") {
-    return { border: "#22c55e", background: "rgba(34, 197, 94, 0.14)" };
+    return { border: "var(--app-success)", background: "color-mix(in srgb, var(--app-success) 14%, var(--app-surface-overlay) 86%)" };
   }
   if (tone === "warning") {
-    return { border: "#f59e0b", background: "rgba(245, 158, 11, 0.14)" };
+    return { border: "var(--app-warning)", background: "color-mix(in srgb, var(--app-warning) 14%, var(--app-surface-overlay) 86%)" };
   }
   if (tone === "error") {
-    return { border: "#ef4444", background: "rgba(239, 68, 68, 0.14)" };
+    return { border: "var(--app-error)", background: "color-mix(in srgb, var(--app-error) 14%, var(--app-surface-overlay) 86%)" };
   }
-  return { border: "#3b82f6", background: "rgba(59, 130, 246, 0.14)" };
+  return { border: "var(--app-accent)", background: "color-mix(in srgb, var(--app-accent) 14%, var(--app-surface-overlay) 86%)" };
 }
 
 export function ToastViewport() {
@@ -80,13 +80,14 @@ export function ToastViewport() {
             role="status"
             style={{
               border: `1px solid ${colors.border}`,
+              borderLeftWidth: 3,
               background: colors.background,
               color: "var(--app-text)",
-              borderRadius: 0,
+              borderRadius: 8,
               padding: "10px 12px",
-              boxShadow: "0 6px 18px rgba(0, 0, 0, 0.24)",
-              backdropFilter: "blur(8px)",
+              boxShadow: "var(--app-shadow-overlay)",
               fontSize: 13,
+              lineHeight: 1.45,
             }}
           >
             {item.message}

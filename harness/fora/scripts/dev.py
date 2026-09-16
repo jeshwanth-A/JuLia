@@ -44,6 +44,10 @@ DEFAULT_FRONTEND_ENV = {
     "NEXT_PUBLIC_OPENCODE_URL": (
         f"http://localhost:{BACKEND_PORT}/api/runtime/opencode"
     ),
+    "NEXT_PUBLIC_SENTRY_DSN": os.environ.get(
+        "NEXT_PUBLIC_SENTRY_DSN",
+        "https://82eec6f0c2596109f760adfd2761f2c3@o4512094888198144.ingest.us.sentry.io/4512094963564544",
+    ),
     "PORT": str(FRONTEND_PORT),
 }
 DEFAULT_DEV_API_ENV = {
@@ -53,6 +57,11 @@ DEFAULT_DEV_API_ENV = {
     "JULIA_OPENCODE_HOST": "127.0.0.1",
     "FORA_AGENT_URL": "http://127.0.0.1:7201",
     "FORA_INLINE_AGENT": "0",
+    "JULIA_SENTRY_DSN": os.environ.get(
+        "JULIA_SENTRY_DSN",
+        "https://302da2db7da08d704f5e42f67a000e71@o4512094888198144.ingest.us.sentry.io/4512094961729536",
+    ),
+    "JULIA_SENTRY_TRACES_SAMPLE_RATE": "1.0",
     "PYTHONPATH": os.pathsep.join(
         [
             str(ROOT),

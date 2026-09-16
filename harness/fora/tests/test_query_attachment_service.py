@@ -251,3 +251,31 @@ def test_enrich_query_context_resolves_drawing_mentions(monkeypatch, tmp_path) -
     assert context["has_images"] is True
     assert len(context["image_bytes"]) == 1
     assert context["image_bytes"][0].startswith(b"\x89PNG")
+
+
+def test_enrich_query_context_extracts_audio_attachments() -> None:
+    context = enrich_query_context_with_attachment_parts(
+        {
+            "attachment_parts": [
+                {
+                    "mime": "audio/wav",
+                    "filename": "voice-1.wav",
+                    "url": _data_url("audio/wav", b"RIFF....WAVEfmt "),
+                },
+                {
+                    "mime": "audio/webm",
+                    "filename": "voice-2.webm",
+                    "url": _data_url("audio/webm", b"\x1a\x45\xdf\xa3webm-data"),
+                },
+            ]
+        }
+    )
+
+    assert context.get("has_audio") is True
+    audio_parts = context.get("audio_parts")
+    assert isinstance(audio_parts, list)
+    assert len(audio_parts) == 2
+    assert audio_parts[0]["filename"] == "voice-1.wav"
+    assert audio_parts[0]["format"] == "wav"
+    assert audio_parts[1]["filename"] == "voice-2.webm"
+    assert audio_parts[1]["format"] == "webm"

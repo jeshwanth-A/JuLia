@@ -343,15 +343,20 @@ async def agent_ws_endpoint(websocket: WebSocket) -> None:
                     continue
 
                 text = str(payload.get("text", "")).strip()
+                context_raw = payload.get("context")
+                parts_candidate = payload.get("parts") or (context_raw if isinstance(context_raw, dict) else {}).get("parts")
                 if not text:
-                    await _send_event(
-                        websocket,
-                        protocol=protocol,
-                        event_type="error",
-                        message="Query text is required.",
-                        **request_event,
-                    )
-                    continue
+                    if isinstance(parts_candidate, list) and len(parts_candidate) > 0:
+                        text = "Voice audio query"
+                    else:
+                        await _send_event(
+                            websocket,
+                            protocol=protocol,
+                            event_type="error",
+                            message="Query text is required.",
+                            **request_event,
+                        )
+                        continue
 
                 context = payload.get("context")
                 if not isinstance(context, dict):
@@ -392,7 +397,7 @@ async def agent_ws_endpoint(websocket: WebSocket) -> None:
                 context["persist_session_exchange"] = True
                 session_overrides["memory_scope"] = memory_scope
                 session_overrides["access_scope"] = access_scope
-                raw_parts = payload.get("parts")
+                raw_parts = payload.get("parts") or (context if isinstance(context, dict) else {}).get("parts")
                 if isinstance(raw_parts, list) and raw_parts:
                     context["attachment_parts"] = [
                         dict(part) for part in raw_parts if isinstance(part, dict)

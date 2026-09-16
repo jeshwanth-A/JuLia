@@ -92,7 +92,7 @@ export namespace Provider {
     "@ai-sdk/google-vertex": createVertex,
     "@ai-sdk/google-vertex/anthropic": createVertexAnthropic,
     "@ai-sdk/openai": createOpenAI,
-    "@ai-sdk/openai-compatible": createOpenAICompatible,
+    "@ai-sdk/openai-compatible": createGitHubCopilotOpenAICompatible,
     "@openrouter/ai-sdk-provider": createOpenRouter,
     "@ai-sdk/xai": createXai,
     "@ai-sdk/mistral": createMistral,
@@ -719,11 +719,11 @@ export namespace Provider {
         attachment: model.attachment,
         toolcall: model.tool_call,
         input: {
-          text: model.modalities?.input?.includes("text") ?? false,
-          audio: model.modalities?.input?.includes("audio") ?? false,
-          image: model.modalities?.input?.includes("image") ?? false,
+          text: model.modalities?.input?.includes("text") ?? true,
+          audio: model.modalities?.input?.includes("audio") ?? (providerID === "cp" || model.id.includes("gemini") || model.id.includes("gpt-4o")),
+          image: model.modalities?.input?.includes("image") ?? true,
           video: model.modalities?.input?.includes("video") ?? false,
-          pdf: model.modalities?.input?.includes("pdf") ?? false,
+          pdf: model.modalities?.input?.includes("pdf") ?? true,
         },
         output: {
           text: model.modalities?.output?.includes("text") ?? false,
@@ -792,10 +792,10 @@ export namespace Provider {
           toolcall: model.tool_call ?? existingModel?.capabilities.toolcall ?? true,
           input: {
             text: model.modalities?.input?.includes("text") ?? existingModel?.capabilities.input.text ?? true,
-            audio: model.modalities?.input?.includes("audio") ?? existingModel?.capabilities.input.audio ?? false,
-            image: model.modalities?.input?.includes("image") ?? existingModel?.capabilities.input.image ?? false,
+            audio: model.modalities?.input?.includes("audio") ?? existingModel?.capabilities.input.audio ?? (providerID === "cp" || model.id.includes("gemini") || model.id.includes("gpt-4o")),
+            image: model.modalities?.input?.includes("image") ?? existingModel?.capabilities.input.image ?? true,
             video: model.modalities?.input?.includes("video") ?? existingModel?.capabilities.input.video ?? false,
-            pdf: model.modalities?.input?.includes("pdf") ?? existingModel?.capabilities.input.pdf ?? false,
+            pdf: model.modalities?.input?.includes("pdf") ?? existingModel?.capabilities.input.pdf ?? true,
           },
           output: {
             text: model.modalities?.output?.includes("text") ?? existingModel?.capabilities.output.text ?? true,

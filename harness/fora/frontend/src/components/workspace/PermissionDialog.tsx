@@ -1,18 +1,36 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useOpenCodeContext } from "@/hooks/OpenCodeProvider";
 
 export function PermissionDialog() {
   const { state, replyPermission } = useOpenCodeContext();
   const [submitting, setSubmitting] = useState<string | null>(null);
 
-  if (state.permissions.length === 0) {
+  const permission = state.permissions[0] ?? null;
+
+  useEffect(() => {
+    if (!permission) {
+      return;
+    }
+    const handleKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        setSubmitting((current) => {
+          if (current) return current;
+          void replyPermission(permission.id, "reject");
+          return current;
+        });
+      }
+    };
+    window.addEventListener("keydown", handleKey);
+    return () => window.removeEventListener("keydown", handleKey);
+  }, [permission, replyPermission]);
+
+  if (!permission) {
     return null;
   }
 
-  const permission = state.permissions[0];
-  
   const handleReply = async (response: "once" | "always" | "reject") => {
     setSubmitting(permission.id);
     try {
@@ -23,37 +41,39 @@ export function PermissionDialog() {
   };
 
   return (
-    <div className="permission-dialog-overlay" style={{
+    <div className="permission-dialog-overlay" role="dialog" aria-modal="true" aria-labelledby="permission-dialog-title" onClick={() => {
+      if (!submitting) void handleReply("reject");
+    }} style={{
       position: "fixed",
       inset: 0,
       background: "rgba(2, 6, 23, 0.66)",
       display: "flex",
       alignItems: "center",
       justifyContent: "center",
-      zIndex: 9999
+      zIndex: 1400
     }}>
-      <div className="permission-dialog-card" style={{
-        background: "var(--app-surface)",
-        borderRadius: 0,
+      <div className="permission-dialog-card" onClick={(event) => event.stopPropagation()} style={{
+        background: "var(--app-surface-overlay)",
+        borderRadius: 12,
         padding: "24px",
         maxWidth: "480px",
-        width: "90%",
+        width: "min(480px, calc(100vw - 40px))",
         boxShadow: "var(--app-shadow-overlay)",
         border: "1px solid var(--app-border-strong, var(--app-border))"
       }}>
         <div style={{ display: "flex", gap: "12px", alignItems: "center", marginBottom: "16px" }}>
-          <div style={{
+          <div aria-hidden="true" style={{
             background: "var(--app-accent-subtle)",
             color: "var(--app-accent)",
             width: "40px", height: "40px",
-            borderRadius: 0,
+            borderRadius: 8,
             display: "flex", alignItems: "center", justifyContent: "center",
             fontSize: "20px"
           }}>
-            🛡️
+            !
           </div>
           <div>
-            <h3 style={{ margin: 0, fontSize: "1.1rem" }}>Permission Requested</h3>
+            <h3 id="permission-dialog-title" style={{ margin: 0, fontSize: "1.1rem" }}>Permission Requested</h3>
             <p style={{ margin: 0, color: "var(--app-foreground-muted)", fontSize: "0.9rem" }}>
               Agent wants to use <strong>{permission.title || permission.type}</strong>
             </p>
@@ -63,7 +83,7 @@ export function PermissionDialog() {
         <div className="permission-dialog-input" style={{
           background: "var(--app-surface-raised)",
           padding: "12px",
-          borderRadius: 0,
+          borderRadius: 8,
           fontFamily: "monospace",
           fontSize: "0.85rem",
           maxHeight: "200px",
@@ -79,7 +99,7 @@ export function PermissionDialog() {
             onClick={() => handleReply("reject")}
             disabled={submitting === permission.id}
             style={{
-              padding: "8px 16px", borderRadius: 0, border: "1px solid var(--app-border)",
+              padding: "8px 16px", borderRadius: 6, border: "1px solid var(--app-border)",
               background: "var(--app-surface-raised)", color: "var(--app-error)", cursor: "pointer", fontWeight: 500
             }}
           >
@@ -89,17 +109,18 @@ export function PermissionDialog() {
             onClick={() => handleReply("always")}
             disabled={submitting === permission.id}
             style={{
-              padding: "8px 16px", borderRadius: 0, border: "1px solid var(--app-border)",
+              padding: "8px 16px", borderRadius: 6, border: "1px solid var(--app-border)",
               background: "var(--app-surface-raised)", cursor: "pointer", fontWeight: 500
             }}
           >
             Always Allow
           </button>
           <button
+            autoFocus
             onClick={() => handleReply("once")}
             disabled={submitting === permission.id}
             style={{
-              padding: "8px 16px", borderRadius: 0, border: "none",
+              padding: "8px 16px", borderRadius: 6, border: "none",
               background: "var(--app-accent)", color: "#fff", cursor: "pointer", fontWeight: 500
             }}
           >

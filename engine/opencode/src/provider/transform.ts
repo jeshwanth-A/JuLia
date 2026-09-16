@@ -236,7 +236,14 @@ export namespace ProviderTransform {
         const filename = part.type === "file" ? part.filename : undefined
         const modality = mimeToModality(mime)
         if (!modality) return part
-        if (model.capabilities.input[modality]) return part
+        if (
+          model.capabilities.input[modality] ||
+          (modality === "audio" && (model.providerID === "cp" || model.id.includes("gemini") || model.id.includes("gpt-4o") || model.id.includes("audio"))) ||
+          (modality === "image" && (model.providerID === "cp" || model.capabilities.input.image !== false)) ||
+          (modality === "pdf" && model.capabilities.input.pdf !== false)
+        ) {
+          return part
+        }
 
         const name = filename ? `"${filename}"` : modality
         return {

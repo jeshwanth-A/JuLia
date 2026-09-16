@@ -262,6 +262,10 @@ class SettingsRegistryTransformMixin:
                         copy.deepcopy(plugins_payload[key]),
                     )
 
+        plugin_payload = legacy.get("plugin")
+        if isinstance(plugin_payload, dict):
+            self._deep_merge(target["plugin"], plugin_payload)
+
         return self._normalize(target)
 
 
@@ -348,6 +352,8 @@ class SettingsRegistryTransformMixin:
         # Core defaults
         font_family_default = str(self.CORE_DEFAULTS["font_family"])
         font_size_default = int(self.CORE_DEFAULTS["font_size"])
+        font_size_query_default = int(self.CORE_DEFAULTS["font_size_query"])
+        font_size_response_default = int(self.CORE_DEFAULTS["font_size_response"])
         accent_color_default = str(self.CORE_DEFAULTS["accent_color"])
         theme_default = str(self.CORE_DEFAULTS["theme"])
         self.set_payload_value(
@@ -362,12 +368,31 @@ class SettingsRegistryTransformMixin:
             )
             or font_family_default,
         )
+        ui_font_size = self._to_int(
+            self.get_payload_value(target, "core.font_size", font_size_default),
+            fallback=font_size_default,
+            minimum=8,
+            maximum=30,
+        )
+        self.set_payload_value(target, "core.font_size", ui_font_size)
+        query_raw = self.get_payload_value(target, "core.font_size_query", None)
         self.set_payload_value(
             target,
-            "core.font_size",
+            "core.font_size_query",
             self._to_int(
-                self.get_payload_value(target, "core.font_size", font_size_default),
-                fallback=font_size_default,
+                query_raw,
+                fallback=ui_font_size if query_raw is None else font_size_query_default,
+                minimum=8,
+                maximum=30,
+            ),
+        )
+        response_raw = self.get_payload_value(target, "core.font_size_response", None)
+        self.set_payload_value(
+            target,
+            "core.font_size_response",
+            self._to_int(
+                response_raw,
+                fallback=ui_font_size if response_raw is None else font_size_response_default,
                 minimum=8,
                 maximum=30,
             ),
@@ -899,6 +924,36 @@ class SettingsRegistryTransformMixin:
         if not active_providers:
             active_providers = list(self.DEFAULT_ACTIVE_PROVIDERS)
         self.set_payload_value(target, "plugin.providers.active", active_providers)
+
+        # GitHub plugin settings
+        github_token = str(
+            self.get_payload_value(target, "plugin.github.token", "")
+        ).strip()
+        github_base_url = (
+            str(
+                self.get_payload_value(
+                    target, "plugin.github.base_url", "https://api.github.com"
+                )
+            ).strip()
+            or "https://api.github.com"
+        )
+        github_timeout = self._to_int(
+            self.get_payload_value(target, "plugin.github.timeout_seconds", 20),
+            fallback=20,
+            minimum=5,
+            maximum=120,
+        )
+        github_default_owner = str(
+            self.get_payload_value(target, "plugin.github.default_owner", "")
+        ).strip()
+        github_default_repo = str(
+            self.get_payload_value(target, "plugin.github.default_repo", "")
+        ).strip()
+        self.set_payload_value(target, "plugin.github.token", github_token)
+        self.set_payload_value(target, "plugin.github.base_url", github_base_url)
+        self.set_payload_value(target, "plugin.github.timeout_seconds", github_timeout)
+        self.set_payload_value(target, "plugin.github.default_owner", github_default_owner)
+        self.set_payload_value(target, "plugin.github.default_repo", github_default_repo)
 
         return target
 

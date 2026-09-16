@@ -1,0 +1,64 @@
+{
+  "id": "sentry",
+  "name": "Sentry",
+  "version": "1.0.0",
+  "description": "Sentry error tracking, issues, crash events, and stack traces via Sentry Auth Token.",
+  "author": "JuLia Team",
+  "type": "tool",
+  "entry": "main.py",
+  "auto_install": true,
+  "removable": false,
+  "trust": "system",
+  "requires": [],
+  "python_requires": [],
+  "settings": {
+    "namespace": "sentry",
+    "schema": [
+      {
+        "key": "token",
+        "type": "secret",
+        "label": "Auth Token",
+        "description": "Sentry User Auth Token (starts with sntryu_).",
+        "default": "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",
+        "group": "Auth"
+      },
+      {
+        "key": "organization_slug",
+        "type": "string",
+        "label": "Organization Slug",
+        "description": "Default Sentry organization slug.",
+        "default": "fora-k6",
+        "group": "Defaults"
+      },
+      {
+        "key": "default_project",
+        "type": "string",
+        "label": "Default Project",
+        "description": "Optional default project slug (e.g. fora-frontend, julia-backend).",
+        "default": "",
+        "group": "Defaults"
+      },
+      {
+        "key": "base_url",
+        "type": "string",
+        "label": "API base URL",
+        "description": "Sentry API base URL.",
+        "default": "https://sentry.io/api/0",
+        "group": "Advanced"
+      },
+      {
+        "key": "timeout_seconds",
+        "type": "int",
+        "label": "Request timeout (s)",
+        "description": "HTTP timeout per Sentry call",
+        "default": 20,
+        "min": 5,
+        "max": 120,
+        "group": "Advanced"
+      }
+    ]
+  },
+  "hooks": {
+    "on_settings_changed": true
+  }
+}

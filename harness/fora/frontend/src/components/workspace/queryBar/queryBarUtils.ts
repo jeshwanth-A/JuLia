@@ -12,6 +12,7 @@ import type {
 
 const SUPPORTED_ATTACHMENT_EXTENSIONS = new Set([
   "png", "jpg", "jpeg", "gif", "webp", "bmp", "svg",
+  "wav", "wave", "mp3", "ogg", "webm", "m4a", "aac", "flac", "opus",
   "txt", "md", "pdf", "docx", "csv",
   "py", "js", "jsx", "ts", "tsx", "mjs", "cjs",
   "java", "c", "cc", "cpp", "cxx", "h", "hpp",
@@ -21,6 +22,19 @@ const SUPPORTED_ATTACHMENT_EXTENSIONS = new Set([
   "json", "xml", "yaml", "yml", "toml", "ini", "cfg", "conf",
 ]);
 const SUPPORTED_ATTACHMENT_MIME_TYPES = new Set([
+  "audio/wav",
+  "audio/wave",
+  "audio/x-wav",
+  "audio/mp3",
+  "audio/mpeg",
+  "audio/ogg",
+  "audio/webm",
+  "audio/m4a",
+  "audio/x-m4a",
+  "audio/aac",
+  "audio/flac",
+  "audio/opus",
+  "audio/mp4",
   "application/pdf",
   "application/json",
   "application/xml",
@@ -49,6 +63,8 @@ const SUPPORTED_ATTACHMENT_MIME_TYPES = new Set([
 
 export const SUPPORTED_ATTACHMENT_ACCEPT = [
   "image/*",
+  "audio/*",
+  ".wav", ".mp3", ".ogg", ".webm", ".m4a", ".aac", ".flac",
   ".txt", ".md", ".pdf", ".docx", ".csv",
   ".py", ".js", ".jsx", ".ts", ".tsx", ".mjs", ".cjs",
   ".java", ".c", ".cc", ".cpp", ".cxx", ".h", ".hpp",
@@ -58,7 +74,7 @@ export const SUPPORTED_ATTACHMENT_ACCEPT = [
   ".json", ".xml", ".yaml", ".yml", ".toml", ".ini", ".cfg", ".conf",
 ].join(",");
 
-export const SUPPORTED_ATTACHMENT_NOTICE = "Supported files: images, text, markdown, PDF, DOCX, and common code/config files.";
+export const SUPPORTED_ATTACHMENT_NOTICE = "Supported files: images, audio (WAV, WebM, MP3, M4A, OGG), text, markdown, PDF, DOCX, and common code/config files.";
 
 export const HIDDEN_TOOL_IDS = new Set([
   "capture_viewport",
@@ -69,6 +85,26 @@ export const HIDDEN_TOOL_IDS = new Set([
   "suggest_param_fix",
   "suggest_parameter_fix",
 ]);
+
+/** Kernel plumbing (`base-*`) and presets are not user-facing #plugin mentions. */
+export function isMentionablePlugin(pkg: {
+  id?: string;
+  type?: string;
+  enabled?: boolean;
+  installed?: boolean;
+}): boolean {
+  const id = String(pkg.id ?? "").trim();
+  if (!id || id.startsWith("base-") || id.startsWith("preset-")) {
+    return false;
+  }
+  if (String(pkg.type ?? "").trim().toLowerCase() === "preset") {
+    return false;
+  }
+  if (pkg.enabled === false || pkg.installed === false) {
+    return false;
+  }
+  return true;
+}
 
 export const HIDDEN_SLASH_COMMAND_NAMES = new Set([
   "agent",
@@ -93,6 +129,8 @@ export const HIDDEN_SLASH_COMMAND_NAMES = new Set([
 
 export const BUILTIN_SLASH_COMMANDS: CommandOption[] = [
   { name: "model", description: "Open the composer model picker." },
+  { name: "voice", description: "Start or stop direct voice recording into an audio attachment." },
+  { name: "mic", description: "Start or stop speech-to-text transcription into the query box." },
   { name: "models", description: "Open the Models provider runtime panel." },
   { name: "forge", description: "Open Forge agent settings." },
   { name: "memory", description: "Open the Memory Manager." },
@@ -109,11 +147,35 @@ export const BUILTIN_SLASH_COMMANDS: CommandOption[] = [
   { name: "toggle-thinking", description: "Toggle transcript thinking visibility." },
   { name: "undo", description: "Undo the last message in conversation." },
   { name: "redo", description: "Redo the last message in conversation." },
+  { name: "stop", description: "Stop the active task generation." },
 ];
+
+export const IMMEDIATE_SLASH_COMMANDS = new Set([
+  "new",
+  "sessions",
+  "settings",
+  "draw",
+  "forge",
+  "memory",
+  "compact",
+  "show-steps",
+  "toggle-thinking",
+  "undo",
+  "redo",
+  "share",
+  "unshare",
+  "stop",
+  "abort",
+  "cancel",
+]);
 
 const QUERY_BAR_SLASH_ALIASES: Record<string, string> = {
   modelpicker: "model",
   modelselect: "model",
+  abort: "stop",
+  cancel: "stop",
+  audio: "voice",
+  record: "voice",
 };
 
 export function parseSlashCommandText(text: string): { command: string; args: string } | null {
@@ -239,16 +301,34 @@ export function extractMentionTokens(value: string): Array<{ trigger: Attachment
   return tokens;
 }
 
+function subsequenceMatchScore(haystack: string, needle: string): number {
+  let hi = 0;
+  let score = 0;
+  let prev = -2;
+  for (let i = 0; i < needle.length; i++) {
+    const ch = needle[i];
+    const found = haystack.indexOf(ch, hi);
+    if (found === -1) return 0;
+    score += found === prev + 1 ? 2 : 1;
+    prev = found;
+    hi = found + 1;
+  }
+  return score;
+}
+
 export function rankMatches<T>(
   items: T[],
   fragment: string,
   getSearchTerms: (item: T) => string[],
   limit: number,
+  options?: { fuzzy?: boolean },
 ): T[] {
   const needle = fragment.trim().toLowerCase();
   if (!needle) {
     return items.slice(0, limit);
   }
+
+  const allowFuzzy = options?.fuzzy ?? false;
 
   return items
     .map((item) => {
@@ -256,8 +336,12 @@ export function rankMatches<T>(
         .map((term) => String(term ?? "").trim().toLowerCase())
         .filter(Boolean);
       const score = terms.reduce((current, term) => {
-        if (term.startsWith(needle)) return Math.max(current, 2);
-        if (term.includes(needle)) return Math.max(current, 1);
+        if (term.startsWith(needle)) return Math.max(current, 100);
+        if (term.includes(needle)) return Math.max(current, 50);
+        if (allowFuzzy) {
+          const sub = subsequenceMatchScore(term, needle);
+          if (sub > 0) return Math.max(current, sub);
+        }
         return current;
       }, 0);
       return { item, score, rank: terms[0] ?? "" };
@@ -303,7 +387,18 @@ export function isSupportedAttachmentFile(file: File): boolean {
   if (SUPPORTED_ATTACHMENT_EXTENSIONS.has(extension)) return true;
   const mime = file.type.toLowerCase();
   if (!mime) return false;
-  return mime.startsWith("image/") || mime.startsWith("text/") || SUPPORTED_ATTACHMENT_MIME_TYPES.has(mime);
+  return mime.startsWith("image/") || mime.startsWith("audio/") || mime.startsWith("text/") || SUPPORTED_ATTACHMENT_MIME_TYPES.has(mime);
+}
+
+export function isAudioCapableModel(modelToken?: string | null): boolean {
+  const token = String(modelToken ?? "").trim().toLowerCase();
+  if (!token) return false;
+  return (
+    token.includes("gemini") ||
+    token.includes("gpt-4o-audio") ||
+    token.includes("gpt-4o-realtime") ||
+    token.includes("audio")
+  );
 }
 
 export function fileToDataUrl(file: File): Promise<string> {

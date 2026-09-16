@@ -35,7 +35,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
           style={{
             display: "grid",
             gap: 8,
-            borderRadius: 0,
+            borderRadius: 8,
             border: "1px solid var(--app-border)",
             background: "var(--app-surface-muted)",
             padding: 14,

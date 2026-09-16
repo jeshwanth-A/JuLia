@@ -507,6 +507,109 @@ def test_lone_top_up_does_not_repulse():
     assert "second letter" not in spoken
 
 
+def test_top_up_speech_digest_reaches_ask():
+    """`speech` on the top up is the read-aloud version; text stays the output."""
+    store = RunStore()
+    pulses = {"n": 0}
+
+    def complete(**_kwargs):
+        pulses["n"] += 1
+        return {
+            "text": (
+                "```activation\n"
+                '[{"op":"up","text":"## Done\\n\\n- fixed `a.py`\\n- tests pass",'
+                '"speech":"Fixed a dot pie and the tests pass now.","done":true}]\n'
+                "```"
+            )
+        }
+
+    ask = decide_letter(
+        make_brief(
+            harness_id="fora",
+            agent_id="forge",
+            runtime_id=None,
+            who={},
+            underway={"process": "chat_turn", "mode": "child"},
+            world={"user_text": "fix it"},
+            latest={"kind": "user_said", "body": {"text": "fix it"}},
+        ),
+        store=store,
+        engine_url="http://engine.test",
+        complete_fn=complete,
+    )
+    assert "fixed `a.py`" in str(ask.get("public_text") or "")
+    assert ask.get("speech_text") == "Fixed a dot pie and the tests pass now."
+
+
+def test_ask_has_empty_speech_when_model_omits_it():
+    """No speech field → harness-side fallback handles it; letter stays valid."""
+    store = RunStore()
+
+    def complete(**_kwargs):
+        return {"text": '```activation\n[{"op":"up","text":"All good.","done":true}]\n```'}
+
+    ask = decide_letter(
+        make_brief(
+            harness_id="fora",
+            agent_id="forge",
+            runtime_id=None,
+            who={},
+            underway={"process": "chat_turn", "mode": "child"},
+            world={"user_text": "hi"},
+            latest={"kind": "user_said", "body": {"text": "hi"}},
+        ),
+        store=store,
+        engine_url="http://engine.test",
+        complete_fn=complete,
+    )
+    assert ask.get("speech_text") == ""
+    assert ask.get("public_text") == "All good."
+
+
+def test_stale_speech_does_not_survive_new_human_input():
+    """A prior turn's digest must never be spoken for a later reply."""
+    store = RunStore()
+    first = decide_letter(
+        make_brief(
+            harness_id="fora",
+            agent_id="forge",
+            runtime_id=None,
+            who={},
+            underway={"process": "chat_turn", "mode": "child"},
+            world={"user_text": "one"},
+            latest={"kind": "user_said", "body": {"text": "one"}},
+        ),
+        store=store,
+        engine_url="http://engine.test",
+        complete_fn=lambda **_k: {
+            "text": (
+                "```activation\n"
+                '[{"op":"up","text":"First answer.","speech":"Spoken first answer.","done":true}]\n'
+                "```"
+            )
+        },
+    )
+    assert first.get("speech_text") == "Spoken first answer."
+    second = decide_letter(
+        make_brief(
+            harness_id="fora",
+            agent_id="forge",
+            runtime_id=first["runtime_id"],
+            who={},
+            underway={"process": "chat_turn", "mode": "child"},
+            world={"user_text": "two"},
+            latest={"kind": "user_said", "body": {"text": "two"}},
+        ),
+        store=store,
+        engine_url="http://engine.test",
+        complete_fn=lambda **_k: {
+            "text": '```activation\n[{"op":"up","text":"Second answer.","done":true}]\n```'
+        },
+    )
+    assert second.get("public_text") == "Second answer."
+    assert second.get("speech_text") == ""
+
+
 def test_question_up_does_not_repulse_top():
     """A '?' up is already asking the user. Do not poke G0 again this turn."""
     store = RunStore()

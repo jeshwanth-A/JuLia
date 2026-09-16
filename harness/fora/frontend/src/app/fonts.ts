@@ -1,3 +1,4 @@
+import localFont from "next/font/local";
 import {
   DM_Sans,
   Fira_Code,
@@ -13,6 +14,13 @@ import {
   Source_Code_Pro,
   Space_Grotesk,
 } from "next/font/google";
+
+export const cerebriSans = localFont({
+  src: "./fonts/CerebriSans-Book.ttf",
+  variable: "--font-cerebri-sans",
+  weight: "400",
+  display: "swap",
+});
 
 export const inter = Inter({
   variable: "--font-inter",
@@ -106,6 +114,7 @@ export const sourceCodePro = Source_Code_Pro({
 });
 
 export const workspaceFontVariables = [
+  cerebriSans.variable,
   inter.variable,
   roboto.variable,
   outfit.variable,

@@ -1,6 +1,15 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  Fragment,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type DragEvent,
+  type MouseEvent as ReactMouseEvent,
+} from "react";
 
 import {
   createTool,
@@ -13,12 +22,19 @@ import {
   type ToolCreatePayload,
   type ToolRecord,
 } from "@/lib/api";
-
+import { toast } from "@/lib/toast";
+import { CONTEXT_FILE_DRAG_MIME, encodeContextDragPayload } from "./contextDrag";
+import {
+  QUERY_ATTACH_TOKEN_EVENT,
+  TOOLS_STATE_CHANGE_EVENT,
+} from "./WorkspaceEventContexts";
 import { useWorkspaceState } from "./WorkspaceStateContext";
+import { WorkspaceSigil } from "./WorkspaceSigil";
 
+export type ToolsViewMode = "tree" | "grid";
 type ToolScopeId = "__forge__" | "__all__" | string;
 
-type ScopedToolRecord = ToolRecord & {
+export type ScopedToolRecord = ToolRecord & {
   scopeProjectId?: string | null;
   scopeProjectName?: string | null;
 };
@@ -44,10 +60,27 @@ interface ToolFormState {
   networkAllowlist: string;
 }
 
+interface ToolActionMenuState {
+  tool: ScopedToolRecord;
+  x: number;
+  y: number;
+}
+
+interface ToolCategoryGroup {
+  id: string;
+  name: string;
+  tools: ScopedToolRecord[];
+}
+
 const FORGE_SCOPE_ID = "__forge__";
 const ALL_SCOPE_ID = "__all__";
 const ALL_PROJECTS_LABEL = "All Projects";
-const HIDDEN_AUTHORITY_CLASSES = new Set(["kernel_primitive", "compatibility_hidden", "deprecated_remove"]);
+const HIDDEN_AUTHORITY_CLASSES = new Set([
+  "kernel_primitive",
+  "compatibility_hidden",
+  "deprecated_remove",
+]);
+
 const EMPTY_TOOL_FORM: ToolFormState = {
   name: "",
   description: "",
@@ -61,6 +94,7 @@ const EMPTY_TOOL_FORM: ToolFormState = {
   networkAccess: false,
   networkAllowlist: "",
 };
+
 const AUTHORITY_LABELS: Record<string, string> = {
   locked_base: "Locked base",
   forge_domain: "Fora domain",
@@ -68,9 +102,31 @@ const AUTHORITY_LABELS: Record<string, string> = {
   project_package: "Scoped",
 };
 
+const CATEGORY_LABELS: Record<string, string> = {
+  files: "File Operations",
+  execution: "Runs & Execution",
+  run: "Runs & Execution",
+  drawings: "Drawings & Canvas",
+  vision: "Vision & Media",
+  items: "Items & Work",
+  memory: "Items & Work",
+  store: "Store & Packages",
+  tools: "Tool Management",
+  web: "Web & Research",
+  project: "Custom & Scoped",
+  dynamic: "Custom & Scoped",
+  kernel: "Kernel & System",
+  system: "System Builtins",
+};
+
 function humanizeToken(token: string): string {
   const cleaned = token.replace(/[_-]+/g, " ").trim();
   return cleaned ? cleaned.charAt(0).toUpperCase() + cleaned.slice(1) : token;
+}
+
+function categoryLabel(category?: string | null): string {
+  const key = String(category || "").trim().toLowerCase();
+  return CATEGORY_LABELS[key] || humanizeToken(key || "General");
 }
 
 function projectLabel(project: ProjectRecord): string {
@@ -131,6 +187,7 @@ function matchesToolSearch(tool: ScopedToolRecord, searchTerm: string): boolean 
     tool.name,
     tool.description,
     tool.category,
+    categoryLabel(tool.category),
     tool.tool_type,
     tool.scope_class,
     tool.scopeProjectName,
@@ -178,7 +235,7 @@ function editorStateFromTool(tool: ScopedToolRecord): ToolFormState {
     secretValuesJson: "{}",
     networkAccess: Boolean(tool.network_access ?? metadata.network_access),
     networkAllowlist: Array.isArray(tool.network_allowlist ?? metadata.network_allowlist)
-      ? (tool.network_allowlist ?? (metadata.network_allowlist as string[])).join("\n")
+      ? (tool.network_allowlist ?? (metadata.network_allowlist as string[])).join("\\n")
       : "",
   };
 }
@@ -208,21 +265,328 @@ function authoritySummary(tools: ScopedToolRecord[]) {
   );
 }
 
+function RefreshIcon() {
+  return (
+    <svg aria-hidden="true" fill="none" height="16" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" viewBox="0 0 24 24" width="16">
+      <polyline points="23 4 23 10 17 10" />
+      <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10" />
+    </svg>
+  );
+}
+
+function PlusIcon() {
+  return (
+    <svg aria-hidden="true" fill="none" height="16" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" viewBox="0 0 24 24" width="16">
+      <path d="M12 5v14" />
+      <path d="M5 12h14" />
+    </svg>
+  );
+}
+
+function SearchIcon({ className }: { className?: string }) {
+  return (
+    <svg aria-hidden="true" className={className} fill="none" height="16" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" viewBox="0 0 24 24" width="16">
+      <circle cx="11" cy="11" r="8" />
+      <line x1="21" x2="16.65" y1="21" y2="16.65" />
+    </svg>
+  );
+}
+
+function FolderIcon({ open }: { open: boolean }) {
+  return (
+    <svg aria-hidden="true" fill={open ? "currentColor" : "none"} height="16" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" viewBox="0 0 24 24" width="16">
+      {open ? <path d="M3 7h18l-2 11H5L3 7z" /> : <path d="M3 7h5l2 2h11v9H3V7z" />}
+    </svg>
+  );
+}
+
+interface ToolInspectorProps {
+  tool: ScopedToolRecord;
+  onClose: () => void;
+  onToggle: (tool: ScopedToolRecord) => void;
+  onTest: (tool: ScopedToolRecord, args: Record<string, unknown>) => Promise<unknown>;
+  onEdit?: (tool: ScopedToolRecord) => void;
+  onDelete?: (tool: ScopedToolRecord) => void;
+}
+
+function ToolInspector({
+  tool,
+  onClose,
+  onToggle,
+  onTest,
+  onEdit,
+  onDelete,
+}: ToolInspectorProps) {
+  const [activeTab, setActiveTab] = useState<"overview" | "test" | "schema">("overview");
+  const [testArgs, setTestArgs] = useState<string>(() => JSON.stringify(tool.parameters || {}, null, 2));
+  const [testRunning, setTestRunning] = useState(false);
+  const [testResult, setTestResult] = useState<(Record<string, unknown> & { passed?: boolean }) | null>(null);
+  const [testError, setTestError] = useState<string | null>(null);
+
+  const lockedTool = isSystemTool(tool);
+  const dynamicScoped = isDynamicScopedTool(tool);
+  const risk = riskLabel(tool);
+
+  const schemaProperties = useMemo(() => {
+    const props = tool.schema?.properties ?? {};
+    const requiredSet = new Set(tool.schema?.required ?? []);
+    return Object.entries(props).map(([key, value]) => {
+      const field = (typeof value === "object" && value !== null ? value : {}) as Record<string, unknown>;
+      return {
+        name: key,
+        type: typeof field.type === "string" ? field.type : "any",
+        description: typeof field.description === "string" ? field.description : "",
+        required: requiredSet.has(key),
+        default: field.default !== undefined ? JSON.stringify(field.default) : null,
+      };
+    });
+  }, [tool.schema]);
+
+  const handleRunTest = async () => {
+    setTestRunning(true);
+    setTestError(null);
+    setTestResult(null);
+    try {
+      const parsedArgs = parseJsonField<Record<string, unknown>>(testArgs, {}, "Test Arguments");
+      const res = (await onTest(tool, parsedArgs)) as (Record<string, unknown> & { passed?: boolean }) | null;
+      setTestResult(res);
+    } catch (err) {
+      setTestError(err instanceof Error ? err.message : "Test execution failed.");
+    } finally {
+      setTestRunning(false);
+    }
+  };
+
+  const copyToolTag = () => {
+    const tag = `#tool:${tool.id}`;
+    if (typeof navigator !== "undefined" && navigator.clipboard) {
+      navigator.clipboard.writeText(tag);
+      toast.success(`Copied ${tag} to clipboard.`);
+    }
+  };
+
+  return (
+    <div
+      className="files-panel__overview-backdrop"
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget) {
+          onClose();
+        }
+      }}
+    >
+      <div aria-label="Tool overview" aria-modal="true" className="files-panel__overview-dialog" role="dialog">
+        <div className="files-panel__inspector">
+          <div className="files-panel__editor-head">
+            <div className="route-stack" style={{ gap: 4, minWidth: 0 }}>
+              <div className="route-inline" style={{ gap: 8, alignItems: "center" }}>
+                <WorkspaceSigil kind="tool" size={20} tone={tool.enabled ? "accent" : "muted"} />
+                <strong className="truncate text-base font-bold">{tool.name || tool.id}</strong>
+                <button
+                  className="route-chip cursor-pointer hover:bg-[var(--app-accent)] hover:text-white"
+                  onClick={copyToolTag}
+                  title="Copy #tool tag to clipboard"
+                  type="button"
+                >
+                  #{tool.id}
+                </button>
+              </div>
+            </div>
+
+            <div className="route-inline" style={{ gap: 8, alignItems: "center" }}>
+              {dynamicScoped && onEdit ? (
+                <button
+                  className="route-btn route-btn--secondary route-btn--small"
+                  onClick={() => {
+                    onClose();
+                    onEdit(tool);
+                  }}
+                  type="button"
+                >
+                  Edit
+                </button>
+              ) : null}
+              {dynamicScoped && onDelete ? (
+                <button
+                  className="route-btn route-btn--secondary route-btn--small text-[var(--app-error)]"
+                  onClick={() => {
+                    onClose();
+                    onDelete(tool);
+                  }}
+                  type="button"
+                >
+                  Delete
+                </button>
+              ) : null}
+              <button
+                aria-label={tool.enabled ? `Disable ${tool.id}` : `Enable ${tool.id}`}
+                className={`settings-toggle${tool.enabled ? " settings-toggle--on" : ""}`}
+                onClick={() => onToggle(tool)}
+                title={tool.enabled ? "Click to disable tool" : "Click to enable tool"}
+                type="button"
+              >
+                <span className="settings-toggle__thumb" />
+              </button>
+              <button className="route-btn route-btn--secondary route-btn--small" onClick={onClose} type="button">
+                Close
+              </button>
+            </div>
+          </div>
+
+          <div className="route-inline" style={{ gap: 8, flexWrap: "wrap", marginTop: 12 }}>
+            <span className="route-chip">{lockedTool ? "Fora Builtin" : tool.scopeProjectName || "Project"}</span>
+            <span className="route-chip">{authorityLabel(tool)}</span>
+            <span className="route-chip">{categoryLabel(tool.category || tool.tool_type)}</span>
+            <span className="route-chip">{tool.enabled ? "Enabled" : "Disabled"}</span>
+            {risk ? <span className="route-chip">Risk {risk}</span> : null}
+            {tool.install_status ? <span className="route-chip">Install {humanizeToken(tool.install_status)}</span> : null}
+            {tool.test_status ? <span className="route-chip">Test {humanizeToken(tool.test_status)}</span> : null}
+          </div>
+
+          <div className="route-inline" style={{ gap: 8, marginTop: 14, borderBottom: "1px solid var(--app-border)", paddingBottom: 8 }}>
+            <button
+              className={`route-btn route-btn--small ${activeTab === "overview" ? "route-btn--primary" : "route-btn--secondary"}`}
+              onClick={() => setActiveTab("overview")}
+              type="button"
+            >
+              Overview & Schema
+            </button>
+            <button
+              className={`route-btn route-btn--small ${activeTab === "test" ? "route-btn--primary" : "route-btn--secondary"}`}
+              onClick={() => setActiveTab("test")}
+              type="button"
+            >
+              Test Runner
+            </button>
+            <button
+              className={`route-btn route-btn--small ${activeTab === "schema" ? "route-btn--primary" : "route-btn--secondary"}`}
+              onClick={() => setActiveTab("schema")}
+              type="button"
+            >
+              Raw Schema
+            </button>
+          </div>
+
+          <div className="files-panel__preview-block mt-3 p-3 overflow-auto" style={{ maxHeight: "420px" }}>
+            {activeTab === "overview" && (
+              <div className="route-stack" style={{ gap: 14 }}>
+                <div>
+                  <h4 className="text-xs font-semibold uppercase tracking-wider text-[var(--app-text-dim)] mb-1">Description</h4>
+                  <p className="route-copy text-sm" style={{ margin: 0 }}>{tool.description || "No description provided."}</p>
+                </div>
+
+                <div>
+                  <h4 className="text-xs font-semibold uppercase tracking-wider text-[var(--app-text-dim)] mb-2">
+                    Parameters ({schemaProperties.length})
+                  </h4>
+                  {schemaProperties.length === 0 ? (
+                    <p className="route-empty text-xs">This tool accepts no arguments.</p>
+                  ) : (
+                    <div className="route-stack" style={{ gap: 6 }}>
+                      {schemaProperties.map((prop) => (
+                        <div
+                          key={prop.name}
+                          className="rounded-md border border-[var(--app-border)] p-2.5 bg-[var(--app-bg-inset)]"
+                        >
+                          <div className="flex items-center justify-between gap-2 mb-1">
+                            <code className="font-bold text-xs text-[var(--app-accent)]">{prop.name}</code>
+                            <div className="flex items-center gap-2">
+                              <span className="route-chip text-[11px]">{prop.type}</span>
+                              {prop.required ? <span className="route-chip text-[11px] text-[var(--app-accent)]">Required</span> : null}
+                            </div>
+                          </div>
+                          {prop.description ? (
+                            <p className="text-xs text-[var(--app-text-muted)] mb-1">{prop.description}</p>
+                          ) : null}
+                          {prop.default ? (
+                            <p className="text-[11px] text-[var(--app-text-dim)]">Default: <code>{prop.default}</code></p>
+                          ) : null}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {activeTab === "test" && (
+              <div className="route-stack" style={{ gap: 10 }}>
+                <label className="files-panel__title-field">
+                  <span>Test Arguments (JSON)</span>
+                  <textarea
+                    className="files-panel__content-editor"
+                    onChange={(event) => setTestArgs(event.target.value)}
+                    rows={6}
+                    spellCheck={false}
+                    style={{ minHeight: "130px" }}
+                    value={testArgs}
+                  />
+                </label>
+                <div className="flex justify-end">
+                  <button
+                    className="route-btn route-btn--primary route-btn--small"
+                    disabled={testRunning}
+                    onClick={() => { void handleRunTest(); }}
+                    type="button"
+                  >
+                    {testRunning ? "Running Test..." : "Run Test"}
+                  </button>
+                </div>
+
+                {testError ? <p className="route-error">{testError}</p> : null}
+
+                {testResult ? (
+                  <div className="rounded-md border border-[var(--app-border)] p-3 bg-[var(--app-bg-inset)]">
+                    <div className="flex items-center justify-between mb-2">
+                      <strong className="text-xs font-bold uppercase tracking-wider">Test Output</strong>
+                      <span className={`route-chip ${testResult.passed ? "text-[var(--app-accent)]" : "text-[var(--app-error)]"}`}>
+                        {testResult.passed ? "Passed" : "Failed"}
+                      </span>
+                    </div>
+                    <pre className="files-panel__preview-text text-xs">
+                      {JSON.stringify(testResult, null, 2)}
+                    </pre>
+                  </div>
+                ) : null}
+              </div>
+            )}
+
+            {activeTab === "schema" && (
+              <div>
+                <pre className="files-panel__preview-text text-xs">
+                  {JSON.stringify(tool.schema ?? {}, null, 2)}
+                </pre>
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function ToolsTab() {
   const {
     state: { currentProjectId, isHydrated },
   } = useWorkspaceState();
+
   const [selectedScopeId, setSelectedScopeId] = useState<ToolScopeId>(currentProjectId || ALL_SCOPE_ID);
   const [projects, setProjects] = useState<ProjectRecord[]>([]);
   const [systemTools, setSystemTools] = useState<ScopedToolRecord[]>([]);
   const [projectTools, setProjectTools] = useState<ScopedToolRecord[]>([]);
   const [searchTerm, setSearchTerm] = useState("");
+  const [viewMode, setViewMode] = useState<ToolsViewMode>("tree");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [pendingToolIds, setPendingToolIds] = useState<Set<string>>(new Set());
   const [lastActionStatus, setLastActionStatus] = useState<string | null>(null);
+
+  const [collapsedCategories, setCollapsedCategories] = useState<Set<string>>(new Set());
+  const [selectedTool, setSelectedTool] = useState<ScopedToolRecord | null>(null);
+  const [toolActionMenu, setToolActionMenu] = useState<ToolActionMenuState | null>(null);
+
   const [editor, setEditor] = useState<ToolEditorState | null>(null);
   const [toolForm, setToolForm] = useState<ToolFormState>(EMPTY_TOOL_FORM);
+  const draggedToolRef = useRef<ScopedToolRecord | null>(null);
 
   const refreshTools = useCallback(async (signal?: AbortSignal) => {
     if (!isHydrated) {
@@ -296,6 +660,22 @@ export function ToolsTab() {
     return () => controller.abort();
   }, [refreshTools]);
 
+  useEffect(() => {
+    if (!toolActionMenu) return;
+    const closeMenu = () => setToolActionMenu(null);
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") closeMenu();
+    };
+    window.addEventListener("click", closeMenu);
+    window.addEventListener("keydown", handleKeyDown);
+    window.addEventListener("scroll", closeMenu, true);
+    return () => {
+      window.removeEventListener("click", closeMenu);
+      window.removeEventListener("keydown", handleKeyDown);
+      window.removeEventListener("scroll", closeMenu, true);
+    };
+  }, [toolActionMenu]);
+
   const scopeButtons = useMemo(
     () => [
       { id: FORGE_SCOPE_ID, label: "Fora" },
@@ -333,6 +713,21 @@ export function ToolsTab() {
     [visibleSummary, visibleTools.length],
   );
 
+  const toolCategories = useMemo<ToolCategoryGroup[]>(() => {
+    const grouped = new Map<string, ScopedToolRecord[]>();
+    for (const tool of visibleTools) {
+      const catKey = String(tool.category || tool.tool_type || "other").trim().toLowerCase();
+      const list = grouped.get(catKey) || [];
+      list.push(tool);
+      grouped.set(catKey, list);
+    }
+    return Array.from(grouped.entries()).map(([id, tools]) => ({
+      id,
+      name: categoryLabel(id),
+      tools,
+    })).sort((a, b) => a.name.localeCompare(b.name));
+  }, [visibleTools]);
+
   const handleToggle = useCallback(async (tool: ScopedToolRecord) => {
     setPendingToolIds((current) => new Set(current).add(tool.id));
     try {
@@ -352,7 +747,9 @@ export function ToolsTab() {
             : item;
         }));
       }
+      setSelectedTool((current) => current?.id === tool.id ? { ...current, ...updated } : current);
       setLastActionStatus(`${updated.name || updated.id} ${updated.enabled ? "enabled" : "disabled"}.`);
+      window.dispatchEvent(new CustomEvent(TOOLS_STATE_CHANGE_EVENT, { detail: { toolId: tool.id, enabled: updated.enabled } }));
       setError(null);
     } catch (cause) {
       const message = cause instanceof Error ? cause.message : "Failed to update tool.";
@@ -381,7 +778,7 @@ export function ToolsTab() {
 
   const selectedProjectIdForCreate = selectedScopeId !== FORGE_SCOPE_ID && selectedScopeId !== ALL_SCOPE_ID
     ? selectedScopeId
-    : null;
+    : (projects[0]?.id ?? null);
 
   const handleSaveTool = useCallback(async () => {
     const projectId = editor?.mode === "edit" && editor.tool ? toolProjectId(editor.tool) : selectedProjectIdForCreate;
@@ -416,7 +813,7 @@ export function ToolsTab() {
         test_status: "untested",
         secret_requirements: secretRequirements,
         network_access: toolForm.networkAccess,
-        network_allowlist: toolForm.networkAllowlist.split(/\r?\n|,/).map((item) => item.trim()).filter(Boolean),
+        network_allowlist: toolForm.networkAllowlist.split(/\\r?\\n|,/).map((item) => item.trim()).filter(Boolean),
         enabled: true,
         source: "dynamic",
       };
@@ -442,22 +839,27 @@ export function ToolsTab() {
     }
   }, [editor, refreshTools, selectedProjectIdForCreate, toolForm]);
 
-  const handleTestDynamicTool = useCallback(async (tool: ScopedToolRecord) => {
+  const handleTestDynamicTool = useCallback(async (tool: ScopedToolRecord, explicitArgs?: Record<string, unknown>) => {
     const projectId = toolProjectId(tool);
-    if (!projectId) return;
-    const rawArgs = window.prompt(`Test arguments for ${tool.id}`, "{}");
-    if (rawArgs === null) return;
+    if (!projectId) return { passed: false, error: "No project scope found." };
+    let args = explicitArgs;
+    if (!args) {
+      const rawArgs = window.prompt(`Test arguments for ${tool.id}`, "{}");
+      if (rawArgs === null) return { passed: false, error: "Canceled" };
+      args = parseJsonField<Record<string, unknown>>(rawArgs, {}, "Test arguments");
+    }
     setPendingToolIds((current) => new Set(current).add(tool.id));
     try {
-      const args = parseJsonField<Record<string, unknown>>(rawArgs, {}, "Test arguments");
       const response = await testTool(tool.id, { arguments: args }, { projectId });
       setLastActionStatus(`${tool.id} test ${response.passed ? "passed" : "failed"}.`);
       await refreshTools();
       setError(response.passed ? null : response.error || "Tool test failed.");
+      return response;
     } catch (cause) {
       const message = cause instanceof Error ? cause.message : "Failed to test tool.";
       setError(message);
       setLastActionStatus(message);
+      throw cause;
     } finally {
       setPendingToolIds((current) => {
         const next = new Set(current);
@@ -490,57 +892,162 @@ export function ToolsTab() {
     }
   }, [refreshTools]);
 
+  const handleToolDragStart = useCallback((tool: ScopedToolRecord, event: DragEvent<HTMLElement>) => {
+    draggedToolRef.current = tool;
+    const payload = encodeContextDragPayload({
+      fileId: tool.id,
+      fromSection: "tool",
+      name: tool.id,
+      kind: "tool",
+      token: tool.id,
+      label: tool.name || tool.id,
+      detail: tool.description || "Tool",
+    });
+    event.dataTransfer.setData(CONTEXT_FILE_DRAG_MIME, payload);
+    event.dataTransfer.setData("text/plain", `#tool:${tool.id}`);
+    event.dataTransfer.effectAllowed = "copy";
+  }, []);
+
+  const handleToolDragEnd = useCallback(() => {
+    draggedToolRef.current = null;
+  }, []);
+
+  const openToolActionMenu = useCallback((tool: ScopedToolRecord, event: ReactMouseEvent<HTMLElement>) => {
+    event.preventDefault();
+    event.stopPropagation();
+    setToolActionMenu({
+      tool,
+      x: event.clientX,
+      y: event.clientY,
+    });
+  }, []);
+
+  const attachToolToPrompt = (tool: ScopedToolRecord) => {
+    window.dispatchEvent(
+      new CustomEvent(QUERY_ATTACH_TOKEN_EVENT, {
+        detail: { token: tool.id, kind: "tool", trigger: "#", label: tool.name || tool.id },
+      }),
+    );
+    toast.success(`Attached #${tool.id} to query prompt.`);
+  };
+
   const renderToolRow = (tool: ScopedToolRecord) => {
     const lockedTool = isSystemTool(tool);
     const pending = pendingToolIds.has(tool.id);
     const risk = riskLabel(tool);
     const dynamicScoped = isDynamicScopedTool(tool);
+
     return (
-      <article className="context-tool-item" key={`${lockedTool ? "forge" : tool.scopeProjectId ?? "workspace"}:${tool.id}`}>
-        <div className="context-tool-item__content">
-          <div className="context-tool-item__row">
-            <div className="context-tool-item__name-row">
-              <code className="context-tool-item__name">{tool.id}</code>
+      <div
+        key={`${lockedTool ? "forge" : tool.scopeProjectId ?? "workspace"}:${tool.id}`}
+        className={`files-panel__row flex items-center justify-between gap-3 rounded-md px-2 py-1.5 cursor-pointer hover:bg-[var(--app-surface-hover)] ${pending ? "opacity-60" : ""}`}
+        draggable
+        onClick={() => setSelectedTool(tool)}
+        onContextMenu={(event) => openToolActionMenu(tool, event)}
+        onDragEnd={handleToolDragEnd}
+        onDragStart={(event) => handleToolDragStart(tool, event)}
+        title={tool.description || tool.id}
+      >
+        <div className="flex min-w-0 items-center gap-3 flex-1">
+          <WorkspaceSigil kind="tool" size={16} tone={tool.enabled ? "accent" : "muted"} />
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-2">
+              <code className="truncate text-sm font-semibold text-[var(--app-text)]">{tool.id}</code>
+              <span className="route-chip text-[11px]">{authorityLabel(tool)}</span>
+              {risk ? <span className="route-chip text-[11px]">Risk {risk}</span> : null}
             </div>
-            <div className="route-inline" style={{ gap: 6, justifyContent: "flex-end" }}>
-              {dynamicScoped ? (
-                <>
-                  <button className="route-btn route-btn--small route-btn--secondary" disabled={pending} onClick={() => { void handleTestDynamicTool(tool); }} type="button">
-                    Test
-                  </button>
-                  <button className="route-btn route-btn--small route-btn--secondary" disabled={pending} onClick={() => openEditEditor(tool)} type="button">
-                    Edit
-                  </button>
-                  <button className="route-btn route-btn--small route-btn--secondary" disabled={pending} onClick={() => { void handleDeleteDynamicTool(tool); }} type="button">
-                    Delete
-                  </button>
-                </>
-              ) : null}
+            <p className="truncate text-xs text-[var(--app-text-dim)] m-0">{tool.description || "No description available."}</p>
+          </div>
+        </div>
+
+        <div className="route-inline flex-shrink-0" style={{ gap: 6, alignItems: "center" }}>
+          {dynamicScoped ? (
+            <>
               <button
-                aria-label={tool.enabled ? `Disable ${tool.id}` : `Enable ${tool.id}`}
-                className={`settings-toggle${tool.enabled ? " settings-toggle--on" : ""}`}
+                className="route-btn route-btn--small route-btn--secondary"
                 disabled={pending}
-                onClick={() => {
-                  void handleToggle(tool);
+                onClick={(e) => {
+                  e.stopPropagation();
+                  void handleTestDynamicTool(tool);
                 }}
                 type="button"
               >
-                <span className="settings-toggle__thumb" />
+                Test
               </button>
-            </div>
-          </div>
-          <p className="context-tool-item__description">{tool.description || "No description available."}</p>
-          <div className="route-inline context-tool-item__meta">
-            <span className="route-chip">{lockedTool ? "Fora" : tool.scopeProjectName || "Project"}</span>
-            <span className="route-chip">{authorityLabel(tool)}</span>
-            <span className="route-chip">{tool.enabled ? "Enabled" : "Disabled"}</span>
-            {tool.install_status ? <span className="route-chip">Install {humanizeToken(tool.install_status)}</span> : null}
-            {tool.test_status ? <span className="route-chip">Test {humanizeToken(tool.test_status)}</span> : null}
-            {risk ? <span className="route-chip">Risk {risk}</span> : null}
-            <span className="route-chip">{humanizeToken(String(tool.category || tool.tool_type || "tool"))}</span>
-          </div>
+              <button
+                className="route-btn route-btn--small route-btn--secondary"
+                disabled={pending}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  openEditEditor(tool);
+                }}
+                type="button"
+              >
+                Edit
+              </button>
+              <button
+                className="route-btn route-btn--small route-btn--secondary text-[var(--app-error)]"
+                disabled={pending}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  void handleDeleteDynamicTool(tool);
+                }}
+                type="button"
+              >
+                Delete
+              </button>
+            </>
+          ) : null}
+
+          <button
+            aria-label={tool.enabled ? `Disable ${tool.id}` : `Enable ${tool.id}`}
+            className={`settings-toggle${tool.enabled ? " settings-toggle--on" : ""}`}
+            disabled={pending}
+            onClick={(e) => {
+              e.stopPropagation();
+              void handleToggle(tool);
+            }}
+            title={tool.enabled ? "Click to disable tool" : "Click to enable tool"}
+            type="button"
+          >
+            <span className="settings-toggle__thumb" />
+          </button>
         </div>
-      </article>
+      </div>
+    );
+  };
+
+  const renderCategoryFolder = (group: ToolCategoryGroup) => {
+    const toggleKey = `cat:${selectedScopeId}:${group.id}`;
+    const searchActive = searchTerm.trim().length > 0;
+    const isOpen = searchActive || !collapsedCategories.has(toggleKey);
+
+    return (
+      <div key={group.id} className="route-stack" style={{ gap: 4 }}>
+        <button
+          className="files-panel__tree-folder flex items-center gap-3 rounded-md px-2 py-2 text-left cursor-pointer hover:bg-[var(--app-surface-hover)]"
+          onClick={() => {
+            if (searchActive) return;
+            setCollapsedCategories((current) => {
+              const next = new Set(current);
+              if (next.has(toggleKey)) next.delete(toggleKey);
+              else next.add(toggleKey);
+              return next;
+            });
+          }}
+          type="button"
+        >
+          <FolderIcon open={isOpen} />
+          <span className="flex-1 truncate font-medium text-xs uppercase tracking-wider text-[var(--app-text-dim)]">{group.name}</span>
+          <span className="route-chip">{group.tools.length}</span>
+        </button>
+
+        {isOpen ? (
+          <div className="route-stack" style={{ gap: 4, paddingLeft: 14 }}>
+            {group.tools.map((tool) => renderToolRow(tool))}
+          </div>
+        ) : null}
+      </div>
     );
   };
 
@@ -549,7 +1056,7 @@ export function ToolsTab() {
       <div className="files-panel__header flex flex-col gap-3 border-b border-[var(--app-border)] p-3">
         <div className="route-inline files-panel__project-switcher" style={{ gap: 8, flexWrap: "wrap", alignItems: "center" }}>
           {scopeButtons.map((entry, index) => (
-            <span className="route-inline" key={entry.id} style={{ gap: 8 }}>
+            <Fragment key={entry.id}>
               {index > 0 ? <span aria-hidden="true" className="files-panel__project-divider">|</span> : null}
               <button
                 aria-pressed={entry.id === selectedScopeId}
@@ -557,22 +1064,80 @@ export function ToolsTab() {
                 onClick={() => setSelectedScopeId(entry.id)}
                 type="button"
               >
+                <FolderIcon open={entry.id === selectedScopeId} />
                 <span>{entry.label}</span>
               </button>
-            </span>
+            </Fragment>
           ))}
         </div>
 
-        <input
-          className="files-panel__search-input w-full rounded-lg border border-[var(--app-border)] px-3 py-2 text-[13px]"
-          onChange={(event) => setSearchTerm(event.target.value)}
-          placeholder="Search tools..."
-          type="text"
-          value={searchTerm}
-        />
+        <div className="flex items-center gap-2">
+          <div className="relative flex-1">
+            <SearchIcon className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--app-text-muted)]" />
+            <input
+              className="files-panel__search-input w-full rounded-lg border border-[var(--app-border)] py-2 pl-9 pr-3 text-[13px]"
+              onChange={(event) => setSearchTerm(event.target.value)}
+              placeholder="Search tools..."
+              type="text"
+              value={searchTerm}
+            />
+          </div>
+
+          <button
+            aria-label="New"
+            className="files-panel__icon-btn p-2 flex items-center gap-1"
+            onClick={openCreateEditor}
+            title="Create dynamic tool"
+            type="button"
+          >
+            <PlusIcon />
+            <span className="text-xs font-semibold">New</span>
+          </button>
+
+          <button
+            aria-label="Refresh tool list"
+            className="files-panel__icon-btn p-2"
+            onClick={() => { void refreshTools(); }}
+            title="Refresh tools"
+            type="button"
+          >
+            <RefreshIcon />
+          </button>
+        </div>
+
+        <div className="route-inline" style={{ gap: 8, alignItems: "center", justifyContent: "space-between" }}>
+          <div className="route-inline" style={{ gap: 8 }}>
+            <button
+              aria-pressed={viewMode === "tree"}
+              className={`route-btn route-btn--small ${viewMode === "tree" ? "route-btn--primary" : "route-btn--secondary"}`}
+              onClick={() => setViewMode("tree")}
+              type="button"
+            >
+              Tree
+            </button>
+            <button
+              aria-pressed={viewMode === "grid"}
+              className={`route-btn route-btn--small ${viewMode === "grid" ? "route-btn--primary" : "route-btn--secondary"}`}
+              onClick={() => setViewMode("grid")}
+              type="button"
+            >
+              Grid
+            </button>
+          </div>
+
+          <div className="route-inline" style={{ gap: 6, flexWrap: "wrap" }}>
+            {summaryChips.map((chip) => (
+              <span key={chip.label} className="route-chip">
+                {chip.label} {chip.count}
+              </span>
+            ))}
+          </div>
+        </div>
 
         {lastActionStatus ? (
-          <span className="route-chip" role="status" aria-live="polite">{lastActionStatus}</span>
+          <span className="route-chip" role="status" aria-live="polite">
+            {lastActionStatus}
+          </span>
         ) : null}
       </div>
 
@@ -581,152 +1146,280 @@ export function ToolsTab() {
           <p className="route-error">{error}</p>
         ) : loading ? (
           <p className="route-empty">Loading tools...</p>
+        ) : visibleTools.length === 0 ? (
+          <p className="route-empty">
+            {searchTerm.trim()
+              ? `No tools match "${searchTerm.trim()}".`
+              : selectedScopeId === FORGE_SCOPE_ID
+                ? "No Fora tools."
+                : `No project tools in ${selectedScopeLabel}.`}
+          </p>
+        ) : viewMode === "tree" ? (
+          <div className="route-stack" style={{ gap: 10 }}>
+            {toolCategories.map((group) => renderCategoryFolder(group))}
+          </div>
         ) : (
-          <div className="route-stack" style={{ gap: 14 }}>
-            <section className="route-stack context-tool-scope-section" style={{ gap: 8 }}>
-              <div className="context-tool-collection-header route-inline">
-                <div className="context-tool-collection-header__copy route-stack" style={{ gap: 4 }}>
-                  <h3 className="route-card-title">
-                    {selectedScopeId === FORGE_SCOPE_ID ? "Fora tools" : `${selectedScopeLabel} tool additions`}
-                  </h3>
-                  <p className="route-empty">
-                    {selectedScopeId === FORGE_SCOPE_ID
-                      ? "Fora-owned non-project tools live here."
-                      : selectedScopeId === ALL_SCOPE_ID
-                        ? "Project, package, and live-generated tool additions across all projects."
-                        : "Project, package, and live-generated tool additions for this project."}
-                  </p>
-                </div>
-                <div className="route-inline context-tool-collection-header__count" style={{ gap: 6, justifyContent: "flex-end", flexWrap: "wrap" }}>
-                  {selectedProjectIdForCreate ? (
-                    <button className="route-btn route-btn--small route-btn--primary" onClick={openCreateEditor} type="button">
-                      New
-                    </button>
-                  ) : null}
-                  {summaryChips.map((entry) => (
-                    <span className="route-chip" key={entry.label}>{entry.label} {entry.count}</span>
-                  ))}
-                </div>
-              </div>
-              {editor ? (
-                <div className="route-stack border border-[var(--app-border)] p-3" style={{ gap: 10, borderRadius: 8 }}>
-                  <div className="route-inline" style={{ justifyContent: "space-between", gap: 8 }}>
-                    <h4 className="route-card-title">{editor.mode === "create" ? "New project tool" : `Edit ${toolForm.name}`}</h4>
-                    <button className="route-btn route-btn--small route-btn--secondary" onClick={() => setEditor(null)} type="button">
-                      Close
-                    </button>
-                  </div>
-                  <div className="grid gap-2 md:grid-cols-2">
-                    <label className="route-stack text-[12px]" style={{ gap: 4 }}>
-                      Name
-                      <input
-                        className="files-panel__search-input w-full rounded-lg border border-[var(--app-border)] px-3 py-2 text-[13px]"
-                        disabled={editor.mode === "edit"}
-                        onChange={(event) => setToolForm((current) => ({ ...current, name: event.target.value }))}
-                        value={toolForm.name}
-                      />
-                    </label>
-                    <label className="route-stack text-[12px]" style={{ gap: 4 }}>
-                      Description
-                      <input
-                        className="files-panel__search-input w-full rounded-lg border border-[var(--app-border)] px-3 py-2 text-[13px]"
-                        onChange={(event) => setToolForm((current) => ({ ...current, description: event.target.value }))}
-                        value={toolForm.description}
-                      />
-                    </label>
-                  </div>
-                  <label className="route-stack text-[12px]" style={{ gap: 4 }}>
-                    Handler
-                    <textarea
-                      className="files-panel__search-input min-h-[140px] w-full rounded-lg border border-[var(--app-border)] px-3 py-2 font-mono text-[12px]"
-                      onChange={(event) => setToolForm((current) => ({ ...current, handlerCode: event.target.value }))}
-                      placeholder={editor.mode === "edit" ? "Leave empty to keep the current handler." : "Python code. Use args and print JSON."}
-                      value={toolForm.handlerCode}
-                    />
-                  </label>
-                  <div className="grid gap-2 md:grid-cols-2">
-                    <label className="route-stack text-[12px]" style={{ gap: 4 }}>
-                      Parameters JSON
-                      <textarea
-                        className="files-panel__search-input min-h-[96px] w-full rounded-lg border border-[var(--app-border)] px-3 py-2 font-mono text-[12px]"
-                        onChange={(event) => setToolForm((current) => ({ ...current, parametersJson: event.target.value }))}
-                        value={toolForm.parametersJson}
-                      />
-                    </label>
-                    <label className="route-stack text-[12px]" style={{ gap: 4 }}>
-                      Defaults JSON
-                      <textarea
-                        className="files-panel__search-input min-h-[96px] w-full rounded-lg border border-[var(--app-border)] px-3 py-2 font-mono text-[12px]"
-                        onChange={(event) => setToolForm((current) => ({ ...current, defaultsJson: event.target.value }))}
-                        value={toolForm.defaultsJson}
-                      />
-                    </label>
-                  </div>
-                  <div className="grid gap-2 md:grid-cols-2">
-                    <label className="route-stack text-[12px]" style={{ gap: 4 }}>
-                      Blueprint JSON
-                      <textarea
-                        className="files-panel__search-input min-h-[96px] w-full rounded-lg border border-[var(--app-border)] px-3 py-2 font-mono text-[12px]"
-                        onChange={(event) => setToolForm((current) => ({ ...current, blueprintJson: event.target.value }))}
-                        value={toolForm.blueprintJson}
-                      />
-                    </label>
-                    <label className="route-stack text-[12px]" style={{ gap: 4 }}>
-                      Secret Requirements JSON
-                      <textarea
-                        className="files-panel__search-input min-h-[96px] w-full rounded-lg border border-[var(--app-border)] px-3 py-2 font-mono text-[12px]"
-                        onChange={(event) => setToolForm((current) => ({ ...current, secretRequirementsJson: event.target.value }))}
-                        value={toolForm.secretRequirementsJson}
-                      />
-                    </label>
-                  </div>
-                  <div className="grid gap-2 md:grid-cols-2">
-                    <label className="route-stack text-[12px]" style={{ gap: 4 }}>
-                      Secret Values JSON
-                      <textarea
-                        className="files-panel__search-input min-h-[80px] w-full rounded-lg border border-[var(--app-border)] px-3 py-2 font-mono text-[12px]"
-                        onChange={(event) => setToolForm((current) => ({ ...current, secretValuesJson: event.target.value }))}
-                        value={toolForm.secretValuesJson}
-                      />
-                    </label>
-                    <div className="route-stack text-[12px]" style={{ gap: 8 }}>
-                      <label className="route-inline" style={{ gap: 8 }}>
-                        <input
-                          checked={toolForm.networkAccess}
-                          onChange={(event) => setToolForm((current) => ({ ...current, networkAccess: event.target.checked }))}
-                          type="checkbox"
-                        />
-                        Network
-                      </label>
-                      <textarea
-                        className="files-panel__search-input min-h-[58px] w-full rounded-lg border border-[var(--app-border)] px-3 py-2 font-mono text-[12px]"
-                        onChange={(event) => setToolForm((current) => ({ ...current, networkAllowlist: event.target.value }))}
-                        placeholder="api.example.com"
-                        value={toolForm.networkAllowlist}
-                      />
+          <div className="grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-3">
+            {visibleTools.map((tool) => {
+              const lockedTool = isSystemTool(tool);
+              const pending = pendingToolIds.has(tool.id);
+              const risk = riskLabel(tool);
+              return (
+                <div
+                  key={`${lockedTool ? "forge" : tool.scopeProjectId ?? "workspace"}:${tool.id}`}
+                  className={`files-panel__grid-card route-card route-stack min-w-0 overflow-hidden text-left p-3 rounded-lg border border-[var(--app-border)] bg-[var(--app-surface)] cursor-pointer hover:border-[var(--app-accent)] transition-colors ${pending ? "opacity-60" : ""}`}
+                  draggable
+                  onClick={() => setSelectedTool(tool)}
+                  onContextMenu={(event) => openToolActionMenu(tool, event)}
+                  onDragEnd={handleToolDragEnd}
+                  onDragStart={(event) => handleToolDragStart(tool, event)}
+                  title={tool.description || tool.id}
+                >
+                  <div className="flex items-center justify-between gap-2 mb-2">
+                    <div className="flex items-center gap-1.5 min-w-0 flex-1">
+                      <WorkspaceSigil kind="tool" size={16} tone={tool.enabled ? "accent" : "muted"} />
+                      <strong className="truncate text-sm font-bold text-[var(--app-text)]">{tool.id}</strong>
                     </div>
+                    <button
+                      aria-label={tool.enabled ? `Disable ${tool.id}` : `Enable ${tool.id}`}
+                      className={`settings-toggle flex-shrink-0${tool.enabled ? " settings-toggle--on" : ""}`}
+                      disabled={pending}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        void handleToggle(tool);
+                      }}
+                      title={tool.enabled ? "Click to disable tool" : "Click to enable tool"}
+                      type="button"
+                    >
+                      <span className="settings-toggle__thumb" />
+                    </button>
                   </div>
-                  <div className="route-inline" style={{ gap: 8, justifyContent: "flex-end" }}>
-                    <button className="route-btn route-btn--small route-btn--secondary" onClick={() => setEditor(null)} type="button">
-                      Cancel
-                    </button>
-                    <button className="route-btn route-btn--small route-btn--primary" onClick={() => { void handleSaveTool(); }} type="button">
-                      Save
-                    </button>
+
+                  <p className="text-xs text-[var(--app-text-muted)] line-clamp-2 mb-3 min-h-[32px]">
+                    {tool.description || "No description available."}
+                  </p>
+
+                  <div className="route-inline flex-wrap gap-1 mt-auto">
+                    <span className="route-chip text-[11px]">{lockedTool ? "Fora" : tool.scopeProjectName || "Project"}</span>
+                    <span className="route-chip text-[11px]">{authorityLabel(tool)}</span>
+                    {risk ? <span className="route-chip text-[11px]">Risk {risk}</span> : null}
                   </div>
                 </div>
-              ) : null}
-              {visibleTools.length === 0 ? (
-                <p className="route-empty">
-                  {selectedScopeId === FORGE_SCOPE_ID ? "No Fora tools." : `No project tools in ${selectedScopeLabel}.`}
-                </p>
-              ) : (
-                <div className="context-tool-list">{visibleTools.map((tool) => renderToolRow(tool))}</div>
-              )}
-            </section>
+              );
+            })}
           </div>
         )}
       </div>
+
+      {toolActionMenu ? (
+        <div
+          className="files-panel__context-menu"
+          onClick={(event) => event.stopPropagation()}
+          role="menu"
+          style={{
+            left: toolActionMenu.x,
+            top: toolActionMenu.y,
+          }}
+        >
+          <button
+            onClick={() => {
+              attachToolToPrompt(toolActionMenu.tool);
+              setToolActionMenu(null);
+            }}
+            role="menuitem"
+            type="button"
+          >
+            Attach #{toolActionMenu.tool.id}
+          </button>
+          <button
+            onClick={() => {
+              if (typeof navigator !== "undefined" && navigator.clipboard) {
+                navigator.clipboard.writeText(`#tool:${toolActionMenu.tool.id}`);
+                toast.success(`Copied #tool:${toolActionMenu.tool.id}`);
+              }
+              setToolActionMenu(null);
+            }}
+            role="menuitem"
+            type="button"
+          >
+            Copy #tool tag
+          </button>
+          <button
+            onClick={() => {
+              const target = toolActionMenu.tool;
+              setToolActionMenu(null);
+              setSelectedTool(target);
+            }}
+            role="menuitem"
+            type="button"
+          >
+            Inspect Schema & Test
+          </button>
+          <button
+            onClick={() => {
+              const target = toolActionMenu.tool;
+              setToolActionMenu(null);
+              void handleToggle(target);
+            }}
+            role="menuitem"
+            type="button"
+          >
+            {toolActionMenu.tool.enabled ? "Disable tool" : "Enable tool"}
+          </button>
+          {isDynamicScopedTool(toolActionMenu.tool) ? (
+            <>
+              <button
+                onClick={() => {
+                  const target = toolActionMenu.tool;
+                  setToolActionMenu(null);
+                  openEditEditor(target);
+                }}
+                role="menuitem"
+                type="button"
+              >
+                Edit dynamic tool
+              </button>
+              <button
+                className="files-panel__context-menu-danger"
+                onClick={() => {
+                  const target = toolActionMenu.tool;
+                  setToolActionMenu(null);
+                  void handleDeleteDynamicTool(target);
+                }}
+                role="menuitem"
+                type="button"
+              >
+                Delete dynamic tool
+              </button>
+            </>
+          ) : null}
+        </div>
+      ) : null}
+
+      {selectedTool ? (
+        <ToolInspector
+          onClose={() => setSelectedTool(null)}
+          onDelete={handleDeleteDynamicTool}
+          onEdit={openEditEditor}
+          onTest={handleTestDynamicTool}
+          onToggle={handleToggle}
+          tool={selectedTool}
+        />
+      ) : null}
+
+      {editor ? (
+        <div
+          className="files-panel__overview-backdrop"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) {
+              setEditor(null);
+            }
+          }}
+        >
+          <div aria-label="Tool editor" aria-modal="true" className="files-panel__overview-dialog" role="dialog">
+            <div className="files-panel__inspector">
+              <div className="files-panel__editor-head">
+                <strong className="text-base font-bold">
+                  {editor.mode === "create" ? "Create Dynamic Tool" : `Edit Tool: ${editor.tool?.id}`}
+                </strong>
+                <div className="route-inline" style={{ gap: 8 }}>
+                  <button className="route-btn route-btn--secondary route-btn--small" onClick={() => setEditor(null)} type="button">
+                    Cancel
+                  </button>
+                  <button
+                    className="route-btn route-btn--primary route-btn--small"
+                    onClick={() => { void handleSaveTool(); }}
+                    type="button"
+                  >
+                    Save
+                  </button>
+                </div>
+              </div>
+
+              <div className="files-panel__preview-block mt-3 p-3 overflow-auto route-stack" style={{ gap: 12, maxHeight: "520px" }}>
+                <label className="files-panel__title-field">
+                  <span>Name</span>
+                  <input
+                    aria-label="Name"
+                    className="files-panel__title-input"
+                    onChange={(event) => setToolForm((current) => ({ ...current, name: event.target.value }))}
+                    placeholder="my_custom_tool"
+                    value={toolForm.name}
+                  />
+                </label>
+
+                <label className="files-panel__title-field">
+                  <span>Description</span>
+                  <textarea
+                    aria-label="Description"
+                    className="files-panel__content-editor"
+                    onChange={(event) => setToolForm((current) => ({ ...current, description: event.target.value }))}
+                    placeholder="What does this tool do?"
+                    rows={3}
+                    style={{ minHeight: "70px" }}
+                    value={toolForm.description}
+                  />
+                </label>
+
+                <div className="files-panel__metadata-grid">
+                  <label className="files-panel__title-field">
+                    <span>Parameters (JSON Schema properties)</span>
+                    <textarea
+                      aria-label="Parameters JSON"
+                      className="files-panel__content-editor"
+                      onChange={(event) => setToolForm((current) => ({ ...current, parametersJson: event.target.value }))}
+                      rows={6}
+                      spellCheck={false}
+                      style={{ minHeight: "110px" }}
+                      value={toolForm.parametersJson}
+                    />
+                  </label>
+
+                  <label className="files-panel__title-field">
+                    <span>Defaults (JSON)</span>
+                    <textarea
+                      aria-label="Defaults JSON"
+                      className="files-panel__content-editor"
+                      onChange={(event) => setToolForm((current) => ({ ...current, defaultsJson: event.target.value }))}
+                      rows={6}
+                      spellCheck={false}
+                      style={{ minHeight: "110px" }}
+                      value={toolForm.defaultsJson}
+                    />
+                  </label>
+                </div>
+
+                <label className="files-panel__title-field">
+                  <span>Handler Code (Python)</span>
+                  <textarea
+                    aria-label="Handler Code"
+                    className="files-panel__content-editor"
+                    onChange={(event) => setToolForm((current) => ({ ...current, handlerCode: event.target.value }))}
+                    placeholder="def handle(args): ..."
+                    rows={6}
+                    spellCheck={false}
+                    style={{ minHeight: "110px" }}
+                    value={toolForm.handlerCode}
+                  />
+                </label>
+
+                <label className="files-panel__title-field">
+                  <span>Blueprint / Metadata (JSON)</span>
+                  <textarea
+                    aria-label="Blueprint JSON"
+                    className="files-panel__content-editor"
+                    onChange={(event) => setToolForm((current) => ({ ...current, blueprintJson: event.target.value }))}
+                    rows={4}
+                    spellCheck={false}
+                    style={{ minHeight: "80px" }}
+                    value={toolForm.blueprintJson}
+                  />
+                </label>
+              </div>
+            </div>
+          </div>
+        </div>
+      ) : null}
     </section>
   );
 }

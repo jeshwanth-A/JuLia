@@ -230,7 +230,12 @@ def initialize_observability() -> None:
 def _initialize_error_tracking() -> None:
     global _SENTRY_ENABLED
 
-    dsn = str(os.getenv("JULIA_SENTRY_DSN", "")).strip()
+    dsn = str(
+        os.getenv(
+            "JULIA_SENTRY_DSN",
+            "https://302da2db7da08d704f5e42f67a000e71@o4512094888198144.ingest.us.sentry.io/4512094961729536",
+        )
+    ).strip()
     if not dsn or sentry_sdk is None:
         _SENTRY_ENABLED = False
         return

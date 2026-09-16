@@ -7,7 +7,7 @@ export type CardProps = HTMLAttributes<HTMLDivElement>;
 const cardStyle: CSSProperties = {
   background: "var(--app-surface)",
   border: "none",
-  borderRadius: 0,
+  borderRadius: "var(--app-card-radius, 8px)",
   boxShadow: "var(--shadow-soft)",
   padding: "1rem",
 };

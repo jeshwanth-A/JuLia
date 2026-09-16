@@ -11,6 +11,10 @@ from typing import Any, Dict, List
 from harness.fora.backend.services.stores import (
     DesktopFeatureDisabled,
     IdentityStore,
+    MarketplaceListingsStore,
+    MarketplaceOpsStore,
+    MarketplaceOrdersStore,
+    MarketplaceSellerStore,
     MemoryStore,
     MultiAgentStore,
     NonstopStore,
@@ -131,6 +135,10 @@ class PersistenceService:
         SuperMultiAgentStore,
         NonstopStore,
         SkillStore,
+        MarketplaceListingsStore,
+        MarketplaceSellerStore,
+        MarketplaceOrdersStore,
+        MarketplaceOpsStore,
     )
 
     def __init__(self) -> None:

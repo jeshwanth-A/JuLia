@@ -28,9 +28,9 @@ def test_get_builtin_skill_shape() -> None:
 
 def test_abilities_note_lists_builtins_without_project_rows() -> None:
     note = build_abilities_note()
-    assert "@whatif" in note
-    assert "@discuss" in note
-    assert "@glancing" in note
+    assert "#whatif" in note
+    assert "#discuss" in note
+    assert "#glancing" in note
 
 
 def test_project_row_overrides_builtin_in_note_and_mention() -> None:
@@ -47,7 +47,7 @@ def test_project_row_overrides_builtin_in_note_and_mention() -> None:
         }
         return rows.get(name)
 
-    resolved = resolve_mentions(lookup, "@whatif")
+    resolved = resolve_mentions(lookup, "#whatif")
     assert resolved[0][1]["body"] == "PROJECT BODY"
 
 

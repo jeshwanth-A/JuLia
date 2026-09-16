@@ -3,7 +3,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { createTool, deleteTool, listProjects, listTools, testTool, updateTool, type ProjectRecord, type ToolRecord } from "@/lib/api";
 
+import { CONTEXT_FILE_DRAG_MIME, decodeContextDragPayload } from "./contextDrag";
 import { ToolsTab } from "./ToolsTab";
+import { QUERY_ATTACH_TOKEN_EVENT, TOOLS_STATE_CHANGE_EVENT } from "./WorkspaceEventContexts";
 import { WORKSPACE_STATE_STORAGE_KEY, WorkspaceStateProvider } from "./WorkspaceStateContext";
 
 vi.mock("@/lib/api", async () => {
@@ -284,5 +286,131 @@ describe("ToolsTab", () => {
       "project_macro",
       { projectId: "project-a" },
     ));
+  });
+
+  it("supports switching between Tree and Grid view modes", async () => {
+    renderToolsTab();
+
+    expect(await screen.findByText("project_macro")).toBeInTheDocument();
+    const gridBtn = screen.getByRole("button", { name: "Grid" });
+    const treeBtn = screen.getByRole("button", { name: "Tree" });
+
+    expect(treeBtn).toHaveAttribute("aria-pressed", "true");
+    expect(gridBtn).toHaveAttribute("aria-pressed", "false");
+
+    fireEvent.click(gridBtn);
+    expect(gridBtn).toHaveAttribute("aria-pressed", "true");
+    expect(treeBtn).toHaveAttribute("aria-pressed", "false");
+
+    expect(screen.getByText("project_macro")).toBeInTheDocument();
+
+    fireEvent.click(treeBtn);
+    expect(treeBtn).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("opens tool inspector modal, shows schema tabs, and runs tests", async () => {
+    renderToolsTab();
+
+    expect(await screen.findByText("project_macro")).toBeInTheDocument();
+    fireEvent.click(screen.getByText("project_macro"));
+
+    expect(await screen.findByRole("dialog", { name: "Tool overview" })).toBeInTheDocument();
+    expect(screen.getByText("Overview & Schema")).toBeInTheDocument();
+    expect(screen.getByText("Test Runner")).toBeInTheDocument();
+    expect(screen.getByText("Raw Schema")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByText("Test Runner"));
+    expect(screen.getByRole("button", { name: "Run Test" })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Run Test" }));
+    await waitFor(() => expect(mockedTestTool).toHaveBeenCalled());
+
+    fireEvent.click(screen.getByText("Raw Schema"));
+    expect(screen.getByText(/properties/)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    expect(screen.queryByRole("dialog", { name: "Tool overview" })).not.toBeInTheDocument();
+  });
+
+  it("encodes drag payload with tool metadata and plain text tag", async () => {
+    renderToolsTab();
+
+    const toolElem = (await screen.findByText("project_macro")).closest("[draggable]") as HTMLElement;
+    expect(toolElem).toBeInTheDocument();
+
+    const setData = vi.fn();
+    const dragEvent = {
+      dataTransfer: {
+        setData,
+        effectAllowed: "none",
+      },
+    };
+
+    fireEvent.dragStart(toolElem, dragEvent);
+    expect(setData).toHaveBeenCalledWith(
+      CONTEXT_FILE_DRAG_MIME,
+      expect.any(String),
+    );
+    expect(setData).toHaveBeenCalledWith("text/plain", "#tool:project_macro");
+
+    const payloadRaw = setData.mock.calls.find(([mime]) => mime === CONTEXT_FILE_DRAG_MIME)?.[1];
+    expect(payloadRaw).toBeDefined();
+    const decoded = decodeContextDragPayload(payloadRaw);
+    expect(decoded).toMatchObject({
+      fileId: "project_macro",
+      fromSection: "tool",
+      name: "project_macro",
+      kind: "tool",
+      token: "project_macro",
+    });
+  });
+
+  it("opens context menu on right-click and attaches tool to query prompt", async () => {
+    const dispatchSpy = vi.spyOn(window, "dispatchEvent");
+    renderToolsTab();
+
+    const toolElem = (await screen.findByText("project_macro")).closest("[draggable]") as HTMLElement;
+    expect(toolElem).toBeInTheDocument();
+
+    fireEvent.contextMenu(toolElem, { clientX: 120, clientY: 240 });
+    expect(await screen.findByRole("menu")).toBeInTheDocument();
+
+    const attachBtn = screen.getByRole("menuitem", { name: "Attach #project_macro" });
+    expect(attachBtn).toBeInTheDocument();
+
+    fireEvent.click(attachBtn);
+    expect(dispatchSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: QUERY_ATTACH_TOKEN_EVENT,
+        detail: { token: "project_macro", kind: "tool", trigger: "#", label: "project_macro" },
+      }),
+    );
+    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+  });
+
+  it("dispatches TOOLS_STATE_CHANGE_EVENT when toggling tool enabled state", async () => {
+    const dispatchSpy = vi.spyOn(window, "dispatchEvent");
+    mockedUpdateTool.mockResolvedValueOnce({
+      tool: tool({ id: "project_macro", name: "project_macro", enabled: false, project_id: "project-a" }),
+    });
+
+    renderToolsTab();
+    expect(await screen.findByText("project_macro")).toBeInTheDocument();
+
+    const toggleBtn = screen.getByRole("button", { name: "Disable project_macro" });
+    fireEvent.click(toggleBtn);
+
+    await waitFor(() => expect(mockedUpdateTool).toHaveBeenCalledWith(
+      "project_macro",
+      { enabled: false },
+      { projectId: "project-a" },
+    ));
+
+    expect(dispatchSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: TOOLS_STATE_CHANGE_EVENT,
+        detail: { toolId: "project_macro", enabled: false },
+      }),
+    );
   });
 });

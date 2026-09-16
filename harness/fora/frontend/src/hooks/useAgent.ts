@@ -65,6 +65,8 @@ export interface AgentMessage {
   createdAt: string;
   annotations?: Record<string, unknown>[];
   tokens?: AgentTokenUsage;
+  /** Short plain-prose digest the model wrote for read-aloud (TTS). */
+  speechText?: string;
 }
 
 type ConnectionState = "connecting" | "connected" | "disconnected";
@@ -682,6 +684,9 @@ function normalizePersistedMessage(value: unknown): AgentMessage | null {
     createdAt: createdAt || new Date().toISOString(),
     ...(annotations.length ? { annotations } : {}),
     ...(tokens && (tokens.input > 0 || tokens.output > 0) ? { tokens } : {}),
+    ...(typeof candidate.speechText === "string" && candidate.speechText.trim()
+      ? { speechText: candidate.speechText }
+      : {}),
   };
 }
 
@@ -813,11 +818,13 @@ export function useAgent(options: UseAgentOptions = {}): UseAgentResult {
     queryId: number,
     annotations?: Record<string, unknown>[],
     tokens?: AgentTokenUsage,
+    speechText?: string,
   ) => {
     const cleaned = text.trim();
     if (!cleaned) {
       return;
     }
+    const speech = String(speechText ?? "").trim();
     const createdAt = new Date().toISOString();
     setMessages((current) => {
       const previous = current[current.length - 1];
@@ -839,6 +846,7 @@ export function useAgent(options: UseAgentOptions = {}): UseAgentResult {
           createdAt,
           ...(annotations?.length ? { annotations } : {}),
           ...(tokens && (tokens.input > 0 || tokens.output > 0) ? { tokens } : {}),
+          ...(speech ? { speechText: speech } : {}),
         },
       ];
     });
@@ -1038,9 +1046,15 @@ export function useAgent(options: UseAgentOptions = {}): UseAgentResult {
 
   const sendQuery = useCallback(
     (text: string, context: Record<string, unknown> = {}) => {
-      const cleaned = text.trim();
+      let cleaned = text.trim();
       if (!cleaned) {
-        return;
+        const parts = Array.isArray(context.parts) ? context.parts : [];
+        if (parts.length > 0) {
+          const firstPart = parts[0] as { filename?: string };
+          cleaned = firstPart?.filename ? `Voice query (${firstPart.filename})` : "Voice audio query";
+        } else {
+          return;
+        }
       }
 
       const contextSessionId =
@@ -1204,6 +1218,7 @@ export function useAgent(options: UseAgentOptions = {}): UseAgentResult {
           queryId,
           annotations.length > 0 ? annotations : undefined,
           tokens ?? undefined,
+          typeof output.speech_text === "string" ? output.speech_text : undefined,
         );
       }
 
@@ -1779,6 +1794,9 @@ export function useAgent(options: UseAgentOptions = {}): UseAgentResult {
                   createdAt: new Date().toISOString(),
                   ...(dedupedAnnotations.length > 0 ? { annotations: dedupedAnnotations } : {}),
                   ...(tokens ? { tokens } : {}),
+                  ...(typeof output.speech_text === "string" && output.speech_text.trim()
+                    ? { speechText: output.speech_text }
+                    : {}),
                 }
               : dedupedAnnotations.length > 0
                 ? {

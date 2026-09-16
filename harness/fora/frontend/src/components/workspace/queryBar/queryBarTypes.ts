@@ -4,7 +4,7 @@ import type { ForgeIrbActionHandler, ForgeIrbCanvas } from "@/types/forgeIrb";
 
 export type Trigger = "/" | "@" | "#";
 export type AttachmentTrigger = "@" | "#";
-export type AttachmentKind = "file" | "tool" | "drawing" | "skill";
+export type AttachmentKind = "file" | "tool" | "drawing" | "skill" | "plugin" | "directory";
 
 export interface DropNotice {
   tone: "info" | "error";
@@ -82,6 +82,9 @@ export interface QueryBarProps {
   dontStop?: boolean;
   selfRead?: boolean;
   creatorContext?: boolean;
+  voiceReply?: boolean;
+  sttModel?: string;
+  sttModelOptions?: Array<{ label: string; value: string; description?: string }>;
   /** When Ultimate is on, Don't Stop is forced and the checkbox is locked. */
   ultimateLocked?: boolean;
   maxToolHops?: number;
@@ -110,6 +113,8 @@ export interface QueryBarProps {
   onChangeDontStop?: (enabled: boolean) => void;
   onChangeSelfRead?: (enabled: boolean) => void;
   onChangeCreatorContext?: (enabled: boolean) => void;
+  onChangeVoiceReply?: (enabled: boolean) => void;
+  onChangeSttModel?: (model: string) => void;
   onChangeMaxToolHops?: (hops: number) => void;
   onChangeMaxPulses?: (pulses: number) => void;
   onChangeMaxNodes?: (nodes: number) => void;

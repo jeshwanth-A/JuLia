@@ -87,6 +87,41 @@ export async function convertToOpenAIResponsesInput({
                           }),
                     detail: part.providerOptions?.openai?.imageDetail,
                   }
+                } else if (part.mediaType.startsWith("audio/")) {
+                  let base64Data = ""
+                  let format = part.mediaType.replace(/^audio\//, "").split(";")[0].trim().toLowerCase() || "wav"
+                  if (typeof part.data === "string") {
+                    if (part.data.startsWith("data:")) {
+                      const commaIndex = part.data.indexOf(",")
+                      if (commaIndex !== -1) {
+                        const header = part.data.slice(5, commaIndex)
+                        base64Data = part.data.slice(commaIndex + 1)
+                        const mime = header.split(";")[0].trim().toLowerCase()
+                        if (mime.startsWith("audio/")) {
+                          format = mime.replace(/^audio\//, "").split(";")[0].trim().toLowerCase() || format
+                        }
+                      } else {
+                        base64Data = part.data
+                      }
+                    } else {
+                      base64Data = part.data
+                    }
+                  } else if (part.data instanceof URL) {
+                    base64Data = part.data.toString()
+                  } else {
+                    base64Data = convertToBase64(part.data)
+                  }
+                  if (format === "mpeg" || format === "x-mp3") format = "mp3"
+                  if (format === "x-wav" || format === "wave") format = "wav"
+                  if (format === "x-m4a") format = "m4a"
+
+                  return {
+                    type: "input_audio",
+                    input_audio: {
+                      data: base64Data,
+                      format,
+                    },
+                  }
                 } else if (part.mediaType === "application/pdf") {
                   if (part.data instanceof URL) {
                     return {

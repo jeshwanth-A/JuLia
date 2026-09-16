@@ -33,6 +33,8 @@ class SettingsRegistryDefaultsMixin:
             "core": {
                 "font_family": cls.CORE_DEFAULTS["font_family"],
                 "font_size": cls.CORE_DEFAULTS["font_size"],
+                "font_size_query": cls.CORE_DEFAULTS["font_size_query"],
+                "font_size_response": cls.CORE_DEFAULTS["font_size_response"],
                 "accent_color": cls.CORE_DEFAULTS["accent_color"],
                 "theme": cls.CORE_DEFAULTS["theme"],
             },
@@ -44,6 +46,13 @@ class SettingsRegistryDefaultsMixin:
             "agent_capabilities": dict(cls.AGENT_CAPABILITY_DEFAULTS),
             "agent_settings": copy.deepcopy(cls.AGENT_SETTINGS_DEFAULTS),
             "plugin": {
+                "github": {
+                    "token": "",
+                    "base_url": "https://api.github.com",
+                    "timeout_seconds": 20,
+                    "default_owner": "",
+                    "default_repo": "",
+                },
                 "tools": {
                     "tool_mode": "function_calling",
                     "max_iterations": 5,
@@ -168,10 +177,23 @@ class SettingsRegistryDefaultsMixin:
                         "api_key": "",
                         "base_url": "",
                     },
+                    "tokenharbor": {
+                        "api_key": "",
+                        "base_url": "https://tokenharbor.ai/v1",
+                    },
                     "cliproxyapi": {
                         "api_key": "sk-dummy",
                         "base_url": "http://127.0.0.1:8317/v1",
                     },
+                },
+                "micbutton": {
+                    "target_mode": "fixed_session",
+                    "fixed_session_title": "Voice Assistant",
+                    "voice_model": "cp/gemini-3.7-flash-high",
+                    "voice_thinking": "high",
+                    "auto_send": True,
+                    "voice_reply": True,
+                    "capture_mode": "direct_audio",
                 },
             },
         }

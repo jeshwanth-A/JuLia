@@ -33,7 +33,7 @@ export const Avatar = forwardRef<HTMLDivElement, AvatarProps>(function Avatar(
     alignItems: "center",
     background: "linear-gradient(135deg, rgba(99, 102, 241, 0.22), rgba(70, 67, 239, 0.28))",
     border: "none",
-    borderRadius: 0,
+    borderRadius: "var(--radius-md, 6px)",
     boxShadow: "var(--shadow-soft)",
     color: "var(--app-text)",
     display: "inline-flex",

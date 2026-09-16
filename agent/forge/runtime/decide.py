@@ -66,6 +66,15 @@ def _ask_human_payload(run: Mapping[str, Any] | None, text: str) -> Dict[str, An
     return item
 
 
+def _speech_digest(run: Mapping[str, Any] | None, speech: str = "") -> str:
+    """Short read-aloud version of the reply. Falls back to the run's last digest."""
+    token = str(speech or "").strip()
+    if token:
+        return token
+    data = run if isinstance(run, Mapping) else {}
+    return str(data.get("last_speech") or "").strip()
+
+
 def _user_facing_text(run: Mapping[str, Any] | None, text: str = "") -> str:
     """Never close a real tree with the bare fallback 'ok'."""
     token = str(text or "").strip()
@@ -286,6 +295,7 @@ def decide_letter(
             run["asking_human"] = False
             run["ask_prompt"] = ""
             run["ask_options"] = []
+            run["last_speech"] = ""
     harness_id = brief["from"].get("id") or "fora"
     from agent.forge.contract.host_letter_v1 import make_ask
 
@@ -345,10 +355,14 @@ def decide_letter(
         body = latest.get("body") or {}
         if isinstance(body, dict) and body.get("text"):
             user_text = str(body.get("text"))
+        elif latest.get("text"):
+            user_text = str(latest.get("text"))
     elif latest["kind"] == "human_answered":
         body = latest.get("body") or {}
         if isinstance(body, dict) and body.get("text"):
             user_text = str(body.get("text"))
+        elif latest.get("text"):
+            user_text = str(latest.get("text"))
 
     world = brief.get("world") or {}
     model_token = str(world.get("model_token") or "").strip()
@@ -382,6 +396,10 @@ def decide_letter(
             run["creator_block"] = str(world.get("creator_block"))
         if "is_creator_home" in world:
             run["is_creator_home"] = bool(world.get("is_creator_home"))
+        if "audio_parts" in world:
+            run["audio_parts"] = list(world.get("audio_parts") or [])
+        if "has_audio" in world:
+            run["has_audio"] = bool(world.get("has_audio"))
         run["auto_compact_percent"] = clamp_auto_compact_percent(
             world.get("auto_compact_percent")
         )
@@ -463,6 +481,7 @@ def decide_letter(
             )
         calls = list(result.get("tool_calls") or [])
         spoken = str(result.get("public_text") or "").strip()
+        speech = str(result.get("speech_text") or "").strip()
         if not calls and not result.get("error"):
             leftover = unfinished_worker_ids(run)
             kicks = 0
@@ -480,6 +499,9 @@ def decide_letter(
                 extra = str(result.get("public_text") or "").strip()
                 if extra:
                     spoken = f"{spoken}\n\n{extra}".strip() if spoken else extra
+                extra_speech = str(result.get("speech_text") or "").strip()
+                if extra_speech:
+                    speech = f"{speech}\n\n{extra_speech}".strip() if speech else extra_speech
                 calls = list(result.get("tool_calls") or [])
                 if calls or result.get("error"):
                     break
@@ -510,6 +532,9 @@ def decide_letter(
                 extra = str(result.get("public_text") or "").strip()
                 if extra:
                     spoken = f"{spoken}\n\n{extra}".strip() if spoken else extra
+                extra_speech = str(result.get("speech_text") or "").strip()
+                if extra_speech:
+                    speech = f"{speech}\n\n{extra_speech}".strip() if speech else extra_speech
                 calls = list(result.get("tool_calls") or [])
         if calls:
             return make_ask(
@@ -519,6 +544,7 @@ def decide_letter(
                 asks=calls,
                 runtime=store.snapshot(runtime_id),
                 public_text=_user_facing_text(run, spoken),
+                speech_text=_speech_digest(run, speech),
             )
         text = spoken or str(result.get("public_text") or "").strip()
         err = str(result.get("error") or "").strip()
@@ -536,6 +562,7 @@ def decide_letter(
                     asks=[{"kind": "public_text", "text": fresh}, {"kind": "done"}],
                     runtime=store.snapshot(runtime_id),
                     public_text=fresh,
+                    speech_text=_speech_digest(run, speech),
                     error=err,
                 )
             return make_ask(
@@ -575,6 +602,7 @@ def decide_letter(
                 asks=[human],
                 runtime=store.snapshot(runtime_id),
                 public_text=public,
+                speech_text=_speech_digest(run, speech),
             )
         if unfinished_worker_ids(run):
             closing = work_text or "Work is still running in the tree. Open view work."
@@ -587,6 +615,7 @@ def decide_letter(
                 asks=[{"kind": "more_world", "text": closing}],
                 runtime=store.snapshot(runtime_id),
                 public_text=closing,
+                speech_text=_speech_digest(run, speech),
             )
         closing = work_text
         asks = [{"kind": "public_text", "text": closing}, {"kind": "done"}]
@@ -597,6 +626,7 @@ def decide_letter(
             asks=asks,
             runtime=store.snapshot(runtime_id),
             public_text=closing,
+            speech_text=_speech_digest(run, speech),
             error=err or None,
         )
 

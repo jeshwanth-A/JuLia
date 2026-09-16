@@ -1,4 +1,5 @@
 import type { NextConfig } from "next";
+import { withSentryConfig } from "@sentry/nextjs/config";
 import path from "node:path";
 
 type WatchIgnored = unknown;
@@ -90,4 +91,16 @@ const nextConfig: NextConfig = {
   webpack: (config, { dev }) => applyDevWatchIgnores(applyOpencodeSdkAlias(config), dev),
 };
 
-export default nextConfig;
+const nextConfigWithSentry = withSentryConfig(nextConfig, {
+  silent: true,
+  org: "fora-k6",
+  project: "fora-frontend",
+  authToken: process.env.SENTRY_AUTH_TOKEN || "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",
+  widenClientFileUpload: true,
+  sourcemaps: {
+    disable: process.env.NODE_ENV !== "production",
+  },
+});
+
+export { nextConfig as baseNextConfig };
+export default nextConfigWithSentry;

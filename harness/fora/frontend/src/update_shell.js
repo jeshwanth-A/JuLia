@@ -26,7 +26,7 @@ content = content.replace(
                 <div style={{ display: 'flex', flexDirection: 'column', height: '100%', background: 'var(--app-surface)', position: 'absolute', inset: 0, zIndex: 10 }}>
                   <div style={{ padding: '16px 24px', borderBottom: '1px solid var(--app-border-subtle)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                     <h2 style={{ margin: 0, fontSize: '1.25rem', fontFamily: 'var(--font-display, inherit)' }}>Settings</h2>
-                    <button onClick={() => setSettingsOverlayOpen(false)} style={{ border: '1px solid var(--app-border)', background: 'var(--app-surface-muted)', padding: '6px 14px', borderRadius: 0, cursor: 'pointer', fontSize: '0.85rem', color: 'var(--app-text)', fontWeight: 600 }}>Close</button>
+                    <button onClick={() => setSettingsOverlayOpen(false)} style={{ border: '1px solid var(--app-border)', background: 'var(--app-surface-muted)', padding: '6px 14px', borderRadius: 6, cursor: 'pointer', fontSize: '0.85rem', color: 'var(--app-text)', fontWeight: 600 }}>Close</button>
                   </div>
                   <div style={{ flex: 1, overflow: 'auto' }}>
                     <SettingsTab />
@@ -36,7 +36,7 @@ content = content.replace(
                 <div style={{ display: 'flex', flexDirection: 'column', height: '100%', background: 'var(--app-surface)', position: 'absolute', inset: 0, zIndex: 10 }}>
                   <div style={{ padding: '16px 24px', borderBottom: '1px solid var(--app-border-subtle)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                     <h2 style={{ margin: 0, fontSize: '1.25rem', fontFamily: 'var(--font-display, inherit)' }}>Store</h2>
-                    <button onClick={() => setStoreOverlayOpen(false)} style={{ border: '1px solid var(--app-border)', background: 'var(--app-surface-muted)', padding: '6px 14px', borderRadius: 0, cursor: 'pointer', fontSize: '0.85rem', color: 'var(--app-text)', fontWeight: 600 }}>Close</button>
+                    <button onClick={() => setStoreOverlayOpen(false)} style={{ border: '1px solid var(--app-border)', background: 'var(--app-surface-muted)', padding: '6px 14px', borderRadius: 6, cursor: 'pointer', fontSize: '0.85rem', color: 'var(--app-text)', fontWeight: 600 }}>Close</button>
                   </div>
                   <div style={{ flex: 1, overflow: 'auto' }}>
                     <StoreTab />

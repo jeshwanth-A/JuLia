@@ -1,15 +1,15 @@
-"""@skill mention extraction and resolution for prompt injection."""
+"""#skill / @skill mention extraction and resolution for prompt injection."""
 
 from __future__ import annotations
 
 import re
 from typing import Callable, Iterable
 
-_MENTION_PATTERN = re.compile(r"\B@([a-z0-9][a-z0-9-]*)")
+_MENTION_PATTERN = re.compile(r"\B[#@]([a-z0-9][a-z0-9-]*)")
 
 
 def extract_mentions(message: str) -> list[str]:
-    """Return skill names mentioned as @name, deduped, order preserved."""
+    """Return skill names mentioned as #name (or legacy @name), deduped, order preserved."""
     seen: set[str] = set()
     out: list[str] = []
     for match in _MENTION_PATTERN.finditer(message or ""):
@@ -37,7 +37,7 @@ def resolve_mentions(
     return resolved
 
 
-SKILL_BLOCK_HEADER = "Skill @{name} (loaded because you mentioned it):"
+SKILL_BLOCK_HEADER = "Skill #{name} (loaded because you mentioned it):"
 
 
 def skill_block_text(name: str, body: str) -> str:

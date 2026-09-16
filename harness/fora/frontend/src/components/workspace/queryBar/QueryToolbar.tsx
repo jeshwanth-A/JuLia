@@ -28,6 +28,7 @@ export function QueryToolbar({
   inputId,
   showModeTabs,
   mode,
+  showKeyboardHint,
   thinkingValue,
   visibleThinkingOptions,
   model,
@@ -49,16 +50,19 @@ export function QueryToolbar({
     <div className="query-toolbar">
       <div className="query-toolbar-controls">
         {showModeTabs ? (
-          <label className="query-toolbar-field query-toolbar-field--mode">
+          <div className="query-toolbar-field query-toolbar-field--mode">
+            <span className="query-toolbar-label" id={`${inputId}-mode-label`}>Mode</span>
             <button
+              aria-labelledby={`${inputId}-mode-label`}
+              aria-pressed={mode === "plan"}
               className="query-mode-active-btn"
               onClick={() => onChangeMode?.(mode === "plan" ? "build" : "plan")}
-              title="Toggle mode"
+              title={mode === "plan" ? "Planning mode — switch to Build" : "Build mode — switch to Plan"}
               type="button"
             >
               {activeModeLabel}
             </button>
-          </label>
+          </div>
         ) : null}
 
         <ModelSelector

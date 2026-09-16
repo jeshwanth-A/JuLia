@@ -1,6 +1,6 @@
 """Host adapter fulfills run_tool as tool_finished — shipped functions."""
 
-from harness.fora.host_letter import make_ask, make_brief, mint_runtime_id
+from harness.fora.host_letter import make_ask, make_brief, mint_runtime_id, parse_letter
 from harness.fora.host_adapter import (
     MAX_HOPS,
     as_provider_directory,
@@ -83,6 +83,37 @@ def test_letter_budget_covers_god_tool_hops():
     assert MAX_HOPS >= 24
     timeout = (post_letter.__kwdefaults__ or {}).get("timeout")
     assert timeout is not None and timeout >= 600
+
+
+def test_speech_text_round_trips_through_the_ask_letter():
+    """The read-aloud digest survives the Fora-side codec."""
+    rid = mint_runtime_id()
+    ask = parse_letter(
+        make_ask(
+            agent_id="forge",
+            harness_id="fora",
+            runtime_id=rid,
+            asks=[{"kind": "public_text", "text": "## Full output"}, {"kind": "done"}],
+            public_text="## Full output",
+            speech_text="Full output, said plainly.",
+        )
+    )
+    assert ask["public_text"] == "## Full output"
+    assert ask["speech_text"] == "Full output, said plainly."
+
+
+def test_speech_text_defaults_to_empty_string():
+    rid = mint_runtime_id()
+    ask = parse_letter(
+        make_ask(
+            agent_id="forge",
+            harness_id="fora",
+            runtime_id=rid,
+            asks=[{"kind": "done"}],
+            public_text="ok",
+        )
+    )
+    assert ask["speech_text"] == ""
 
 
 def test_fulfill_run_tools_calls_host_executor():

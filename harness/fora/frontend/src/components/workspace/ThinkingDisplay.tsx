@@ -21,22 +21,33 @@ export function ThinkingDisplay({
   text,
   onToggle,
 }: ThinkingDisplayProps) {
+  if (!collapsible) {
+    return (
+      <div className="my-3 rounded-r-xl border-l-[3px] border-app-accent bg-gradient-to-r from-app-surface-muted/60 to-transparent">
+        <div className="flex items-center gap-2.5 w-full text-left p-3">
+          <div className="w-1.5 h-1.5 rounded-full bg-app-accent ml-1" aria-hidden="true" />
+          <Brain className="w-5 h-5 text-app-accent opacity-90" aria-hidden="true" />
+          <span className="font-semibold text-app-accent text-[13.5px] tracking-wide">Thinking Process</span>
+        </div>
+        <div className="px-4 sm:px-6 pb-2 text-[13.5px] text-app-text-muted whitespace-pre-wrap leading-[1.65]">
+          {text}
+        </div>
+      </div>
+    );
+  }
   return (
     <div className="my-3 rounded-r-xl border-l-[3px] border-app-accent bg-gradient-to-r from-app-surface-muted/60 to-transparent transition-all duration-300">
       <button
+        aria-expanded={expanded}
         className={cn(
           "flex items-center gap-2.5 w-full text-left p-3 outline-none transition-colors",
-          collapsible ? "cursor-pointer hover:bg-app-surface-muted/40" : "cursor-default",
+          "cursor-pointer hover:bg-app-surface-muted/40",
           expanded ? "pb-2" : "",
         )}
-        onClick={collapsible ? onToggle : undefined}
+        onClick={onToggle}
       >
-        {collapsible ? (
-          <ChevronRight className={cn("w-4 h-4 text-app-accent transition-transform duration-300", expanded ? "rotate-90" : "")} />
-        ) : (
-          <div className="w-1.5 h-1.5 rounded-full bg-app-accent ml-1" />
-        )}
-        <Brain className="w-5 h-5 text-app-accent opacity-90" />
+        <ChevronRight className={cn("w-4 h-4 text-app-accent transition-transform duration-300", expanded ? "rotate-90" : "")} aria-hidden="true" />
+        <Brain className="w-5 h-5 text-app-accent opacity-90" aria-hidden="true" />
         <span className="font-semibold text-app-accent text-[13.5px] tracking-wide">Thinking Process</span>
       </button>
 
@@ -46,8 +57,8 @@ export function ThinkingDisplay({
           expanded ? "grid-rows-[1fr] opacity-100 mb-3" : "grid-rows-[0fr] opacity-0",
         )}
       >
-        <div className="overflow-hidden">
-          <div className="px-10 pb-2 text-[13.5px] text-app-text-muted whitespace-pre-wrap leading-[1.65]">
+        <div className="overflow-hidden" aria-hidden={!expanded} inert={!expanded}>
+          <div className="px-4 sm:px-6 pb-2 text-[13.5px] text-app-text-muted whitespace-pre-wrap leading-[1.65]">
             {text}
           </div>
         </div>

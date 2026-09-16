@@ -34,7 +34,10 @@ def test_to_legacy_falls_back_to_settings_provider_keys(
 ) -> None:
     payload = _payload_with_file_keys()
     monkeypatch.delenv("NVIDIA_NIM_API_KEY", raising=False)
+    monkeypatch.delenv("NVIDIA_API_KEY", raising=False)
+    monkeypatch.delenv("JULIA_NVIDIA_API_KEY", raising=False)
     monkeypatch.delenv("NETMIND_API_KEY", raising=False)
+    monkeypatch.delenv("JULIA_NETMIND_API_KEY", raising=False)
 
     legacy = SettingsRegistry().to_legacy(payload)
 

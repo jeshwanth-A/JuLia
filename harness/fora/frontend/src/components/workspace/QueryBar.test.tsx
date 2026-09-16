@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   listBuiltinSkills,
   listDrawings,
+  listPlugins,
   listProjectWorkspaceFiles,
   listRuntimeFiles,
   listSkills,
@@ -56,6 +57,7 @@ vi.mock("@/lib/api", () => ({
   updateSettings: vi.fn(async (payload: unknown) => payload),
   listBuiltinSkills: vi.fn(),
   listSkills: vi.fn(),
+  listPlugins: vi.fn(),
   listProjectWorkspaceFiles: vi.fn(),
 }));
 
@@ -91,6 +93,7 @@ const mockedListTools = vi.mocked(listTools);
 const mockedRequest = vi.mocked(request);
 const mockedListBuiltinSkills = vi.mocked(listBuiltinSkills);
 const mockedListSkills = vi.mocked(listSkills);
+const mockedListPlugins = vi.mocked(listPlugins);
 const mockedListProjectWorkspaceFiles = vi.mocked(listProjectWorkspaceFiles);
 
 const emptyIrbState: ForgeIrbState = {
@@ -153,6 +156,66 @@ describe("QueryBar", () => {
       ],
     });
     mockedListSkills.mockReset();
+    mockedListPlugins.mockReset();
+    mockedListPlugins.mockResolvedValue({
+      plugins: [
+        {
+          id: "base-loop",
+          name: "Loop",
+          version: "1.0.0",
+          description: "Kernel loop",
+          author: "JuLia",
+          type: "loop",
+          enabled: true,
+          installed: true,
+          loaded: true,
+        },
+        {
+          id: "preset-default",
+          name: "Default preset",
+          version: "1.0.0",
+          description: "Preset",
+          author: "JuLia",
+          type: "preset",
+          enabled: true,
+          installed: true,
+          loaded: true,
+        },
+        {
+          id: "github",
+          name: "GitHub",
+          version: "1.0.0",
+          description: "GitHub repository tools",
+          author: "JuLia",
+          type: "tool",
+          enabled: true,
+          installed: true,
+          loaded: true,
+        },
+        {
+          id: "figma",
+          name: "Figma",
+          version: "1.0.0",
+          description: "Figma tools",
+          author: "JuLia",
+          type: "tool",
+          enabled: true,
+          installed: true,
+          loaded: true,
+        },
+        {
+          id: "sentry",
+          name: "Sentry",
+          version: "1.0.0",
+          description: "Sentry tools",
+          author: "JuLia",
+          type: "tool",
+          enabled: true,
+          installed: true,
+          loaded: true,
+        },
+      ],
+    });
     mockedListSkills.mockResolvedValue({
       skills: [
         {
@@ -371,7 +434,7 @@ describe("QueryBar", () => {
     await waitFor(() => expect(mockedListTools).toHaveBeenCalled());
 
     const input = screen.getByLabelText("Agent query input");
-    expect(input).toHaveAttribute("placeholder", "Tab mode - / commands - @ files/drawings/skills - # tools");
+    expect(input).toHaveAttribute("placeholder", "Tab mode - / commands - @ files/folders - # tools/skills/plugins");
     expect(screen.queryByText("Shift+Tab")).not.toBeInTheDocument();
 
     fireEvent.change(input, { target: { value: "build the header" } });
@@ -401,7 +464,7 @@ describe("QueryBar", () => {
     await waitFor(() => expect(mockedListTools).toHaveBeenCalled());
 
     const input = screen.getByLabelText("Agent query input");
-    expect(input).toHaveAttribute("placeholder", "Tab mode - / commands - @ files/drawings/skills - # tools");
+    expect(input).toHaveAttribute("placeholder", "Tab mode - / commands - @ files/folders - # tools/skills/plugins");
 
     fireEvent.change(input, { target: { value: "/mod", selectionStart: 4 } });
 
@@ -497,31 +560,61 @@ describe("QueryBar", () => {
     expect(screen.getByText(/session · session-1/i)).toBeInTheDocument();
   });
 
-  it("lists built-in and enabled project skills in the @ menu", async () => {
+  it("lists built-in and enabled project skills and plugins in the # menu", async () => {
     render(<QueryBar enableOpenCodeAutocomplete={false} onSubmit={vi.fn()} projectId="project-1" />);
 
     const input = screen.getByLabelText("Agent query input");
-    fireEvent.change(input, { target: { value: "@", selectionStart: 1 } });
+    fireEvent.change(input, { target: { value: "#", selectionStart: 1 } });
 
-    expect(await screen.findByText("@whatif")).toBeInTheDocument();
-    expect(screen.getByText("@release-notes")).toBeInTheDocument();
-    expect(screen.queryByText("@disabled-skill")).not.toBeInTheDocument();
-    expect(screen.getAllByText("@skill").length).toBeGreaterThanOrEqual(2);
+    expect(await screen.findByText("#whatif")).toBeInTheDocument();
+    expect(screen.getByText("#release-notes")).toBeInTheDocument();
+    expect(screen.getByText("#github")).toBeInTheDocument();
+    expect(screen.getByText("#figma")).toBeInTheDocument();
+    expect(screen.getByText("#sentry")).toBeInTheDocument();
+    expect(screen.queryByText("#base-loop")).not.toBeInTheDocument();
+    expect(screen.queryByText("#preset-default")).not.toBeInTheDocument();
+    expect(screen.queryByText("#disabled-skill")).not.toBeInTheDocument();
+    expect(screen.getAllByText("#skill").length).toBeGreaterThanOrEqual(2);
+    expect(screen.getAllByText("#plugin").length).toBeGreaterThanOrEqual(3);
     expect(screen.getByText(/built-in/)).toBeInTheDocument();
     expect(screen.getByText(/\(project\)/)).toBeInTheDocument();
   });
 
-  it("lists attached project files in the @ menu", async () => {
+  it("lists attached project files and folders in the @ menu", async () => {
+    mockedListProjectWorkspaceFiles.mockResolvedValueOnce({
+      workspace_path: "/tmp/demo-project",
+      files: [
+        { file_id: "wsfile:src/", location: "src/", title: "src/", is_dir: true },
+        { file_id: "wsfile:src/main.py", location: "src/main.py", title: "main.py", is_dir: false },
+        { file_id: "wsfile:README.md", location: "README.md", title: "README.md", is_dir: false },
+      ],
+    });
+
     render(<QueryBar enableOpenCodeAutocomplete={false} onSubmit={vi.fn()} projectId="project-1" />);
 
     const input = screen.getByLabelText("Agent query input");
     fireEvent.change(input, { target: { value: "@", selectionStart: 1 } });
 
-    expect(await screen.findByText("main.py")).toBeInTheDocument();
+    expect(await screen.findByText("src/")).toBeInTheDocument();
+    expect(screen.getByText("@folder")).toBeInTheDocument();
+    expect(screen.getByText("main.py")).toBeInTheDocument();
     expect(screen.getByText("src/main.py")).toBeInTheDocument();
-    expect(mockedListProjectWorkspaceFiles).toHaveBeenCalledWith(
-      { projectId: "project-1", limit: 100 },
-      expect.any(AbortSignal),
+    // Skills must not appear in the @ menu
+    expect(screen.queryByText("@whatif")).not.toBeInTheDocument();
+    expect(screen.queryByText("@skill")).not.toBeInTheDocument();
+  });
+
+  it("queries project workspace files with top 5 limit when typing @ query", async () => {
+    render(<QueryBar enableOpenCodeAutocomplete={false} onSubmit={vi.fn()} projectId="project-1" />);
+
+    const input = screen.getByLabelText("Agent query input");
+    fireEvent.change(input, { target: { value: "@main", selectionStart: 5 } });
+
+    await waitFor(() =>
+      expect(mockedListProjectWorkspaceFiles).toHaveBeenCalledWith(
+        { projectId: "project-1", query: "main", limit: 5 },
+        expect.any(AbortSignal),
+      ),
     );
   });
 
@@ -530,10 +623,10 @@ describe("QueryBar", () => {
     render(<QueryBar enableOpenCodeAutocomplete={false} onSubmit={onSubmit} projectId="project-1" />);
 
     const input = screen.getByLabelText("Agent query input");
-    fireEvent.change(input, { target: { value: "@", selectionStart: 1 } });
-    await screen.findByText("@whatif");
+    fireEvent.change(input, { target: { value: "#", selectionStart: 1 } });
+    await screen.findByText("#whatif");
 
-    fireEvent.change(input, { target: { value: "use @whatif now" } });
+    fireEvent.change(input, { target: { value: "use #whatif now" } });
     fireEvent.click(screen.getByLabelText("Send query"));
 
     expect(onSubmit).toHaveBeenCalledTimes(1);
@@ -541,9 +634,9 @@ describe("QueryBar", () => {
       text: string;
       references: Array<{ trigger: string; kind: string; token: string; label?: string }>;
     };
-    expect(payload.text).toBe("use @whatif now");
+    expect(payload.text).toBe("use #whatif now");
     expect(payload.references).toEqual([
-      { trigger: "@", kind: "skill", token: "whatif", label: "whatif" },
+      { trigger: "#", kind: "skill", token: "whatif", label: "whatif" },
     ]);
   });
 
@@ -1440,5 +1533,194 @@ describe("QueryBar", () => {
     expect(screen.queryByText("Turn continuation")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Details" })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Options" })).toBeInTheDocument();
+  });
+
+  it("renders the mic button in the query bar left actions", async () => {
+    render(<QueryBar onSubmit={vi.fn()} />);
+
+    await waitFor(() => expect(mockedListTools).toHaveBeenCalled());
+
+    const micButton = screen.getByRole("button", { name: "Record voice (/mic)" });
+    expect(micButton).toBeInTheDocument();
+    expect(micButton).toHaveAttribute("title", "Record voice (/mic)");
+  });
+
+  it("suggests /mic and intercepts it without submitting to chat", async () => {
+    const onSubmit = vi.fn();
+    render(<QueryBar onSubmit={onSubmit} />);
+
+    await waitFor(() => expect(mockedListTools).toHaveBeenCalled());
+
+    const input = screen.getByLabelText("Agent query input");
+    fireEvent.change(input, { target: { value: "/mi", selectionStart: 3 } });
+
+    expect(await screen.findByText("/mic")).toBeInTheDocument();
+
+    fireEvent.keyDown(input, { key: "Enter" });
+
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+
+  it("suggests /voice and intercepts it without submitting to chat", async () => {
+    const onSubmit = vi.fn();
+    render(<QueryBar onSubmit={onSubmit} />);
+
+    await waitFor(() => expect(mockedListTools).toHaveBeenCalled());
+
+    const input = screen.getByLabelText("Agent query input");
+    fireEvent.change(input, { target: { value: "/vo", selectionStart: 3 } });
+
+    expect(await screen.findByText("/voice")).toBeInTheDocument();
+
+    fireEvent.keyDown(input, { key: "Enter" });
+
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+
+  it("renders Voice reply toggle in Options and reflects onChangeVoiceReply", async () => {
+    let voiceReply = false;
+    const { rerender } = render(
+      <QueryBar
+        voiceReply={voiceReply}
+        onChangeVoiceReply={(val) => {
+          voiceReply = val;
+        }}
+        onSubmit={vi.fn()}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Options" }));
+    expect(screen.getByText("Voice reply")).toBeInTheDocument();
+    expect(screen.getByLabelText("workspace-query-input-voice-reply")).not.toBeChecked();
+
+    fireEvent.click(screen.getByLabelText("workspace-query-input-voice-reply"));
+    expect(voiceReply).toBe(true);
+
+    rerender(
+      <QueryBar
+        voiceReply={true}
+        onSubmit={vi.fn()}
+      />,
+    );
+    expect(screen.getByLabelText("workspace-query-input-voice-reply")).toBeChecked();
+  });
+
+  it("renders Voice tab in Options with STT model selection and API key controls", async () => {
+    let selectedSttModel = "whisper-large-v3-turbo";
+    const onChangeSttModel = vi.fn((model: string) => {
+      selectedSttModel = model;
+    });
+
+    render(
+      <QueryBar
+        sttModel={selectedSttModel}
+        onChangeSttModel={onChangeSttModel}
+        onSubmit={vi.fn()}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Options" }));
+
+    // Verify Voice tab button exists in the section list
+    const voiceTab = screen.getByRole("tab", { name: /Voice/i });
+    expect(voiceTab).toBeInTheDocument();
+
+    // Click to activate the Voice tab
+    fireEvent.click(voiceTab);
+
+    // Verify Speech to Text and Voice Reply sections
+    expect(screen.getByText("Speech to Text (Voice Input)")).toBeInTheDocument();
+    expect(screen.getByText("Text to Speech (Voice Reply)")).toBeInTheDocument();
+    expect(screen.getByLabelText("workspace-query-input-groq-key")).toBeInTheDocument();
+    expect(screen.getByLabelText("workspace-query-input-openrouter-key")).toBeInTheDocument();
+  });
+
+  it("renders the direct audio recording button to the left of the mic button and gates on audio capability", async () => {
+    const { rerender } = render(<QueryBar model="openai/gpt-5" onSubmit={vi.fn()} />);
+
+    await waitFor(() => expect(mockedListTools).toHaveBeenCalled());
+
+    // With non-audio model, direct voice record button is disabled
+    const directVoiceBtn = screen.getByRole("button", { name: "Model does not support audio input" });
+    expect(directVoiceBtn).toBeInTheDocument();
+    expect(directVoiceBtn).toBeDisabled();
+
+    // Rerender with Gemini model
+    rerender(<QueryBar model="google/gemini-2.5-pro" onSubmit={vi.fn()} />);
+
+    const enabledVoiceBtn = screen.getByRole("button", { name: "Record direct audio attachment (/voice)" });
+    expect(enabledVoiceBtn).toBeInTheDocument();
+    expect(enabledVoiceBtn).not.toBeDisabled();
+    expect(enabledVoiceBtn).toHaveAttribute("title", "Record direct audio attachment (/voice)");
+  });
+
+  it("supports attaching multiple audio files in one query", async () => {
+    const onSubmit = vi.fn();
+    const { container } = render(<QueryBar model="google/gemini-2.5-pro" onSubmit={onSubmit} />);
+
+    await waitFor(() => expect(mockedListTools).toHaveBeenCalled());
+
+    const fileInput = container.querySelector('input[type="file"]') as HTMLInputElement | null;
+    expect(fileInput).not.toBeNull();
+
+    const audioFile1 = new File(["audio1-bytes"], "clip1.wav", { type: "audio/wav" });
+    const audioFile2 = new File(["audio2-bytes"], "clip2.mp3", { type: "audio/mp3" });
+
+    fireEvent.change(fileInput as HTMLInputElement, { target: { files: [audioFile1] } });
+    fireEvent.change(fileInput as HTMLInputElement, { target: { files: [audioFile2] } });
+
+    // Both audio attachment chips are visible
+    expect(await screen.findByText("@clip1.wav")).toBeInTheDocument();
+    expect(await screen.findByText("@clip2.mp3")).toBeInTheDocument();
+
+    const input = screen.getByLabelText("Agent query input");
+    fireEvent.change(input, { target: { value: "Listen to both clips" } });
+
+    fireEvent.click(screen.getByLabelText("Send query"));
+
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+
+    const payload = JSON.parse(String(onSubmit.mock.calls[0]?.[0] ?? "{}")) as {
+      text: string;
+      parts: Array<{ type: string; text?: string; mime?: string; filename?: string; url?: string }>;
+      references: Array<{ trigger: string; kind: string; token: string }>;
+    };
+
+    expect(payload.text).toContain("Listen to both clips");
+    expect(payload.text).toContain("@clip1.wav");
+    expect(payload.text).toContain("@clip2.mp3");
+
+    const fileParts = payload.parts.filter((p) => p.type === "file");
+    expect(fileParts).toHaveLength(2);
+    expect(fileParts[0]).toMatchObject({
+      type: "file",
+      mime: "audio/wav",
+      filename: "clip1.wav",
+    });
+    expect(fileParts[1]).toMatchObject({
+      type: "file",
+      mime: "audio/mp3",
+      filename: "clip2.mp3",
+    });
+  });
+
+  it("renders PMB tab in Options with target session mode, voice model, and auto-send controls", async () => {
+    render(<QueryBar onSubmit={vi.fn()} />);
+
+    await waitFor(() => expect(mockedListTools).toHaveBeenCalled());
+
+    fireEvent.click(screen.getByRole("button", { name: "Options" }));
+
+    const pmbTab = screen.getByRole("tab", { name: /PMB/i });
+    expect(pmbTab).toBeInTheDocument();
+
+    fireEvent.click(pmbTab);
+
+    expect(screen.getByText("Target Session Mode")).toBeInTheDocument();
+    expect(screen.getByText("Audio Capture Mode")).toBeInTheDocument();
+    expect(screen.getByText("Voice Model")).toBeInTheDocument();
+    expect(screen.getByText("Voice Thinking Effort")).toBeInTheDocument();
+    expect(screen.getByLabelText("workspace-query-input-mic-auto-send")).toBeInTheDocument();
+    expect(screen.getByLabelText("workspace-query-input-mic-voice-reply")).toBeInTheDocument();
   });
 });

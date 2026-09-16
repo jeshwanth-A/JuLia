@@ -7,6 +7,7 @@ import { FilesPanel } from "./FilesPanel";
 import { RunsPanel } from "./RunsPanel";
 import { SettingsTab } from "./SettingsTab";
 import { SkillsTab } from "./SkillsTab";
+import { PluginsTab } from "./PluginsTab";
 import { ToolsTab } from "./ToolsTab";
 import { useWorkspaceState, type ResourceSubTab } from "./WorkspaceStateContext";
 
@@ -19,12 +20,13 @@ const RESOURCE_TABS: Array<{ id: ResourceSubTab; label: string }> = [
   { id: "programs", label: "Run" },
   { id: "models", label: "Models" },
   { id: "tools", label: "Tools" },
+  { id: "plugins", label: "Plugins" },
   { id: "skills", label: "Skills" },
   { id: "agent", label: "Agent" },
 ];
 
 const TOP_RESOURCE_TABS = RESOURCE_TABS.filter((tab) => tab.id === "models" || tab.id === "agent");
-const BOTTOM_RESOURCE_TABS = RESOURCE_TABS.filter((tab) => tab.id === "files" || tab.id === "programs" || tab.id === "tools" || tab.id === "skills");
+const BOTTOM_RESOURCE_TABS = RESOURCE_TABS.filter((tab) => tab.id === "files" || tab.id === "programs" || tab.id === "tools" || tab.id === "plugins" || tab.id === "skills");
 
 function CloseIcon() {
   return (
@@ -47,6 +49,7 @@ export function ContextPanel({ onCollapse: _onCollapse }: ContextPanelProps) {
     models: resourceSubTab === "models",
     "project-hub": false,
     tools: resourceSubTab === "tools",
+    plugins: resourceSubTab === "plugins",
     skills: resourceSubTab === "skills",
     agent: resourceSubTab === "agent",
     views: false,
@@ -151,6 +154,17 @@ export function ContextPanel({ onCollapse: _onCollapse }: ContextPanelProps) {
             role="tabpanel"
           >
             <ToolsTab />
+          </div>
+        )}
+        {mountedTabs.plugins && (
+          <div
+            aria-labelledby="context-tab-plugins"
+            className="context-tabs-panel"
+            hidden={resourceSubTab !== "plugins"}
+            id="context-panel-plugins"
+            role="tabpanel"
+          >
+            <PluginsTab />
           </div>
         )}
         {mountedTabs.skills && (

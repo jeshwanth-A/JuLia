@@ -17,6 +17,8 @@ import {
   type QueryKeyboardShortcuts,
 } from "@/components/workspace/queryBar/queryKeyboardShortcuts";
 import { getSettings, updateSettings } from "@/lib/api";
+import { toast } from "@/lib/toast";
+import { getErrorMessage } from "@/lib/utils";
 import {
   getResponseSurfaceMode,
   RESPONSE_SURFACE_MODE_CHANGED_EVENT,
@@ -29,6 +31,11 @@ import {
   SELF_MODEL_TOKEN,
   isSelfModelToken,
 } from "@/components/workspace/chat/agentChatHelpers";
+import {
+  readMicButtonSettings,
+  writeMicButtonSettings,
+  type MicButtonSettings,
+} from "./queryDefaults";
 
 interface QueryOptionsPanelProps {
   inputId: string;
@@ -51,6 +58,9 @@ interface QueryOptionsPanelProps {
   dontStop?: boolean;
   selfRead?: boolean;
   creatorContext?: boolean;
+  voiceReply?: boolean;
+  sttModel?: string;
+  sttModelOptions?: Array<{ label: string; value: string; description?: string }>;
   ultimateLocked?: boolean;
   maxToolHops?: number;
   maxPulses?: number;
@@ -74,6 +84,8 @@ interface QueryOptionsPanelProps {
   onChangeDontStop?: (enabled: boolean) => void;
   onChangeSelfRead?: (enabled: boolean) => void;
   onChangeCreatorContext?: (enabled: boolean) => void;
+  onChangeVoiceReply?: (enabled: boolean) => void;
+  onChangeSttModel?: (model: string) => void;
   onChangeMaxToolHops?: (hops: number) => void;
   onChangeMaxPulses?: (pulses: number) => void;
   onChangeMaxNodes?: (nodes: number) => void;
@@ -104,6 +116,8 @@ function allowedSetForRole(list: string[]): Set<string> {
 
 type OptionsSection =
   | "toggles"
+  | "voice"
+  | "micbutton"
   | "permissions"
   | "modelAvailability"
   | "personalisation"
@@ -120,6 +134,24 @@ const DEFAULT_CONTINUATION_OPTIONS = [
   { label: "Continue to checkpoint", value: "checkpoint", description: "Continue until a natural checkpoint is reached." },
   { label: "Continue until blocked", value: "until_blocked", description: "Keep working until blocked." },
   { label: "Continue until objective complete", value: "objective_complete", description: "Continue until the objective is met." },
+];
+
+const DEFAULT_STT_MODEL_OPTIONS = [
+  {
+    label: "Whisper Large v3 Turbo (Default, Fast)",
+    value: "whisper-large-v3-turbo",
+    description: "Fast multilingual speech-to-text via Groq. Recommended for everyday voice input.",
+  },
+  {
+    label: "Whisper Large v3 (High Accuracy)",
+    value: "whisper-large-v3",
+    description: "Highest accuracy multilingual model on Groq. Handles accents and complex terminology.",
+  },
+  {
+    label: "Distil-Whisper Large v3 (English, Ultra-fast)",
+    value: "distil-whisper-large-v3-en",
+    description: "Distilled English-only model on Groq. Lowest latency for fast English dictation.",
+  },
 ];
 
 const DEFAULT_MAX_TOOL_HOPS_OPTIONS = [
@@ -148,9 +180,11 @@ const DEFAULT_MAX_NODES_OPTIONS = [
 
 const OPTIONS_SECTIONS: Array<{ id: OptionsSection; label: string; detail: string }> = [
   { id: "toggles", label: "Toggles", detail: "Runtime axes" },
+  { id: "voice", label: "Voice", detail: "Input, reply & models" },
+  { id: "micbutton", label: "PMB", detail: "Physical mic button workflow & routing" },
   { id: "permissions", label: "Permissions", detail: "Allow / ask / deny" },
   { id: "modelAvailability", label: "Model availability", detail: "Self, parent & child" },
-  { id: "personalisation", label: "Personalisation", detail: "Voice and memory" },
+  { id: "personalisation", label: "Personalisation", detail: "Profile and memory" },
   { id: "appearance", label: "Appearance", detail: "Workspace view" },
   { id: "keyboardShortcuts", label: "Keyboard Shortcuts", detail: "Composer keys" },
 ];
@@ -202,6 +236,464 @@ function KeyboardShortcutField({
   );
 }
 
+function VoiceOptionsSection({
+  inputId,
+  voiceReply = false,
+  onChangeVoiceReply,
+  sttModel,
+  onChangeSttModel,
+  sttModelOptions = [],
+}: {
+  inputId: string;
+  voiceReply?: boolean;
+  onChangeVoiceReply?: (enabled: boolean) => void;
+  sttModel?: string;
+  onChangeSttModel?: (model: string) => void;
+  sttModelOptions?: Array<{ label: string; value: string; description?: string }>;
+}) {
+  const [groqKey, setGroqKey] = useState("");
+  const [openrouterKey, setOpenrouterKey] = useState("");
+  const [showGroqKey, setShowGroqKey] = useState(false);
+  const [showOpenrouterKey, setShowOpenrouterKey] = useState(false);
+  const [isSavingGroq, setIsSavingGroq] = useState(false);
+  const [isSavingOpenrouter, setIsSavingOpenrouter] = useState(false);
+  const [groqKeyConfigured, setGroqKeyConfigured] = useState(false);
+  const [openrouterKeyConfigured, setOpenrouterKeyConfigured] = useState(false);
+
+  const sttOptions = sttModelOptions.length > 0 ? sttModelOptions : DEFAULT_STT_MODEL_OPTIONS;
+  const currentSttModel = sttModel || DEFAULT_STT_MODEL_OPTIONS[0].value;
+
+  useEffect(() => {
+    let active = true;
+    void (async () => {
+      try {
+        const payload = await getSettings();
+        if (!active || !payload) return;
+        const plugin = payload.plugin as Record<string, unknown> | undefined;
+        const providers = plugin?.providers as Record<string, Record<string, unknown>> | undefined;
+        const g = String(providers?.groq?.api_key ?? "").trim();
+        const o = String(providers?.deepgram?.api_key ?? "").trim();
+        if (g) {
+          setGroqKey(g);
+          setGroqKeyConfigured(true);
+        }
+        if (o) {
+          setOpenrouterKey(o);
+          setOpenrouterKeyConfigured(true);
+        }
+      } catch {
+        // Fall back gracefully if settings fail to load
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const handleSaveGroq = async () => {
+    setIsSavingGroq(true);
+    try {
+      const next = await updateSettings({
+        plugin: {
+          providers: {
+            groq: {
+              api_key: groqKey.trim(),
+            },
+          },
+        },
+      });
+      publishSettingsChanged(next);
+      setGroqKeyConfigured(Boolean(groqKey.trim()));
+      toast.success(groqKey.trim() ? "Groq API key saved." : "Groq API key cleared.");
+    } catch (cause) {
+      toast.error(getErrorMessage(cause, "Failed to save Groq API key."));
+    } finally {
+      setIsSavingGroq(false);
+    }
+  };
+
+  const handleSaveOpenrouter = async () => {
+    setIsSavingOpenrouter(true);
+    try {
+      const next = await updateSettings({
+        plugin: {
+          providers: {
+            deepgram: {
+              api_key: openrouterKey.trim(),
+            },
+          },
+        },
+      });
+      publishSettingsChanged(next);
+      setOpenrouterKeyConfigured(Boolean(openrouterKey.trim()));
+      toast.success(openrouterKey.trim() ? "Deepgram API key saved." : "Deepgram API key cleared.");
+    } catch (cause) {
+      toast.error(getErrorMessage(cause, "Failed to save Deepgram API key."));
+    } finally {
+      setIsSavingOpenrouter(false);
+    }
+  };
+
+  return (
+    <section className="route-card route-stack">
+      <div>
+        <h3 className="route-title" style={{ margin: 0, fontSize: "1.05rem" }}>
+          Speech to Text (Voice Input)
+        </h3>
+        <p className="route-copy" style={{ margin: "4px 0 0", fontSize: "0.85rem", opacity: 0.8 }}>
+          Record voice through the query bar mic button or the <code>/mic</code> command. Audio is transcribed and placed directly into your input without auto-submitting.
+        </p>
+      </div>
+
+      <div className="query-options-grid">
+        <label className="route-field">
+          <span className="route-label">STT Model</span>
+          <SearchableDropdown
+            aria-label={`${inputId}-voice-tab-stt-model`}
+            className="query-inline-select query-inline-select--opaque"
+            onValueChange={(value) => onChangeSttModel?.(value)}
+            options={sttOptions}
+            placeholder="STT Model"
+            preferUpward={false}
+            searchPlaceholder="Search speech models..."
+            showSearch={false}
+            value={currentSttModel}
+          />
+          <span className="route-copy query-options-field-help">
+            Groq Whisper model used to transcribe your voice recordings.
+          </span>
+        </label>
+
+        <div className="route-field">
+          <span className="route-label">
+            Groq API Key {groqKeyConfigured ? <span style={{ color: "var(--success, #10b981)", fontSize: "0.78rem" }}>(configured)</span> : null}
+          </span>
+          <div className="query-shortcut-row">
+            <input
+              aria-label={`${inputId}-groq-key`}
+              className="route-input query-shortcut-input"
+              onChange={(e) => setGroqKey(e.target.value)}
+              placeholder="gsk_... (auto-detects workspace/tools/voicetype/.groq_key)"
+              type={showGroqKey ? "text" : "password"}
+              value={groqKey}
+            />
+            <div style={{ display: "flex", gap: 6 }}>
+              <button
+                className="route-btn route-btn--secondary route-btn--small"
+                onClick={() => setShowGroqKey((prev) => !prev)}
+                type="button"
+              >
+                {showGroqKey ? "Hide" : "Show"}
+              </button>
+              <button
+                className="route-btn route-btn--primary route-btn--small"
+                disabled={isSavingGroq}
+                onClick={() => void handleSaveGroq()}
+                type="button"
+              >
+                {isSavingGroq ? "Saving..." : "Save"}
+              </button>
+            </div>
+          </div>
+          <span className="route-copy query-options-field-help">
+            Required for voice transcription. Falls back to <code>workspace/tools/voicetype/.groq_key</code> or <code>GROQ_API_KEY</code> env var.
+          </span>
+        </div>
+      </div>
+
+      <div style={{ marginTop: 12 }}>
+        <h3 className="route-title" style={{ margin: 0, fontSize: "1.05rem" }}>
+          Text to Speech (Voice Reply)
+        </h3>
+        <p className="route-copy" style={{ margin: "4px 0 0", fontSize: "0.85rem", opacity: 0.8 }}>
+          Have assistant replies read out loud using Deepgram Aura-2 (Delia).
+        </p>
+      </div>
+
+      <div className="query-options-grid">
+        <div className="route-field">
+          <span className="route-label">Voice reply</span>
+          <div className="route-stack" style={{ gap: 8 }}>
+            <label className="views-toggle">
+              <input
+                aria-label={`${inputId}-voice-tab-voice-reply`}
+                checked={voiceReply}
+                onChange={(event) => {
+                  onChangeVoiceReply?.(event.target.checked);
+                }}
+                type="checkbox"
+              />
+              <span><strong>Speak the reply out loud</strong></span>
+            </label>
+          </div>
+          <span className="route-copy query-options-field-help">
+            Automatically speaks assistant turns via Deepgram TTS. Audio playback auto-stops when a new turn begins.
+          </span>
+        </div>
+
+        <div className="route-field">
+          <span className="route-label">
+            Deepgram API Key {openrouterKeyConfigured ? <span style={{ color: "var(--success, #10b981)", fontSize: "0.78rem" }}>(configured)</span> : null}
+          </span>
+          <div className="query-shortcut-row">
+            <input
+              aria-label={`${inputId}-openrouter-key`}
+              className="route-input query-shortcut-input"
+              onChange={(e) => setOpenrouterKey(e.target.value)}
+              placeholder="Deepgram token (auto-detects workspace/tools/voicetype/.deepgram_key)"
+              type={showOpenrouterKey ? "text" : "password"}
+              value={openrouterKey}
+            />
+            <div style={{ display: "flex", gap: 6 }}>
+              <button
+                className="route-btn route-btn--secondary route-btn--small"
+                onClick={() => setShowOpenrouterKey((prev) => !prev)}
+                type="button"
+              >
+                {showOpenrouterKey ? "Hide" : "Show"}
+              </button>
+              <button
+                className="route-btn route-btn--primary route-btn--small"
+                disabled={isSavingOpenrouter}
+                onClick={() => void handleSaveOpenrouter()}
+                type="button"
+              >
+                {isSavingOpenrouter ? "Saving..." : "Save"}
+              </button>
+            </div>
+          </div>
+          <span className="route-copy query-options-field-help">
+            Used for Deepgram TTS (<code>aura-2-delia-en</code>, speed 1). Falls back to <code>workspace/tools/voicetype/.deepgram_key</code> or <code>DEEPGRAM_API_KEY</code>.
+          </span>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function MicButtonOptionsSection({
+  inputId,
+  modelOptions = [],
+}: {
+  inputId: string;
+  modelOptions?: string[];
+}) {
+  const [micSettings, setMicSettings] = useState<MicButtonSettings>(() => readMicButtonSettings());
+
+  useEffect(() => {
+    let active = true;
+    void (async () => {
+      try {
+        const payload = await getSettings();
+        if (!active || !payload) return;
+        const plugin = payload.plugin as Record<string, unknown> | undefined;
+        const micbutton = plugin?.micbutton as Partial<MicButtonSettings> | undefined;
+        if (micbutton) {
+          const merged: MicButtonSettings = {
+            ...readMicButtonSettings(),
+            ...micbutton,
+          };
+          setMicSettings(merged);
+          writeMicButtonSettings(merged);
+        }
+      } catch {
+        // Fall back gracefully
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const updateSetting = async <K extends keyof MicButtonSettings>(key: K, value: MicButtonSettings[K]) => {
+    const next = { ...micSettings, [key]: value };
+    setMicSettings(next);
+    writeMicButtonSettings({ [key]: value });
+    try {
+      const nextSettings = await updateSettings({
+        plugin: {
+          micbutton: {
+            [key]: value,
+          },
+        },
+      });
+      publishSettingsChanged(nextSettings);
+    } catch {
+      // Keep local state
+    }
+  };
+
+  const targetModeOptions = [
+    {
+      label: "Fixed Voice Session (Dev > Voice Assistant)",
+      value: "fixed_session",
+      description: "Auto-routes all voice queries to a dedicated 'Voice Assistant' session in Dev.",
+    },
+    {
+      label: "Current Active Session",
+      value: "current_session",
+      description: "Routes voice queries to whichever session is currently focused in the workspace.",
+    },
+  ];
+
+  const captureModeOptions = [
+    {
+      label: "Direct Multimodal Audio (.webm)",
+      value: "direct_audio",
+      description: "Fastest. Streams recorded audio bytes directly to multimodal models (e.g. Gemini) without STT.",
+    },
+    {
+      label: "STT Transcription (Groq Whisper)",
+      value: "stt",
+      description: "Transcribes voice to text before submitting using Groq Whisper.",
+    },
+  ];
+
+  const thinkingLevelOptions = [
+    { label: "High (Recommended for deep answers)", value: "high", description: "Deep reasoning before response." },
+    { label: "Medium", value: "medium", description: "Balanced thinking effort." },
+    { label: "Low", value: "low", description: "Quick response with light reasoning." },
+    { label: "Default / Off", value: "default", description: "No explicit reasoning budget." },
+  ];
+
+  const availableModels = modelOptions.length > 0 ? modelOptions : ["cp/gemini-3.7-flash-high", "openai/gpt-5-mini"];
+  const voiceModelDropdownOptions = availableModels.map((token) => ({
+    label: modelDisplayLabel(token),
+    value: token,
+  }));
+  if (!availableModels.includes(micSettings.voiceModel)) {
+    voiceModelDropdownOptions.unshift({
+      label: modelDisplayLabel(micSettings.voiceModel),
+      value: micSettings.voiceModel,
+    });
+  }
+
+  return (
+    <section className="route-card route-stack">
+      <div className="query-options-grid">
+        <label className="route-field">
+          <span className="route-label">Target Session Mode</span>
+          <SearchableDropdown
+            aria-label={`${inputId}-mic-target-mode`}
+            className="query-inline-select query-inline-select--opaque"
+            onValueChange={(val) => updateSetting("targetMode", val as "fixed_session" | "current_session")}
+            options={targetModeOptions}
+            placeholder="Target Session Mode"
+            preferUpward={false}
+            showSearch={false}
+            value={micSettings.targetMode}
+          />
+          <span className="route-copy query-options-field-help">
+            Choose whether physical mic button (PMB) voice queries route into a dedicated session or the active chat.
+          </span>
+        </label>
+
+        {micSettings.targetMode === "fixed_session" ? (
+          <label className="route-field">
+            <span className="route-label">Fixed Session Title</span>
+            <input
+              aria-label={`${inputId}-mic-fixed-session-title`}
+              className="route-input"
+              value={micSettings.fixedSessionTitle}
+              onChange={(e) => updateSetting("fixedSessionTitle", e.target.value)}
+              placeholder="Voice Assistant"
+            />
+            <span className="route-copy query-options-field-help">
+              Name of the fixed voice session in the Dev project for PMB queries.
+            </span>
+          </label>
+        ) : null}
+
+        <label className="route-field">
+          <span className="route-label">Audio Capture Mode</span>
+          <SearchableDropdown
+            aria-label={`${inputId}-mic-capture-mode`}
+            className="query-inline-select query-inline-select--opaque"
+            onValueChange={(val) => updateSetting("captureMode", val as "direct_audio" | "stt")}
+            options={captureModeOptions}
+            placeholder="Audio Capture Mode"
+            preferUpward={false}
+            showSearch={false}
+            value={micSettings.captureMode}
+          />
+          <span className="route-copy query-options-field-help">
+            Direct audio streams .webm directly to Gemini. STT transcribes to text via Groq Whisper first.
+          </span>
+        </label>
+
+        <label className="route-field">
+          <span className="route-label">Voice Model</span>
+          <SearchableDropdown
+            aria-label={`${inputId}-mic-voice-model`}
+            className="query-inline-select query-inline-select--opaque"
+            onValueChange={(val) => updateSetting("voiceModel", val)}
+            options={voiceModelDropdownOptions}
+            placeholder="Voice Model"
+            preferUpward={false}
+            showSearch={true}
+            searchPlaceholder="Search models..."
+            value={micSettings.voiceModel}
+          />
+          <span className="route-copy query-options-field-help">
+            Model used for PMB voice queries. Gemini 3.7 Flash High on CLIProxy supports native multimodal audio.
+          </span>
+        </label>
+
+        <label className="route-field">
+          <span className="route-label">Voice Thinking Effort</span>
+          <SearchableDropdown
+            aria-label={`${inputId}-mic-voice-thinking`}
+            className="query-inline-select query-inline-select--opaque"
+            onValueChange={(val) => updateSetting("voiceThinking", val)}
+            options={thinkingLevelOptions}
+            placeholder="Voice Thinking Effort"
+            preferUpward={false}
+            showSearch={false}
+            value={micSettings.voiceThinking}
+          />
+          <span className="route-copy query-options-field-help">
+            Thinking effort for PMB voice queries. High gives deep analytical reasoning.
+          </span>
+        </label>
+      </div>
+
+      <div className="query-options-toggle-list">
+        <div className="query-options-row">
+          <div className="query-options-row__text">
+            <span className="query-options-row__label">Auto-send on record stop</span>
+            <span className="query-options-row__description">
+              Immediately dispatches the recorded audio to the model when you stop PMB recording.
+            </span>
+          </div>
+          <input
+            aria-label={`${inputId}-mic-auto-send`}
+            checked={micSettings.autoSend}
+            className="route-toggle-input"
+            onChange={(e) => updateSetting("autoSend", e.target.checked)}
+            type="checkbox"
+          />
+        </div>
+
+        <div className="query-options-row">
+          <div className="query-options-row__text">
+            <span className="query-options-row__label">Auto Voice Reply out loud</span>
+            <span className="query-options-row__description">
+              Automatically reads the assistant response out loud using Deepgram Aura-2 Delia.
+            </span>
+          </div>
+          <input
+            aria-label={`${inputId}-mic-voice-reply`}
+            checked={micSettings.voiceReply}
+            className="route-toggle-input"
+            onChange={(e) => updateSetting("voiceReply", e.target.checked)}
+            type="checkbox"
+          />
+        </div>
+      </div>
+    </section>
+  );
+}
+
 export function QueryOptionsPanel({
   inputId,
   controlPolicy,
@@ -223,6 +715,9 @@ export function QueryOptionsPanel({
   dontStop = false,
   selfRead = false,
   creatorContext = false,
+  voiceReply = false,
+  sttModel,
+  sttModelOptions = [],
   ultimateLocked = false,
   maxToolHops,
   maxPulses,
@@ -246,6 +741,8 @@ export function QueryOptionsPanel({
   onChangeDontStop,
   onChangeSelfRead,
   onChangeCreatorContext,
+  onChangeVoiceReply,
+  onChangeSttModel,
   onChangeMaxToolHops,
   onChangeMaxPulses,
   onChangeMaxNodes,
@@ -359,6 +856,8 @@ export function QueryOptionsPanel({
 
   const nodesOptions = maxNodesOptions.length > 0 ? maxNodesOptions : DEFAULT_MAX_NODES_OPTIONS;
   const nodesValue = String(maxNodes ?? 16);
+  const sttOptions = sttModelOptions.length > 0 ? sttModelOptions : DEFAULT_STT_MODEL_OPTIONS;
+  const sttValue = sttModel || DEFAULT_STT_MODEL_OPTIONS[0].value;
   const selectedCapabilities = useMemo(() => new Set(capabilitySelection), [capabilitySelection]);
   const updateCapability = (value: string, checked: boolean) => {
     const next = new Set(selectedCapabilities);
@@ -659,6 +1158,45 @@ export function QueryOptionsPanel({
                     It starts from each folder&apos;s AGENTS.md; secret files (.env, keys) are refused.
                   </span>
                 </div>
+
+                <div className="route-field">
+                  <span className="route-label">Voice reply</span>
+                  <div className="route-stack" style={{ gap: 8 }}>
+                    <label className="views-toggle">
+                      <input
+                        aria-label={`${inputId}-voice-reply`}
+                        checked={voiceReply}
+                        onChange={(event) => {
+                          onChangeVoiceReply?.(event.target.checked);
+                        }}
+                        type="checkbox"
+                      />
+                      <span><strong>Speak the reply out loud</strong></span>
+                    </label>
+                  </div>
+                  <span className="route-copy query-options-field-help">
+                    Reads the assistant&apos;s latest reply through Deepgram TTS.
+                    Off = silent text only.
+                  </span>
+                </div>
+
+                <label className="route-field">
+                  <span className="route-label">Speech-to-text model</span>
+                  <SearchableDropdown
+                    aria-label={`${inputId}-stt-model`}
+                    className="query-inline-select query-inline-select--opaque"
+                    onValueChange={(value) => onChangeSttModel?.(value)}
+                    options={sttOptions}
+                    placeholder="STT Model"
+                    preferUpward={false}
+                    searchPlaceholder="Search speech models..."
+                    showSearch={false}
+                    value={sttValue}
+                  />
+                  <span className="route-copy query-options-field-help">
+                    Groq Whisper model used for mic and /mic recordings.
+                  </span>
+                </label>
 
                 {!dontStop ? (
                   <>
@@ -1062,6 +1600,24 @@ export function QueryOptionsPanel({
                 </div>
               )}
             </section>
+          ) : null}
+
+          {activeSection === "voice" ? (
+            <VoiceOptionsSection
+              inputId={inputId}
+              onChangeSttModel={onChangeSttModel}
+              onChangeVoiceReply={onChangeVoiceReply}
+              sttModel={sttModel}
+              sttModelOptions={sttModelOptions}
+              voiceReply={voiceReply}
+            />
+          ) : null}
+
+          {activeSection === "micbutton" ? (
+            <MicButtonOptionsSection
+              inputId={inputId}
+              modelOptions={modelOptions}
+            />
           ) : null}
 
           {activeSection === "personalisation" ? <SettingsTab surface="personalization" /> : null}

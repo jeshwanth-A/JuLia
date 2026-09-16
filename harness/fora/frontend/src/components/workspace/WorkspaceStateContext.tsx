@@ -49,7 +49,7 @@ export const DEFAULT_SIDEBAR_WIDTH = 260;
 export const SAVED_WORKSPACE_VIEW_STORAGE_KEY = "julia-saved-workspace-view-v1";
 
 export type ContextPanelTab = "files" | "tools" | "settings" | "store" | "views";
-export type ResourceSubTab = "files" | "programs" | "models" | "project-hub" | "tools" | "agent" | "skills" | "views" | "focus";
+export type ResourceSubTab = "files" | "programs" | "models" | "project-hub" | "tools" | "plugins" | "agent" | "skills" | "views" | "focus";
 export type SidebarTab = "projects" | "sessions";
 /** Full-screen shell views — ordered chrome tabs, not overlays. */
 export type ShellView = "workspace" | "difference" | "monitor";
@@ -63,6 +63,8 @@ export interface SavedWorkspaceView {
     core_theme: string;
     font_family: string;
     font_size: number;
+    font_size_query?: number;
+    font_size_response?: number;
     accent_color: string;
   };
   layout: {
@@ -85,7 +87,7 @@ function isSidebarTab(value: unknown): value is SidebarTab {
 }
 
 function isResourceSubTab(value: unknown): value is ResourceSubTab {
-  return value === "files" || value === "programs" || value === "models" || value === "project-hub" || value === "tools" || value === "agent" || value === "skills" || value === "views" || value === "focus";
+  return value === "files" || value === "programs" || value === "models" || value === "project-hub" || value === "tools" || value === "plugins" || value === "agent" || value === "skills" || value === "views" || value === "focus";
 }
 
 function normalizeLegacyContextTab(value: unknown): ContextPanelTab {
@@ -104,7 +106,7 @@ function normalizeLegacyResourceSubTab(value: unknown): ResourceSubTab {
 }
 
 function resourceSubTabToContextTab(value: ResourceSubTab): ContextPanelTab {
-  if (value === "tools") return "tools";
+  if (value === "tools" || value === "plugins") return "tools";
   if (value === "agent" || value === "models") return "settings";
   return "files";
 }

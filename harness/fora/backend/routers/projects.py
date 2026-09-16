@@ -229,7 +229,7 @@ def load_project(
 def list_project_workspace_files(
     project_id: str,
     query: str = Query(default=""),
-    limit: int = Query(default=100, ge=1, le=500),
+    limit: int = Query(default=5, ge=1, le=500),
     current_user: Dict[str, Any] = Depends(get_current_user),
     service: ProjectServicePort = Depends(get_project_service),
 ) -> Dict[str, Any]:
@@ -243,7 +243,11 @@ def list_project_workspace_files(
     except RuntimeError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
 
-    project = payload.get("project") if isinstance(payload, dict) else None
+    project = (
+        payload.get("project")
+        if isinstance(payload, dict) and "project" in payload
+        else payload
+    )
     root = get_project_file_root(project if isinstance(project, dict) else {})
     files = (
         list_workspace_files(

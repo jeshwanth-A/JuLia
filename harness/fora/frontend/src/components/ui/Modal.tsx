@@ -28,7 +28,7 @@ const overlayStyle: CSSProperties = {
 const dialogStyle: CSSProperties = {
   background: "var(--app-surface-overlay)",
   border: "1px solid var(--app-border-strong, var(--app-border))",
-  borderRadius: 0,
+  borderRadius: "var(--app-overlay-radius, 10px)",
   boxShadow: "var(--shadow-float)",
   color: "var(--app-text)",
   display: "grid",
@@ -44,7 +44,7 @@ const closeButtonStyle: CSSProperties = {
   alignItems: "center",
   background: "var(--app-surface-raised)",
   border: "none",
-  borderRadius: 0,
+  borderRadius: "var(--app-btn-radius, 6px)",
   color: "var(--app-text)",
   cursor: "pointer",
   display: "inline-flex",

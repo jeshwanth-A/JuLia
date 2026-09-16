@@ -394,6 +394,7 @@ const openCodeContextMock = vi.hoisted(() => ({
   sendShell: vi.fn(),
   searchFiles: vi.fn(async () => []),
   createSession: vi.fn(async () => ({ id: "session-new" })),
+  selectSession: vi.fn(async () => {}),
   forkSession: vi.fn(async () => ({ id: "session-fork" })),
   refreshSessionStatuses: vi.fn(async () => ({})),
   updateSessionTitle: vi.fn(async () => {}),
@@ -419,6 +420,7 @@ const juliaAgentMock = vi.hoisted(() => ({
   sendQuery: vi.fn(),
   sendLetterFollowup: vi.fn(),
   cancelQuery: vi.fn(),
+  clearConversation: vi.fn(),
   truncateLastUserTurn: vi.fn(),
   runtimeId: null as string | null,
   letterRuntime: null as { nodes: Array<{ id: string }> } | null,
@@ -490,9 +492,12 @@ vi.mock("./WorkspaceStateContext", () => ({
 }));
 
 vi.mock("@/lib/projectSessionBindings", () => ({
+  PROJECT_SESSION_BINDINGS_EVENT: "julia:project-session-bindings-changed",
   bindSessionToProject: bindSessionToProjectMock,
   getProjectForSession: getProjectForSessionMock,
   getSessionIdsForProject: getSessionIdsForProjectMock,
+  getProjectSessionBindings: () => ({}),
+  getLastSessionForProject: () => null,
   setLastSessionForProject: setLastSessionForProjectMock,
 }));
 
@@ -672,6 +677,20 @@ vi.mock("./QueryBar", () => ({
         type="button"
       >
         New
+      </button>
+      <button
+        aria-label={`${inputId}-bare-slash`}
+        onClick={() => onSubmit("/")}
+        type="button"
+      >
+        Bare Slash
+      </button>
+      <button
+        aria-label={`${inputId}-stop`}
+        onClick={() => onSubmit("/stop")}
+        type="button"
+      >
+        Stop
       </button>
       <button
         aria-label={`${inputId}-themes`}
@@ -1041,12 +1060,15 @@ describe("AgentChatPanel", () => {
     juliaAgentMock.error = null;
     juliaAgentMock.isStreaming = false;
     juliaAgentMock.sendQuery.mockClear();
+    juliaAgentMock.cancelQuery.mockClear();
+    juliaAgentMock.clearConversation.mockClear();
     juliaAgentMock.truncateLastUserTurn.mockClear();
     createSavedContextNoteMock.mockClear();
     updateSavedContextNoteMock.mockClear();
     deleteSavedContextNoteMock.mockClear();
     listSavedContextNotesMock.mockClear();
     openCodeContextMock.createSession.mockClear();
+    openCodeContextMock.selectSession.mockClear();
     openCodeContextMock.forkSession.mockClear();
     openCodeContextMock.refreshSessionStatuses.mockClear();
     openCodeContextMock.updateSessionTitle.mockClear();
@@ -1867,7 +1889,50 @@ describe("AgentChatPanel", () => {
       expect(openCodeContextMock.createSession).toHaveBeenCalledTimes(1);
       expect(bindSessionToProjectMock).toHaveBeenCalledWith("project-123", "session-new");
       expect(setLastSessionForProjectMock).toHaveBeenCalledWith("project-123", "session-new");
+      expect(openCodeContextMock.selectSession).toHaveBeenCalledWith("session-new");
+      expect(juliaAgentMock.clearConversation).not.toHaveBeenCalled();
     });
+  });
+
+  it("recovers gracefully and creates a new session if createSession throws for /new", async () => {
+    workspaceStateMock.currentProjectId = "project-123";
+    openCodeContextMock.createSession.mockRejectedValueOnce(new Error("Engine offline"));
+
+    render(<AgentChatPanel />);
+
+    fireEvent.click(screen.getByLabelText("workspace-query-input-new"));
+
+    await waitFor(() => {
+      expect(openCodeContextMock.createSession).toHaveBeenCalledTimes(1);
+      expect(bindSessionToProjectMock).toHaveBeenCalledWith("project-123", expect.stringMatching(/^ses_/));
+      expect(setLastSessionForProjectMock).toHaveBeenCalledWith("project-123", expect.stringMatching(/^ses_/));
+      expect(juliaAgentMock.clearConversation).not.toHaveBeenCalled();
+      expect(toastMock.success).toHaveBeenCalledWith("New session started.");
+    });
+  });
+
+  it("does not cancel query when submitting slash commands or bare slash while streaming", async () => {
+    juliaAgentMock.isStreaming = true;
+
+    render(<AgentChatPanel />);
+
+    // Submitting bare slash does not cancel query
+    fireEvent.click(screen.getByLabelText("workspace-query-input-bare-slash"));
+    expect(juliaAgentMock.cancelQuery).not.toHaveBeenCalled();
+
+    // Submitting /memory does not cancel query
+    fireEvent.click(screen.getByLabelText("workspace-query-input-memory"));
+    expect(juliaAgentMock.cancelQuery).not.toHaveBeenCalled();
+    expect(setMemoryOverlayOpenMock).toHaveBeenCalledWith(true);
+  });
+
+  it("stops streaming when submitting /stop", async () => {
+    juliaAgentMock.isStreaming = true;
+
+    render(<AgentChatPanel />);
+
+    fireEvent.click(screen.getByLabelText("workspace-query-input-stop"));
+    expect(juliaAgentMock.cancelQuery).toHaveBeenCalledTimes(1);
   });
 
   it("opens the draw modal for /draw", async () => {

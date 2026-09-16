@@ -92,6 +92,7 @@ def parse_letter(payload: dict) -> dict:
             "runtime": runtime,
             "asks": asks,
             "public_text": str(data.get("public_text") or ""),
+            "speech_text": str(data.get("speech_text") or ""),
             "error": data.get("error"),
         }
 
@@ -160,6 +161,7 @@ def make_ask(
     asks: Iterable[Mapping[str, Any]],
     runtime: Mapping[str, Any] | None = None,
     public_text: str = "",
+    speech_text: str = "",
     error: Any = None,
 ) -> dict:
     letter = {
@@ -171,6 +173,7 @@ def make_ask(
         "runtime": _dict(runtime),
         "asks": [dict(item) for item in asks],
         "public_text": public_text,
+        "speech_text": speech_text,
         "error": error,
     }
     return parse_letter(letter)

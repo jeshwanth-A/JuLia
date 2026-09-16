@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 
 import path from "node:path";
 
-import nextConfig, {
+import {
+  baseNextConfig,
   DEV_WATCH_IGNORES,
   OPENCODE_SDK_CLIENT,
   applyDevWatchIgnores,
@@ -28,7 +29,7 @@ describe("next dev watch ignores", () => {
   });
 
   it("wires the dev ignore helper into Next's webpack config", () => {
-    const webpackConfig = nextConfig.webpack;
+    const webpackConfig = baseNextConfig.webpack;
     expect(typeof webpackConfig).toBe("function");
 
     const result = webpackConfig?.({} as never, { dev: true } as never);
@@ -53,6 +54,6 @@ describe("OpenCode SDK webpack alias", () => {
   });
 
   it("traces files from the JuLia repo root so the engine SDK is in range", () => {
-    expect(nextConfig.outputFileTracingRoot).toBe(path.resolve(process.cwd(), "../../.."));
+    expect(baseNextConfig.outputFileTracingRoot).toBe(path.resolve(process.cwd(), "../../.."));
   });
 });

@@ -890,4 +890,84 @@ describe("MessageRenderer", () => {
     expect(screen.getAllByText("Forge Continued")).toHaveLength(1);
     expect(screen.getAllByRole("button", { name: /Details/i })).toHaveLength(1);
   });
+
+  it("renders structured markdown with headings, lists, tables, bold styling, and code", () => {
+    const markdownContent = [
+      "### Project Structure",
+      "",
+      "Here are the files:",
+      "- **backend**: Python server",
+      "- **frontend**: Next.js app",
+      "",
+      "| Component | Tech | Status |",
+      "| --- | --- | --- |",
+      "| Fora | Next.js 15 | Active |",
+      "| Forge | Python 3.12 | Active |",
+      "",
+      "Run `npm test` to verify.",
+    ].join("\n");
+
+    render(
+      <WorkspaceStateProvider>
+        <MessageRenderer
+          message={assistantMessage}
+          parts={[
+            {
+              ...textPartBase,
+              id: "part-md",
+              type: "text",
+              text: markdownContent,
+            },
+          ]}
+        />
+      </WorkspaceStateProvider>,
+    );
+
+    expect(screen.getByRole("heading", { level: 3, name: "Project Structure" })).toBeInTheDocument();
+    expect(screen.getByText("backend")).toBeInTheDocument();
+    expect(screen.getByRole("table")).toBeInTheDocument();
+    expect(screen.getByText("Fora")).toBeInTheDocument();
+    expect(screen.getByText("Next.js 15")).toBeInTheDocument();
+    expect(screen.getByText("npm test")).toBeInTheDocument();
+  });
+
+  it("renders LaTeX math formulas with unescaped ampersands inside text blocks without KaTeX error", () => {
+    const mathContent = [
+      "Here is the system pipeline:",
+      "$$\\text{Design with \\textbf{Figma}} \\longrightarrow \\text{Track & Build in \\textbf{Linear}} \\longrightarrow \\text{Monitor Live Health via \\textbf{Sentry}}$$",
+      "",
+      "And inline formula: \\( E = mc^2 \\) with currency pricing $100 and $200.",
+    ].join("\n");
+
+    const { container } = render(
+      <WorkspaceStateProvider>
+        <MessageRenderer
+          message={assistantMessage}
+          parts={[
+            {
+              ...textPartBase,
+              id: "part-math",
+              type: "text",
+              text: mathContent,
+            },
+          ]}
+        />
+      </WorkspaceStateProvider>,
+    );
+
+    // KaTeX renders .katex spans
+    const katexElements = container.querySelectorAll(".katex");
+    expect(katexElements.length).toBeGreaterThan(0);
+
+    // Should not render .katex-error
+    const errorElements = container.querySelectorAll(".katex-error");
+    expect(errorElements.length).toBe(0);
+
+    // Content should be present inside rendered output
+    expect(screen.getAllByText(/Design/i).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/Figma/i).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/Linear/i).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/Sentry/i).length).toBeGreaterThan(0);
+    expect(screen.getByText(/\$100 and \$200/i)).toBeInTheDocument();
+  });
 });

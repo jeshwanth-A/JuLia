@@ -6,7 +6,6 @@ import { CenteredOverlay } from "@/components/workspace/CenteredOverlay";
 import { AttachmentManager } from "@/components/workspace/queryBar/AttachmentManager";
 import { FileReferenceMenu } from "@/components/workspace/queryBar/FileReferenceMenu";
 import { QueryOptionsPanel } from "@/components/workspace/queryBar/QueryOptionsPanel";
-import { QueryToolbar } from "@/components/workspace/queryBar/QueryToolbar";
 import { SlashCommandMenu } from "@/components/workspace/queryBar/SlashCommandMenu";
 import type { QueryBarProps } from "@/components/workspace/queryBar/queryBarTypes";
 import { useQueryBarController } from "@/components/workspace/queryBar/useQueryBarController";
@@ -26,27 +25,6 @@ export function QueryBar(props: QueryBarProps) {
   // IRB only lives in the assistant message stream — never docked on the query bar.
   return (
     <div className={`query-shell${query.shellExpanded ? " query-shell--expanded" : ""}`}>
-      <QueryToolbar
-        inputId={query.inputId}
-        showModeTabs={query.showModeTabs}
-        mode={query.mode}
-        showKeyboardHint={query.showKeyboardHint}
-        thinkingValue={query.thinkingValue}
-        visibleThinkingOptions={query.visibleThinkingOptions}
-        model={query.model}
-        modelOptions={query.modelOptions}
-        defaultModelValue={query.defaultModelValue}
-        defaultThinkingValue={query.defaultThinkingValue}
-        modelOpenRequestKey={query.modelOpenRequestKey}
-        thinkingOpenRequestKey={query.thinkingOpenRequestKey}
-        thinkingDisabled={query.thinkingDisabled}
-        onChangeMode={query.onChangeMode}
-        onChangeThinking={query.onChangeThinking}
-        onChangeModel={query.onChangeModel}
-        onSetDefaultModel={query.onSetDefaultModel}
-        onSetDefaultThinking={query.onSetDefaultThinking}
-      />
-
       <AttachmentManager
         attachedReferences={query.attachedReferences}
         disabled={query.disabled}
@@ -62,6 +40,7 @@ export function QueryBar(props: QueryBarProps) {
         inputId={query.inputId}
         isDragOver={query.isDragOver}
         isSlashSubmissionAllowed={query.isSlashSubmissionAllowed}
+        onAttachAudio={query.attachAudioRecording}
         onDraw={query.onDraw}
         onOpenOptions={() => setOptionsOpen((current) => !current)}
         onRemoveReference={query.removeAttachedReference}
@@ -73,6 +52,23 @@ export function QueryBar(props: QueryBarProps) {
         submitDisabled={query.submitDisabled}
         textareaRef={query.textareaRef}
         value={query.value}
+        micRequestKey={query.micRequestKey}
+        voiceRequestKey={query.voiceRequestKey}
+        sttModel={query.sttModel}
+        onTranscript={query.appendTranscript}
+        model={query.model}
+        modelOptions={query.modelOptions}
+        defaultModelValue={query.defaultModelValue}
+        defaultThinkingValue={query.defaultThinkingValue}
+        thinkingValue={query.thinkingValue}
+        visibleThinkingOptions={query.visibleThinkingOptions}
+        thinkingDisabled={query.thinkingDisabled}
+        modelOpenRequestKey={query.modelOpenRequestKey}
+        thinkingOpenRequestKey={query.thinkingOpenRequestKey}
+        onChangeModel={query.onChangeModel}
+        onSetDefaultModel={query.onSetDefaultModel}
+        onChangeThinking={query.onChangeThinking}
+        onSetDefaultThinking={query.onSetDefaultThinking}
       />
 
       <CenteredOverlay
@@ -97,6 +93,9 @@ export function QueryBar(props: QueryBarProps) {
           dontStop={query.dontStop}
           selfRead={query.selfRead}
           creatorContext={query.creatorContext}
+          voiceReply={query.voiceReply}
+          sttModel={query.sttModel}
+          sttModelOptions={query.sttModelOptions}
           ultimateLocked={query.ultimateLocked}
           maxToolHops={query.maxToolHops}
           maxPulses={query.maxPulses}
@@ -121,6 +120,8 @@ export function QueryBar(props: QueryBarProps) {
           onChangeDontStop={query.onChangeDontStop}
           onChangeSelfRead={query.onChangeSelfRead}
           onChangeCreatorContext={query.onChangeCreatorContext}
+          onChangeVoiceReply={query.onChangeVoiceReply}
+          onChangeSttModel={query.onChangeSttModel}
           onChangeMaxToolHops={query.onChangeMaxToolHops}
           onChangeMaxPulses={query.onChangeMaxPulses}
           onChangeMaxNodes={query.onChangeMaxNodes}

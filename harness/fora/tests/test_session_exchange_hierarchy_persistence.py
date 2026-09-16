@@ -229,3 +229,54 @@ def test_session_exchange_hierarchy_survives_sqlite_restart(
         isinstance(item, dict) and item.get("run_id") == "hr_persist_1"
         for item in sparse.get("annotations") or []
     )
+
+
+def test_letter_mode_query_persists_session_exchange(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    db_path = tmp_path / "letter-persist.db"
+    monkeypatch.setenv("JULIA_PERSISTENCE_MODE", "sqlite")
+    monkeypatch.setenv("JULIA_SQLITE_DB_PATH", str(db_path))
+    clear_local_persistence_state()
+    close_sqlite_connections()
+
+    persistence = PersistenceService()
+    project = persistence.create_project(
+        USER_ID, "Letter Persist Project", "chair", {}, {}
+    )
+    project_id = project["id"]
+
+    monkeypatch.setenv("FORA_AGENT_URL", "http://127.0.0.1:7201")
+    monkeypatch.setenv("FORA_INLINE_AGENT", "0")
+
+    service = AgentService()
+    mock_payload = {
+        "public_text": "letter reply",
+        "response": "letter reply",
+        "turn_id": "turn.letter1",
+        "status": "complete",
+        "via": "agent",
+        "public_steps": [],
+        "steps": [],
+    }
+    monkeypatch.setattr(service, "_query_via_agent", lambda *args, **kwargs: mock_payload)
+
+    result = service.query(
+        "hello letter",
+        context={
+            "user_id": USER_ID,
+            "project_id": project_id,
+            "session_id": SESSION_ID,
+            "persist_session_exchange": True,
+        },
+    )
+    assert result["public_text"] == "letter reply"
+
+    conversation = persistence.get_conversation(USER_ID, SESSION_ID)
+    messages = conversation.get("messages") or []
+    assert len(messages) == 2
+    assert messages[0]["role"] == "user"
+    assert messages[0]["content"] == "hello letter"
+    assert messages[1]["role"] == "assistant"
+    assert messages[1]["content"] == "letter reply"
+

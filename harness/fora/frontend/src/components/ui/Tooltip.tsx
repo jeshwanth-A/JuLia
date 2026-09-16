@@ -36,7 +36,7 @@ const triggerStyle: CSSProperties = {
 const bubbleStyle: CSSProperties = {
   background: "var(--app-surface)",
   border: "none",
-  borderRadius: 0,
+  borderRadius: "var(--radius-md, 6px)",
   boxShadow: "var(--shadow-float)",
   color: "var(--app-text)",
   fontSize: "0.76rem",

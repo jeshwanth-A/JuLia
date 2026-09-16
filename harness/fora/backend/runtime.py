@@ -319,6 +319,10 @@ class APIRuntime:
         )
         self.plugin_manager = management_plugin_manager
         self.settings_registry = self.plugin_manager.settings_registry
+        try:
+            self.ensure_enabled_plugins_loaded()
+        except Exception:
+            pass
         self.view_manager = ViewManager(settings_registry=self.settings_registry)
         if hasattr(self.tool_manager, "bind_view_manager"):
             self.tool_manager.bind_view_manager(self.view_manager)
@@ -380,6 +384,57 @@ class APIRuntime:
         with self.lock:
             self.model_revision += 1
             return self.model_revision
+
+    def ensure_enabled_plugins_loaded(self) -> list[str]:
+        """Load enabled plugins on this runtime; drop user plugins that were turned off."""
+        loaded: list[str] = []
+        lock = getattr(self, "lock", None)
+
+        def _sync() -> list[str]:
+            out: list[str] = []
+            manager = getattr(self, "plugin_manager", None)
+            if manager is None:
+                return out
+            try:
+                manager.discover()
+            except Exception:
+                return out
+            try:
+                enabled_ids = [
+                    str(item.id).strip()
+                    for item in manager.list_enabled()
+                    if str(getattr(item, "id", "") or "").strip()
+                ]
+            except Exception:
+                enabled_ids = []
+            enabled_set = set(enabled_ids)
+            try:
+                currently = set(manager.list_loaded())
+            except Exception:
+                currently = set()
+            for plugin_id in enabled_ids:
+                if plugin_id in currently:
+                    continue
+                try:
+                    if manager.load(plugin_id):
+                        out.append(plugin_id)
+                except Exception:
+                    continue
+            for plugin_id in list(currently):
+                if plugin_id in enabled_set:
+                    continue
+                if plugin_id.startswith("base-") or plugin_id.startswith("preset-"):
+                    continue
+                try:
+                    manager.unload(plugin_id)
+                except Exception:
+                    continue
+            return out
+
+        if lock is None:
+            return _sync()
+        with lock:
+            return _sync()
 
 
 _runtime: APIRuntime | None = None

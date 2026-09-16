@@ -113,7 +113,7 @@ export function ProposalCard({
                 <span className="spinner" style={{
                   width: "14px", height: "14px",
                   border: "2px solid rgba(0,0,0,0.1)", borderTopColor: "#000",
-                  borderRadius: 0, animation: "spin 1s linear infinite",
+                  borderRadius: "50%", animation: "spin 1s linear infinite",
                   display: "inline-block",
                 }} /> Approving...
               </>

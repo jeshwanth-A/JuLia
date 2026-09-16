@@ -49,6 +49,18 @@ import {
   toPartsMap,
   upsertById,
 } from "@/hooks/opencode/openCodeProviderUtils";
+import {
+  readQueryDefaultModel,
+  readQueryDefaultThinking,
+  readQueryLastUsedModel,
+  readQueryLastUsedThinking,
+  readSessionModel,
+  readSessionThinking,
+  writeQueryLastUsedModel,
+  writeQueryLastUsedThinking,
+  writeSessionModel,
+  writeSessionThinking,
+} from "@/components/workspace/queryBar/queryDefaults";
 import { request } from "@/lib/api";
 
 export type {
@@ -103,8 +115,12 @@ export function OpenCodeProvider({
   const [parts, setParts] = useState<Map<string, Part[]>>(new Map());
   const [streaming, setStreaming] = useState(false);
   const [currentAgent, setCurrentAgent] = useState(initialAgent);
-  const [currentModel, setCurrentModel] = useState(initialModel);
-  const [currentVariant, setCurrentVariant] = useState(initialVariant);
+  const [currentModel, setCurrentModel] = useState(
+    () => readQueryLastUsedModel() || readQueryDefaultModel() || initialModel,
+  );
+  const [currentVariant, setCurrentVariant] = useState(
+    () => readQueryLastUsedThinking() || readQueryDefaultThinking() || initialVariant,
+  );
   const [permissions, setPermissions] = useState<Permission[]>([]);
   const [tools, setTools] = useState<string[]>([]);
   const [agents, setAgents] = useState<Agent[]>([]);
@@ -279,16 +295,37 @@ export function OpenCodeProvider({
 
   const createSession = useCallback(
     async (title?: string): Promise<Session> => {
-      const created = await opencode.session.create(title ? { title } : {});
-      setSessions((current) => upsertById(current, created));
-      setSession(created);
-      activeSessionIdRef.current = created.id;
-      messageLoadSeqRef.current += 1;
-      setStreaming(false);
-      clearVisibleSessionMessages();
-      setPermissions([]);
-      setTodos([]);
-      return created;
+      try {
+        const created = await opencode.session.create(title ? { title } : {});
+        setSessions((current) => upsertById(current, created));
+        setSession(created);
+        activeSessionIdRef.current = created.id;
+        messageLoadSeqRef.current += 1;
+        setStreaming(false);
+        clearVisibleSessionMessages();
+        setPermissions([]);
+        setTodos([]);
+        return created;
+      } catch {
+        const fallbackId = `ses_${Date.now()}_${Math.random().toString(36).slice(2, 9)}`;
+        const fallbackSession: Session = {
+          id: fallbackId,
+          version: "local",
+          projectID: "local",
+          directory: "",
+          title: title || `New session - ${new Date().toISOString()}`,
+          time: { created: Date.now(), updated: Date.now() },
+        };
+        setSessions((current) => upsertById(current, fallbackSession));
+        setSession(fallbackSession);
+        activeSessionIdRef.current = fallbackSession.id;
+        messageLoadSeqRef.current += 1;
+        setStreaming(false);
+        clearVisibleSessionMessages();
+        setPermissions([]);
+        setTodos([]);
+        return fallbackSession;
+      }
     },
     [clearVisibleSessionMessages, opencode.session],
   );
@@ -351,14 +388,35 @@ export function OpenCodeProvider({
       setTodos([]);
 
       try {
-        const selected = await opencode.session.select(targetID);
+        const selected = await opencode.session.get(targetID);
         setSession(selected);
         activeSessionIdRef.current = selected.id;
         setStreaming(isRunningSessionStatus(sessionStatusesRef.current[selected.id]));
+        const savedModel = readSessionModel(selected.id);
+        const savedThinking = readSessionThinking(selected.id);
+        if (savedModel) {
+          setCurrentModel(savedModel);
+          writeQueryLastUsedModel(savedModel);
+        }
+        if (savedThinking) {
+          setCurrentVariant(savedThinking);
+          writeQueryLastUsedThinking(savedThinking);
+        }
         await refreshMessages(selected.id);
       } catch {
         // Keep the newly selected session visible, but never restore stale
         // messages from the previous session/project while offline.
+        const savedModel = readSessionModel(targetID);
+        const savedThinking = readSessionThinking(targetID);
+        if (savedModel) {
+          setCurrentModel(savedModel);
+          writeQueryLastUsedModel(savedModel);
+        }
+        if (savedThinking) {
+          setCurrentVariant(savedThinking);
+          writeQueryLastUsedThinking(savedThinking);
+        }
+        await refreshMessages(targetID).catch(() => {});
       }
     },
     [clearVisibleSessionMessages, opencode.session, refreshMessages, sessions],
@@ -489,7 +547,7 @@ export function OpenCodeProvider({
     // models built into the engine.  The engine may not report them as
     // "connected" (no API key to validate), so treat them as implicitly
     // connected so their models always appear in the catalog.
-    const FREE_PROVIDER_IDS = ["opencode", "opencode-go"];
+    const FREE_PROVIDER_IDS = ["opencode", "opencode-go", "tokenharbor"];
     for (const freeID of FREE_PROVIDER_IDS) {
       if ((providerDirectory.all ?? []).some((p) => p.id === freeID)) {
         connectedProviderIDs.add(freeID);
@@ -776,6 +834,12 @@ export function OpenCodeProvider({
   const updateCurrentModel = useCallback((model: string) => {
     const token = model.trim();
     setCurrentModel(token);
+    if (token) {
+      writeQueryLastUsedModel(token);
+      if (activeSessionIdRef.current) {
+        writeSessionModel(activeSessionIdRef.current, token);
+      }
+    }
     const selectedModel = models.find((item) => `${item.providerID}/${item.id}` === token);
     const variantKeys = Object.keys(getModelVariants(selectedModel));
     if (variantKeys.length === 0) {
@@ -787,11 +851,24 @@ export function OpenCodeProvider({
     const nextVariant = pickPreferredVariant(variantKeys, currentVariant);
     if (nextVariant !== currentVariant) {
       setCurrentVariant(nextVariant);
+      if (nextVariant) {
+        writeQueryLastUsedThinking(nextVariant);
+        if (activeSessionIdRef.current) {
+          writeSessionThinking(activeSessionIdRef.current, nextVariant);
+        }
+      }
     }
   }, [currentVariant, models]);
 
   const updateCurrentVariant = useCallback((variant: string) => {
-    setCurrentVariant(variant.trim());
+    const trimmed = variant.trim();
+    setCurrentVariant(trimmed);
+    if (trimmed) {
+      writeQueryLastUsedThinking(trimmed);
+      if (activeSessionIdRef.current) {
+        writeSessionThinking(activeSessionIdRef.current, trimmed);
+      }
+    }
   }, []);
 
   const checkHealth = useCallback(async () => {

@@ -8,8 +8,10 @@ export const FONT_SIZE_MAX = 24;
 
 export const WORKSPACE_APPEARANCE_DEFAULTS = {
   theme: "julia",
-  fontFamily: "Cascadia Mono",
+  fontFamily: "Cerebri Sans",
   fontSize: 15,
+  queryFontSize: 15,
+  responseFontSize: 15,
   accentColor: "#4e9ec7",
 } as const;
 
@@ -27,6 +29,11 @@ export const FONT_FAMILY_OPTIONS: Array<FontFamilyOption> = [
     label: "System default",
     fontFamily:
       "system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', 'Helvetica Neue', Arial, sans-serif",
+  },
+  {
+    value: "Cerebri Sans",
+    label: "Cerebri Sans",
+    fontFamily: 'var(--font-cerebri-sans), "Cerebri Sans", sans-serif',
   },
   {
     value: "Inter",
@@ -182,6 +189,9 @@ const FONT_FAMILY_ALIASES = new Map<string, string>([
   [SYSTEM_FONT_VALUE, SYSTEM_FONT_VALUE],
   ["system default", SYSTEM_FONT_VALUE],
   ["default", SYSTEM_FONT_VALUE],
+  ["cerebri sans book", "Cerebri Sans"],
+  ["cerebrisans-book", "Cerebri Sans"],
+  ["cerebrisans", "Cerebri Sans"],
 ]);
 
 function hexToRgba(hex: string, alpha: number): string {
@@ -222,12 +232,20 @@ function resolveFontFamily(value: unknown): string {
   return FONT_STACK_BY_VALUE.get(normalized.toLowerCase()) || normalized;
 }
 
-export function normalizeFontSize(value: unknown): number {
+export function normalizeFontSize(value: unknown, fallback = WORKSPACE_APPEARANCE_DEFAULTS.fontSize): number {
   const numeric = Math.round(Number(value));
   if (!Number.isFinite(numeric)) {
-    return WORKSPACE_APPEARANCE_DEFAULTS.fontSize;
+    return fallback;
   }
   return Math.min(FONT_SIZE_MAX, Math.max(FONT_SIZE_MIN, numeric));
+}
+
+function readFontSize(settings: unknown, path: string, fallback: number): number {
+  const raw = getPathValue(settings, path);
+  if (raw === undefined || raw === null || String(raw).trim() === "") {
+    return fallback;
+  }
+  return normalizeFontSize(raw, fallback);
 }
 
 export function normalizeAccentColor(value: unknown): string {
@@ -238,10 +256,13 @@ export function normalizeAccentColor(value: unknown): string {
 }
 
 export function extractWorkspaceAppearance(settings: unknown) {
+  const fontSize = readFontSize(settings, "core.font_size", WORKSPACE_APPEARANCE_DEFAULTS.fontSize);
   return {
     coreTheme: normalizeCoreTheme(getPathValue(settings, "core.theme")),
     fontFamily: normalizeFontFamily(getPathValue(settings, "core.font_family")),
-    fontSize: normalizeFontSize(getPathValue(settings, "core.font_size")),
+    fontSize,
+    queryFontSize: readFontSize(settings, "core.font_size_query", fontSize),
+    responseFontSize: readFontSize(settings, "core.font_size_response", fontSize),
     accentColor: normalizeAccentColor(getPathValue(settings, "core.accent_color")),
   };
 }
@@ -255,6 +276,9 @@ export function applyWorkspaceAppearance(settings: unknown): void {
   root.dataset.coreTheme = appearance.coreTheme;
   root.style.setProperty("--workspace-font-family", resolveFontFamily(appearance.fontFamily));
   root.style.setProperty("--workspace-font-size", `${appearance.fontSize}px`);
+  root.style.setProperty("--query-bar-font-size", `${appearance.queryFontSize}px`);
+  root.style.setProperty("--response-font-size", `${appearance.responseFontSize}px`);
+  root.style.fontSize = `${appearance.fontSize}px`;
   root.style.setProperty("--workspace-accent-color", appearance.accentColor);
   root.style.setProperty("--accent", appearance.accentColor);
   root.style.setProperty("--app-accent", appearance.accentColor);

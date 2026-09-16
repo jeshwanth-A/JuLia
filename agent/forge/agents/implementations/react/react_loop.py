@@ -1032,13 +1032,15 @@ class ReactLoopMixin:
                 "role": "user",
                 "content": (
                     "Write the final user-facing answer to USER_REQUEST.\n"
-                    "Answer the human's actual question in normal prose.\n"
+                    "Answer the human's actual question clearly using structured Markdown "
+                    "(use headings, bullet lists, markdown tables, or code/tree blocks when appropriate "
+                    "rather than monolithic walls of prose).\n"
                     "Do not call more tools. Do not expose raw JSON or internal labels.\n"
                     "Never reply with only 'Completed N workspace tool actions successfully'.\n"
                     "If tools were irrelevant or failed for a chat/knowledge question, "
                     "say what you know (or that you lack live data) instead of summarizing tool plumbing.\n"
-                    "If this was workspace work and tools succeeded, briefly say what changed "
-                    "(paths/names when useful).\n\n"
+                    "If this was workspace work and tools succeeded, clearly summarize what changed "
+                    "or present the requested information (paths, file trees, tables, or changes).\n\n"
                     f"USER_REQUEST: {query}\n"
                     "TOOL_RESULTS:\n"
                     f"{json.dumps(self._tool_results_payload(tool_calls, observations), ensure_ascii=False)}"

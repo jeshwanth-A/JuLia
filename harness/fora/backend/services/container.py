@@ -20,6 +20,7 @@ from harness.fora.backend.services.contracts import (
     ModelServicePort,
     MultiAgentRunServicePort,
     NonstopRunServicePort,
+    PackageServicePort,
     PersonalizationServicePort,
     ProjectServicePort,
     RuntimeBackboneServicePort,
@@ -140,6 +141,15 @@ def get_marketplace_account_service() -> MarketplaceAccountServicePort:
     return cast(
         MarketplaceAccountServicePort,
         _resolve("marketplace_account", MarketplaceAccountService),
+    )
+
+
+def get_package_service() -> PackageServicePort:
+    from harness.fora.backend.services.plugin_service import PackageService
+
+    return cast(
+        PackageServicePort,
+        _resolve("package", PackageService),
     )
 
 

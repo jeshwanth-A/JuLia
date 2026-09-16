@@ -93,3 +93,75 @@ def test_plugin_manager_install_enable_load_disable_cycle(tmp_path) -> None:
     manager.disable("cycle-safe")
     assert all(item.id != "cycle-safe" for item in manager.list_enabled())
 
+
+def test_auto_install_seed_joins_existing_enabled_list(tmp_path) -> None:
+    """New auto_install plugins must enable even if plugins.enabled was already saved."""
+    installed = tmp_path / "installed"
+    old = installed / "old-tool"
+    old.mkdir(parents=True)
+    (old / "plugin.json").write_text(
+        json.dumps(
+            {
+                "id": "old-tool",
+                "name": "Old",
+                "version": "1.0.0",
+                "description": "already enabled",
+                "type": "tool",
+                "auto_install": True,
+            }
+        ),
+        encoding="utf-8",
+    )
+    github = installed / "github"
+    github.mkdir()
+    (github / "plugin.json").write_text(
+        json.dumps(
+            {
+                "id": "github",
+                "name": "GitHub",
+                "version": "1.0.0",
+                "description": "added later",
+                "type": "tool",
+                "auto_install": True,
+            }
+        ),
+        encoding="utf-8",
+    )
+    sentry = installed / "sentry"
+    sentry.mkdir()
+    (sentry / "plugin.json").write_text(
+        json.dumps(
+            {
+                "id": "sentry",
+                "name": "Sentry",
+                "version": "1.0.0",
+                "description": "user turned off",
+                "type": "tool",
+                "auto_install": True,
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    settings_path = tmp_path / "settings.json"
+    settings_path.write_text(
+        json.dumps(
+            {
+                "plugins": {
+                    "enabled": ["old-tool"],
+                    "disabled": ["sentry"],
+                }
+            }
+        ),
+        encoding="utf-8",
+    )
+    manager = PluginManager(plugin_root=installed, settings_path=settings_path)
+    manager.discover()
+    ids = {item.id for item in manager.list_enabled()}
+    assert "old-tool" in ids
+    assert "github" in ids
+    assert "sentry" not in ids
+    persisted = manager.effective_enabled_ids(persist=True)
+    assert "github" in persisted
+    assert "sentry" not in persisted
+

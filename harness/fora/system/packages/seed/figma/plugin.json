@@ -1,0 +1,56 @@
+{
+  "id": "figma",
+  "name": "Figma",
+  "version": "1.0.0",
+  "description": "Live canvas edits via Fora Bridge, plus cloud REST for file trees, images, and native Comment Tool pins. Live file key is used for comments so a pasted URL is not required when the plugin is connected.",
+  "author": "JuLia Team",
+  "type": "tool",
+  "entry": "main.py",
+  "auto_install": true,
+  "removable": false,
+  "trust": "system",
+  "requires": [],
+  "python_requires": [],
+  "settings": {
+    "namespace": "figma",
+    "schema": [
+      {
+        "key": "token",
+        "type": "secret",
+        "label": "Personal access token",
+        "description": "Figma Personal Access Token (starts with figd_). Generate from Figma Account Settings > Personal access tokens.",
+        "default": "",
+        "group": "Auth"
+      },
+      {
+        "key": "base_url",
+        "type": "string",
+        "label": "API base URL",
+        "description": "Figma REST API base URL. Keep default unless using enterprise proxy.",
+        "default": "https://api.figma.com",
+        "group": "Advanced"
+      },
+      {
+        "key": "default_file_key",
+        "type": "string",
+        "label": "Default file key or URL",
+        "description": "Optional default Figma file key or URL (e.g. from figma.com/design/<key>/...)",
+        "default": "",
+        "group": "Defaults"
+      },
+      {
+        "key": "timeout_seconds",
+        "type": "int",
+        "label": "Request timeout (s)",
+        "description": "HTTP timeout per Figma API call",
+        "default": 20,
+        "min": 5,
+        "max": 120,
+        "group": "Advanced"
+      }
+    ]
+  },
+  "hooks": {
+    "on_settings_changed": true
+  }
+}

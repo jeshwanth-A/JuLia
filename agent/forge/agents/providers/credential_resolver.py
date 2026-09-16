@@ -33,6 +33,8 @@ PROVIDER_ID_ALIASES: Dict[str, str] = {
     "openrouter": "openrouter",
     "xai": "xai",
     "together": "together",
+    "tokenharbor": "tokenharbor",
+    "th": "tokenharbor",
     "cliproxyapi": "cliproxyapi",
     "cliproxy": "cliproxyapi",
     "cli-proxy-api": "cliproxyapi",
@@ -58,6 +60,7 @@ SUPPORTED_PROVIDER_IDS: set[str] = {
     "openrouter",
     "xai",
     "together",
+    "tokenharbor",
     "cliproxyapi",
     "grok_build",
 }

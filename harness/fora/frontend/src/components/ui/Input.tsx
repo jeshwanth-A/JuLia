@@ -10,7 +10,7 @@ const inputStyle: CSSProperties = {
   appearance: "none",
   background: "var(--app-surface-muted)",
   border: "none",
-  borderRadius: 0,
+  borderRadius: "var(--app-input-radius, 6px)",
   boxShadow: "var(--shadow-soft)",
   minHeight: 40,
   padding: "0.6rem 0.85rem",

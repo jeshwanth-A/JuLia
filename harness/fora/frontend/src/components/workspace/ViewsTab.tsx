@@ -16,9 +16,9 @@ import {
   WORKSPACE_APPEARANCE_DEFAULTS as USER_PREFERENCE_DEFAULTS,
   applyWorkspaceAppearance,
   cacheWorkspaceAppearance,
+  extractWorkspaceAppearance,
   loadCachedWorkspaceAppearance,
   normalizeAccentColor,
-  normalizeCoreTheme,
   normalizeFontFamily,
   normalizeFontSize,
 } from "@/lib/workspaceAppearance";
@@ -171,7 +171,7 @@ function MetricCard({ label, value, note }: { label: string; value: string; note
       className="app-border"
       style={{
         padding: "1rem",
-        borderRadius: 0,
+        borderRadius: 8,
         background: "var(--app-bg-inset)",
         minWidth: 0,
       }}
@@ -397,10 +397,13 @@ export function ViewsTab({
     [clearPendingSave, markSaved],
   );
 
-  const theme = normalizeCoreTheme(getPathValue(settings, "core.theme"));
-  const fontFamily = normalizeFontFamily(getPathValue(settings, "core.font_family"));
-  const fontSize = normalizeFontSize(getPathValue(settings, "core.font_size"));
-  const accentColor = normalizeAccentColor(getPathValue(settings, "core.accent_color"));
+  const appearance = extractWorkspaceAppearance(settings);
+  const theme = appearance.coreTheme;
+  const fontFamily = appearance.fontFamily;
+  const fontSize = appearance.fontSize;
+  const queryFontSize = appearance.queryFontSize;
+  const responseFontSize = appearance.responseFontSize;
+  const accentColor = appearance.accentColor;
   const showThinking = readLoopBoolean(settings, "plugin.loop.show_thinking", false);
   const showToolDetails = readLoopBoolean(settings, "plugin.loop.show_tool_details", false);
   const showGovernedProgress = readLoopBoolean(settings, "plugin.loop.show_governed_progress", false);
@@ -437,6 +440,8 @@ export function ViewsTab({
         core_theme: theme,
         font_family: fontFamily,
         font_size: Number.isFinite(fontSize) ? fontSize : USER_PREFERENCE_DEFAULTS.fontSize,
+        font_size_query: Number.isFinite(queryFontSize) ? queryFontSize : USER_PREFERENCE_DEFAULTS.queryFontSize,
+        font_size_response: Number.isFinite(responseFontSize) ? responseFontSize : USER_PREFERENCE_DEFAULTS.responseFontSize,
         accent_color: accentColor,
       },
       layout: {
@@ -455,7 +460,7 @@ export function ViewsTab({
     }
     setSavedView(snapshot);
     toast.success("Current view saved.");
-  }, [accentColor, chatOpen, contextOpen, currentProjectId, fontFamily, fontSize, preference, resourceSubTab, sidebarOpen, sidebarTab, sidebarWidth, splitRatio, theme]);
+  }, [accentColor, chatOpen, contextOpen, currentProjectId, fontFamily, fontSize, preference, queryFontSize, resourceSubTab, responseFontSize, sidebarOpen, sidebarTab, sidebarWidth, splitRatio, theme]);
 
   const applySavedView = useCallback(async () => {
     const snapshot = savedView ?? readSavedWorkspaceView();
@@ -471,6 +476,8 @@ export function ViewsTab({
           theme: snapshot.appearance.core_theme,
           font_family: snapshot.appearance.font_family,
           font_size: snapshot.appearance.font_size,
+          font_size_query: snapshot.appearance.font_size_query ?? snapshot.appearance.font_size,
+          font_size_response: snapshot.appearance.font_size_response ?? snapshot.appearance.font_size,
           accent_color: snapshot.appearance.accent_color,
         },
       });
@@ -490,6 +497,8 @@ export function ViewsTab({
           theme: USER_PREFERENCE_DEFAULTS.theme,
           font_family: USER_PREFERENCE_DEFAULTS.fontFamily,
           font_size: USER_PREFERENCE_DEFAULTS.fontSize,
+          font_size_query: USER_PREFERENCE_DEFAULTS.queryFontSize,
+          font_size_response: USER_PREFERENCE_DEFAULTS.responseFontSize,
           accent_color: USER_PREFERENCE_DEFAULTS.accentColor,
         },
       });
@@ -665,8 +674,16 @@ export function ViewsTab({
                   </select>
                 </label>
                 <label className="route-field">
-                  <span className="route-label">Font size</span>
+                  <span className="route-label">UI size</span>
                   <input className="route-input" max={FONT_SIZE_MAX} min={FONT_SIZE_MIN} onChange={(event) => queuePathPatch("core.font_size", normalizeFontSize(event.target.value || USER_PREFERENCE_DEFAULTS.fontSize))} type="number" value={String(fontSize)} />
+                </label>
+                <label className="route-field">
+                  <span className="route-label">Query bar</span>
+                  <input className="route-input" max={FONT_SIZE_MAX} min={FONT_SIZE_MIN} onChange={(event) => queuePathPatch("core.font_size_query", normalizeFontSize(event.target.value || USER_PREFERENCE_DEFAULTS.queryFontSize, USER_PREFERENCE_DEFAULTS.queryFontSize))} type="number" value={String(queryFontSize)} />
+                </label>
+                <label className="route-field">
+                  <span className="route-label">Response</span>
+                  <input className="route-input" max={FONT_SIZE_MAX} min={FONT_SIZE_MIN} onChange={(event) => queuePathPatch("core.font_size_response", normalizeFontSize(event.target.value || USER_PREFERENCE_DEFAULTS.responseFontSize, USER_PREFERENCE_DEFAULTS.responseFontSize))} type="number" value={String(responseFontSize)} />
                 </label>
                 <label className="route-field" style={{ gridColumn: "1 / -1" }}>
                   <span className="route-label">Accent color</span>

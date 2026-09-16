@@ -186,6 +186,7 @@ def parse_activation(text: str) -> List[Dict[str, Any]]:
             "heading": str(item.get("heading") or item.get("name") or "").strip(),
             "to": str(item.get("to") or item.get("code") or item.get("id") or "").strip(),
             "text": str(item.get("text") or item.get("body") or item.get("prompt") or "").strip(),
+            "speech": str(item.get("speech") or item.get("speech_text") or "").strip(),
             "model": str(item.get("model") or item.get("model_token") or "").strip(),
             "options": item.get("options") if isinstance(item.get("options"), list) else [],
         }
@@ -262,6 +263,7 @@ def apply_ops(
     actor_role = str(actor.get("role") or "child")
     enqueue: List[str] = []
     public: List[str] = []
+    speak: List[str] = []
     minted: set[str] = set()
 
     for raw in ops:
@@ -345,6 +347,12 @@ def apply_ops(
                 if is_question_text(text):
                     run["asking_human"] = True
                     run["ask_prompt"] = text
+                # Optional short spoken digest for read-aloud. The full up text
+                # stays the chat/output version; speech is the TTS version.
+                speech = str(raw.get("speech") or "").strip()
+                if speech and speech.lower() != text.lower():
+                    speak.append(speech)
+                    run["last_speech"] = speech
             elif boss not in enqueue:
                 enqueue.append(boss)
             if op_done_flag(raw) and not run.get("asking_human"):
@@ -369,7 +377,7 @@ def apply_ops(
                 continue
             _set_node(run, actor_id, status="done", summary="done")
             _log(run, src=actor_id, op="done", to="", text="")
-    return {"enqueue": enqueue, "public": public}
+    return {"enqueue": enqueue, "public": public, "speech": speak}
 
 
 def _format_tree_lines(nodes: List[Mapping[str, Any]]) -> str:
@@ -439,6 +447,44 @@ def _tools_for_engine(run: Mapping[str, Any], role: str = "") -> list[Dict[str, 
     return tools
 
 
+def _build_user_content(run: Mapping[str, Any], user_text: str) -> Any:
+    audio_parts = list(run.get("audio_parts") or [])
+    if not audio_parts:
+        return user_text
+    blocks: list[Dict[str, Any]] = []
+    if user_text:
+        blocks.append({"type": "text", "text": user_text})
+    for audio in audio_parts:
+        if not isinstance(audio, Mapping):
+            continue
+        data = audio.get("base64")
+        if not data and isinstance(audio.get("raw"), (bytes, bytearray)):
+            import base64
+            data = base64.b64encode(audio["raw"]).decode("ascii")
+        if not data:
+            continue
+        fmt = str(audio.get("format") or "").strip().lower()
+        mime = str(audio.get("media_type") or "").strip().lower()
+        if not fmt:
+            fmt = mime.replace("audio/", "").split(";")[0].strip() if mime.startswith("audio/") else "wav"
+        if fmt in {"mpeg", "x-mp3"}:
+            fmt = "mp3"
+        elif fmt in {"x-wav", "wave"}:
+            fmt = "wav"
+        elif fmt == "x-m4a":
+            fmt = "m4a"
+        blocks.append(
+            {
+                "type": "input_audio",
+                "input_audio": {
+                    "data": data,
+                    "format": fmt,
+                },
+            }
+        )
+    return blocks if blocks else user_text
+
+
 def _transcript_for(
     run: Dict[str, Any],
     actor_id: str,
@@ -448,9 +494,10 @@ def _transcript_for(
     bag = run.setdefault("transcripts", {})
     rows = bag.get(actor_id)
     if not isinstance(rows, list) or not rows:
+        user_content = _build_user_content(run, user_text)
         rows = [
             {"role": "system", "content": prompt},
-            {"role": "user", "content": user_text},
+            {"role": "user", "content": user_content},
         ]
         bag[actor_id] = rows
         return rows
@@ -521,16 +568,19 @@ def _append_tool_results(messages: list[Dict[str, Any]], results: list[Any]) -> 
 def _append_user_turn(run: Dict[str, Any], actor_id: str, text: str) -> None:
     """Add a follow-up user row onto an existing node transcript."""
     body = str(text or "").strip()
-    if not body or not actor_id:
+    if not body and not run.get("audio_parts") and not run.get("has_audio"):
+        return
+    if not actor_id:
         return
     bag = run.setdefault("transcripts", {})
     rows = bag.get(actor_id)
     if not isinstance(rows, list) or not rows:
         return
     last = rows[-1] if isinstance(rows[-1], Mapping) else {}
-    if str(last.get("role") or "") == "user" and str(last.get("content") or "").strip() == body:
+    user_content = _build_user_content(run, body)
+    if str(last.get("role") or "") == "user" and last.get("content") == user_content:
         return
-    rows.append({"role": "user", "content": body})
+    rows.append({"role": "user", "content": user_content})
 
 
 def _ensure_not_model_last(messages: list[Dict[str, Any]]) -> None:
@@ -863,11 +913,15 @@ def build_prompt(run: Mapping[str, Any], actor_id: str, user_text: str) -> str:
             f"Your model is already chosen: {own_model}.{thinking_line}\n"
             f"{duty}\n"
         )
+    audio_note = ""
+    if run.get("audio_parts") or run.get("has_audio"):
+        audio_note = " (Spoken voice / audio recording attached. Listen to the audio to hear and answer the spoken request.)"
+
     return (
         f"You are {actor_id}, a {role} node.\n"
         f"{model_lines}"
         f"{top_context_block if is_top else child_context_line}"
-        f"Boss: {boss}. User asked: {user_text}\n\n"
+        f"Boss: {boss}. User asked: {user_text or '(spoken voice query / audio attached)'}{audio_note}\n\n"
         f"Nodes you can see:\n{_format_tree_lines(tree)}\n\n"
         f"Mail to you:\n{_format_mail(incoming)}\n\n"
         f"Mail you already sent:\n{_format_mail(outgoing)}\n"
@@ -883,6 +937,11 @@ def build_prompt(run: Mapping[str, Any], actor_id: str, user_text: str) -> str:
             '{"op":"up","text":"...","done":false} when the tree is still working. '
             "A following {\"op\":\"done\"} is the same flag. "
             "Do not wait for another pulse to send done.\n"
+            "Keep text as the full output (Markdown is fine). Also give speech: a short "
+            "read-aloud version of the same answer, 2-4 plain sentences, no Markdown, "
+            "headings, tables, code, file paths, URLs, or tool names, under 500 characters. "
+            "Lead with the answer or outcome, then what changed or what happens next. "
+            "If you cannot summarize yet, omit speech.\n"
             if is_top
             else ""
         )
@@ -894,13 +953,14 @@ def build_prompt(run: Mapping[str, Any], actor_id: str, user_text: str) -> str:
         "TOOL_CALLS:\n"
         '[{"name":"search_replace","arguments":{"path":"index.html","old_string":"old","new_string":"new"}}]\n'
         f"{role_work_guidance(role, run.get('model_availability'), query_bar_model=query_bar_model)}"
-        "Never put markdown fences inside the activation JSON. Keep text as plain sentences.\n"
+        "Format up text cleanly using structured Markdown (headings, bullet lists, tables, or tree/code blocks). "
+        "Do not put unescaped markdown fences that break the activation JSON string syntax.\n"
         "Reply with EITHER a TOOL_CALLS list OR an activation fence (not both):\n"
         "```activation\n"
         '[{"op":"create","role":"parent","heading":"backend","model":"cp/grok-4.6"},'
         '{"op":"letter","to":"g0p0","text":"..."},'
         '{"op":"stop","to":"g0p0c0"},'
-        '{"op":"up","text":"...","done":true}]\n'
+        '{"op":"up","text":"...","speech":"...","done":true}]\n'
         "```\n"
     )
 
@@ -936,6 +996,7 @@ def run_activations(
             queue.append(ident)
     pulses: Dict[str, int] = {}
     public: List[str] = []
+    speak: List[str] = []
     last_public_text = str(run.get("last_public") or "").strip()
     exchange_prior_public = last_public_text
     steps = 0
@@ -1020,6 +1081,7 @@ def run_activations(
                     kept.append(prior)
                 return {
                     "public_text": "\n\n".join(kept).strip() or msg,
+                    "speech_text": "\n\n".join(speak).strip(),
                     "tool_calls": [],
                     "error": msg,
                 }
@@ -1047,11 +1109,16 @@ def run_activations(
             _set_node(run, actor_id, status="waiting", summary="asked for a tool")
             run["waiting_id"] = actor_id
             run["queue"] = list(queue)
-            return {"public_text": "\n\n".join(public), "tool_calls": calls}
+            return {
+                "public_text": "\n\n".join(public),
+                "speech_text": "\n\n".join(speak).strip(),
+                "tool_calls": calls,
+            }
         ops = parse_activation(text)
         _append_assistant_turn(messages, text, [])
         applied = apply_ops(run, actor_id, ops)
         public.extend(applied["public"])
+        speak.extend(applied.get("speech") or [])
         last = ops[-1]["op"] if ops else "up"
         current = get_node(run.get("nodes") or [], actor_id) or {}
         actor_boss = str(current.get("boss_id") or HARNESS_CODE)
@@ -1106,4 +1173,4 @@ def run_activations(
                 if ident != actor_id and ident not in queue
             ]
             queue.extend(queued_others)
-    return {"public_text": "\n\n".join(public).strip() or "", "tool_calls": []}
+    return {"public_text": "\n\n".join(public).strip() or "", "speech_text": "\n\n".join(speak).strip(), "tool_calls": []}

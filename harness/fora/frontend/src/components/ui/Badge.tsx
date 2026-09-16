@@ -12,7 +12,7 @@ const baseStyle: CSSProperties = {
   alignItems: "center",
   background: "rgba(107, 114, 128, 0.14)",
   border: "none",
-  borderRadius: 0,
+  borderRadius: "var(--app-badge-radius, 6px)",
   color: "var(--app-text)",
   display: "inline-flex",
   fontSize: "0.73rem",

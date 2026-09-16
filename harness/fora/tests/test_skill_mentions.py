@@ -9,8 +9,12 @@ from harness.fora.backend.services.skill_mention_service import (
 
 
 def test_extract_mentions_basic_and_dedupe() -> None:
-    msg = "use @whatif and also @whatif again, mail me@a.com but not @Bad_Name"
+    msg = "use #whatif and also @whatif again, mail me@a.com but not @Bad_Name"
     assert extract_mentions(msg) == ["whatif"]
+
+
+def test_extract_mentions_hash_prefix() -> None:
+    assert extract_mentions("#glancing then #whatif") == ["glancing", "whatif"]
 
 
 def test_extract_mentions_multiple_ordered() -> None:

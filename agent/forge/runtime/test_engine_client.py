@@ -12,6 +12,7 @@ from agent.forge.engine_client import (
     TRANSIENT_COMPLETE_ATTEMPTS,
     TRANSIENT_RETRY_BACKOFF_SECONDS,
     complete,
+    is_hard_auth_error,
     is_transient_complete_error,
 )
 
@@ -48,6 +49,28 @@ def test_transient_detector_matches_provider_errors():
     assert not is_transient_complete_error("engine complete failed: timed out")
     assert not is_transient_complete_error("")
     assert not is_transient_complete_error("Requests ending with a model turn are not supported.")
+
+
+def test_hard_auth_error_429_never_retries():
+    """Token Harbor 429 'Too many failed authentication attempts' must raise on attempt 1."""
+    attempts: list[int] = []
+
+    def opener(_request, timeout):
+        attempts.append(1)
+        raise _http_error("Too many failed authentication attempts. Try again later.", code=429)
+
+    try:
+        complete(
+            engine_url="http://engine.test",
+            messages=[{"role": "user", "content": "hi"}],
+            opener=opener,
+            sleeper=lambda _seconds: None,
+        )
+    except RuntimeError as exc:
+        assert "failed authentication" in str(exc).lower()
+    else:
+        raise AssertionError("expected RuntimeError on hard auth error")
+    assert len(attempts) == 1
 
 
 def test_complete_retries_after_empty_response_and_recovers():

@@ -7,7 +7,10 @@
 
 | Fact | Value |
 | --- | --- |
-| Last audited | 2026-08-27 |
+| Last audited | 2026-09-16 |
+| Latest change | **Figma Bridge fileKey (2026-09-16)**: `enablePrivatePluginApi` on Fora Bridge — `figma.fileKey` was undefined without it, so comments had no file. Re-run the plugin after the manifest change. |
+| Latest change | **Figma live bridge loop hop (2026-09-16)**: Fora canvas tools wait on the uvicorn WebSocket loop instead of a fresh `asyncio.run()` loop, so plugin Success replies complete the tool instead of 15s timeouts after a blank `create_frame`. |
+| Latest change | **Fora plugin # mentions + kit (2026-09-16)**: QueryBar filters kernel `base-*`/`preset-*` from `#` suggestions; letter kit expands plugin tokens; enabled plugins announced and kept in the agent tool kit; scoped runtimes sync plugin load on toggle. |
 | Folder / repo | `JuLia/` |
 | GitHub | Private **`jeshwanth-A/JuLia`** — https://github.com/jeshwanth-A/JuLia (`origin`). Renamed from `forgefora`. |
 | House | Forgefora (`forgefora.com`) |
@@ -18,7 +21,10 @@
 | Fora run | `python harness/fora/scripts/dev.py dev` from JuLia root |
 | Forge run | `python -m agent.forge.forge_server` from JuLia root |
 | Engine run | `cd engine/opencode && bun run serve.ts` |
-| Latest change | `main` pushed to private `jeshwanth-A/JuLia` (`42a9d20`). Three-tree layout; Next caches, `.venv`, runtime `user/`, and secrets stay gitignored. |
+| Latest change | **Deepgram TTS (2026-09-16)**: Fora voice reply posts to Deepgram `v1/speak` (`aura-2-delia-en`) instead of OpenRouter flux-tts. |
+| Latest change | **Fast Direct-Mic Voice Query Workflow, Auto-Send & State Persistence (2026-09-16)**: Added direct multimodal mic workflow in QueryBar recording `.webm` audio and auto-sending to multimodal Gemini 3.7 Flash High on CLIProxy (`cp/gemini-3.7-flash-high`) with thinking levels and OpenRouter TTS voice replies. Added dedicated `Mic Button` tab in `QueryOptionsPanel.tsx` configuring target session mode (`fixed_session` to Dev "Voice Assistant" vs `current_session`), capture mode (`direct_audio` vs `stt`), voice model, thinking effort, auto-send on record stop, and voice reply. Fixed state persistence across reloads/switches for model, thinking, plugins, and voice reply in `queryDefaults.ts` and `OpenCodeProvider.tsx`. |
+| Latest change | **Sentry Error Tracking & In-App Plugin Integration (2026-09-16)**: Integrated Sentry error capture into FastAPI backend, Forge agent, and Next.js frontend (`@sentry/nextjs` with `withSentryConfig`). Added in-app `sentry` seed plugin with 5 REST tools, OpenCode Sentry MCP configuration, and dynamically surfaced Sentry in Fora's Plugins UI. |
+| Latest change | **Figma System Plugin, Live Bridge & Canvas Edit Integration (2026-09-16)**: Added Figma seed package (`system/packages/seed/figma/` with `plugin.json` and `main.py`) and FastAPI WebSocket bridge router (`backend/routers/figma_bridge.py` on `/api/figma/bridge/ws`) paired with browser client plugin (`workspace/tools/figma-fora-plugin/`). Exposes 16 Figma tools covering both live canvas editing (`figma_get_selection`, `figma_edit_node`, `figma_create_frame`, `figma_create_text`, `figma_create_shape`, `figma_delete_node`, `figma_execute_code`) and cloud REST inspection (`figma_get_me`, `figma_get_file`, `figma_get_file_nodes`, `figma_get_images`, `figma_get_image_fills`, `figma_get_comments`, `figma_post_comment`, `figma_get_components`, `figma_get_styles`), with frontend settings card (`FigmaSettingsSection`), PluginsTab integration, and Personal Access Token management (`figd_...`). |
 
 ## How To Read This File
 
@@ -49,7 +55,7 @@ Public: user talks to **Fora**. House is **Forgefora**. Forge is not a second ap
 
 ## Part 3: Core Concepts
 
-- **host_letter_v1** — JSON between a harness and an agent. Each side keeps its **own** codec (`harness/fora/host_letter.py`, `agent/forge/contract/host_letter_v1.py`, `harness/forge_test/letter.py`). Same schema string, no shared package.
+- **host_letter_v1** — JSON between a harness and an agent. Each side keeps its **own** codec (`harness/fora/host_letter.py`, `agent/forge/contract/host_letter_v1.py`, `harness/forge_test/letter.py`). Same schema string, no shared package. Ask letters may carry `speech_text` (short read-aloud digest) beside `public_text`; Fora + Forge codecs default it to `""` so old letters stay valid, and `forge_test` ignores the unknown key.
 - **complete** — Forge ↔ engine. `POST /provider/chat`. Fora never sends a prompt to the engine.
 - **Wrap** — a harness may start the engine, start Forge, and set `FORGE_ENGINE_URL`. That is the only harness–engine relationship.
 - **Context in the harness, runtime in the agent.**

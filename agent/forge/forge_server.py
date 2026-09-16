@@ -99,11 +99,28 @@ class ForgeHandler(BaseHTTPRequestHandler):
         self._send(404, {"error": "not_found"})
 
 
+def _init_sentry() -> None:
+    dsn = os.environ.get("JULIA_SENTRY_DSN", "https://302da2db7da08d704f5e42f67a000e71@o4512094888198144.ingest.us.sentry.io/4512094961729536").strip()
+    if not dsn:
+        return
+    try:
+        import sentry_sdk
+        sentry_sdk.init(
+            dsn=dsn,
+            environment=os.environ.get("JULIA_ENV", "dev"),
+            traces_sample_rate=1.0,
+            send_default_pii=False,
+        )
+    except Exception:
+        pass
+
+
 def serve(host: str = "127.0.0.1", port: int = 7201) -> ThreadingHTTPServer:
     return ThreadingHTTPServer((host, int(port)), ForgeHandler)
 
 
 def main() -> None:
+    _init_sentry()
     host = os.environ.get("FORGE_AGENT_HOST", "127.0.0.1")
     port = int(os.environ.get("FORGE_AGENT_PORT") or 7201)
     httpd = serve(host, port)

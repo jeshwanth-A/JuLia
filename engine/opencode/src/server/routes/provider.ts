@@ -77,6 +77,43 @@ function normalizeMessageContent(content: string | z.infer<typeof ChatContentBlo
       if (typeof image === "string" && image.trim()) {
         parts.push({ type: "image", image: image.trim() })
       }
+      continue
+    }
+
+    if (blockType === "audio" || blockType === "input_audio" || blockType === "file") {
+      if (blockType === "input_audio" && block.input_audio && typeof block.input_audio === "object") {
+        const data = String(block.input_audio.data ?? "").trim()
+        const format = String(block.input_audio.format ?? "wav").trim().toLowerCase()
+        if (data) {
+          const mediaType = format.startsWith("audio/") ? format : `audio/${format}`
+          parts.push({
+            type: "file",
+            data,
+            mediaType,
+          })
+          continue
+        }
+      }
+
+      const source = block.source
+      let data = ""
+      let mediaType = "audio/wav"
+      if (source && typeof source === "object" && !Array.isArray(source)) {
+        data = String(source.data ?? "").trim()
+        mediaType = String(source.media_type ?? source.mediaType ?? "audio/wav").trim() || "audio/wav"
+      } else {
+        data = String(block.data ?? block.url ?? "").trim()
+        mediaType = String(block.mediaType ?? block.media_type ?? block.mime_type ?? block.mime ?? "audio/wav").trim() || "audio/wav"
+      }
+
+      if (data) {
+        parts.push({
+          type: "file",
+          data,
+          mediaType,
+        })
+      }
+      continue
     }
   }
 

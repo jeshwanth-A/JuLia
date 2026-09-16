@@ -13,19 +13,38 @@ from urllib.request import Request, urlopen
 # shared-pool saturation as 429 "Provider returned error" ("temporarily
 # rate-limited upstream"). The pool clears in seconds, so retry with real
 # backoff. Hard failures (timeouts, schema errors) still raise immediately.
+#
+# Auth failures must NEVER retry: TokenHarbor answers repeated bad-key
+# attempts with 429 "Too many failed authentication attempts", and each
+# retry extends the lockout.
 _TRANSIENT_COMPLETE_PATTERNS = (
     "returned an empty response",
     "provider returned error",
     "temporarily rate-limited",
     "rate limit exceeded",
 )
+_HARD_AUTH_PATTERNS = (
+    "failed authentication",
+    "invalid or revoked",
+    "invalid api key",
+    "invalid_api_key",
+    "authentication failed",
+    "unauthorized",
+)
 TRANSIENT_COMPLETE_ATTEMPTS = 5
 TRANSIENT_RETRY_BACKOFF_SECONDS = (2.0, 6.0, 15.0, 30.0)
 EMPTY_RESPONSE_ATTEMPTS = TRANSIENT_COMPLETE_ATTEMPTS
 
 
+def is_hard_auth_error(message: str) -> bool:
+    lowered = str(message or "").lower()
+    return any(pattern in lowered for pattern in _HARD_AUTH_PATTERNS)
+
+
 def is_transient_complete_error(message: str) -> bool:
     lowered = str(message or "").lower()
+    if any(pattern in lowered for pattern in _HARD_AUTH_PATTERNS):
+        return False
     return any(pattern in lowered for pattern in _TRANSIENT_COMPLETE_PATTERNS)
 
 
@@ -110,6 +129,8 @@ def complete(
         except HTTPError as exc:
             detail = exc.read().decode("utf-8", errors="replace") if exc.fp else str(exc)
             last_error = RuntimeError(f"engine complete failed HTTP {exc.code}: {detail}")
+            if is_hard_auth_error(str(last_error)):
+                raise last_error from exc
             if exc.code != 429 and not is_transient_complete_error(str(last_error)):
                 raise last_error from exc
             continue

@@ -1423,3 +1423,99 @@ def test_top_engine_error_does_not_replay_last_public():
     assert "Sunset Scene" not in public
     assert "engine complete failed" in public
 
+
+def test_audio_parts_forwarded_to_user_turn():
+    from agent.forge.runtime.tree import HARNESS_CODE, seed_if_empty
+    run = {
+        "id": "run-audio-1",
+        "nodes": [
+            {"id": "G0", "role": "god", "boss_id": HARNESS_CODE, "status": "idle", "model_token": "cp/gemini-3.7-flash-high"}
+        ],
+        "audio_parts": [
+            {
+                "filename": "voice.wav",
+                "format": "wav",
+                "media_type": "audio/wav",
+                "base64": "UklGRg==",
+            }
+        ],
+    }
+
+    seen_messages = []
+
+    def complete(engine_url, messages, model_token, timeout_seconds=300, tools=None):
+        seen_messages.extend(messages)
+        return {
+            "text": "```activation\n[{\"op\": \"up\", \"text\": \"Heard your audio!\"}]\n```"
+        }
+
+    result = run_activations(
+        run,
+        engine_url="http://engine.test",
+        complete_fn=complete,
+        start_id="G0",
+        user_text="What do you hear?",
+    )
+    assert result.get("public_text") == "Heard your audio!"
+    assert len(seen_messages) >= 2
+    user_msg = seen_messages[1]
+    assert user_msg["role"] == "user"
+    assert isinstance(user_msg["content"], list)
+    assert user_msg["content"][0] == {"type": "text", "text": "What do you hear?"}
+    assert user_msg["content"][1] == {
+        "type": "input_audio",
+        "input_audio": {"data": "UklGRg==", "format": "wav"},
+    }
+
+
+def test_audio_parts_forwarded_to_multiturn_followup():
+    run = {
+        "id": "run-audio-multiturn",
+        "mode": "child",
+        "model_token": "cp/gemini-3.7-flash-high",
+        "transcripts": {
+            "C0": [
+                {"role": "system", "content": "You are C0"},
+                {"role": "user", "content": "Turn 1 question"},
+                {"role": "assistant", "content": "Turn 1 answer"},
+            ]
+        },
+        "audio_parts": [
+            {
+                "base64": "GkXfo59ChoEBQveBAU==",
+                "format": "webm",
+                "media_type": "audio/webm",
+            }
+        ],
+    }
+
+    seen_messages = []
+
+    def complete(engine_url, messages, model_token, timeout_seconds=300, tools=None):
+        seen_messages.extend(messages)
+        return {
+            "text": '```activation\n[{"op": "up", "text": "Turn 2 voice answered!", "done": true}]\n```'
+        }
+
+    result = run_activations(
+        run,
+        engine_url="http://engine.test",
+        complete_fn=complete,
+        start_id="C0",
+        user_text="@recording-20260915210230.webm",
+    )
+    assert result.get("public_text") == "Turn 2 voice answered!"
+    last_user = [m for m in seen_messages if m["role"] == "user"][-1]
+    assert isinstance(last_user["content"], list)
+    assert last_user["content"][0] == {"type": "text", "text": "@recording-20260915210230.webm"}
+    assert last_user["content"][1] == {
+        "type": "input_audio",
+        "input_audio": {"data": "GkXfo59ChoEBQveBAU==", "format": "webm"},
+    }
+
+
+if __name__ == "__main__":
+    test_audio_parts_forwarded_to_user_turn()
+    test_audio_parts_forwarded_to_multiturn_followup()
+    print("All audio activation tests passed")
+

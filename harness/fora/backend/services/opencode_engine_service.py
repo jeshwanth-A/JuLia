@@ -87,19 +87,42 @@ def _opencode_env() -> dict[str, str]:
     if opencode_config.is_file() and not str(env.get("OPENCODE_CONFIG") or "").strip():
         env["OPENCODE_CONFIG"] = str(opencode_config)
     openrouter_key = str(env.get("OPENROUTER_API_KEY") or "").strip()
-    if not openrouter_key:
+    tokenharbor_key = str(env.get("TOKENHARBOR_API_KEY") or "").strip()
+    if not openrouter_key or not tokenharbor_key:
         settings_path = USER_SETTINGS_ROOT / "settings.json"
         try:
             loaded = json.loads(settings_path.read_text(encoding="utf-8"))
             plugin = loaded.get("plugin") if isinstance(loaded, dict) else {}
             providers = plugin.get("providers") if isinstance(plugin, dict) else {}
-            openrouter = providers.get("openrouter") if isinstance(providers, dict) else {}
-            if isinstance(openrouter, dict):
-                openrouter_key = str(openrouter.get("api_key") or "").strip()
+            if not openrouter_key:
+                openrouter = providers.get("openrouter") if isinstance(providers, dict) else {}
+                if isinstance(openrouter, dict):
+                    openrouter_key = str(openrouter.get("api_key") or "").strip()
+            if not tokenharbor_key:
+                tokenharbor = providers.get("tokenharbor") if isinstance(providers, dict) else {}
+                if isinstance(tokenharbor, dict):
+                    tokenharbor_key = str(tokenharbor.get("api_key") or "").strip()
         except (OSError, json.JSONDecodeError, TypeError):
-            openrouter_key = ""
+            pass
+    if not tokenharbor_key:
+        th_env_file = Path("/mnt/data/.cli-proxy-api/tokenharbor.env")
+        if th_env_file.is_file():
+            try:
+                for line in th_env_file.read_text(encoding="utf-8").splitlines():
+                    text = line.strip()
+                    if text.startswith("export "):
+                        text = text[len("export ") :].strip()
+                    if text.startswith("TOKENHARBOR_API_KEY="):
+                        val = text.split("=", 1)[1].strip().strip("'\"")
+                        if val:
+                            tokenharbor_key = val
+                            break
+            except OSError:
+                pass
     if openrouter_key:
         env["OPENROUTER_API_KEY"] = openrouter_key
+    if tokenharbor_key:
+        env["TOKENHARBOR_API_KEY"] = tokenharbor_key
     return env
 
 

@@ -474,6 +474,11 @@ class ToolExecutionMixin:
                         description="Include dotfiles and dot-directories",
                         default=False,
                     ),
+                    "depth": ParamSchema(
+                        type="integer",
+                        description="Folder recursion depth (1 to 4). Default is 1 for immediate children only.",
+                        default=1,
+                    ),
                 },
                 handler=self._handle_list_dir,
                 category="filesystem",
@@ -2326,8 +2331,23 @@ class ToolExecutionMixin:
             "build",
             ".next",
             "target",
+            "$recycle.bin",
+            "system volume information",
+            ".trash",
+            ".ds_store",
+            "thumbs.db",
         }
     )
+
+    @staticmethod
+    def _format_size_bytes(size_bytes: int) -> str:
+        if size_bytes < 1024:
+            return f"{size_bytes} B"
+        elif size_bytes < 1024 * 1024:
+            return f"{size_bytes / 1024:.1f} KB"
+        elif size_bytes < 1024 * 1024 * 1024:
+            return f"{size_bytes / (1024 * 1024):.1f} MB"
+        return f"{size_bytes / (1024 * 1024 * 1024):.1f} GB"
 
     def _handle_list_dir(self, args: Dict[str, Any]) -> Dict[str, Any]:
         raw_path = str(args.get("path") or ".").strip() or "."
@@ -2337,6 +2357,12 @@ class ToolExecutionMixin:
         except (TypeError, ValueError):
             limit = 200
         limit = max(1, min(1000, limit))
+        try:
+            depth = int(args.get("depth", 1) or 1)
+        except (TypeError, ValueError):
+            depth = 1
+        depth = max(1, min(4, depth))
+
         target = self._resolve_workspace_path(raw_path)
         if not target.exists():
             raise FileNotFoundError(f"Directory not found: {target}")
@@ -2344,40 +2370,79 @@ class ToolExecutionMixin:
             raise ValueError(f"Not a directory: {target}")
 
         rows: List[Dict[str, Any]] = []
-        try:
-            children = list(target.iterdir())
-        except OSError as exc:
-            raise RuntimeError(f"Could not list {target}: {exc}") from exc
-        children.sort(key=lambda item: (not item.is_dir(), item.name.lower()))
+        tree_lines: List[str] = [target.name or str(target)]
+        dirs_count = 0
+        files_count = 0
         truncated = False
-        for child in children:
-            name = child.name
-            if not include_hidden and name.startswith("."):
-                continue
-            if name in self._SKIP_DIR_NAMES:
-                continue
-            if len(rows) >= limit:
-                truncated = True
-                break
-            is_dir = child.is_dir()
-            size = 0
-            if child.is_file():
-                try:
-                    size = int(child.stat().st_size)
-                except OSError:
-                    size = 0
-            rows.append(
-                {
-                    "name": name,
+
+        def _traverse(current_dir: Path, current_depth: int, prefix: str = ""):
+            nonlocal dirs_count, files_count, truncated
+            if current_depth > depth:
+                return
+            try:
+                items = list(current_dir.iterdir())
+            except OSError:
+                return
+
+            filtered: List[Path] = []
+            for item in items:
+                name = item.name
+                if not include_hidden and name.startswith("."):
+                    continue
+                if name.lower() in self._SKIP_DIR_NAMES:
+                    continue
+                filtered.append(item)
+
+            filtered.sort(key=lambda x: (not x.is_dir(), x.name.lower()))
+
+            for idx, item in enumerate(filtered):
+                if len(rows) >= limit:
+                    truncated = True
+                    break
+
+                is_last = (idx == len(filtered) - 1)
+                connector = "└── " if is_last else "├── "
+                sub_prefix = "    " if is_last else "│   "
+
+                is_dir = item.is_dir()
+                size = 0
+                size_formatted = ""
+                if is_dir:
+                    dirs_count += 1
+                    line = f"{prefix}{connector}{item.name}/"
+                else:
+                    files_count += 1
+                    try:
+                        size = int(item.stat().st_size)
+                    except OSError:
+                        size = 0
+                    size_formatted = self._format_size_bytes(size)
+                    line = f"{prefix}{connector}{item.name} ({size_formatted})"
+
+                tree_lines.append(line)
+                row: Dict[str, Any] = {
+                    "name": item.name,
                     "type": "dir" if is_dir else "file",
-                    "path": str(child),
+                    "path": str(item),
                     "size_bytes": size,
+                    "depth": current_depth,
                 }
-            )
+                if not is_dir:
+                    row["size_formatted"] = size_formatted
+                rows.append(row)
+
+                if is_dir and current_depth < depth:
+                    _traverse(item, current_depth + 1, prefix + sub_prefix)
+
+        _traverse(target, 1)
+
         return {
             "path": str(target),
             "entries": rows,
+            "tree": "\n".join(tree_lines),
             "count": len(rows),
+            "dirs_count": dirs_count,
+            "files_count": files_count,
             "truncated": truncated,
         }
 

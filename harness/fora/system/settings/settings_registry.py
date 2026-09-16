@@ -32,6 +32,7 @@ class SettingsRegistry:
         "openrouter",
         "xai",
         "together",
+        "tokenharbor",
         "cliproxyapi",
     )
     LEGACY_MODEL_ALIASES: Dict[str, str] = {}
@@ -57,8 +58,10 @@ class SettingsRegistry:
         {"name": "Artifacts", "default_model": DEFAULT_ROUTING_MODEL_TOKEN},
     ]
     CORE_DEFAULTS: Dict[str, Any] = {
-        "font_family": "Cascadia Mono",
+        "font_family": "Cerebri Sans",
         "font_size": 15,
+        "font_size_query": 15,
+        "font_size_response": 15,
         "accent_color": "#4e9ec7",
         "theme": "julia",
     }
@@ -70,6 +73,7 @@ class SettingsRegistry:
         "base-router",
         "base-loop",
         "base-providers",
+        "github",
         "preset-default",
         "preset-power-user",
         "preset-beginner",
@@ -119,6 +123,8 @@ class SettingsRegistry:
             "core": {
                 "font_family": cls.CORE_DEFAULTS["font_family"],
                 "font_size": cls.CORE_DEFAULTS["font_size"],
+                "font_size_query": cls.CORE_DEFAULTS["font_size_query"],
+                "font_size_response": cls.CORE_DEFAULTS["font_size_response"],
                 "accent_color": cls.CORE_DEFAULTS["accent_color"],
                 "theme": cls.CORE_DEFAULTS["theme"],
             },
@@ -229,6 +235,10 @@ class SettingsRegistry:
                     "together": {
                         "api_key": "",
                         "base_url": "",
+                    },
+                    "tokenharbor": {
+                        "api_key": "",
+                        "base_url": "https://tokenharbor.ai/v1",
                     },
                     "cliproxyapi": {
                         "api_key": "sk-dummy",
@@ -799,6 +809,8 @@ class SettingsRegistry:
         # Core defaults
         font_family_default = str(self.CORE_DEFAULTS["font_family"])
         font_size_default = int(self.CORE_DEFAULTS["font_size"])
+        font_size_query_default = int(self.CORE_DEFAULTS["font_size_query"])
+        font_size_response_default = int(self.CORE_DEFAULTS["font_size_response"])
         accent_color_default = str(self.CORE_DEFAULTS["accent_color"])
         theme_default = str(self.CORE_DEFAULTS["theme"])
         self.set_payload_value(
@@ -813,12 +825,31 @@ class SettingsRegistry:
             )
             or font_family_default,
         )
+        ui_font_size = self._to_int(
+            self.get_payload_value(target, "core.font_size", font_size_default),
+            fallback=font_size_default,
+            minimum=8,
+            maximum=30,
+        )
+        self.set_payload_value(target, "core.font_size", ui_font_size)
+        query_raw = self.get_payload_value(target, "core.font_size_query", None)
         self.set_payload_value(
             target,
-            "core.font_size",
+            "core.font_size_query",
             self._to_int(
-                self.get_payload_value(target, "core.font_size", font_size_default),
-                fallback=font_size_default,
+                query_raw,
+                fallback=ui_font_size if query_raw is None else font_size_query_default,
+                minimum=8,
+                maximum=30,
+            ),
+        )
+        response_raw = self.get_payload_value(target, "core.font_size_response", None)
+        self.set_payload_value(
+            target,
+            "core.font_size_response",
+            self._to_int(
+                response_raw,
+                fallback=ui_font_size if response_raw is None else font_size_response_default,
                 minimum=8,
                 maximum=30,
             ),

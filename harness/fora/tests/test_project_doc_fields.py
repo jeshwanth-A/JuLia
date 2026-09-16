@@ -85,12 +85,47 @@ def test_abilities_note_lists_mentionable_skills() -> None:
             {"name": "glancing", "trigger_description": ""},
         ],
     )
-    assert "@whatif" in note
+    assert "#whatif" in note
     assert "petition a strange idea upward" in note
-    assert "@glancing" in note
+    assert "#glancing" in note
     # builtins always appear even without project rows
     plain = build_abilities_note(dont_stop=True)
-    assert "@whatif" in plain
+    assert "#whatif" in plain
+
+
+def test_abilities_note_lists_enabled_plugins_without_mention() -> None:
+    note = build_abilities_note(
+        enabled_plugins=[
+            {"id": "github", "name": "GitHub"},
+            {"id": "figma", "name": "Figma"},
+            {"id": "sentry", "name": "Sentry"},
+            {"id": "base-loop", "name": "Loop"},
+        ]
+    )
+    assert "Plugin #github is ON" in note
+    assert "Plugin #figma is ON" in note
+    assert "never ask the human" in note.lower()
+    assert "figma_get_comments" in note
+    assert "Plugin #sentry is ON" in note
+    assert "without mentioning them" in note
+    assert "base-loop" not in note
+
+
+def test_abilities_note_figma_status_says_token_is_in_plugins() -> None:
+    note = build_abilities_note(
+        enabled_plugins=[{"id": "figma", "name": "Figma"}],
+        plugin_runtime_status={
+            "figma": {
+                "token_set": True,
+                "bridge_connected": True,
+                "file_key": "LiveKey123",
+            }
+        },
+    )
+    assert "token=set in Plugins" in note
+    assert "bridge=connected" in note
+    assert "file=LiveKey123" in note
+    assert "never ask the human" in note.lower()
 
 
 def test_abilities_note_omits_self_read_when_off_and_shows_caps() -> None:

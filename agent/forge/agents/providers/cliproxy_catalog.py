@@ -515,6 +515,30 @@ def build_opencode_config(
     openrouter_block = build_openrouter_provider_block()
     cfg["provider"][OPENROUTER_PROVIDER_ID] = openrouter_block
 
+    from .tokenharbor_catalog import (
+        TOKENHARBOR_PROVIDER_ID,
+        TOKENHARBOR_SHORT_ID,
+        build_tokenharbor_provider_block,
+        tokenharbor_model_ids,
+    )
+
+    try:
+        from pathlib import Path as _CfgPath
+
+        from .credential_resolver import resolve_provider_key
+
+        _harbor_key = resolve_provider_key(
+            TOKENHARBOR_PROVIDER_ID,
+            os.getenv("TOKENHARBOR_API_KEY"),
+        )
+    except Exception:
+        _harbor_key = ""
+    _harbor_block = build_tokenharbor_provider_block(
+        api_key=_harbor_key or None
+    )
+    cfg["provider"][TOKENHARBOR_PROVIDER_ID] = _harbor_block
+    cfg["provider"][TOKENHARBOR_SHORT_ID] = _harbor_block
+
     if isinstance(existing, dict):
         for key in ("plugin", "mcp", "keybinds"):
             if key in existing:
@@ -543,6 +567,8 @@ def build_opencode_config(
                 merged[GROK_BUILD_SHORT_ID] = grok_build_block
                 merged[GROK_BUILD_PROVIDER_ID] = grok_build_block
             merged[OPENROUTER_PROVIDER_ID] = openrouter_block
+            merged[TOKENHARBOR_PROVIDER_ID] = _harbor_block
+            merged[TOKENHARBOR_SHORT_ID] = _harbor_block
             cfg["provider"] = merged
     return cfg
 

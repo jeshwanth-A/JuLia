@@ -21,6 +21,11 @@ import { ForgeIrbInline } from "./irb/ForgeIrbInline";
 import { HierarchyEventLoopAttachment } from "./HierarchyEventLoopAttachment";
 import { MultiAgentGraphView } from "./MultiAgentGraphView";
 import { SuperMultiAgentGraphView } from "./SuperMultiAgentGraphView";
+import ReactMarkdown from "react-markdown";
+import remarkGfm from "remark-gfm";
+import remarkBreaks from "remark-breaks";
+import remarkMath from "remark-math";
+import rehypeKatex from "rehype-katex";
 
 function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
@@ -107,6 +112,197 @@ function dedupeIrbAnnotations(
   return rows.length > 0 ? rows : undefined;
 }
 
+function sanitizeInsideTextCommands(mathStr: string): string {
+  const cmdRegex = /\\(text(?:bf|it|sf|tt|rm|normal|sc|sl)?|mathrm|mathbf|mathit|mathsf|mathtt|operatorname)\s*\{/g;
+  let result = "";
+  let lastIndex = 0;
+  let match: RegExpExecArray | null;
+
+  while ((match = cmdRegex.exec(mathStr)) !== null) {
+    const startIdx = match.index;
+    const braceStart = startIdx + match[0].length;
+    result += mathStr.slice(lastIndex, braceStart);
+
+    let depth = 1;
+    let i = braceStart;
+    while (i < mathStr.length && depth > 0) {
+      const ch = mathStr[i];
+      if (ch === "\\" && i + 1 < mathStr.length) {
+        i += 2;
+        continue;
+      }
+      if (ch === "{") {
+        depth++;
+      } else if (ch === "}") {
+        depth--;
+      }
+      if (depth > 0) {
+        i++;
+      }
+    }
+
+    const body = mathStr.slice(braceStart, i);
+    const sanitizedBody = body
+      .replace(/(?<!\\)&/g, "\\&")
+      .replace(/(?<!\\)%/g, "\\%")
+      .replace(/(?<!\\)#/g, "\\#")
+      .replace(/(?<!\\)_/g, "\\_");
+
+    result += sanitizeInsideTextCommands(sanitizedBody);
+    result += "}";
+    lastIndex = i + 1;
+    cmdRegex.lastIndex = lastIndex;
+  }
+
+  result += mathStr.slice(lastIndex);
+  return result;
+}
+
+function normalizeMathInMarkdown(text: string): string {
+  if (!text) return "";
+
+  // 1. Protect standalone currency from being treated as inline math delimiters:
+  // e.g. "$100 and $200" -> "\$100 and \$200"
+  let processed = text.replace(
+    /(^|[\s(])\$(\d+(?:,\d{3})*(?:\.\d+)?)(?=[\s/\\).,;:!?]|$)/g,
+    (m, g1, g2) => `${g1}\\$${g2}`,
+  );
+
+  // 2. Normalize display math \[ ... \] -> $$ ... $$
+  processed = processed.replace(/\\\[([\s\S]*?)\\\]/g, (_, inner) => `\n$$\n${inner.trim()}\n$$\n`);
+
+  // 3. Normalize inline math \( ... \) -> $ ... $
+  processed = processed.replace(/\\\(([\s\S]*?)\\\)/g, (_, inner) => `$${inner.trim()}$`);
+
+  // 4. Sanitize unescaped characters inside \text{...} in display math $$...$$
+  processed = processed.replace(/\$\$([\s\S]*?)\$\$/g, (_, inner) => {
+    return `$$${sanitizeInsideTextCommands(inner)}$$`;
+  });
+
+  // 5. Sanitize unescaped characters inside \text{...} in inline math $...$
+  processed = processed.replace(/(?<!\$)\$([^\$\n]+?)\$(?!\$)/g, (_, inner) => {
+    return `$${sanitizeInsideTextCommands(inner)}$`;
+  });
+
+  return processed;
+}
+
+function MarkdownText({ content }: { content: string }) {
+  const normalizedContent = normalizeMathInMarkdown(content);
+  return (
+    <div className="chat-msg__text chat-msg__markdown my-1">
+      <ReactMarkdown
+        remarkPlugins={[remarkGfm, remarkBreaks, remarkMath]}
+        rehypePlugins={[rehypeKatex]}
+        components={{
+          h1({ children }) {
+            return <h1 className="text-xl font-bold mt-4 mb-2 text-app-text first:mt-0">{children}</h1>;
+          },
+          h2({ children }) {
+            return <h2 className="text-lg font-semibold mt-3 mb-1.5 text-app-text first:mt-0">{children}</h2>;
+          },
+          h3({ children }) {
+            return <h3 className="text-base font-semibold mt-2.5 mb-1 text-app-text first:mt-0">{children}</h3>;
+          },
+          h4({ children }) {
+            return <h4 className="text-sm font-semibold mt-2 mb-1 text-app-text first:mt-0">{children}</h4>;
+          },
+          p({ children }) {
+            return <p className="mb-2 leading-relaxed last:mb-0">{children}</p>;
+          },
+          ul({ children }) {
+            return <ul className="list-disc pl-5 mb-2 space-y-1">{children}</ul>;
+          },
+          ol({ children }) {
+            return <ol className="list-decimal pl-5 mb-2 space-y-1">{children}</ol>;
+          },
+          li({ children }) {
+            return <li className="leading-relaxed">{children}</li>;
+          },
+          strong({ children }) {
+            return <strong className="font-semibold text-app-text">{children}</strong>;
+          },
+          blockquote({ children }) {
+            return (
+              <blockquote className="border-l-2 border-app-accent/60 pl-3 my-2 italic text-app-text-muted">
+                {children}
+              </blockquote>
+            );
+          },
+          table({ children }) {
+            return (
+              <div className="overflow-x-auto my-3 rounded-lg border border-app-border-subtle bg-app-surface/50">
+                <table className="min-w-full divide-y divide-app-border-subtle text-[13px] text-left">
+                  {children}
+                </table>
+              </div>
+            );
+          },
+          thead({ children }) {
+            return <thead className="bg-app-surface-muted/70 text-app-text font-semibold">{children}</thead>;
+          },
+          tbody({ children }) {
+            return <tbody className="divide-y divide-app-border-subtle/50">{children}</tbody>;
+          },
+          tr({ children }) {
+            return <tr className="hover:bg-app-surface-muted/30 transition-colors">{children}</tr>;
+          },
+          th({ children }) {
+            return <th className="px-3 py-2 text-xs font-semibold uppercase tracking-wider text-app-text-muted">{children}</th>;
+          },
+          td({ children }) {
+            return <td className="px-3 py-2 text-app-text">{children}</td>;
+          },
+          code({ className, children, ...props }) {
+            const isInline = !className && !String(children).includes("\n");
+            if (isInline) {
+              return (
+                <code
+                  className="px-1.5 py-0.5 rounded bg-app-surface-muted border border-app-border-subtle text-app-accent font-mono text-[13px]"
+                  {...props}
+                >
+                  {children}
+                </code>
+              );
+            }
+            const match = /language-(\w+)/.exec(className || "");
+            const lang = match ? match[1] : "text";
+            return (
+              <div className="chat-msg__code my-3 rounded-lg overflow-hidden border border-app-border-subtle">
+                <div className="flex items-center justify-between px-4 py-1.5 bg-black/80 text-white/70 text-[12px] font-mono tracking-wide">
+                  <span>{lang}</span>
+                </div>
+                <HighlightedCode
+                  className="chat-msg__code-pre chat-msg__code-pre--highlighted text-[13px]"
+                  code={String(children).replace(/\n$/, "")}
+                  language={lang}
+                />
+              </div>
+            );
+          },
+          hr() {
+            return <hr className="my-4 border-app-border-subtle" />;
+          },
+          a({ href, children }) {
+            return (
+              <a
+                href={href}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-app-accent underline hover:opacity-80 transition-opacity"
+              >
+                {children}
+              </a>
+            );
+          },
+        }}
+      >
+        {normalizedContent}
+      </ReactMarkdown>
+    </div>
+  );
+}
+
 function renderTextWithCodeBlocks(text: string, options?: { collapseLegacyToolJson?: boolean }) {
   const sanitized = sanitizeVisibleText(text);
   if (!sanitized) return [];
@@ -141,11 +337,9 @@ function renderTextWithCodeBlocks(text: string, options?: { collapseLegacyToolJs
 
   return segments.map((segment, index) =>
     segment.kind === "text" ? (
-      <div className="chat-msg__text whitespace-pre-wrap leading-[1.6] text-[15px] my-1" key={`text-${index}`}>
-        {segment.value}
-      </div>
+      <MarkdownText key={`text-${index}`} content={segment.value} />
     ) : (
-      <div className="chat-msg__code my-3 rounded-xl overflow-hidden shadow-soft border-none" key={`code-${index}`}>
+      <div className="chat-msg__code my-3 rounded-lg overflow-hidden border border-app-border-subtle" key={`code-${index}`}>
         <div className="flex items-center justify-between px-4 py-1.5 bg-black/80 text-white/70 text-[12px] font-mono tracking-wide">
           <span>{segment.language}</span>
         </div>
@@ -338,8 +532,8 @@ export function MessageRenderer({
             return <div key={part.id} className="my-4 h-px w-full bg-gradient-to-r from-transparent via-app-border to-transparent opacity-60"></div>;
           case "step-finish":
             return (
-              <div key={part.id} className="flex justify-between items-center text-[12px] text-app-text-muted bg-app-surface-muted/30 px-3 py-1.5 rounded-md border-none-subtle">
-                <span className="flex items-center gap-1.5"><CheckCircle2 className="w-3.5 h-3.5 text-app-success" /> Step finished</span>
+              <div key={part.id} className="flex justify-between items-center gap-2 text-[12px] text-app-text-muted bg-app-surface-muted/30 px-3 py-1.5 rounded-md border border-app-border-subtle">
+                <span className="flex items-center gap-1.5 min-w-0"><CheckCircle2 className="w-3.5 h-3.5 text-app-success shrink-0" aria-hidden="true" /> Step finished</span>
                 <span className="font-mono">
                   ${part.cost?.toFixed(4) || "0.0000"}
                   {showTokenUsage ? (
@@ -354,16 +548,16 @@ export function MessageRenderer({
             );
           case "patch":
             return (
-              <div key={part.id} className="flex items-center gap-2 p-2.5 border border-dashed border-app-accent/40 bg-app-accent/5 rounded-lg text-[13px] font-mono text-app-accent">
+              <div key={part.id} className="flex items-center gap-2 p-2.5 border border-dashed border-app-accent/40 bg-app-accent/5 rounded-md text-[13px] font-mono text-app-accent">
                 <WorkspaceSigil kind="tool" size={16} tone="accent" />
-                <span>Patch applied to {part.files?.join(", ") || "files"}</span>
+                <span className="min-w-0 truncate" title={part.files?.join(", ") || "files"}>Patch applied to {part.files?.join(", ") || "files"}</span>
               </div>
             );
           case "file":
             return (
-              <div key={part.id} className="flex items-center gap-2 p-2 border-none bg-app-surface rounded-lg w-fit text-[13px] shadow-sm transition-transform hover:-translate-y-0.5">
+              <div key={part.id} className="flex items-center gap-2 p-2 border border-app-border-subtle bg-app-surface rounded-md w-fit text-[13px]">
                 <WorkspaceSigil kind="file" size={16} tone="muted" />
-                <span className="font-medium text-app-text">{part.filename || "File"}</span>
+                <span className="font-medium text-app-text max-w-full truncate" title={part.filename || "File"}>{part.filename || "File"}</span>
               </div>
             );
           default:

@@ -141,6 +141,127 @@ def resolve_project_doc_fields(
     }
 
 
+PLUGIN_HAND_LINES = {
+    "github": (
+        "Plugin #github is ON: Repos, issues, PRs, commits, branches, actions."
+    ),
+    "figma": (
+        "Plugin #figma is ON: live canvas + native Comment Tool pins. "
+        "The Figma PAT is already in Plugins (right rail) — never ask the human "
+        "to paste a token or file URL in chat. For comments, call figma_get_comments "
+        "with no file_key (uses the open Fora Bridge file / plugin default). "
+        "Pins are not canvas layers. If file_key is empty, tell the user to close "
+        "and re-run Fora Bridge so the private fileKey API loads — do not skip comments."
+    ),
+    "sentry": (
+        "Plugin #sentry is ON: Projects, issues, crash events, stack traces."
+    ),
+}
+
+
+def _read_figma_plugin_status(runtime: Any = None) -> Dict[str, Any]:
+    token_set = False
+    default_file_key = ""
+    settings = None
+    if runtime is not None:
+        settings = getattr(runtime, "settings_registry", None)
+        if settings is None:
+            plugin_manager = getattr(runtime, "plugin_manager", None)
+            settings = getattr(plugin_manager, "settings_registry", None)
+    getter = getattr(settings, "get", None)
+    if callable(getter):
+        try:
+            token_set = bool(str(getter("plugin.figma.token", "") or "").strip())
+        except Exception:
+            token_set = False
+        try:
+            default_file_key = str(getter("plugin.figma.default_file_key", "") or "").strip()
+        except Exception:
+            default_file_key = ""
+    file_key = ""
+    connected = False
+    try:
+        from harness.fora.backend.routers.figma_bridge import FigmaBridgeManager
+
+        bridge = FigmaBridgeManager.get_instance()
+        connected = bool(bridge.is_connected)
+        file_key = str(getattr(bridge, "latest_file_key", "") or "").strip()
+    except Exception:
+        pass
+    return {
+        "token_set": token_set,
+        "bridge_connected": connected,
+        "file_key": file_key,
+        "default_file_key": default_file_key,
+    }
+
+
+def _figma_hand_line(status: Mapping[str, Any] | None = None) -> str:
+    line = PLUGIN_HAND_LINES["figma"]
+    if not status:
+        return line
+    token_bit = "token=set in Plugins" if status.get("token_set") else "token=MISSING in Plugins > Figma"
+    bridge_bit = "bridge=connected" if status.get("bridge_connected") else "bridge=not connected"
+    key = str(status.get("file_key") or status.get("default_file_key") or "").strip()
+    file_bit = f"file={key}" if key else "file=unknown until Fora Bridge is running"
+    return f"{line} Status: {token_bit}, {bridge_bit}, {file_bit}."
+
+
+def _user_facing_plugin_ids(runtime: Any) -> list[str]:
+    from harness.fora.host_context import is_user_facing_plugin_id
+
+    manager = getattr(runtime, "plugin_manager", None)
+    if manager is None:
+        return []
+    try:
+        manifests = manager.list_enabled()
+    except Exception:
+        return []
+    out: list[str] = []
+    seen: set[str] = set()
+    for manifest in manifests or []:
+        plugin_id = str(getattr(manifest, "id", "") or "").strip()
+        plugin_type = str(getattr(manifest, "type", "") or "").strip()
+        if not is_user_facing_plugin_id(plugin_id, plugin_type):
+            continue
+        if plugin_id in seen:
+            continue
+        seen.add(plugin_id)
+        out.append(plugin_id)
+    return out
+
+
+def _user_facing_plugin_payloads(runtime: Any) -> list[Dict[str, Any]]:
+    from harness.fora.host_context import is_user_facing_plugin_id
+
+    manager = getattr(runtime, "plugin_manager", None)
+    if manager is None:
+        return []
+    try:
+        manifests = manager.list_enabled()
+    except Exception:
+        return []
+    rows: list[Dict[str, Any]] = []
+    seen: set[str] = set()
+    for manifest in manifests or []:
+        plugin_id = str(getattr(manifest, "id", "") or "").strip()
+        plugin_type = str(getattr(manifest, "type", "") or "").strip()
+        if not is_user_facing_plugin_id(plugin_id, plugin_type):
+            continue
+        if plugin_id in seen:
+            continue
+        seen.add(plugin_id)
+        rows.append(
+            {
+                "id": plugin_id,
+                "name": str(getattr(manifest, "name", "") or plugin_id),
+                "description": str(getattr(manifest, "description", "") or ""),
+                "type": plugin_type,
+            }
+        )
+    return rows
+
+
 def build_abilities_note(
     *,
     dont_stop: bool = False,
@@ -148,6 +269,8 @@ def build_abilities_note(
     max_tool_hops: int | None = None,
     creator_context: bool = False,
     enabled_skills: list[Dict[str, Any]] | None = None,
+    enabled_plugins: list[Dict[str, Any]] | None = None,
+    plugin_runtime_status: Mapping[str, Any] | None = None,
 ) -> str:
     """Narrative body report: which hands are on this shift.
 
@@ -181,6 +304,37 @@ def build_abilities_note(
             "block is absent from context, stay neutral — do not invent "
             "details about Jashu."
         )
+    if enabled_plugins:
+        from harness.fora.host_context import is_user_facing_plugin_id
+
+        plugin_lines: list[str] = []
+        for plugin in enabled_plugins:
+            plugin_id = str(plugin.get("id") or "").strip()
+            plugin_type = str(plugin.get("type") or "").strip()
+            if not is_user_facing_plugin_id(plugin_id, plugin_type):
+                continue
+            plugin_key = plugin_id.lower()
+            if plugin_key == "figma":
+                status = None
+                if isinstance(plugin_runtime_status, Mapping):
+                    raw_status = plugin_runtime_status.get("figma")
+                    status = raw_status if isinstance(raw_status, Mapping) else None
+                plugin_lines.append(f"- {_figma_hand_line(status)}")
+                continue
+            canned = PLUGIN_HAND_LINES.get(plugin_key)
+            if canned:
+                plugin_lines.append(f"- {canned}")
+                continue
+            detail = str(
+                plugin.get("description") or plugin.get("name") or ""
+            ).strip()
+            if detail:
+                plugin_lines.append(f"- Plugin #{plugin_id} is ON: {detail}")
+            else:
+                plugin_lines.append(f"- Plugin #{plugin_id} is ON.")
+        if plugin_lines:
+            lines.append("- Plugins you can use without mentioning them:")
+            lines.extend(plugin_lines)
     if enabled_skills or True:
         from harness.fora.backend.services.builtin_skills_registry import (
             builtin_skill_names,
@@ -197,17 +351,17 @@ def build_abilities_note(
             if not name:
                 continue
             if trigger:
-                skill_lines.append(f"- Skill @{name} is available: {trigger} (mention @{name} to load it).")
+                skill_lines.append(f"- Skill #{name} is available: {trigger} (mention #{name} to load it).")
             else:
-                skill_lines.append(f"- Skill @{name} is available.")
+                skill_lines.append(f"- Skill #{name} is available.")
         for name in builtin_skill_names():
             if name in project_names:
                 continue  # project row overrides the builtin
             trigger = overrides.get(name, "")
             if trigger:
-                skill_lines.append(f"- Skill @{name} is available: {trigger} (mention @{name} to load it).")
+                skill_lines.append(f"- Skill #{name} is available: {trigger} (mention #{name} to load it).")
             else:
-                skill_lines.append(f"- Skill @{name} is available.")
+                skill_lines.append(f"- Skill #{name} is available.")
         if skill_lines:
             lines.append("- Skills you can invoke:")
             lines.extend(skill_lines)
@@ -917,6 +1071,9 @@ class AgentService:
         )
         public_payload["public_text"] = public_message
         public_payload["response"] = public_message
+        # The visible reply was rewritten for a protocol failure — a digest made
+        # before that rewrite would speak the wrong thing (or the raw failure).
+        public_payload["speech_text"] = ""
         annotation = _mapping_to_dict(public_payload.get("annotation"))
         annotation["classification"] = (
             _optional_text(annotation.get("classification"))
@@ -3578,6 +3735,7 @@ class AgentService:
             gate_self_read_schemas,
             letter_tool_kit,
             resolve_capability_selection,
+            resolve_enabled_plugin_ids,
             resolve_selected_tool_ids,
             resolve_tool_schemas,
             resolve_unlimited_kit,
@@ -3586,6 +3744,7 @@ class AgentService:
         ctx = dict(context or {})
         selected = resolve_selected_tool_ids(ctx)
         unlimited = resolve_unlimited_kit(ctx)
+        plugin_ids = resolve_enabled_plugin_ids(ctx)
         loader = getattr(self, "_runtime", None)
         if callable(loader):
             try:
@@ -3593,6 +3752,29 @@ class AgentService:
                     user_id=ctx.get("user_id") or None,
                     project_id=ctx.get("project_id") or None,
                 )
+                ensure = getattr(runtime, "ensure_enabled_plugins_loaded", None)
+                if callable(ensure):
+                    ensure()
+                manager = getattr(runtime, "plugin_manager", None)
+                # #github (or any plugin id in selected_tool_ids) must load even
+                # if plugins.enabled was saved before that seed existed.
+                if manager is not None:
+                    for token in selected:
+                        try:
+                            if manager.get_manifest(token) is not None:
+                                manager.load(token)
+                        except Exception:
+                            continue
+                if not plugin_ids:
+                    plugin_ids = _user_facing_plugin_ids(runtime)
+                for token in selected:
+                    if token and token not in plugin_ids:
+                        try:
+                            if manager is not None and manager.get_manifest(token) is not None:
+                                plugin_ids.append(token)
+                        except Exception:
+                            continue
+                ctx["enabled_plugin_ids"] = list(plugin_ids)
                 getter = getattr(
                     getattr(runtime, "tool_manager", None),
                     "get_tool_schemas",
@@ -3624,6 +3806,7 @@ class AgentService:
                                     raw_schemas,
                                     selected_ids=selected,
                                     unlimited=unlimited,
+                                    plugin_ids=plugin_ids,
                                 ),
                                 ctx,
                             ),
@@ -3891,12 +4074,36 @@ class AgentService:
             )
         except Exception:
             enabled_skills = None
+        enabled_plugins: list[Dict[str, Any]] | None = None
+        runtime_for_plugins = None
+        try:
+            runtime_for_plugins = self._runtime(
+                user_id=user_id or ctx.get("user_id"),
+                project_id=project_id or ctx.get("project_id"),
+            )
+            ensure = getattr(
+                runtime_for_plugins, "ensure_enabled_plugins_loaded", None
+            )
+            if callable(ensure):
+                ensure()
+            enabled_plugins = _user_facing_plugin_payloads(runtime_for_plugins)
+        except Exception:
+            enabled_plugins = None
+        plugin_runtime_status: Dict[str, Any] | None = None
+        try:
+            plugin_runtime_status = {
+                "figma": _read_figma_plugin_status(runtime_for_plugins),
+            }
+        except Exception:
+            plugin_runtime_status = None
         abilities_note = build_abilities_note(
             dont_stop=bool(dont_stop),
             self_read=self_read_on,
             max_tool_hops=max_tool_hops if isinstance(max_tool_hops, int) else None,
             creator_context=creator_context_on,
             enabled_skills=enabled_skills,
+            enabled_plugins=enabled_plugins,
+            plugin_runtime_status=plugin_runtime_status,
         )
         if not creator_name:
             creator_name = str(
@@ -3965,6 +4172,8 @@ class AgentService:
                 "creator_note": creator_note,
                 "creator_block": creator_block,
                 "is_creator_home": is_creator_home,
+                "audio_parts": ctx.get("audio_parts") or [],
+                "has_audio": bool(ctx.get("has_audio")),
             },
             latest=latest,
         )
@@ -4038,6 +4247,11 @@ class AgentService:
             last = str(runtime.get("last_public") or "").strip()
             if last and last.lower() != "ok":
                 public = last
+        # Read-aloud digest: the model's short spoken version of this reply.
+        # The full text above stays the output/chat version.
+        speech = str(ask.get("speech_text") or "").strip()
+        if speech and speech.strip() == public.strip():
+            speech = ""
         sequence = int(stored.get("irb_count") or 0) + 1
         canvas = None
         if surface == "irb":
@@ -4084,6 +4298,7 @@ class AgentService:
         return {
             "public_text": public,
             "response": public,
+            "speech_text": speech,
             "runtime_id": ask.get("runtime_id"),
             "runtime": runtime,
             "irb": canvas,
@@ -4105,7 +4320,25 @@ class AgentService:
         }
         agent_url = str(os.environ.get("FORA_AGENT_URL") or "").strip()
         if agent_url and not inline:
-            return self._query_via_agent(text, context, agent_url=agent_url)
+            payload = self._query_via_agent(text, context, agent_url=agent_url)
+            enriched_context = enrich_query_context_with_attachment_parts(context or {})
+            runtime = self._runtime(
+                user_id=enriched_context.get("user_id"),
+                project_id=enriched_context.get("project_id"),
+            )
+            self._persist_session_exchange_for_memory(
+                runtime=runtime,
+                text=text,
+                context=enriched_context,
+                payload=payload,
+            )
+            self._extract_turn_memory_after_query(
+                runtime=runtime,
+                text=text,
+                context=enriched_context,
+                payload=payload,
+            )
+            return payload
         enriched_context = enrich_query_context_with_attachment_parts(context)
         runtime = self._runtime(
             user_id=enriched_context.get("user_id"),

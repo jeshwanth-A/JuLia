@@ -24,7 +24,7 @@ export function QuerySuggestions({
   const itemRefs = useRef<Array<HTMLButtonElement | null>>([]);
 
   useEffect(() => {
-    itemRefs.current[selectedIndex]?.scrollIntoView?.({ block: "nearest" });
+    itemRefs.current[selectedIndex]?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
   }, [selectedIndex]);
 
   if (suggestions.length === 0) {
@@ -32,9 +32,9 @@ export function QuerySuggestions({
   }
 
   return (
-    <div className={`query-commands${className ? ` ${className}` : ""}`}>
+    <div className={`query-commands${className ? ` ${className}` : ""}`} role="listbox" aria-label="Composer suggestions">
       {suggestions.map((option, index) => {
-        const selected = option.key === activeKey && index === selectedIndex;
+        const selected = index === selectedIndex;
         const previous = index > 0 ? suggestions[index - 1] : undefined;
         const showSection = Boolean(option.section) && previous?.section !== option.section;
         return (
@@ -48,12 +48,15 @@ export function QuerySuggestions({
               </div>
             ) : null}
             <button
+              aria-selected={selected}
               className={`query-cmd-chip${selected ? " query-cmd-chip--active" : ""}`}
               onClick={() => onSelect(option)}
+              onFocus={() => onHover(index)}
               onMouseEnter={() => onHover(index)}
               ref={(node) => {
                 itemRefs.current[index] = node;
               }}
+              role="option"
               type="button"
             >
               <span className="query-cmd-chip__badge">{option.badge}</span>

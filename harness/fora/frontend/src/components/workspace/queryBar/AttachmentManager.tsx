@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect } from "react";
 import type {
   ChangeEvent,
   ClipboardEvent,
@@ -8,11 +9,16 @@ import type {
   RefObject,
   SyntheticEvent,
 } from "react";
-import { Paperclip, PencilLine, SendHorizontal } from "lucide-react";
+import { AudioLines, Loader2, Mic, Paperclip, PencilLine, SendHorizontal, Square } from "lucide-react";
 
+import { SearchableDropdown } from "@/components/ui/SearchableDropdown";
+import { toast } from "@/lib/toast";
+import { ModelSelector } from "./ModelSelector";
 import type { AttachedReference } from "./queryBarTypes";
-import { SUPPORTED_ATTACHMENT_ACCEPT, withTriggerPrefix } from "./queryBarUtils";
+import { isAudioCapableModel, SUPPORTED_ATTACHMENT_ACCEPT, withTriggerPrefix } from "./queryBarUtils";
 import { QueryAttachments } from "./QueryAttachments";
+import { requestDirectVoiceRecordToggle, useDirectVoiceRecord } from "./useDirectVoiceRecord";
+import { requestQueryMicToggle, useQueryMic } from "./useQueryMic";
 
 interface AttachmentManagerProps {
   attachedReferences: AttachedReference[];
@@ -31,6 +37,7 @@ interface AttachmentManagerProps {
   isSlashSubmissionAllowed: boolean;
   onDraw?: () => void;
   onOpenOptions?: () => void;
+  onAttachAudio?: (file: File, options?: { autoSend?: boolean }) => void;
   onRemoveReference: (reference: AttachedReference) => void;
   onSubmit: () => void;
   optionsOpen?: boolean;
@@ -38,6 +45,23 @@ interface AttachmentManagerProps {
   submitDisabled: boolean;
   textareaRef: RefObject<HTMLTextAreaElement | null>;
   value: string;
+  micRequestKey?: number;
+  voiceRequestKey?: number;
+  sttModel?: string;
+  onTranscript?: (text: string) => void;
+  model: string;
+  modelOptions: string[];
+  defaultModelValue?: string | null;
+  defaultThinkingValue?: string | null;
+  thinkingValue: string;
+  visibleThinkingOptions: string[];
+  thinkingDisabled?: boolean;
+  modelOpenRequestKey?: number;
+  thinkingOpenRequestKey?: number;
+  onChangeModel?: (model: string) => void;
+  onSetDefaultModel?: (model: string) => void;
+  onChangeThinking?: (thinking: string) => void;
+  onSetDefaultThinking?: (thinking: string) => void;
 }
 
 export function AttachmentManager({
@@ -57,6 +81,7 @@ export function AttachmentManager({
   isSlashSubmissionAllowed,
   onDraw,
   onOpenOptions,
+  onAttachAudio,
   onRemoveReference,
   onSubmit,
   optionsOpen = false,
@@ -64,8 +89,60 @@ export function AttachmentManager({
   submitDisabled,
   textareaRef,
   value,
+  micRequestKey = 0,
+  voiceRequestKey = 0,
+  sttModel,
+  onTranscript,
+  model,
+  modelOptions,
+  defaultModelValue,
+  defaultThinkingValue,
+  thinkingValue,
+  visibleThinkingOptions,
+  thinkingDisabled,
+  modelOpenRequestKey,
+  thinkingOpenRequestKey,
+  onChangeModel,
+  onSetDefaultModel,
+  onChangeThinking,
+  onSetDefaultThinking,
 }: AttachmentManagerProps) {
-  const shortcutPlaceholder = "Tab mode - / commands - @ files/drawings/skills - # tools";
+  const shortcutPlaceholder = "Tab mode - / commands - @ files/folders - # tools/skills/plugins";
+  const audioSupported = isAudioCapableModel(model);
+  const voiceRecord = useDirectVoiceRecord({
+    inputId,
+    disabled: disabled || !audioSupported || micRequestKey > 0,
+    onAttachAudio: (file, options) => onAttachAudio?.(file, options),
+  });
+  const mic = useQueryMic({
+    inputId,
+    disabled,
+    sttModel,
+    onTranscript: (text) => onTranscript?.(text),
+  });
+  const micActive = mic.phase !== "idle";
+
+  useEffect(() => {
+    if (micRequestKey > 0) {
+      requestQueryMicToggle(inputId);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [micRequestKey]);
+
+  useEffect(() => {
+    if (voiceRequestKey > 0) {
+      if (!audioSupported) {
+        toast.error("The selected model does not support direct audio input.");
+        return;
+      }
+      if (micActive) {
+        toast.error("Speech-to-text mic is active — stop it before recording audio.");
+        return;
+      }
+      requestDirectVoiceRecordToggle(inputId);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [voiceRequestKey]);
 
   return (
     <div
@@ -80,30 +157,160 @@ export function AttachmentManager({
         </div>
       )}
 
-      <div className="query-bar__left-actions">
-        <button
-          aria-label="Attach file"
-          className="query-circle-btn"
-          disabled={disabled}
-          onClick={() => fileInputRef.current?.click()}
-          title="Attach file"
-          type="button"
-        >
-          <Paperclip aria-hidden="true" className="query-action-icon" strokeWidth={2} />
-        </button>
-
-        {onDraw && (
+      <div className="query-bar__controls-row">
+        <div className="query-bar__left-actions">
           <button
-            aria-label="Open drawing tool"
+            aria-label="Attach file"
             className="query-circle-btn"
             disabled={disabled}
-            onClick={onDraw}
-            title="Draw (/draw)"
+            onClick={() => fileInputRef.current?.click()}
+            title="Attach file"
             type="button"
           >
-            <PencilLine aria-hidden="true" className="query-action-icon" strokeWidth={2} />
+            <Paperclip aria-hidden="true" className="query-action-icon" strokeWidth={2} />
           </button>
-        )}
+
+          {onDraw && (
+            <button
+              aria-label="Open drawing tool"
+              className="query-circle-btn"
+              disabled={disabled}
+              onClick={onDraw}
+              title="Draw (/draw)"
+              type="button"
+            >
+              <PencilLine aria-hidden="true" className="query-action-icon" strokeWidth={2} />
+            </button>
+          )}
+        </div>
+
+        <div className="query-bar__center-controls">
+          <ModelSelector
+            inputId={inputId}
+            model={model}
+            modelOptions={modelOptions}
+            defaultModelValue={defaultModelValue}
+            onChangeModel={onChangeModel}
+            onSetDefaultModel={onSetDefaultModel}
+            openRequestKey={modelOpenRequestKey}
+          />
+
+          <label className="query-toolbar-field query-toolbar-field--thinking">
+            <SearchableDropdown
+              aria-label={`${inputId}-thinking-level`}
+              className="query-inline-select query-inline-select--opaque"
+              onValueChange={(val) => onChangeThinking?.(val)}
+              value={thinkingValue}
+              options={visibleThinkingOptions.map((opt) => ({ label: opt, value: opt, disabled: Boolean(thinkingDisabled) }))}
+              getOptionContextActions={
+                onSetDefaultThinking
+                  ? (option) => [{
+                      label: option.value === defaultThinkingValue ? "Default thinking" : "Set as default",
+                      disabled: option.value === defaultThinkingValue,
+                      onSelect: () => onSetDefaultThinking(option.value),
+                    }]
+                  : undefined
+              }
+              renderLabel={(option) => (
+                <>
+                  {option.label}
+                  {option.value === defaultThinkingValue ? (
+                    <span aria-hidden="true" className="sdd-option__default-badge"> (default)</span>
+                  ) : null}
+                </>
+              )}
+              renderTriggerLabel={(option) => option.label}
+              searchPlaceholder="Search levels..."
+              placeholder="Level"
+              preferUpward={true}
+              showSearch={false}
+              openRequestKey={thinkingOpenRequestKey}
+            />
+          </label>
+        </div>
+
+        <div className="query-bar__right-actions">
+          <button
+            aria-label="Options"
+            aria-expanded={optionsOpen}
+            className={`query-options-trigger${optionsOpen ? " query-options-trigger--active" : ""}`}
+            onClick={onOpenOptions}
+            type="button"
+          >
+            Options
+          </button>
+
+          <button
+            aria-label={
+              voiceRecord.isRecording
+                ? "Stop voice recording (/voice)"
+                : audioSupported
+                  ? "Record direct audio attachment (/voice)"
+                  : "Model does not support audio input"
+            }
+            aria-pressed={voiceRecord.isRecording}
+            className={`query-circle-btn${voiceRecord.isRecording ? " query-circle-btn--active" : ""}`}
+            disabled={disabled || !audioSupported || micActive}
+            onClick={() => {
+              void voiceRecord.toggle();
+            }}
+            title={
+              voiceRecord.isRecording
+                ? "Stop voice recording (/voice)"
+                : audioSupported
+                  ? "Record direct audio attachment (/voice)"
+                  : "Selected model does not support direct audio"
+            }
+            type="button"
+          >
+            {voiceRecord.isRecording ? (
+              <Square aria-hidden="true" className="query-action-icon" strokeWidth={2} />
+            ) : (
+              <AudioLines aria-hidden="true" className="query-action-icon" strokeWidth={2} />
+            )}
+          </button>
+
+          <button
+            aria-label={
+              mic.phase === "recording"
+                ? "Stop recording"
+                : mic.phase === "transcribing"
+                  ? "Transcribing…"
+                  : "Record voice (/mic)"
+            }
+            aria-pressed={micActive}
+            className={`query-circle-btn${micActive ? " query-circle-btn--active" : ""}`}
+            disabled={disabled || mic.phase === "transcribing"}
+            onClick={() => {
+              void mic.toggle();
+            }}
+            title={mic.phase === "recording" ? "Stop recording (/mic)" : "Record voice (/mic)"}
+            type="button"
+          >
+            {mic.phase === "recording" ? (
+              <Square aria-hidden="true" className="query-action-icon" strokeWidth={2} />
+            ) : mic.phase === "transcribing" ? (
+              <Loader2 aria-hidden="true" className="query-action-icon query-action-icon--spin" strokeWidth={2} />
+            ) : (
+              <Mic aria-hidden="true" className="query-action-icon" strokeWidth={2} />
+            )}
+          </button>
+
+          <button
+            aria-label={submitLabel}
+            className="enter-send-btn query-bar__send"
+            disabled={
+              disabled
+              || (submitDisabled && !isSlashSubmissionAllowed)
+              || (!value.trim() && attachedReferences.length === 0)
+            }
+            onClick={onSubmit}
+            title={`${submitLabel} (Enter)`}
+            type="button"
+          >
+            <SendHorizontal aria-hidden="true" className="query-send-icon" strokeWidth={2.2} />
+          </button>
+        </div>
       </div>
 
       <div className="query-bar__main">
@@ -129,33 +336,6 @@ export function AttachmentManager({
           rows={1}
           value={value}
         />
-      </div>
-
-      <div className="query-bar__right-actions">
-        <button
-          aria-label="Options"
-          aria-expanded={optionsOpen}
-          className={`query-options-trigger${optionsOpen ? " query-options-trigger--active" : ""}`}
-          onClick={onOpenOptions}
-          type="button"
-        >
-          Options
-        </button>
-
-        <button
-          aria-label={submitLabel}
-          className="enter-send-btn query-bar__send"
-          disabled={
-            disabled
-            || (submitDisabled && !isSlashSubmissionAllowed)
-            || (!value.trim() && attachedReferences.length === 0)
-          }
-          onClick={onSubmit}
-          title={`${submitLabel} (Enter)`}
-          type="button"
-        >
-          <SendHorizontal aria-hidden="true" className="query-send-icon" strokeWidth={2.2} />
-        </button>
       </div>
 
       <input

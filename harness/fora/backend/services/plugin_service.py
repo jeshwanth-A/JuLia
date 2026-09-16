@@ -13,7 +13,7 @@ from typing import Any, Dict, List
 from urllib.parse import urlparse
 import uuid
 
-from harness.fora.backend.runtime import get_runtime
+from harness.fora.backend.runtime import get_runtime, list_cached_runtimes
 from harness.fora.backend.services.auth_service import grant_user_role
 from harness.fora.backend.services.persistence_service import PersistenceService
 
@@ -193,6 +193,35 @@ def _sync_agent_settings(runtime: Any) -> None:
     runtime.agent_manager.update_config(**runtime.settings_registry.to_legacy(payload))
 
 
+def _sync_plugin_load_on_cached_runtimes(
+    origin: Any,
+    plugin_id: str,
+    *,
+    enabled: bool,
+) -> None:
+    token = str(plugin_id).strip()
+    if not token:
+        return
+    origin_user = getattr(origin, "user_id", None)
+    for runtime in list_cached_runtimes():
+        if runtime is origin:
+            continue
+        runtime_user = getattr(runtime, "user_id", None)
+        if origin_user is not None and runtime_user not in {origin_user, None}:
+            continue
+        try:
+            with runtime.lock:
+                manager = runtime.plugin_manager
+                manager.discover()
+                if enabled:
+                    manager.load(token)
+                else:
+                    manager.unload(token)
+                _sync_agent_settings(runtime)
+        except Exception:
+            continue
+
+
 class PluginService:
     def __init__(self) -> None:
         self.persistence = PersistenceService()
@@ -305,6 +334,7 @@ class PluginService:
             runtime.plugin_manager.load(token)
             runtime.plugin_manager.discover()
             _sync_agent_settings(runtime)
+            _sync_plugin_load_on_cached_runtimes(runtime, token, enabled=True)
             return self.get_plugin(token, user_id=user_id)
 
     def uninstall_plugin(
@@ -333,6 +363,7 @@ class PluginService:
 
             runtime.plugin_manager.discover()
             _sync_agent_settings(runtime)
+            _sync_plugin_load_on_cached_runtimes(runtime, token, enabled=False)
             return {"plugin_id": token, "uninstalled": True, "rollback": backup}
 
     def enable_plugin(
@@ -352,6 +383,7 @@ class PluginService:
             runtime.plugin_manager.enable(token)
             runtime.plugin_manager.load(token)
             _sync_agent_settings(runtime)
+            _sync_plugin_load_on_cached_runtimes(runtime, token, enabled=True)
             return self.get_plugin(token, user_id=user_id)
 
     def disable_plugin(
@@ -369,6 +401,7 @@ class PluginService:
             runtime.plugin_manager.disable(token)
             runtime.plugin_manager.unload(token)
             _sync_agent_settings(runtime)
+            _sync_plugin_load_on_cached_runtimes(runtime, token, enabled=False)
             return self.get_plugin(token, user_id=user_id)
 
     def marketplace(

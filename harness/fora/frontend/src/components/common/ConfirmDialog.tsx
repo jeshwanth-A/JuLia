@@ -51,15 +51,15 @@ export function ConfirmDialog({
         badgeBg: "rgba(239, 68, 68, 0.14)",
         badgeColor: "rgb(248, 113, 113)",
         badgeLabel: "Destructive action",
-        buttonBg: "linear-gradient(135deg, rgb(220, 38, 38), rgb(239, 68, 68))",
-        buttonShadow: "0 14px 28px rgba(239, 68, 68, 0.28)",
+        buttonBg: "var(--app-error, rgb(239, 68, 68))",
+        buttonShadow: "0 8px 20px -8px rgba(239, 68, 68, 0.5)",
       }
     : {
-        badgeBg: "rgba(59, 130, 246, 0.14)",
-        badgeColor: "rgb(96, 165, 250)",
+        badgeBg: "var(--app-accent-soft)",
+        badgeColor: "var(--app-accent)",
         badgeLabel: "Please confirm",
-        buttonBg: "linear-gradient(135deg, rgb(37, 99, 235), rgb(59, 130, 246))",
-        buttonShadow: "0 14px 28px rgba(59, 130, 246, 0.26)",
+        buttonBg: "var(--app-accent)",
+        buttonShadow: "0 8px 20px -8px color-mix(in srgb, var(--app-accent) 60%, transparent)",
       };
 
   useEffect(() => {
@@ -120,7 +120,8 @@ export function ConfirmDialog({
       style={{
         position: "fixed",
         inset: 0,
-        background: "rgba(2, 6, 23, 0.66)",
+        background: "rgba(8, 12, 23, 0.75)",
+        backdropFilter: "blur(6px)",
         display: "flex",
         alignItems: "center",
         justifyContent: "center",
@@ -140,7 +141,7 @@ export function ConfirmDialog({
           width: "min(480px, 100%)",
           background: "var(--app-surface-overlay)",
           border: "1px solid var(--app-border-strong, rgba(148, 163, 184, 0.22))",
-          borderRadius: 0,
+          borderRadius: 12,
           boxShadow: "var(--app-shadow-overlay, 0 28px 80px rgba(15, 23, 42, 0.42))",
           padding: 22,
           display: "flex",
@@ -152,7 +153,7 @@ export function ConfirmDialog({
           style={{
             alignSelf: "flex-start",
             padding: "0.32rem 0.6rem",
-            borderRadius: 0,
+            borderRadius: 999,
             background: palette.badgeBg,
             color: palette.badgeColor,
             fontSize: 12,
@@ -163,7 +164,7 @@ export function ConfirmDialog({
         >
           {palette.badgeLabel}
         </div>
-        <h2 id={titleId} style={{ margin: 0, fontSize: 22, lineHeight: 1.15 }}>
+        <h2 id={titleId} style={{ margin: 0, fontSize: 19, lineHeight: 1.2 }}>
           {title}
         </h2>
         <p
@@ -185,7 +186,8 @@ export function ConfirmDialog({
             onClick={handleCancel}
             style={{
               minWidth: 112,
-              borderRadius: 0,
+              minHeight: 38,
+              borderRadius: 6,
               border: "1px solid var(--app-border)",
               background: "var(--app-surface-raised)",
               color: "var(--app-text)",
@@ -205,7 +207,8 @@ export function ConfirmDialog({
             ref={confirmRef}
             style={{
               minWidth: 132,
-              borderRadius: 0,
+              minHeight: 38,
+              borderRadius: 6,
               border: "none",
               background: palette.buttonBg,
               boxShadow: isPending ? "none" : palette.buttonShadow,
@@ -217,7 +220,7 @@ export function ConfirmDialog({
             }}
             type="button"
           >
-            {isPending ? "Working..." : confirmLabel}
+            {isPending ? "Working…" : confirmLabel}
           </button>
         </div>
       </div>

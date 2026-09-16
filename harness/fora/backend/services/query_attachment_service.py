@@ -7,7 +7,10 @@ import io
 import mimetypes
 import re
 import zipfile
-from defusedxml import ElementTree as ET
+try:
+    from defusedxml import ElementTree as ET
+except ImportError:
+    import xml.etree.ElementTree as ET  # type: ignore[no-redef]
 from pathlib import Path
 from typing import Any, Dict, Tuple
 from urllib.parse import unquote_to_bytes
@@ -23,6 +26,21 @@ _PRINTABLE_RE = re.compile(rb"[\x20-\x7e]{4,}")
 _WORD_NS = {"w": "http://schemas.openxmlformats.org/wordprocessingml/2006/main"}
 
 _IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".svg"}
+_AUDIO_EXTENSIONS = {".wav", ".wave", ".mp3", ".ogg", ".webm", ".m4a", ".aac", ".flac", ".opus"}
+_AUDIO_MIME_TYPES = {
+    "audio/wav",
+    "audio/wave",
+    "audio/x-wav",
+    "audio/mp3",
+    "audio/mpeg",
+    "audio/ogg",
+    "audio/webm",
+    "audio/m4a",
+    "audio/x-m4a",
+    "audio/aac",
+    "audio/flac",
+    "audio/opus",
+}
 _TEXT_EXTENSIONS = {
     ".txt",
     ".md",
@@ -96,7 +114,7 @@ _TEXT_MIME_TYPES = {
 
 _PDF_MIME = "application/pdf"
 _DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-_MAX_ATTACHMENT_PARTS = 8
+_MAX_ATTACHMENT_PARTS = 32
 _MAX_REFERENCE_ATTACHMENT_BYTES = 8 * 1024 * 1024
 _MAX_TEXT_CHARS_PER_FILE = 12000
 _MAX_TOTAL_TEXT_CHARS = 32000
@@ -187,6 +205,14 @@ def _extract_printable_text(raw: bytes) -> str:
 
 def _is_image_attachment(mime: str, extension: str) -> bool:
     return mime.startswith("image/") or extension in _IMAGE_EXTENSIONS
+
+
+def _is_audio_attachment(mime: str, extension: str) -> bool:
+    return (
+        mime.startswith("audio/")
+        or mime in _AUDIO_MIME_TYPES
+        or extension in _AUDIO_EXTENSIONS
+    )
 
 
 def _is_pdf_attachment(mime: str, extension: str) -> bool:
@@ -506,6 +532,7 @@ def _append_attachment_payload(
     filename: str,
     media_type: str,
     image_bytes: list[bytes],
+    audio_parts: list[Dict[str, Any]],
     attachment_documents: list[Dict[str, Any]],
     total_chars: int,
     source: str = "",
@@ -517,6 +544,31 @@ def _append_attachment_payload(
 
     if _is_image_attachment(effective_mime, extension):
         image_bytes.append(raw)
+        return total_chars, True
+
+    if _is_audio_attachment(effective_mime, extension):
+        fmt = extension.lstrip(".") or "wav"
+        if "wav" in effective_mime:
+            fmt = "wav"
+        elif "webm" in effective_mime:
+            fmt = "webm"
+        elif "mp3" in effective_mime or "mpeg" in effective_mime:
+            fmt = "mp3"
+        elif "ogg" in effective_mime:
+            fmt = "ogg"
+        elif "m4a" in effective_mime or "mp4" in effective_mime:
+            fmt = "m4a"
+        elif "flac" in effective_mime:
+            fmt = "flac"
+        elif "aac" in effective_mime:
+            fmt = "aac"
+
+        audio_parts.append({
+            "filename": filename,
+            "media_type": effective_mime or f"audio/{fmt}",
+            "format": fmt,
+            "base64": base64.b64encode(raw).decode("ascii"),
+        })
         return total_chars, True
 
     if total_chars >= _MAX_TOTAL_TEXT_CHARS:
@@ -594,6 +646,11 @@ def enrich_query_context_with_attachment_parts(
         for blob in list(context.get("image_bytes") or [])
         if isinstance(blob, (bytes, bytearray))
     ]
+    audio_parts: list[Dict[str, Any]] = [
+        dict(item)
+        for item in list(context.get("audio_parts") or [])
+        if isinstance(item, dict)
+    ]
     attachment_documents: list[Dict[str, Any]] = [
         dict(item)
         for item in list(context.get("attachment_documents") or [])
@@ -638,6 +695,7 @@ def enrich_query_context_with_attachment_parts(
                 filename=filename,
                 media_type=mime or supplied_mime,
                 image_bytes=image_bytes,
+                audio_parts=audio_parts,
                 attachment_documents=attachment_documents,
                 total_chars=total_chars,
             )
@@ -676,6 +734,7 @@ def enrich_query_context_with_attachment_parts(
                 filename=str(payload["filename"]),
                 media_type=str(payload.get("media_type", "") or ""),
                 image_bytes=image_bytes,
+                audio_parts=audio_parts,
                 attachment_documents=attachment_documents,
                 total_chars=total_chars,
                 source="runtime_file_reference",
@@ -696,6 +755,9 @@ def enrich_query_context_with_attachment_parts(
     if image_bytes:
         context["image_bytes"] = image_bytes
         context["has_images"] = True
+    if audio_parts:
+        context["audio_parts"] = audio_parts
+        context["has_audio"] = True
     if attachment_documents:
         context["attachment_documents"] = attachment_documents
     if attachment_annotations:

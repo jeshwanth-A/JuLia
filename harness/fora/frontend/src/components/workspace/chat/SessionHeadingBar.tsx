@@ -9,9 +9,20 @@ type Props = {
   onFeedback: () => void;
   onViewWork: () => void;
   onTokenUsage: () => void;
+  isFullscreen?: boolean;
+  onToggleFullscreen?: () => void;
 };
 
-export function SessionHeadingBar({ title, onTitleCommit, onExport, onFeedback, onViewWork, onTokenUsage }: Props) {
+export function SessionHeadingBar({
+  title,
+  onTitleCommit,
+  onExport,
+  onFeedback,
+  onViewWork,
+  onTokenUsage,
+  isFullscreen = false,
+  onToggleFullscreen,
+}: Props) {
   const [draft, setDraft] = useState(title);
   useEffect(() => {
     setDraft(title);
@@ -59,6 +70,16 @@ export function SessionHeadingBar({ title, onTitleCommit, onExport, onFeedback, 
         <button className="session-heading-bar__feedback" onClick={onFeedback} type="button">
           feedback
         </button>
+        {onToggleFullscreen && (
+          <button
+            className={`session-heading-bar__fullscreen${isFullscreen ? " session-heading-bar__fullscreen--active" : ""}`}
+            onClick={onToggleFullscreen}
+            title={isFullscreen ? "Exit full screen (Esc)" : "Full screen session"}
+            type="button"
+          >
+            {isFullscreen ? "exit full screen" : "full screen"}
+          </button>
+        )}
       </div>
     </header>
   );

@@ -6,12 +6,12 @@
 
 | Fact | Value |
 | --- | --- |
-| Last audited | 2026-08-24 |
+| Last audited | 2026-09-16 |
 | Folder | `JuLia/engine/opencode/` |
 | Kind | engine |
 | Listen | **4096** (`JULIA_OPENCODE_PORT`) |
 | Primary run | `bun run serve.ts` from this folder |
-| Latest change | OpenRouter whitelist is `stealth/ox-alpha` only. `/provider/chat` sends `reasoning: {enabled, effort}`. APICallErrors now surface the real upstream status (e.g. 429) + `metadata.raw` / remedy hint instead of a flattened 400. Default `timeoutSeconds` is still 300 (max 600). |
+| Latest change | **Multimodal audio normalization & `@ai-sdk/openai-compatible` routing in `/provider/chat` (2026-09-16)**: `routes/provider.ts` normalizes `audio`/`input_audio`/`file` parts with audio media types. `provider.ts` routes `@ai-sdk/openai-compatible` through `createOpenaiCompatible` and enables audio/image capabilities for `cp`/multimodal models. `transform.ts` preserves audio parts for multimodal models without stripping. `convert-to-openai-compatible-chat-messages.ts` and `convert-to-openai-responses-input.ts` map `audio/*` parts to OpenAI/CLIProxy `input_audio` objects (`data` base64 + `format`) for direct multimodal audio processing on Gemini CLIProxy models. Previous: **Token Harbor Auth & Secret Fallback (2026-09-15)**: `serve.ts` auto-loads `/mnt/data/.cli-proxy-api/tokenharbor.env` if `TOKENHARBOR_API_KEY` is missing in runtime env. |
 
 ## Part 1: What This Actually Is
 

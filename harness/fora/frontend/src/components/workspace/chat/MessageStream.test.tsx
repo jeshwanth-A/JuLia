@@ -92,8 +92,7 @@ describe("MessageStream Redo button", () => {
     expect(onRedo).toHaveBeenCalledTimes(1);
   });
 
-  it("shows Redo button below user message when there is no assistant response", () => {
-    const onRedo = vi.fn();
+  it("shows Redo button below user message when there is no assistant response", () => {    const onRedo = vi.fn();
     const records: DisplayRecord[] = [
       createDisplayRecord("msg-user-1", "user", "Previous question", 1000),
       createDisplayRecord("msg-assistant-1", "assistant", "Previous answer", 2000),
@@ -123,5 +122,43 @@ describe("MessageStream Redo button", () => {
     render(<MessageStream {...baseProps} displayRecords={records} isGenerating onRedo={onRedo} />);
 
     expect(screen.queryByRole("button", { name: /redo last message/i })).not.toBeInTheDocument();
+  });
+
+  it("shows a read-aloud button on assistant messages and toggles to stop while reading", () => {
+    const onReadAloud = vi.fn();
+    const onStopReading = vi.fn();
+    const records: DisplayRecord[] = [
+      createDisplayRecord("msg-user-1", "user", "Tell me something.", 1000),
+      createDisplayRecord("msg-assistant-1", "assistant", "Here is the answer.", 2000),
+    ];
+
+    const { rerender } = render(
+      <MessageStream {...baseProps} displayRecords={records} onReadAloud={onReadAloud} />,
+    );
+
+    const userCard = screen.getByText("Tell me something.").closest(".workspace-message-card");
+    expect(userCard).not.toBeNull();
+    expect(
+      userCard && userCard.querySelector('button[aria-label="Read this message aloud"]'),
+    ).toBeNull();
+
+    const readButton = screen.getByRole("button", { name: /read this message aloud/i });
+    fireEvent.click(readButton);
+    expect(onReadAloud).toHaveBeenCalledTimes(1);
+    expect(onReadAloud.mock.calls[0]?.[0]).toMatchObject({ id: "msg-assistant-1" });
+
+    rerender(
+      <MessageStream
+        {...baseProps}
+        displayRecords={records}
+        onReadAloud={onReadAloud}
+        onStopReading={onStopReading}
+        readingMessageId="msg-assistant-1"
+      />,
+    );
+
+    const stopButton = screen.getByRole("button", { name: /stop reading this message aloud/i });
+    fireEvent.click(stopButton);
+    expect(onStopReading).toHaveBeenCalledTimes(1);
   });
 });

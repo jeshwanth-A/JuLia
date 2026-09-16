@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { ConfirmDialog } from "@/components/common/ConfirmDialog";
 import {
   useAgents,
   type AgentDefinition,
@@ -88,7 +89,7 @@ function HealthBadge({ agent }: { agent: AgentDefinition }) {
         style={{
           fontSize: "0.65rem",
           padding: "0.1rem 0.35rem",
-          borderRadius: 0,
+          borderRadius: 4,
           background: "rgba(148,163,184,0.1)",
           color: "var(--app-text-muted)",
         }}
@@ -105,7 +106,7 @@ function HealthBadge({ agent }: { agent: AgentDefinition }) {
       style={{
         fontSize: "0.65rem",
         padding: "0.1rem 0.35rem",
-        borderRadius: 0,
+        borderRadius: 4,
         background: style.bg,
         color: style.color,
         fontWeight: 600,
@@ -133,8 +134,9 @@ function AdapterSelect({
   if (manifestsLoading) {
     return (
       <input
+        aria-label="Adapter ID"
         className="sidebar-filter-input"
-        placeholder="Adapter ID (loading manifests...)"
+        placeholder="Adapter ID (loading manifests…)"
         value={value}
         onChange={e => onChange(e.target.value)}
         data-testid="adapter-input-fallback"
@@ -145,6 +147,7 @@ function AdapterSelect({
   if (manifests.length === 0) {
     return (
       <input
+        aria-label="Adapter ID"
         className="sidebar-filter-input"
         placeholder="Adapter ID"
         value={value}
@@ -156,6 +159,7 @@ function AdapterSelect({
 
   return (
     <select
+      aria-label="Adapter"
       className="sidebar-filter-input"
       value={value}
       onChange={e => onChange(e.target.value)}
@@ -333,13 +337,13 @@ function AgentEditForm({
       {/* Name */}
       <div style={{ marginBottom: "0.35rem" }}>
         <label style={{ display: "block", fontSize: "0.7rem", color: "var(--app-text-muted)", marginBottom: "0.1rem" }}>Name</label>
-        <input className="sidebar-filter-input" value={name} onChange={e => setName(e.target.value)} placeholder="Agent name" />
+        <input aria-label="Agent name" className="sidebar-filter-input" value={name} onChange={e => setName(e.target.value)} placeholder="Agent name" />
       </div>
 
       {/* Description */}
       <div style={{ marginBottom: "0.35rem" }}>
         <label style={{ display: "block", fontSize: "0.7rem", color: "var(--app-text-muted)", marginBottom: "0.1rem" }}>Description</label>
-        <input className="sidebar-filter-input" value={description} onChange={e => setDescription(e.target.value)} placeholder="Optional description" />
+        <input aria-label="Agent description" className="sidebar-filter-input" value={description} onChange={e => setDescription(e.target.value)} placeholder="Optional description" />
       </div>
 
       {/* Adapter */}
@@ -351,11 +355,11 @@ function AgentEditForm({
       {/* Adapter ref / profile / settings ref */}
       <div style={{ marginBottom: "0.35rem" }}>
         <label style={{ display: "block", fontSize: "0.7rem", color: "var(--app-text-muted)", marginBottom: "0.1rem" }}>Adapter Ref</label>
-        <input className="sidebar-filter-input" value={adapterRef} onChange={e => setAdapterRef(e.target.value)} placeholder="Optional adapter ref" />
+        <input aria-label="Adapter ref" className="sidebar-filter-input" value={adapterRef} onChange={e => setAdapterRef(e.target.value)} placeholder="Optional adapter ref" />
       </div>
       <div style={{ marginBottom: "0.35rem" }}>
         <label style={{ display: "block", fontSize: "0.7rem", color: "var(--app-text-muted)", marginBottom: "0.1rem" }}>Profile</label>
-        <input className="sidebar-filter-input" value={profile} onChange={e => setProfile(e.target.value)} placeholder="Optional profile" />
+        <input aria-label="Adapter profile" className="sidebar-filter-input" value={profile} onChange={e => setProfile(e.target.value)} placeholder="Optional profile" />
       </div>
       <div style={{ marginBottom: "0.35rem" }}>
         <label style={{ display: "block", fontSize: "0.7rem", color: "var(--app-text-muted)", marginBottom: "0.1rem" }}>Settings Ref</label>
@@ -462,6 +466,7 @@ function CreateAgentForm({
   return (
     <div style={{ padding: "0.5rem", borderBottom: "1px solid var(--app-border)" }} data-testid="create-agent-form">
       <input
+        aria-label="Agent ID"
         className="sidebar-filter-input"
         style={{ marginBottom: "0.4rem" }}
         placeholder="Agent ID"
@@ -528,6 +533,7 @@ function AgentCard({
 }) {
   const [editing, setEditing] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [pendingDelete, setPendingDelete] = useState(false);
 
   const isActive = agent.agent_id === activeAgentId;
   const isKnownAdapter = manifests.length === 0 || manifests.some(m => m.adapter_id === agent.adapter);
@@ -551,89 +557,93 @@ function AgentCard({
   return (
     <div
       data-testid={`agent-card-${agent.agent_id}`}
-      className={`work-item-card ${isActive ? "work-item-card--selected" : ""}`}
+      className={`work-item-card agent-card ${isActive ? "work-item-card--selected" : ""}`}
     >
-      <div style={{ padding: "0.5rem" }}>
-        {/* Header row */}
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: "0.4rem" }}>
-          <div style={{ flex: 1, minWidth: 0 }}>
-            <div style={{ display: "flex", alignItems: "center", gap: "0.4rem", flexWrap: "wrap" }}>
-              <span className="work-item-card-title" style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                {agent.name || agent.agent_id}
-              </span>
-              <HealthBadge agent={agent} />
-              {!isKnownAdapter && (
-                <span
-                  data-testid="unsupported-adapter-badge"
-                  style={{
-                    fontSize: "0.65rem",
-                    padding: "0.1rem 0.35rem",
-                    borderRadius: 0,
-                    background: "rgba(234,179,8,0.12)",
-                    color: "rgb(234,179,8)",
-                    display: "flex",
-                    alignItems: "center",
-                    gap: "0.2rem",
-                  }}
-                >
-                  <WarnIcon /> Unsupported adapter
-                </span>
-              )}
-            </div>
-            <div style={{ fontSize: "0.7rem", color: "var(--app-text-muted)", marginTop: "0.2rem" }}>
-              {adapterLabel}
-            </div>
-          </div>
-
-          {/* Lifecycle action buttons (separate from edit) */}
-          <div style={{ display: "flex", gap: "0.2rem", flexShrink: 0 }}>
-            {!isActive && (
-              <button
-                onClick={() => doAction(() => switchAgent(agent.agent_id))}
-                className="sidebar-bulk-btn"
-                style={{ padding: "0.1rem 0.4rem", fontSize: "0.7rem" }}
-                disabled={busy}
-                data-testid={`switch-btn-${agent.agent_id}`}
+      <div className="agent-card__header">
+        <div className="agent-card__identity">
+          <div className="agent-card__title-row">
+            <span className="work-item-card-title agent-card__title">
+              {agent.name || agent.agent_id}
+            </span>
+            <HealthBadge agent={agent} />
+            {!isKnownAdapter && (
+              <span
+                data-testid="unsupported-adapter-badge"
+                className="agent-card__unsupported"
               >
-                Switch
-              </button>
+                <WarnIcon /> Unsupported adapter
+              </span>
             )}
-            <button
-              onClick={() => doAction(() => agent.enabled ? disableAgent(agent.agent_id) : enableAgent(agent.agent_id))}
-              className="sidebar-bulk-btn"
-              style={{ padding: "0.1rem 0.4rem", fontSize: "0.7rem" }}
-              disabled={busy}
-              data-testid={`toggle-btn-${agent.agent_id}`}
-            >
-              {agent.enabled ? "Disable" : "Enable"}
-            </button>
-            <button
-              onClick={() => setEditing(e => !e)}
-              className="sidebar-bulk-btn"
-              style={{ padding: "0.1rem 0.35rem", fontSize: "0.7rem" }}
-              title="Edit agent"
-              data-testid={`edit-btn-${agent.agent_id}`}
-            >
-              <EditIcon />
-            </button>
-            <button
-              onClick={() => { if (confirm(`Delete agent ${agent.agent_id}?`)) doAction(() => deleteAgent(agent.agent_id)); }}
-              className="sidebar-bulk-btn sidebar-bulk-btn--danger"
-              style={{ padding: "0.1rem 0.35rem", fontSize: "0.7rem" }}
-              disabled={busy}
-              data-testid={`delete-btn-${agent.agent_id}`}
-            >
-              <TrashIcon />
-            </button>
+          </div>
+          <div className="agent-card__adapter">
+            {adapterLabel}
           </div>
         </div>
 
-        {/* Agent ID */}
-        <div style={{ fontSize: "0.65rem", color: "var(--app-text-muted)", marginTop: "0.15rem", opacity: 0.7 }}>
-          {agent.agent_id}
-          {isActive && <span style={{ marginLeft: "0.4rem", color: "var(--app-accent, #6366f1)" }}>● active</span>}
+        <div className="agent-card__actions">
+          {!isActive && (
+            <button
+              onClick={() => doAction(() => switchAgent(agent.agent_id))}
+              className="sidebar-bulk-btn agent-card__action"
+              disabled={busy}
+              data-testid={`switch-btn-${agent.agent_id}`}
+            >
+              Switch
+            </button>
+          )}
+          <button
+            aria-label={agent.enabled ? `Disable ${agent.name || agent.agent_id}` : `Enable ${agent.name || agent.agent_id}`}
+            onClick={() => doAction(() => agent.enabled ? disableAgent(agent.agent_id) : enableAgent(agent.agent_id))}
+            className="sidebar-bulk-btn agent-card__action"
+            disabled={busy}
+            data-testid={`toggle-btn-${agent.agent_id}`}
+          >
+            {agent.enabled ? "Disable" : "Enable"}
+          </button>
+          <button
+            aria-expanded={editing}
+            aria-label={`Edit ${agent.name || agent.agent_id}`}
+            onClick={() => setEditing(e => !e)}
+            className={`sidebar-icon-btn agent-card__icon-action${editing ? " sidebar-icon-btn--active" : ""}`}
+            title="Edit agent"
+            data-testid={`edit-btn-${agent.agent_id}`}
+          >
+            <EditIcon />
+          </button>
+          <button
+            aria-label={`Delete ${agent.name || agent.agent_id}`}
+            onClick={() => setPendingDelete(true)}
+            className="sidebar-icon-btn agent-card__icon-action agent-card__icon-action--danger"
+            disabled={busy}
+            title={`Delete ${agent.agent_id}`}
+            data-testid={`delete-btn-${agent.agent_id}`}
+          >
+            <TrashIcon />
+          </button>
         </div>
       </div>
+
+      <div className="agent-card__id-row">
+        <span className="agent-card__id">{agent.agent_id}</span>
+        {isActive && <span className="agent-card__active-badge">Active</span>}
+      </div>
+
+      {pendingDelete && (
+        <ConfirmDialog
+          cancelLabel="Keep agent"
+          confirmLabel={busy ? "Deleting…" : "Delete agent"}
+          description={`This permanently deletes "${agent.name || agent.agent_id}" (${agent.agent_id}).`}
+          isPending={busy}
+          onCancel={() => setPendingDelete(false)}
+          onConfirm={() => {
+            setPendingDelete(false);
+            void doAction(() => deleteAgent(agent.agent_id));
+          }}
+          open
+          title="Delete this agent?"
+          tone="danger"
+        />
+      )}
 
       {/* Edit form — shown below the card header, independent of lifecycle buttons */}
       {editing && (
@@ -685,7 +695,9 @@ export function AgentsPanel() {
         <h3 className="sidebar-panel-title">Agents</h3>
         <div className="sidebar-header-actions">
           <button
-            className="sidebar-icon-btn"
+            aria-expanded={isCreating}
+            aria-label={isCreating ? "Close agent creator" : "Spawn agent"}
+            className={`sidebar-icon-btn${isCreating ? " sidebar-icon-btn--active" : ""}`}
             onClick={() => setIsCreating(c => !c)}
             title="Spawn Agent"
             type="button"
@@ -694,6 +706,7 @@ export function AgentsPanel() {
             <PlusIcon />
           </button>
           <button
+            aria-label="Refresh agents"
             className="sidebar-icon-btn"
             onClick={() => fetchAgents()}
             title="Refresh"
@@ -715,11 +728,22 @@ export function AgentsPanel() {
 
       <div className="sidebar-list">
         {loading && agents.length === 0 ? (
-          <div className="sidebar-empty">Loading agents…</div>
+          <div className="sidebar-empty" role="status">Loading agents…</div>
         ) : error ? (
-          <div className="sidebar-empty sidebar-empty--error">{error.message}</div>
+          <div className="sidebar-empty sidebar-empty--error" role="alert">
+            {error.message}
+            <button className="sidebar-empty__action" onClick={() => fetchAgents()} type="button">
+              Retry
+            </button>
+          </div>
         ) : agents.length === 0 ? (
-          <div className="sidebar-empty">No agents found</div>
+          <div className="sidebar-empty sidebar-empty--actionable">
+            <p className="sidebar-empty__title">No agents yet</p>
+            <p className="sidebar-empty__copy">Spawn an agent to give this workspace a second brain.</p>
+            <button className="sidebar-empty__action" onClick={() => setIsCreating(true)} type="button">
+              Spawn agent
+            </button>
+          </div>
         ) : (
           <div style={{ display: "flex", flexDirection: "column", gap: "1rem" }}>
             {activeAgent && (

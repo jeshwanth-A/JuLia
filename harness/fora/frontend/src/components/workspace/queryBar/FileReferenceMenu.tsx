@@ -13,9 +13,17 @@ interface FileReferenceMenuProps {
 }
 
 export function FileReferenceMenu({
-  trigger: _trigger,
+  trigger,
   ...props
 }: FileReferenceMenuProps) {
-  void _trigger;
-  return <QuerySuggestions {...props} />;
+  const hint = trigger === "#" ? "Up / Down to move, Tab or Enter to accept, Esc to dismiss" : undefined;
+  return (
+    <div className="query-commands-frame">
+      <QuerySuggestions {...props} />
+      <div className="query-commands-frame__arrows" aria-hidden="true" title={hint}>
+        <span>↑</span>
+        <span>↓</span>
+      </div>
+    </div>
+  );
 }

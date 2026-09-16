@@ -20,7 +20,7 @@ export interface ParsedQueryPayload {
   parts: OpenCodePartInput[];
   references: Array<{
     trigger: "@" | "#";
-    kind: "file" | "tool" | "drawing" | "skill";
+    kind: "file" | "tool" | "drawing" | "skill" | "plugin" | "directory";
     token: string;
     label?: string;
   }>;
@@ -33,6 +33,8 @@ export interface DisplayRecord {
   message: Message;
   parts: Part[];
   annotations?: Record<string, unknown>[];
+  /** Short plain-prose digest the model wrote for read-aloud (TTS). */
+  speechText?: string;
 }
 
 export interface SavedChatMemoryEntry {
@@ -136,6 +138,8 @@ const SLASH_COMMAND_ALIASES: Record<string, string> = {
   "toggle-followup": "followup",
   "toggle-governed": "governed",
   view: "views",
+  stop: "abort",
+  cancel: "abort",
 };
 
 export const ACCESS_SCOPE_OPTIONS: Array<{ value: AccessScope; label: string; description: string }> = [
@@ -215,6 +219,7 @@ export const AUTO_COMPACT_PERCENT_OPTIONS: Array<{
 export const DEFAULT_DONT_STOP = false;
 export const DEFAULT_SELF_READ = false;
 export const DEFAULT_CREATOR_CONTEXT = false;
+export const DEFAULT_VOICE_REPLY = false;
 export const DEFAULT_MAX_TOOL_HOPS = 24;
 export const MIN_MAX_TOOL_HOPS = 1;
 export const MAX_MAX_TOOL_HOPS = 500;
@@ -280,6 +285,38 @@ export function normalizeCreatorContext(value: unknown): boolean {
   const token = String(value ?? "").trim().toLowerCase();
   return token === "true" || token === "1" || token === "yes" || token === "on";
 }
+export function normalizeVoiceReply(value: unknown): boolean {
+  if (typeof value === "boolean") return value;
+  const token = String(value ?? "").trim().toLowerCase();
+  return token === "true" || token === "1" || token === "yes" || token === "on";
+}
+
+export const DEFAULT_STT_MODEL = "whisper-large-v3-turbo";
+export const STT_MODEL_OPTIONS: Array<{ label: string; value: string; description?: string }> = [
+  {
+    label: "Whisper Large v3 Turbo (Default, Fast)",
+    value: "whisper-large-v3-turbo",
+    description: "Fast multilingual speech-to-text via Groq. Recommended for everyday voice input.",
+  },
+  {
+    label: "Whisper Large v3 (High Accuracy)",
+    value: "whisper-large-v3",
+    description: "Highest accuracy multilingual model on Groq. Handles accents and complex technical terms well.",
+  },
+  {
+    label: "Distil-Whisper Large v3 (English, Ultra-fast)",
+    value: "distil-whisper-large-v3-en",
+    description: "Distilled English-only model on Groq. Lowest latency for fast English dictation.",
+  },
+];
+
+export function normalizeSttModel(value: unknown): string {
+  const token = String(value ?? "").trim();
+  if (STT_MODEL_OPTIONS.some((opt) => opt.value === token)) {
+    return token;
+  }
+  return DEFAULT_STT_MODEL;
+}
 
 export function normalizeMaxToolHops(value: unknown): number {
   const parsed = typeof value === "number" ? value : Number.parseInt(String(value ?? "").trim(), 10);
@@ -341,6 +378,7 @@ export function buildSyntheticJuliaMessage(
   extraParts?: Part[],
   source: "julia" | "opencode" = "julia",
   tokens?: { input?: number; output?: number } | null,
+  speechText?: string,
 ): DisplayRecord {
   const sessionID = "julia-runtime";
   const inputTokens = Math.max(0, Math.round(Number(tokens?.input ?? 0) || 0));
@@ -402,6 +440,7 @@ export function buildSyntheticJuliaMessage(
     message,
     parts: text ? [textPart, ...(extraParts || [])] : (extraParts || []),
     annotations,
+    ...(String(speechText ?? "").trim() ? { speechText: String(speechText).trim() } : {}),
   };
 }
 
@@ -566,10 +605,10 @@ export function buildJuLiaAgentContext(
     ? parsedPayload.parts.filter((part) => part.type === "file")
     : [];
   const references = Array.isArray(parsedPayload?.references) ? parsedPayload.references : [];
-  // Skills ride in the message text (@name) and are injected by memory context;
+  // Skills and tools/plugins ride in the message text (#name) and are capabilities;
   // they must not become file attachment paths.
   const fileReferences = references.filter((reference) => reference.trigger === "@" && reference.kind !== "skill");
-  const toolReferences = references.filter((reference) => reference.trigger === "#");
+  const toolReferences = references.filter((reference) => reference.trigger === "#" && (reference.kind === "tool" || reference.kind === "plugin"));
 
   const attachmentPaths = fileParts
     .map((part, index) => String(part.filename ?? `attachment-${index + 1}`).trim())
@@ -841,9 +880,13 @@ export function parseStructuredQueryPayload(value: string): ParsedQueryPayload |
               ? "drawing"
               : candidate.kind === "skill"
                 ? "skill"
-                : candidate.kind === "file"
-                  ? "file"
-                  : "";
+                : candidate.kind === "plugin"
+                  ? "plugin"
+                  : candidate.kind === "directory"
+                    ? "directory"
+                    : candidate.kind === "file"
+                      ? "file"
+                      : "";
         const tokenValue = String(candidate.token ?? "").trim();
         if (!trigger || !kind || !tokenValue) {
           continue;
@@ -1099,6 +1142,14 @@ export function readSelfRead(settings: unknown): boolean {
 
 export function readCreatorContext(settings: unknown): boolean {
   return normalizeCreatorContext(getAtPath(settings, "plugin.loop.creator_context"));
+}
+
+export function readVoiceReply(settings: unknown): boolean {
+  return normalizeVoiceReply(getAtPath(settings, "plugin.loop.voice_reply"));
+}
+
+export function readSttModel(settings: unknown): string {
+  return normalizeSttModel(getAtPath(settings, "plugin.loop.stt_model"));
 }
 
 export function readMaxToolHops(settings: unknown): number {

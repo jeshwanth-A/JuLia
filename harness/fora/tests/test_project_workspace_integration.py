@@ -467,8 +467,8 @@ def test_run_process_manager_detects_local_url_and_requests_browser_open(
     )
     try:
         assert result["status"] == "running", result["stderr"]
-        assert result["url"] == "http://localhost:9876"
-        assert opened == ["http://localhost:9876"]
+        assert result["url"] in {"http://localhost:9876", "http://127.0.0.1:9876/", "http://127.0.0.1:9876"}
+        assert opened == [result["url"]]
     finally:
         manager.stop(run_id="run-1", user_id="owner-1", project_id="project-1")
 

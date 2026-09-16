@@ -9,13 +9,15 @@ import {
   type MouseEvent as ReactMouseEvent,
   type RefObject,
 } from "react";
-import { ArrowUpRight, Cpu, Files, FolderOpen, RotateCcw } from "lucide-react";
+import { ArrowUpRight, Cpu, Files, FolderOpen, Maximize2, RotateCcw, Square, Volume2 } from "lucide-react";
 
+import { CenteredOverlay } from "../CenteredOverlay";
 import { MessageRenderer } from "../MessageRenderer";
 import type { ForgeIrbActionHandler } from "@/types/forgeIrb";
 import { toast } from "@/lib/toast";
 import {
   copyTextToClipboard,
+  extractDisplayRecordExportText,
   filterTranscriptAnnotations,
   formatDisplayTime,
   formatSessionChatMarkdown,
@@ -52,6 +54,9 @@ interface MessageStreamProps {
   onSave: (messageId: string, text: string) => void;
   onSubmitFollowUp: (messageId: string, text: string) => void;
   onUpdateSaved: (messageId: string, noteId: string, text: string) => void;
+  readingMessageId?: string | null;
+  onReadAloud?: (record: DisplayRecord) => void;
+  onStopReading?: () => void;
   scrollContainerRef: RefObject<HTMLElement | null>;
   sessionId?: string | null;
   sessionTitle?: string | null;
@@ -107,7 +112,7 @@ function EmptyTranscriptState({
   const ActionIcon = action.icon;
 
   return (
-    <div className="workspace-empty-state workspace-empty-state--chat" role="status" aria-live="polite">
+    <div className="workspace-empty-state workspace-empty-state--chat">
       <p className="workspace-empty-state__eyebrow">Workspace ready</p>
       <h2 className="workspace-empty-state__title workspace-empty-state__title--chat">{title}</h2>
       <p className="workspace-empty-state__copy workspace-empty-state__copy--chat">{copy}</p>
@@ -198,7 +203,7 @@ function MemoryUsedChip({ trace }: { trace: Record<string, unknown> | null }) {
 
   return (
     <details className="workspace-memory-chip">
-      <summary aria-label="Memory context for this response">{summaryLabel}</summary>
+      <summary>{summaryLabel}</summary>
       <div className="workspace-memory-chip__popover">
         <span className="workspace-memory-chip__title">Context trace</span>
         <span>Scope selected: {scope.replace(/_/g, " ")}</span>
@@ -235,6 +240,9 @@ export function MessageStream({
   onSave,
   onSubmitFollowUp,
   onUpdateSaved,
+  readingMessageId = null,
+  onReadAloud,
+  onStopReading,
   scrollContainerRef,
   sessionId = null,
   sessionTitle = null,
@@ -247,6 +255,7 @@ export function MessageStream({
   thinkingDisplay,
 }: MessageStreamProps) {
   const [contextMenu, setContextMenu] = useState<TranscriptContextMenuState | null>(null);
+  const [fullscreenRecord, setFullscreenRecord] = useState<DisplayRecord | null>(null);
 
   const redoTargetId = useMemo(() => {
     if (displayRecords.length === 0) return null;
@@ -370,6 +379,7 @@ export function MessageStream({
 
   return (
     <section
+      aria-label="Chat transcript"
       className="workspace-transcript"
       data-keyboard-scroll="true"
       onContextMenu={(event) => openContextMenu(event, null)}
@@ -402,6 +412,38 @@ export function MessageStream({
                     <span className="workspace-message-card__time">
                       {formatDisplayTime(record.createdAtMs)}
                     </span>
+                    {onReadAloud && record.message.role === "assistant" ? (
+                      readingMessageId === record.id ? (
+                        <button
+                          aria-label="Stop reading this message aloud"
+                          className="workspace-message-card__thread-btn workspace-message-card__thread-btn--active"
+                          onClick={() => onStopReading?.()}
+                          title="Stop reading this message aloud"
+                          type="button"
+                        >
+                          <Square aria-hidden="true" size={14} strokeWidth={2} />
+                        </button>
+                      ) : (
+                        <button
+                          aria-label="Read this message aloud"
+                          className="workspace-message-card__thread-btn"
+                          onClick={() => onReadAloud(record)}
+                          title="Read this message aloud"
+                          type="button"
+                        >
+                          <Volume2 aria-hidden="true" size={14} strokeWidth={2} />
+                        </button>
+                      )
+                    ) : null}
+                    <button
+                      aria-label="View message in full screen"
+                      className="workspace-message-card__thread-btn"
+                      onClick={() => setFullscreenRecord(record)}
+                      title="View message in full screen"
+                      type="button"
+                    >
+                      <Maximize2 aria-hidden="true" size={14} strokeWidth={2} />
+                    </button>
                     <button
                       aria-label="Continue from this message in a new session"
                       className="workspace-message-card__thread-btn"
@@ -497,6 +539,32 @@ export function MessageStream({
           onOpenProjects={onOpenProjects}
         />
       ) : null}
+
+      {fullscreenRecord && (
+        <CenteredOverlay
+          open={Boolean(fullscreenRecord)}
+          onClose={() => setFullscreenRecord(null)}
+          title={`${getMessageRoleLabel(fullscreenRecord)} · Full Screen`}
+          size="wide"
+          scrollBody
+        >
+          <div className="workspace-message-fullscreen-content">
+            <MessageRenderer
+              message={fullscreenRecord.message}
+              parts={fullscreenRecord.parts}
+              defaultIrbExpanded
+              annotations={filterTranscriptAnnotations(fullscreenRecord.annotations, { showIrb })}
+              showReasoning={showReasoning}
+              thinkingDisplay={thinkingDisplay}
+              showTokenUsage={showTokenUsage}
+              showToolDetails={showToolDetails}
+              showGovernedProgress={showGovernedProgress}
+              onIrbAction={onIrbAction}
+              onProposalApproved={onProposalApproved}
+            />
+          </div>
+        </CenteredOverlay>
+      )}
 
       {contextMenu ? (
         <div

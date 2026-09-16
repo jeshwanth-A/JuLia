@@ -83,3 +83,51 @@ def test_search_replace_edits_one_hunk(tmp_path: Path) -> None:
     )
     assert again["replaced"] == 2
     assert target.read_text(encoding="utf-8") == "gamma\ndelta\ngamma\n"
+
+
+def test_list_dir_depth_recursion_and_tree(tmp_path: Path) -> None:
+    # Create directory hierarchy
+    (tmp_path / "pkg").mkdir()
+    (tmp_path / "pkg" / "nested").mkdir()
+    (tmp_path / "pkg" / "nested" / "deep.py").write_text("print('deep')\n", encoding="utf-8")
+    (tmp_path / "pkg" / "sub.py").write_text("print('sub')\n", encoding="utf-8")
+    (tmp_path / "root.txt").write_text("hello root\n", encoding="utf-8")
+    (tmp_path / "$RECYCLE.BIN").mkdir()
+    (tmp_path / "$RECYCLE.BIN" / "trash.bin").write_text("junk", encoding="utf-8")
+    (tmp_path / "System Volume Information").mkdir()
+
+    mgr = _manager(tmp_path)
+
+    # Root listing: skips $RECYCLE.BIN and System Volume Information
+    res_root = mgr.execute("list_dir", {"path": "."})
+    names_root = {entry["name"] for entry in res_root["entries"]}
+    assert "pkg" in names_root
+    assert "root.txt" in names_root
+    assert "$RECYCLE.BIN" not in names_root
+    assert "System Volume Information" not in names_root
+    root_entry = next(e for e in res_root["entries"] if e["name"] == "root.txt")
+    assert root_entry["size_formatted"] == "11 B"
+
+    # depth=1 on pkg: lists only immediate children of pkg
+    res1 = mgr.execute("list_dir", {"path": "pkg"})
+    names1 = {entry["name"] for entry in res1["entries"]}
+    assert "nested" in names1
+    assert "sub.py" in names1
+    assert "deep.py" not in names1
+    assert res1["dirs_count"] == 1
+    assert res1["files_count"] == 1
+    assert "tree" in res1
+    assert "nested/" in res1["tree"]
+    assert "sub.py" in res1["tree"]
+
+    # depth=2 on pkg: recurse into nested/ and find deep.py
+    res2 = mgr.execute("list_dir", {"path": "pkg", "depth": 2})
+    names2 = {entry["name"] for entry in res2["entries"]}
+    assert "nested" in names2
+    assert "sub.py" in names2
+    assert "deep.py" in names2
+    assert res2["dirs_count"] == 1
+    assert res2["files_count"] == 2
+    assert "deep.py" in res2["tree"]
+
+

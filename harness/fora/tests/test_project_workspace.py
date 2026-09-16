@@ -54,3 +54,10 @@ def test_locked_and_ensure_state(tmp_path: Path) -> None:
     assert is_locked_project({"name": "X", "state": {"locked": True}})
     state = ensure_workspace_path_in_state({}, default_path=tmp_path)
     assert state["workspace_path"] == str(tmp_path.resolve())
+
+
+def test_list_workspace_files_includes_directories(tmp_path: Path) -> None:
+    (tmp_path / "sub").mkdir()
+    (tmp_path / "sub" / "child.txt").write_text("hello", encoding="utf-8")
+    files = list_workspace_files(tmp_path, query="sub", limit=10)
+    assert any(row["location"] == "sub/" and row.get("is_dir") is True for row in files)

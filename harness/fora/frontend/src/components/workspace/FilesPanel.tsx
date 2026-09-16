@@ -857,7 +857,7 @@ export function FilesPanel({ projectId }: { projectId?: string | null }) {
   const renderFileRow = (file: RuntimeFileRecord) => (
     <div
       key={file.file_id}
-      className={`files-panel__row flex items-center justify-between gap-3 rounded-none px-2 py-1.5 ${pendingFavoriteId === file.file_id ? "opacity-60" : ""}`}
+      className={`files-panel__row flex items-center justify-between gap-3 rounded-md px-2 py-1.5 ${pendingFavoriteId === file.file_id ? "opacity-60" : ""}`}
       draggable
       onClick={() => setSelectedFile(file)}
       onContextMenu={(event) => openFileActionMenu(file, event)}
@@ -884,7 +884,7 @@ export function FilesPanel({ projectId }: { projectId?: string | null }) {
     return (
       <div key={folder.path} className="route-stack" style={{ gap: 4 }}>
         <button
-          className="files-panel__tree-folder flex items-center gap-3 rounded-none px-2 py-2 text-left"
+          className="files-panel__tree-folder flex items-center gap-3 rounded-md px-2 py-2 text-left"
           onClick={() => {
             if (searchActive || !isCollapsible) return;
             setExpanded((current) => {

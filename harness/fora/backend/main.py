@@ -37,6 +37,10 @@ from harness.fora.backend.routers.models import router as models_router
 from harness.fora.backend.routers.nonstop import router as nonstop_router
 from harness.fora.backend.routers.opencode_runtime import router as opencode_runtime_router
 from harness.fora.backend.routers.preferences import router as preferences_router
+from harness.fora.backend.routers.plugins import (
+    legacy_router as plugins_legacy_router,
+    router as packages_router,
+)
 from harness.fora.backend.routers.projects import router as projects_router
 from harness.fora.backend.routers.drawings import router as drawings_router
 from harness.fora.backend.routers.focuses import router as focuses_router
@@ -47,6 +51,8 @@ from harness.fora.backend.routers.super_multi_agent import router as super_multi
 from harness.fora.backend.routers.tests import router as tests_router
 from harness.fora.backend.routers.tools import router as tools_router
 from harness.fora.backend.routers.visions import router as visions_router
+from harness.fora.backend.routers.voice import router as voice_router
+from harness.fora.backend.routers.figma_bridge import router as figma_bridge_router
 from harness.fora.backend.services.connector_service import CONNECTOR_WS_PATH
 from harness.fora.backend.config.desktop_defaults import apply_desktop_defaults
 from harness.fora.backend.config.dynamic_env import (
@@ -373,9 +379,13 @@ app.include_router(drawings_router)
 app.include_router(runtime_backbone_router)
 app.include_router(opencode_runtime_router)
 app.include_router(settings_router)
+app.include_router(packages_router)
+app.include_router(plugins_legacy_router)
 app.include_router(skills_router)
 app.include_router(tools_router)
 app.include_router(visions_router)
+app.include_router(voice_router)
+app.include_router(figma_bridge_router)
 app.include_router(items_router)
 app.include_router(memory_router)
 app.add_api_websocket_route("/ws/agent", agent_ws_endpoint)

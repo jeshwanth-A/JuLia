@@ -1,0 +1,64 @@
+{
+  "id": "github",
+  "name": "GitHub",
+  "version": "1.0.0",
+  "description": "GitHub repositories, issues, pull requests and code search via personal access token.",
+  "author": "JuLia Team",
+  "type": "tool",
+  "entry": "main.py",
+  "auto_install": true,
+  "removable": false,
+  "trust": "system",
+  "requires": [],
+  "python_requires": [],
+  "settings": {
+    "namespace": "github",
+    "schema": [
+      {
+        "key": "token",
+        "type": "secret",
+        "label": "Personal access token",
+        "description": "Fine-grained PAT (recommended) or classic PAT with repo scope. Paste ghp_ / github_pat_ token here.",
+        "default": "",
+        "group": "Auth"
+      },
+      {
+        "key": "base_url",
+        "type": "string",
+        "label": "API base URL",
+        "description": "GitHub REST API base. Keep default unless using GHES.",
+        "default": "https://api.github.com",
+        "group": "Advanced"
+      },
+      {
+        "key": "timeout_seconds",
+        "type": "int",
+        "label": "Request timeout (s)",
+        "description": "HTTP timeout per GitHub call",
+        "default": 20,
+        "min": 5,
+        "max": 120,
+        "group": "Advanced"
+      },
+      {
+        "key": "default_owner",
+        "type": "string",
+        "label": "Default owner",
+        "description": "Optional owner used when a tool omits owner",
+        "default": "",
+        "group": "Defaults"
+      },
+      {
+        "key": "default_repo",
+        "type": "string",
+        "label": "Default repo",
+        "description": "Optional repo used when a tool omits repo",
+        "default": "",
+        "group": "Defaults"
+      }
+    ]
+  },
+  "hooks": {
+    "on_settings_changed": true
+  }
+}

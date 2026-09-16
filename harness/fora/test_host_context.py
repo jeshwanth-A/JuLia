@@ -184,6 +184,43 @@ def test_letter_kit_keeps_create_tools_and_item_list():
     assert "summarize_files" not in names
 
 
+def test_letter_kit_expands_plugin_token_to_prefixed_tools():
+    rows = letter_tool_kit(
+        [
+            {"name": "write_file"},
+            {"name": "github_get_repo", "category": "github"},
+            {"name": "github_list_issues", "category": "github"},
+            {"name": "figma_get_file", "category": "figma"},
+        ],
+        selected_ids=["github"],
+        unlimited=False,
+        limit=1,
+    )
+    names = [row["name"] for row in rows]
+    assert "github_get_repo" in names
+    assert "github_list_issues" in names
+    assert "figma_get_file" not in names
+
+
+def test_letter_kit_holds_enabled_plugin_tools_without_mention():
+    filler = [{"name": f"noise_{index}"} for index in range(30)]
+    rows = letter_tool_kit(
+        [
+            {"name": "write_file"},
+            {"name": "github_get_repo", "category": "github"},
+            {"name": "sentry_list_issues", "package_id": "sentry"},
+        ]
+        + filler,
+        selected_ids=[],
+        plugin_ids=["github", "sentry"],
+        unlimited=False,
+        limit=1,
+    )
+    names = [row["name"] for row in rows]
+    assert "github_get_repo" in names
+    assert "sentry_list_issues" in names
+
+
 def test_letter_kit_unions_selected_ids():
     rows = letter_tool_kit(
         [

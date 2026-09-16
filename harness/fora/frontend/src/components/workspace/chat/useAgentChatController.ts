@@ -31,6 +31,8 @@ import {
   DEFAULT_DONT_STOP,
   DEFAULT_SELF_READ,
   DEFAULT_CREATOR_CONTEXT,
+  DEFAULT_VOICE_REPLY,
+  DEFAULT_STT_MODEL,
   DEFAULT_MAX_NODES,
   DEFAULT_MAX_PULSES,
   DEFAULT_MAX_TOOL_HOPS,
@@ -71,6 +73,10 @@ import {
   readDontStop,
   readSelfRead,
   readCreatorContext,
+  readVoiceReply,
+  readSttModel,
+  normalizeSttModel,
+  STT_MODEL_OPTIONS,
   readUltimateAccess,
   readMaxNodes,
   readMaxPulses,
@@ -126,6 +132,7 @@ import {
   type WorkItemRecord,
 } from "@/lib/api";
 import {
+  PROJECT_SESSION_BINDINGS_EVENT,
   bindSessionToProject,
   getProjectForSession,
   getSessionIdsForProject,
@@ -140,6 +147,14 @@ import { toast } from "@/lib/toast";
 import { filterWorkItemsForProject } from "@/lib/workItemScope";
 import { asSessionIrbCanvas, letterHumanContext } from "./sessionChrome";
 import { normalizeLetterRuntime } from "../work/letterRuntime";
+import {
+  readSessionModel,
+  readSessionThinking,
+  readSessionVoiceReply,
+  writeQueryLastUsedModel,
+  writeSessionModel,
+  writeSessionVoiceReply,
+} from "@/components/workspace/queryBar/queryDefaults";
 
 const SESSION_TITLE_MAX_LENGTH = 64;
 const MEMORY_SCOPE_STORAGE_KEY = "forge.workspace.memoryReadScope";
@@ -481,6 +496,8 @@ export function useAgentChatController({
   const [dontStop, setDontStop] = useState(DEFAULT_DONT_STOP);
   const [selfRead, setSelfRead] = useState(DEFAULT_SELF_READ);
   const [creatorContext, setCreatorContext] = useState(DEFAULT_CREATOR_CONTEXT);
+  const [voiceReply, setVoiceReply] = useState(DEFAULT_VOICE_REPLY);
+  const [sttModel, setSttModel] = useState(DEFAULT_STT_MODEL);
   const [ultimateAccess, setUltimateAccess] = useState(false);
   const [maxToolHops, setMaxToolHops] = useState(DEFAULT_MAX_TOOL_HOPS);
   const [maxPulses, setMaxPulses] = useState(DEFAULT_MAX_PULSES);
@@ -512,6 +529,7 @@ export function useAgentChatController({
     sendShell,
     searchFiles,
     createSession,
+    selectSession,
     forkSession,
     shareSession,
     unshareSession,
@@ -523,6 +541,14 @@ export function useAgentChatController({
     setCurrentModel,
     setCurrentVariant,
   } = useOpenCodeContext();
+
+  const [bindingsVersion, setBindingsVersion] = useState(0);
+
+  useEffect(() => {
+    const handleBindingsChanged = () => setBindingsVersion((current) => current + 1);
+    window.addEventListener(PROJECT_SESSION_BINDINGS_EVENT, handleBindingsChanged);
+    return () => window.removeEventListener(PROJECT_SESSION_BINDINGS_EVENT, handleBindingsChanged);
+  }, []);
 
   const handleRuntimeFilesChanged = useCallback((detail: { projectId?: string | null }) => {
     if (typeof window === "undefined") {
@@ -547,7 +573,7 @@ export function useAgentChatController({
     return projectSessionIds.has(activeSessionId) || getProjectForSession(activeSessionId) === currentProjectId
       ? activeSessionId
       : null;
-  }, [currentProjectId, opencode.session?.id]);
+  }, [bindingsVersion, currentProjectId, opencode.session?.id]);
 
   const juliaAgent = useAgent({
     projectId: currentProjectId,
@@ -703,6 +729,7 @@ export function useAgentChatController({
           extraParts,
           "julia",
           entry.tokens ?? null,
+          entry.speechText,
         );
       });
 
@@ -953,7 +980,22 @@ export function useAgentChatController({
     setControlPolicyOverride(null);
     setNonstopError(null);
     lastIrbRef.current = null;
-  }, [activeProjectSessionId, currentProjectId]);
+
+    if (nextScope.sessionId) {
+      const restoredVoiceReply = readSessionVoiceReply(nextScope.sessionId);
+      if (restoredVoiceReply !== null) {
+        setVoiceReply(restoredVoiceReply);
+      }
+      const restoredModel = readSessionModel(nextScope.sessionId);
+      if (restoredModel) {
+        setCurrentModel(restoredModel);
+      }
+      const restoredThinking = readSessionThinking(nextScope.sessionId);
+      if (restoredThinking) {
+        setCurrentVariant(restoredThinking);
+      }
+    }
+  }, [activeProjectSessionId, currentProjectId, setCurrentModel, setCurrentVariant]);
 
   const getSavedChatMemoryNotesForMessage = useCallback((messageId: string) => {
     return savedChatMemoryEntries
@@ -1134,6 +1176,8 @@ export function useAgentChatController({
     setDontStop(readDontStop(settings));
     setSelfRead(readSelfRead(settings));
     setCreatorContext(readCreatorContext(settings));
+    setVoiceReply(readVoiceReply(settings));
+    setSttModel(readSttModel(settings));
     setUltimateAccess(readUltimateAccess(settings));
     setMaxToolHops(readMaxToolHops(settings));
     setMaxPulses(readMaxPulses(settings));
@@ -1340,10 +1384,22 @@ export function useAgentChatController({
   }, [opencode.agents, opencode.currentAgent, workMode]);
 
   const handleRedoRef = useRef<(() => Promise<void>) | null>(null);
+  const abortGenerationRef = useRef<(() => boolean) | null>(null);
+
+  const resetThreadLocalState = useCallback(() => {
+    setSelectedTaskId(null);
+    setSubmitError(null);
+    setActiveIrb(null);
+    setControlPolicyOverride(null);
+    setNonstopError(null);
+    lastIrbRef.current = null;
+  }, []);
 
   const handleSlashCommand = useCallback(async (rawText: string, parsedPayload?: ParsedQueryPayload | null) => {
     const parsed = parseSlashInput(rawText);
-    if (!parsed) return false;
+    if (!parsed) {
+      return rawText.trim().startsWith("/");
+    }
 
     const alias = normalizeSlashCommand(parsed.command);
     const fileParts =
@@ -1354,17 +1410,43 @@ export function useAgentChatController({
       return true;
     }
 
-    if (alias === "new") {
-      const created = await createSession();
-      if (currentProjectId) {
-        bindSessionToProject(currentProjectId, created.id);
-        setLastSessionForProject(currentProjectId, created.id);
+    if (alias === "stop" || alias === "abort" || alias === "cancel") {
+      const stopped = abortGenerationRef.current ? abortGenerationRef.current() : false;
+      if (stopped) {
+        toast.info("Task stopped.");
+      } else {
+        toast.info("No active task running.");
       }
-      setSelectedTaskId(null);
-      setSubmitError(null);
-      setActiveIrb(null);
-      setControlPolicyOverride(null);
-      lastIrbRef.current = null;
+      return true;
+    }
+
+    if (alias === "new") {
+      try {
+        let sessionId: string | null = null;
+        try {
+          const created = await createSession();
+          sessionId = created.id;
+        } catch {
+          sessionId = `ses_${Date.now()}_${Math.random().toString(36).slice(2, 9)}`;
+        }
+        if (currentProjectId && sessionId) {
+          bindSessionToProject(currentProjectId, sessionId);
+          setLastSessionForProject(currentProjectId, sessionId);
+        }
+        if (sessionId) {
+          try {
+            await selectSession(sessionId);
+          } catch {
+            // Non-blocking if select/get encounters a transient issue
+          }
+        }
+        resetThreadLocalState();
+        toast.success("New session started.");
+      } catch (cause) {
+        const message = getErrorMessage(cause, "Could not start a new session.");
+        setSubmitError(message);
+        toast.error(message);
+      }
       return true;
     }
     if (alias === "undo") {
@@ -1583,36 +1665,41 @@ export function useAgentChatController({
     });
     return true;
   }, [
+    abortSession,
+    activeProjectSessionId,
     applyWorkspacePreferences,
-    currentProjectId,
     createSession,
-    opencode.currentAgent,
-    opencode.currentModel,
-    runtimeAgentForWorkMode,
-    openSessionsOverview,
+    currentProjectId,
+    displayRecords,
+    governedProgressPreference,
+    juliaAgent,
+    openDrawModal,
     openFilesPanel,
-    openModelsPanel,
     openMemoryOverlay,
+    openModelsPanel,
     openProgramsPanel,
+    openSessionsOverview,
     openSettingsTab,
     openToolsPanel,
-    openWorkspaceSettingsOverlay,
-    openDrawModal,
     openViewsOverlay,
-    revertSession,
-    sendCommand,
-    showReasoning,
-    shareSession,
-    showFollowUpPrompt,
-    governedProgressPreference,
-    thinkingDisplay,
-    unshareSession,
-    unrevertSession,
-    showToolDetails,
-    activeProjectSessionId,
-    displayRecords,
+    openWorkspaceSettingsOverlay,
+    opencode.currentAgent,
+    opencode.currentModel,
     opencode.session?.id,
     opencode.session?.title,
+    opencode.streaming,
+    resetThreadLocalState,
+    revertSession,
+    runtimeAgentForWorkMode,
+    selectSession,
+    sendCommand,
+    shareSession,
+    showFollowUpPrompt,
+    showReasoning,
+    showToolDetails,
+    thinkingDisplay,
+    unrevertSession,
+    unshareSession,
   ]);
 
   const handleIrbAction = useCallback(async (
@@ -1724,15 +1811,6 @@ export function useAgentChatController({
       irb_state: activeCanvas.state,
       response_interaction_state: activeCanvas.state,
     };
-  }, []);
-
-  const resetThreadLocalState = useCallback(() => {
-    setSelectedTaskId(null);
-    setSubmitError(null);
-    setActiveIrb(null);
-    setControlPolicyOverride(null);
-    setNonstopError(null);
-    lastIrbRef.current = null;
   }, []);
 
   const handleForkThread = useCallback(async (messageId: string) => {
@@ -1916,8 +1994,17 @@ export function useAgentChatController({
       const parsedPayload = parseStructuredQueryPayload(value);
       const structuredText = parsedPayload?.text?.trim() ?? "";
       const rawText = value.trim();
-      const text = structuredText || rawText;
-      const effectiveModelToken = currentChatModel || opencode.currentModel || "";
+      const text = parsedPayload ? structuredText : rawText;
+      const parsedRaw = parsedPayload as Record<string, unknown> | null;
+      const voiceModel = typeof parsedRaw?.voice_model === "string" ? parsedRaw.voice_model.trim() : "";
+      const voiceThinking = typeof parsedRaw?.voice_thinking === "string" ? parsedRaw.voice_thinking.trim() : "";
+      const targetMode = typeof parsedRaw?.target_mode === "string" ? parsedRaw.target_mode.trim() : "";
+      const fixedSessionTitle = typeof parsedRaw?.fixed_session_title === "string" && parsedRaw.fixed_session_title.trim()
+        ? parsedRaw.fixed_session_title.trim()
+        : "Voice Assistant";
+
+      const effectiveModelToken = voiceModel || currentChatModel || opencode.currentModel || "";
+      const effectiveThinking = voiceThinking || opencode.currentVariant || "";
       const effectiveModelSelection = resolveJuLiaModelSelection(effectiveModelToken);
       const outboundParts =
         parsedPayload && Array.isArray(parsedPayload.parts) && parsedPayload.parts.length > 0
@@ -1926,16 +2013,20 @@ export function useAgentChatController({
       if (!text && outboundParts.length === 0) return;
 
       setSubmitError(null);
-      if (juliaAgent.isStreaming) {
-        juliaAgent.cancelQuery();
-      }
-      if (opencode.streaming) {
-        void abortSession();
-      }
 
       try {
-        if (text.startsWith("/") && await handleSlashCommand(text, parsedPayload)) {
-          return;
+        if (text.startsWith("/")) {
+          const handled = await handleSlashCommand(text, parsedPayload);
+          if (handled) {
+            return;
+          }
+        }
+
+        if (juliaAgent.isStreaming) {
+          juliaAgent.cancelQuery();
+        }
+        if (opencode.streaming) {
+          void abortSession();
         }
 
         if (text.startsWith("!")) {
@@ -1979,6 +2070,7 @@ export function useAgentChatController({
           : [];
         const taskSessionOverrides = {
           selected_model_token: effectiveModelToken,
+          ...(effectiveThinking ? { thinking: effectiveThinking, variant: effectiveThinking } : {}),
           taskation_mode: taskationMode,
           complete_timeout_seconds: completeTimeoutSeconds,
           auto_compact_percent: autoCompactPercent,
@@ -2010,16 +2102,40 @@ export function useAgentChatController({
                 },
               }
             : {};
-        const ensuredSessionId = await ensureActiveProjectSession(buildSessionTitleFromPrompt(text));
+
+        let ensuredSessionId: string | null = null;
+        if (targetMode === "fixed_session") {
+          const existingSession = opencode.sessions.find(
+            (s) => s.title.trim().toLowerCase() === fixedSessionTitle.toLowerCase(),
+          );
+          if (existingSession) {
+            ensuredSessionId = existingSession.id;
+            if (activeProjectSessionId !== existingSession.id) {
+              void selectSession(existingSession.id);
+            }
+          } else {
+            const created = await createSession(fixedSessionTitle);
+            ensuredSessionId = created.id;
+            if (currentProjectId) {
+              bindSessionToProject(currentProjectId, created.id);
+              setLastSessionForProject(currentProjectId, created.id);
+            }
+          }
+        } else {
+          ensuredSessionId = await ensureActiveProjectSession(buildSessionTitleFromPrompt(text));
+        }
+
         const latestScope = visibleLoopScopeRef.current;
-        if (latestScope.projectId !== submitProjectId) {
-          return;
-        }
-        if (submitSessionId && latestScope.sessionId !== submitSessionId) {
-          return;
-        }
-        if (!submitSessionId && latestScope.sessionId && latestScope.sessionId !== ensuredSessionId) {
-          return;
+        if (targetMode !== "fixed_session") {
+          if (latestScope.projectId !== submitProjectId) {
+            return;
+          }
+          if (submitSessionId && latestScope.sessionId !== submitSessionId) {
+            return;
+          }
+          if (!submitSessionId && latestScope.sessionId && latestScope.sessionId !== ensuredSessionId) {
+            return;
+          }
         }
         const waitingCanvas = lastIrbRef.current;
         const letterDown =
@@ -2051,8 +2167,9 @@ export function useAgentChatController({
           max_tool_hops: maxToolHops,
           max_pulses: maxPulses,
           max_nodes: maxNodes,
-          thinking: opencode.currentVariant || "",
-          variant: opencode.currentVariant || "",
+          thinking: effectiveThinking,
+          variant: effectiveThinking,
+          ...(outboundParts.length > 0 ? { parts: outboundParts } : {}),
           session_overrides: {
             ...taskSessionOverrides,
             ...(
@@ -2128,7 +2245,12 @@ export function useAgentChatController({
           return;
         }
 
-        juliaAgent.sendQuery(text, agentContext);
+        const queryText =
+          text ||
+          (outboundParts.some((p) => p.type === "file" && Boolean(p.mime?.startsWith("audio/")))
+            ? ""
+            : "");
+        juliaAgent.sendQuery(queryText, agentContext);
       } catch (cause) {
         setSubmitError(getErrorMessage(cause, "Failed to send request."));
       }
@@ -2247,6 +2369,10 @@ export function useAgentChatController({
   ]);
 
   useEffect(() => {
+    abortGenerationRef.current = abortGeneration;
+  }, [abortGeneration]);
+
+  useEffect(() => {
     const handleEscape = (event: KeyboardEvent) => {
       if (event.key !== "Escape") {
         return;
@@ -2316,7 +2442,13 @@ export function useAgentChatController({
 
   const handleModelChange = useCallback((model: string) => {
     setCurrentModel(model);
-  }, [setCurrentModel]);
+    if (model) {
+      writeQueryLastUsedModel(model);
+      if (activeProjectSessionId) {
+        writeSessionModel(activeProjectSessionId, model);
+      }
+    }
+  }, [activeProjectSessionId, setCurrentModel]);
 
   const handleControlPolicyChange = useCallback(async (mode: string) => {
     const nextMode: ControlPolicy = mode === "i_choose" ? "i_choose" : "forge_chooses";
@@ -2475,6 +2607,57 @@ export function useAgentChatController({
       }
     },
     [applyWorkspacePreferences, creatorContext],
+  );
+
+  const handleVoiceReplyChange = useCallback(
+    async (enabled: boolean) => {
+      const previous = voiceReply;
+      setVoiceReply(enabled);
+      if (activeProjectSessionId) {
+        writeSessionVoiceReply(activeProjectSessionId, enabled);
+      }
+      try {
+        const nextSettings = await updateSettings({
+          plugin: {
+            loop: {
+              voice_reply: enabled,
+            },
+          },
+        });
+        applyWorkspacePreferences(nextSettings);
+        publishSettingsChanged(nextSettings);
+      } catch (cause) {
+        setVoiceReply(previous);
+        if (activeProjectSessionId) {
+          writeSessionVoiceReply(activeProjectSessionId, previous);
+        }
+        toast.error(getErrorMessage(cause, "Failed to update voice reply."));
+      }
+    },
+    [activeProjectSessionId, applyWorkspacePreferences, voiceReply],
+  );
+
+  const handleSttModelChange = useCallback(
+    async (model: string) => {
+      const nextModel = normalizeSttModel(model);
+      const previous = sttModel;
+      setSttModel(nextModel);
+      try {
+        const nextSettings = await updateSettings({
+          plugin: {
+            loop: {
+              stt_model: nextModel,
+            },
+          },
+        });
+        applyWorkspacePreferences(nextSettings);
+        publishSettingsChanged(nextSettings);
+      } catch (cause) {
+        setSttModel(previous);
+        toast.error(getErrorMessage(cause, "Failed to update speech-to-text model."));
+      }
+    },
+    [applyWorkspacePreferences, sttModel],
   );
 
   const handleMaxToolHopsChange = useCallback(
@@ -2745,6 +2928,8 @@ export function useAgentChatController({
     handleDontStopChange,
     handleSelfReadChange,
     handleCreatorContextChange,
+    handleVoiceReplyChange,
+    handleSttModelChange,
     handleMaxToolHopsChange,
     handleMaxPulsesChange,
     handleMaxNodesChange,
@@ -2787,6 +2972,9 @@ export function useAgentChatController({
     dontStop,
     selfRead,
     creatorContext,
+    voiceReply,
+    sttModel,
+    STT_MODEL_OPTIONS,
     ultimateAccess,
     maxToolHops,
     maxPulses,

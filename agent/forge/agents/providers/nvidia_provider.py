@@ -38,6 +38,7 @@ GENERIC_OPENAI_COMPATIBLE_BASE_URLS = {
     "openrouter": "https://openrouter.ai/api/v1",
     "xai": "https://api.x.ai/v1",
     "together": "https://api.together.xyz/v1",
+    "tokenharbor": "https://tokenharbor.ai/v1",
 }
 GENERIC_OPENAI_COMPATIBLE_DISPLAY_NAMES = {
     "groq": "Groq",
@@ -45,6 +46,7 @@ GENERIC_OPENAI_COMPATIBLE_DISPLAY_NAMES = {
     "openrouter": "OpenRouter",
     "xai": "xAI",
     "together": "Together",
+    "tokenharbor": "Token Harbor",
 }
 
 

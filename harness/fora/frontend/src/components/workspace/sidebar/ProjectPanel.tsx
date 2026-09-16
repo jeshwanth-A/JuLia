@@ -187,7 +187,7 @@ export function ProjectPanel() {
 
             {mergedPolicy && (
               <Section title="Active Merged Policy">
-                <div style={{ background: "var(--app-bg-inset)", padding: 12, borderRadius: 0, fontSize: 12, color: "var(--app-text)", fontFamily: "var(--font-mono)", whiteSpace: "pre-wrap", overflowX: "auto" }}>
+                <div style={{ background: "var(--app-bg-inset)", padding: 12, borderRadius: 8, fontSize: 12, color: "var(--app-text)", fontFamily: "var(--font-mono)", whiteSpace: "pre-wrap", overflowX: "auto" }}>
                   <div style={{ marginBottom: 4 }}><strong>Autonomy:</strong> {mergedPolicy.collaboration_policy.ask_before_irreversible ? "Ask First" : "Agentic"}</div>
                   <div style={{ marginBottom: 4 }}><strong>Explanations:</strong> {mergedPolicy.collaboration_policy.inline_explanation_depth}</div>
                   <div style={{ marginBottom: 4 }}><strong>Tone:</strong> {mergedPolicy.collaboration_policy.tone}</div>

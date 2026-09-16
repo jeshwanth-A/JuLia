@@ -24,6 +24,8 @@ import { AgentPersonalizationPanel } from "@/components/workspace/settings/Agent
 import { OpenCodeOAuthDialog } from "@/components/workspace/settings/OpenCodeOAuthDialog";
 import {
   CompactionSettingsSection,
+  FigmaSettingsSection,
+  GitHubSettingsSection,
   McpServersSection,
   OpenCodeProviderSettingsSection,
   PermissionsSettingsSection,
@@ -127,6 +129,59 @@ const PERMISSION_POLICY_GROUPS = [
     description: "Spawn, disable, or delete agents and change runtime settings.",
     toolIds: ["spawn_agent", "disable_agent", "delete_agent", "update_setting"],
   },
+  {
+    id: "github-access",
+    label: "GitHub repositories and actions",
+    description: "Read, search, or update GitHub repositories, issues, pull requests, files, and workflows.",
+    toolIds: [
+      "github_get_repo",
+      "github_list_issues",
+      "github_get_issue",
+      "github_create_issue",
+      "github_update_issue",
+      "github_list_issue_comments",
+      "github_create_issue_comment",
+      "github_list_pulls",
+      "github_get_pull",
+      "github_create_pull",
+      "github_merge_pull",
+      "github_list_pull_files",
+      "github_list_pull_commits",
+      "github_create_pull_review",
+      "github_list_commits",
+      "github_get_commit",
+      "github_compare",
+      "github_list_branches",
+      "github_get_branch",
+      "github_create_branch",
+      "github_get_content",
+      "github_create_or_update_file",
+      "github_delete_file",
+      "github_search_code",
+      "github_search_issues",
+      "github_search_repos",
+      "github_list_releases",
+      "github_get_release",
+      "github_create_release",
+      "github_list_workflows",
+      "github_list_workflow_runs",
+      "github_get_workflow_run",
+      "github_rerun_workflow",
+      "github_list_check_runs",
+    ],
+  },
+  {
+    id: "sentry-access",
+    label: "Sentry errors and issues",
+    description: "Query and manage Sentry projects, issues, and crash events.",
+    toolIds: [
+      "sentry_list_projects",
+      "sentry_list_issues",
+      "sentry_get_issue",
+      "sentry_get_latest_event",
+      "sentry_update_issue",
+    ],
+  },
 ] as const;
 
 function providerIdFromModelToken(modelToken: string | undefined): string {
@@ -219,6 +274,8 @@ export function SettingsTab({ surface = "full" }: SettingsTabProps = {}) {
   const [newMcpType, setNewMcpType] = useState<McpType>("local");
   const [newMcpCommand, setNewMcpCommand] = useState("npx @modelcontextprotocol/server-filesystem .");
   const [newMcpUrl, setNewMcpUrl] = useState("");
+  const [githubTokenDraft, setGithubTokenDraft] = useState<string | null>(null);
+  const [figmaTokenDraft, setFigmaTokenDraft] = useState<string | null>(null);
 
   const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const saveStateTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -697,6 +754,17 @@ export function SettingsTab({ surface = "full" }: SettingsTabProps = {}) {
   const defaultPermission = resolvePermission(getAtPath(settings, "plugin.tools.permissions.*"));
   const ultimateAccess = Boolean(getAtPath(settings, "plugin.tools.ultimate_access"));
   const ultimateAvailable = getActiveForgeRuntimeMode() === "dev";
+  const githubSavedToken = String(getAtPath(settings, "plugin.github.token") ?? "");
+  const githubToken = githubTokenDraft ?? "";
+  const githubBaseUrl = String(getAtPath(settings, "plugin.github.base_url") ?? "https://api.github.com");
+  const githubTimeoutSeconds = Number(getAtPath(settings, "plugin.github.timeout_seconds") ?? 20);
+  const githubDefaultOwner = String(getAtPath(settings, "plugin.github.default_owner") ?? "");
+  const githubDefaultRepo = String(getAtPath(settings, "plugin.github.default_repo") ?? "");
+  const figmaSavedToken = String(getAtPath(settings, "plugin.figma.token") ?? "");
+  const figmaToken = figmaTokenDraft ?? "";
+  const figmaBaseUrl = String(getAtPath(settings, "plugin.figma.base_url") ?? "https://api.figma.com");
+  const figmaTimeoutSeconds = Number(getAtPath(settings, "plugin.figma.timeout_seconds") ?? 20);
+  const figmaDefaultFileKey = String(getAtPath(settings, "plugin.figma.default_file_key") ?? "");
 
   return (
     <div className="route-stack">
@@ -797,6 +865,52 @@ export function SettingsTab({ surface = "full" }: SettingsTabProps = {}) {
             // Master switch: backend materializes full-power gates when true.
             updateValue("plugin.tools.ultimate_access", enabled);
           }}
+        />
+      ) : null}
+
+      {showWorkspaceSettings ? (
+        <GitHubSettingsSection
+          token={githubToken}
+          tokenSaved={githubSavedToken.trim().length > 0}
+          baseUrl={githubBaseUrl}
+          timeoutSeconds={Number.isFinite(githubTimeoutSeconds) ? githubTimeoutSeconds : 20}
+          defaultOwner={githubDefaultOwner}
+          defaultRepo={githubDefaultRepo}
+          onTokenChange={(value) => setGithubTokenDraft(value)}
+          onTokenSave={() => {
+            updateValue("plugin.github.token", githubToken.trim());
+            setGithubTokenDraft("");
+          }}
+          onTokenClear={() => {
+            updateValue("plugin.github.token", "");
+            setGithubTokenDraft("");
+          }}
+          onBaseUrlChange={(value) => updateValue("plugin.github.base_url", value)}
+          onTimeoutChange={(value) => updateValue("plugin.github.timeout_seconds", value)}
+          onDefaultOwnerChange={(value) => updateValue("plugin.github.default_owner", value)}
+          onDefaultRepoChange={(value) => updateValue("plugin.github.default_repo", value)}
+        />
+      ) : null}
+
+      {showWorkspaceSettings ? (
+        <FigmaSettingsSection
+          token={figmaToken}
+          tokenSaved={figmaSavedToken.trim().length > 0}
+          baseUrl={figmaBaseUrl}
+          timeoutSeconds={Number.isFinite(figmaTimeoutSeconds) ? figmaTimeoutSeconds : 20}
+          defaultFileKey={figmaDefaultFileKey}
+          onTokenChange={(value) => setFigmaTokenDraft(value)}
+          onTokenSave={() => {
+            updateValue("plugin.figma.token", figmaToken.trim());
+            setFigmaTokenDraft("");
+          }}
+          onTokenClear={() => {
+            updateValue("plugin.figma.token", "");
+            setFigmaTokenDraft("");
+          }}
+          onBaseUrlChange={(value) => updateValue("plugin.figma.base_url", value)}
+          onTimeoutChange={(value) => updateValue("plugin.figma.timeout_seconds", value)}
+          onDefaultFileKeyChange={(value) => updateValue("plugin.figma.default_file_key", value)}
         />
       ) : null}
 

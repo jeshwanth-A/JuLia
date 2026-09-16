@@ -77,7 +77,42 @@ class PluginManager:
     # ------------------------------------------------------------------
     # Discovery
     # ------------------------------------------------------------------
+    def _seed_packages(self) -> None:
+        try:
+            from system.kernel.paths import PACKAGES_SEED_ROOT
+            if not PACKAGES_SEED_ROOT.exists() or not PACKAGES_SEED_ROOT.is_dir():
+                return
+            for plugin_dir in sorted(PACKAGES_SEED_ROOT.iterdir()):
+                if plugin_dir.is_dir() and (plugin_dir / "plugin.json").exists():
+                    target_dir = self.plugin_root / plugin_dir.name
+                    target_manifest = target_dir / "plugin.json"
+                    seed_manifest = plugin_dir / "plugin.json"
+                    target_dir.mkdir(parents=True, exist_ok=True)
+                    if not target_manifest.exists() or seed_manifest.stat().st_mtime > target_manifest.stat().st_mtime:
+                        shutil.copy2(seed_manifest, target_manifest)
+                    seed_main = plugin_dir / "main.py"
+                    if seed_main.exists():
+                        target_main = target_dir / "main.py"
+                        if not target_main.exists() or seed_main.stat().st_mtime > target_main.stat().st_mtime:
+                            shutil.copy2(seed_main, target_main)
+            for seed_manifest in sorted(PACKAGES_SEED_ROOT.glob("*.plugin.json")):
+                plugin_id = seed_manifest.name[:-len(".plugin.json")]
+                target_dir = self.plugin_root / plugin_id
+                target_manifest = target_dir / "plugin.json"
+                seed_main = PACKAGES_SEED_ROOT / f"{plugin_id}.main.py"
+                target_dir.mkdir(parents=True, exist_ok=True)
+                if not target_manifest.exists() or seed_manifest.stat().st_mtime > target_manifest.stat().st_mtime:
+                    shutil.copy2(seed_manifest, target_manifest)
+                if seed_main.exists():
+                    target_main = target_dir / "main.py"
+                    if not target_main.exists() or seed_main.stat().st_mtime > target_main.stat().st_mtime:
+                        shutil.copy2(seed_main, target_main)
+        except Exception as exc:
+            log_event(logger, "plugin_seed_failed", error=str(exc))
+
     def discover(self, root: Optional[Path] = None) -> List[PluginManifest]:
+        if root is None and self.plugin_root == PACKAGES_INSTALLED_ROOT:
+            self._seed_packages()
         search_root = Path(root) if root is not None else self.plugin_root
         search_root.mkdir(parents=True, exist_ok=True)
 
@@ -179,24 +214,41 @@ class PluginManager:
         self.discover()
         return self.load(token)
 
+    def effective_enabled_ids(self, *, persist: bool = False) -> List[str]:
+        """Enabled plugins, plus new ``auto_install`` seeds not on the disabled list.
+
+        ``plugins.enabled`` is written once on first boot. Later seed plugins
+        (github, figma, sentry) must still turn on unless the user disabled them.
+        """
+        if not self._manifests:
+            self.discover()
+        payload = self.settings_registry.load()
+        enabled = SettingsRegistry.get_payload_value(payload, "plugins.enabled", [])
+        disabled = SettingsRegistry.get_payload_value(payload, "plugins.disabled", [])
+        if not isinstance(enabled, list):
+            enabled = []
+        if not isinstance(disabled, list):
+            disabled = []
+        enabled_ids = [str(item).strip() for item in enabled if str(item).strip()]
+        disabled_ids = {str(item).strip() for item in disabled if str(item).strip()}
+        changed = False
+        for manifest in self._manifests.values():
+            token = str(manifest.id).strip()
+            if not token or token in disabled_ids:
+                continue
+            if manifest.auto_install and token not in enabled_ids:
+                enabled_ids.append(token)
+                changed = True
+        if persist and changed:
+            SettingsRegistry.set_payload_value(payload, "plugins.enabled", enabled_ids)
+            self.settings_registry.save(payload)
+        return [token for token in enabled_ids if token not in disabled_ids]
+
     def load_enabled_plugins(self) -> List[str]:
         if not self._manifests:
             self.discover()
 
-        payload = self.settings_registry.load()
-        enabled = SettingsRegistry.get_payload_value(payload, "plugins.enabled", [])
-        if not isinstance(enabled, list):
-            enabled = []
-        enabled_ids = [str(item).strip() for item in enabled if str(item).strip()]
-
-        if not enabled_ids:
-            enabled_ids = [
-                manifest.id
-                for manifest in self._manifests.values()
-                if manifest.auto_install
-            ]
-            SettingsRegistry.set_payload_value(payload, "plugins.enabled", enabled_ids)
-            self.settings_registry.save(payload)
+        enabled_ids = self.effective_enabled_ids(persist=True)
 
         loaded: List[str] = []
         for plugin_id in enabled_ids:
@@ -419,9 +471,7 @@ class PluginManager:
         return sorted(self._manifests.values(), key=lambda item: item.id)
 
     def list_enabled(self) -> List[PluginManifest]:
-        payload = self.settings_registry.load()
-        enabled = SettingsRegistry.get_payload_value(payload, "plugins.enabled", [])
-        enabled_ids = [str(item).strip() for item in enabled if str(item).strip()]
+        enabled_ids = set(self.effective_enabled_ids(persist=False))
         return [item for item in self.list_installed() if item.id in enabled_ids]
 
     def list_loaded(self) -> List[str]:

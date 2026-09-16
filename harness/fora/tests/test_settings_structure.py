@@ -33,6 +33,8 @@ def test_normalization_clamps_out_of_range_values(tmp_path) -> None:
         registry.default_payload(),
         {
             "core.font_size": 999,
+            "core.font_size_query": 999,
+            "core.font_size_response": 1,
             "plugin.tools.max_iterations": 0,
             "plugin.tools.execution_mode": "local_files",
             "plugin.router.mode": "unexpected",
@@ -42,6 +44,8 @@ def test_normalization_clamps_out_of_range_values(tmp_path) -> None:
     )
 
     assert normalized["core"]["font_size"] == 30
+    assert normalized["core"]["font_size_query"] == 30
+    assert normalized["core"]["font_size_response"] == 8
     assert normalized["plugin"]["tools"]["max_iterations"] == 1
     assert normalized["plugin"]["tools"]["capability_selection"] == [
         "use_existing_tools"

@@ -806,6 +806,12 @@ class PromptBuilderMixin:
                     "the runtime spine owns interaction canvases, proposal "
                     "cards, and the final public response envelope."
                 ),
+                (
+                    "Structure user-facing responses with clean Markdown: use "
+                    "descriptive headings, bullet lists, tables, and code/tree blocks "
+                    "to provide well-organized, readable answers rather than unformatted "
+                    "walls of text."
+                ),
             ]
         )
 

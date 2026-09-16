@@ -25,6 +25,7 @@ import {
   getDrawingPreviewBlob,
   listBuiltinSkills,
   listDrawings,
+  listPlugins,
   listProjectWorkspaceFiles,
   listRuntimeFiles,
   listSkills,
@@ -49,6 +50,7 @@ import type {
 import {
   BUILTIN_SLASH_COMMANDS,
   HIDDEN_TOOL_IDS,
+  IMMEDIATE_SLASH_COMMANDS,
   SUPPORTED_ATTACHMENT_NOTICE,
   createAttachedReference,
   dedupeReferences,
@@ -61,6 +63,7 @@ import {
   normalizeQueryBarSlashCommand,
   normalizeStringList,
   parseSlashCommandText,
+  isMentionablePlugin,
   rankMatches,
   shouldRedirectTyping,
   withTriggerPrefix,
@@ -75,8 +78,11 @@ import {
   type QueryKeyboardShortcuts,
 } from "@/components/workspace/queryBar/queryKeyboardShortcuts";
 import {
+  readMicButtonSettings,
   readQueryDefaultModel,
   readQueryDefaultThinking,
+  readQueryLastUsedModel,
+  readQueryLastUsedThinking,
   resolveAvailableDefault,
   writeQueryDefaultModel,
   writeQueryDefaultThinking,
@@ -143,6 +149,9 @@ export function useQueryBarController({
   dontStop = false,
   selfRead = false,
   creatorContext = false,
+  voiceReply = false,
+  sttModel,
+  sttModelOptions = [],
   ultimateLocked = false,
   maxToolHops,
   maxPulses,
@@ -179,6 +188,8 @@ export function useQueryBarController({
   onChangeDontStop,
   onChangeSelfRead,
   onChangeCreatorContext,
+  onChangeVoiceReply,
+  onChangeSttModel,
   onChangeMaxToolHops,
   onChangeMaxPulses,
   onChangeMaxNodes,
@@ -208,6 +219,8 @@ export function useQueryBarController({
   const [interactionExpanded, setInteractionExpanded] = useState(() => shouldAutoExpandInteractionDock(activeIrb));
   const [modelOpenRequestKey, setModelOpenRequestKey] = useState(0);
   const [thinkingOpenRequestKey, setThinkingOpenRequestKey] = useState(0);
+  const [micRequestKey, setMicRequestKey] = useState(0);
+  const [voiceRequestKey, setVoiceRequestKey] = useState(0);
   const [persistedDefaultModel, setPersistedDefaultModel] = useState<string | null>(() => readQueryDefaultModel());
   const [persistedDefaultThinking, setPersistedDefaultThinking] = useState<string | null>(() => readQueryDefaultThinking());
   const [keyboardShortcuts, setKeyboardShortcutsState] = useState<QueryKeyboardShortcuts>(() => loadQueryKeyboardShortcuts());
@@ -224,7 +237,19 @@ export function useQueryBarController({
   const [tools, setTools] = useState<Array<{ id: string; name: string; description: string }>>([]);
   const [mentionableSkills, setMentionableSkills] = useState<MentionableSkill[]>([]);
   const [projectWorkspaceFiles, setProjectWorkspaceFiles] = useState<WorkspaceFileSummary[]>([]);
+  const [plugins, setPlugins] = useState<Array<{ id: string; name: string; description: string }>>([]);
   const workspaceContext = useContext(WorkspaceContext);
+
+  const resetComposer = useCallback(() => {
+    setHistoryIndex(-1);
+    setValue("");
+    setCursorPosition(0);
+    setAttachedReferences([]);
+    setPendingAttachments([]);
+    setSelectedIndex(0);
+    setDropNotice(null);
+    setDismissSuggestions(false);
+  }, []);
 
   useEffect(() => {
     if (!workspaceReady || projectId === null) {
@@ -324,6 +349,31 @@ export function useQueryBarController({
 
   useEffect(() => {
     const controller = new AbortController();
+    void listPlugins(controller.signal)
+      .then((response) => {
+        if (!controller.signal.aborted) {
+          const rows = Array.isArray(response?.plugins) ? response.plugins : [];
+          setPlugins(
+            rows
+              .filter((pkg) => isMentionablePlugin(pkg))
+              .map((pkg) => ({
+                id: pkg.id,
+                name: pkg.name || pkg.id,
+                description: pkg.description || "Plugin",
+              })),
+          );
+        }
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) {
+          setPlugins([]);
+        }
+      });
+    return () => controller.abort();
+  }, []);
+
+  useEffect(() => {
+    const controller = new AbortController();
     const load = () => {
       void listDrawings(undefined, controller.signal)
         .then((response) => {
@@ -389,8 +439,8 @@ export function useQueryBarController({
     attachReference(reference);
   }, [attachReference]);
 
-  const attachPendingFile = useCallback((file: File, tokenOverride?: string) => {
-    const reference = createAttachedReference("@", "file", tokenOverride ?? file.name, file.name, "File");
+  const attachPendingFile = useCallback((file: File, tokenOverride?: string, detail?: string) => {
+    const reference = createAttachedReference("@", "file", tokenOverride ?? file.name, file.name, detail ?? "File");
     if (!reference) return;
 
     setPendingAttachments((current) => {
@@ -402,6 +452,61 @@ export function useQueryBarController({
 
     attachReference(reference);
   }, [attachReference]);
+
+  const attachAudioRecording = useCallback(
+    async (file: File, options?: { autoSend?: boolean }) => {
+      attachPendingFile(file, undefined, "Audio");
+      if (onAttach) {
+        onAttach(file);
+      }
+      if (options?.autoSend && onSubmit) {
+        try {
+          const dataUrl = await fileToDataUrl(file);
+          const currentText = value.trim();
+          const messageParts: Array<{
+            type: "text" | "file";
+            text?: string;
+            mime?: string;
+            filename?: string;
+            url?: string;
+          }> = [];
+          if (currentText) {
+            messageParts.push({ type: "text", text: currentText });
+          }
+          messageParts.push({
+            type: "file",
+            mime: file.type || "audio/webm",
+            filename: file.name,
+            url: dataUrl,
+          });
+          const micSettings = readMicButtonSettings();
+          onSubmit(
+            JSON.stringify({
+              text: currentText,
+              parts: messageParts,
+              references: [
+                {
+                  trigger: "@",
+                  kind: "file",
+                  token: file.name,
+                  label: file.name,
+                },
+              ],
+              voice_model: micSettings.voiceModel,
+              voice_thinking: micSettings.voiceThinking,
+              target_mode: micSettings.targetMode,
+              fixed_session_title: micSettings.fixedSessionTitle,
+            }),
+          );
+          resetComposer();
+        } catch (error) {
+          const message = error instanceof Error ? error.message : "Failed to send voice recording.";
+          setDropNotice({ tone: "error", text: message });
+        }
+      }
+    },
+    [attachPendingFile, onAttach, onSubmit, resetComposer, value],
+  );
 
   const attachPendingDrawing = useCallback((
     file: File | null,
@@ -522,7 +627,7 @@ export function useQueryBarController({
       void (async () => {
         try {
           if (normalizedProjectId) {
-            void listProjectWorkspaceFiles({ projectId: normalizedProjectId, query: fragment, limit: 12 }, controller.signal)
+            void listProjectWorkspaceFiles({ projectId: normalizedProjectId, query: fragment, limit: 5 }, controller.signal)
               .then((response) => {
                 if (!controller.signal.aborted) {
                   setProjectWorkspaceFiles(response.files);
@@ -552,7 +657,7 @@ export function useQueryBarController({
           // Ignore autocomplete fetch errors to keep input responsive.
         }
       })();
-    }, 300);
+    }, 80);
     return () => {
       clearTimeout(timer);
       controller.abort();
@@ -731,28 +836,70 @@ export function useQueryBarController({
 
     if (activeToken.trigger === "#") {
       const fragment = activeToken.query.trim().toLowerCase();
-      return rankMatches(tools, fragment, (tool) => [tool.id, tool.name, tool.description], 12).map((tool) => ({
-        key: `tool:${tool.id}`,
-        value: withTriggerPrefix("#", tool.id),
-        label: `#${tool.id}`,
-        badge: "#tool",
-        detail: tool.description || tool.name,
-        reference: createAttachedReference("#", "tool", tool.id, tool.name || tool.id, tool.description) ?? undefined,
-      }));
+      const matchedTools = rankMatches(tools, fragment, (tool) => [tool.id, tool.name, tool.description], 8);
+      const matchedSkills = rankMatches(
+        mentionableSkills,
+        fragment,
+        (skill) => [skill.name, skill.triggerDescription],
+        6,
+      );
+      const matchedPlugins = rankMatches(
+        plugins,
+        fragment,
+        (plugin) => [plugin.id, plugin.name, plugin.description],
+        16,
+      );
+
+      const mergedHash: SuggestionOption[] = [];
+
+      matchedTools.forEach((tool) => {
+        mergedHash.push({
+          key: `tool:${tool.id}`,
+          value: withTriggerPrefix("#", tool.id),
+          label: `#${tool.id}`,
+          badge: "#tool",
+          detail: tool.description || tool.name,
+          section: "Tools",
+          reference: createAttachedReference("#", "tool", tool.id, tool.name || tool.id, tool.description) ?? undefined,
+        });
+      });
+
+      matchedSkills.forEach((skill) => {
+        const sourceLabel = skill.source === "builtin" ? "built-in" : "project";
+        const detail = [skill.triggerDescription, `(${sourceLabel})`].filter(Boolean).join(" ");
+        mergedHash.push({
+          key: `skill:${skill.name}`,
+          value: withTriggerPrefix("#", skill.name),
+          label: `#${skill.name}`,
+          badge: "#skill",
+          detail: detail || `(${sourceLabel})`,
+          section: "Skills",
+          reference: createAttachedReference("#", "skill", skill.name, skill.name, `${sourceLabel} skill`) ?? undefined,
+        });
+      });
+
+      matchedPlugins.forEach((plugin) => {
+        mergedHash.push({
+          key: `plugin:${plugin.id}`,
+          value: withTriggerPrefix("#", plugin.id),
+          label: `#${plugin.id}`,
+          badge: "#plugin",
+          detail: plugin.description || plugin.name,
+          section: "Plugins",
+          reference: createAttachedReference("#", "plugin", plugin.id, plugin.name || plugin.id, plugin.description) ?? undefined,
+        });
+      });
+
+      return mergedHash;
     }
 
     const fragment = activeToken.query.trim().toLowerCase();
-    const matchedSkills = rankMatches(
-      mentionableSkills,
-      fragment,
-      (skill) => [skill.name, skill.triggerDescription],
-      6,
-    );
     const matchedProjectFiles = rankMatches(
       projectWorkspaceFiles,
       fragment,
       (file) => [file.title, file.location],
-      8,
+      5,
+      { fuzzy: true },
     );
     const matchedDrawings = rankMatches(
       drawings,
@@ -765,34 +912,30 @@ export function useQueryBarController({
       fragment,
       (file) => [file.title, file.location, file.description, file.file_id],
       8,
+      { fuzzy: true },
     );
-    const matchedFiles = rankMatches(files, fragment, (file) => [file], 8);
+    const matchedFiles = rankMatches(files, fragment, (file) => [file], 8, { fuzzy: true });
 
     const merged: SuggestionOption[] = [];
 
-    matchedSkills.forEach((skill) => {
-      const sourceLabel = skill.source === "builtin" ? "built-in" : "project";
-      const detail = [skill.triggerDescription, `(${sourceLabel})`].filter(Boolean).join(" ");
+    matchedProjectFiles.forEach((file) => {
+      const isDir = Boolean(file.is_dir || file.role === "directory" || file.location.endsWith("/"));
       merged.push({
-        key: `skill:${skill.name}`,
-        value: withTriggerPrefix("@", skill.name),
-        label: `@${skill.name}`,
-        badge: "@skill",
-        detail: detail || `(${sourceLabel})`,
-        section: "Skills",
-        reference: createAttachedReference("@", "skill", skill.name, skill.name, `${sourceLabel} skill`) ?? undefined,
+        key: `project-file:${file.file_id || file.location}`,
+        value: withTriggerPrefix("@", file.location),
+        label: isDir ? file.location : (file.title || file.location),
+        badge: isDir ? "@folder" : "@file",
+        detail: isDir ? "Folder" : file.location,
+        section: isDir ? "Folders" : "Project files",
+        reference: createAttachedReference(
+          "@",
+          isDir ? "directory" : "file",
+          file.location,
+          isDir ? file.location : (file.title || file.location),
+          isDir ? "Project folder" : "Project file",
+        ) ?? undefined,
       });
     });
-
-    matchedProjectFiles.forEach((file) => merged.push({
-      key: `project-file:${file.file_id || file.location}`,
-      value: withTriggerPrefix("@", file.location),
-      label: file.title || file.location,
-      badge: "@file",
-      detail: file.location,
-      section: "Project files",
-      reference: createAttachedReference("@", "file", file.location, file.title || file.location, "Project file") ?? undefined,
-    }));
 
     matchedDrawings.forEach((drawing) => {
       const token = drawing.mention || `draw:${drawing.id}`;
@@ -835,7 +978,7 @@ export function useQueryBarController({
     }));
 
     return merged;
-  }, [activeToken, commands, drawings, files, mentionableSkills, projectWorkspaceFiles, runtimeFiles, tools]);
+  }, [activeToken, commands, drawings, files, mentionableSkills, plugins, projectWorkspaceFiles, runtimeFiles, tools]);
 
   const resolveInlineReferences = useCallback((text: string): AttachedReference[] => {
     const toolMap = new Map<string, { id: string; name: string; description: string }>();
@@ -847,14 +990,32 @@ export function useQueryBarController({
     mentionableSkills.forEach((skill) => {
       skillMap.set(skill.name.toLowerCase(), skill);
     });
+    const pluginMap = new Map<string, { id: string; name: string; description: string }>();
+    plugins.forEach((plugin) => {
+      pluginMap.set(plugin.id.toLowerCase(), plugin);
+      pluginMap.set(plugin.name.toLowerCase(), plugin);
+    });
 
     return dedupeReferences(
       extractMentionTokens(text).flatMap((entry) => {
         if (entry.trigger === "#") {
           const matchedTool = toolMap.get(entry.token.toLowerCase());
-          const reference = matchedTool
-            ? createAttachedReference("#", "tool", matchedTool.id, matchedTool.name || matchedTool.id, matchedTool.description)
-            : createAttachedReference("#", "tool", entry.token, entry.token, "Tool");
+          if (matchedTool) {
+            const reference = createAttachedReference("#", "tool", matchedTool.id, matchedTool.name || matchedTool.id, matchedTool.description);
+            return reference ? [reference] : [];
+          }
+          const skill = skillMap.get(entry.token.toLowerCase());
+          if (skill) {
+            const sourceLabel = skill.source === "builtin" ? "built-in" : "project";
+            const reference = createAttachedReference("#", "skill", skill.name, skill.name, `${sourceLabel} skill`);
+            return reference ? [reference] : [];
+          }
+          const plugin = pluginMap.get(entry.token.toLowerCase());
+          if (plugin) {
+            const reference = createAttachedReference("#", "plugin", plugin.id, plugin.name || plugin.id, plugin.description);
+            return reference ? [reference] : [];
+          }
+          const reference = createAttachedReference("#", "tool", entry.token, entry.token, "Tool");
           return reference ? [reference] : [];
         }
 
@@ -878,20 +1039,18 @@ export function useQueryBarController({
           return reference ? [reference] : [];
         }
 
-        const skill = /^[a-z0-9][a-z0-9-]*$/i.test(entry.token)
-          ? skillMap.get(entry.token.toLowerCase())
-          : undefined;
-        if (skill) {
-          const sourceLabel = skill.source === "builtin" ? "built-in" : "project";
-          const reference = createAttachedReference("@", "skill", skill.name, skill.name, `${sourceLabel} skill`);
-          return reference ? [reference] : [];
-        }
-
-        const reference = createAttachedReference("@", "file", entry.token, entry.token, "File");
+        const isDir = entry.token.endsWith("/");
+        const reference = createAttachedReference(
+          "@",
+          isDir ? "directory" : "file",
+          entry.token,
+          entry.token,
+          isDir ? "Folder" : "File",
+        );
         return reference ? [reference] : [];
       }),
     );
-  }, [drawings, mentionableSkills, tools]);
+  }, [drawings, mentionableSkills, plugins, tools]);
 
   const showSuggestions = Boolean(activeToken) && suggestions.length > 0 && !dismissSuggestions;
   const showKeyboardHint = !showSuggestions && !dropNotice;
@@ -909,7 +1068,7 @@ export function useQueryBarController({
     if (!onChangeModel || modelOptions.length === 0) {
       return;
     }
-    const storedDefault = readQueryDefaultModel();
+    const storedDefault = readQueryLastUsedModel() || readQueryDefaultModel();
     setPersistedDefaultModel(storedDefault);
     if (!storedDefault) {
       appliedPersistedModelRef.current = true;
@@ -928,7 +1087,7 @@ export function useQueryBarController({
     if (!onChangeThinking || thinkingOptions.length === 0) {
       return;
     }
-    const storedDefault = readQueryDefaultThinking();
+    const storedDefault = readQueryLastUsedThinking() || readQueryDefaultThinking();
     setPersistedDefaultThinking(storedDefault);
     if (!storedDefault) {
       appliedPersistedThinkingRef.current = true;
@@ -1023,16 +1182,27 @@ export function useQueryBarController({
     return { nextValue, nextCursor };
   }, [activeToken, value]);
 
-  const resetComposer = useCallback(() => {
-    setHistoryIndex(-1);
-    setValue("");
-    setCursorPosition(0);
-    setAttachedReferences([]);
-    setPendingAttachments([]);
+  const appendTranscript = useCallback((text: string) => {
+    const cleaned = text.trim();
+    if (!cleaned) return;
+    setValue((current) => {
+      const next = current && !current.endsWith(" ") && !current.endsWith("\n")
+        ? `${current} ${cleaned}`
+        : `${current}${cleaned}`;
+      setCursorPosition(next.length);
+      return next;
+    });
     setSelectedIndex(0);
-    setDropNotice(null);
     setDismissSuggestions(false);
-  }, []);
+    setHistoryIndex(-1);
+    if (dropNotice) setDropNotice(null);
+    requestAnimationFrame(() => {
+      const element = textareaRef.current;
+      if (!element) return;
+      element.focus();
+      element.setSelectionRange(element.value.length, element.value.length);
+    });
+  }, [dropNotice]);
 
   useEffect(() => {
     if (previousProjectIdRef.current === normalizedProjectId) {
@@ -1046,6 +1216,16 @@ export function useQueryBarController({
     const parsed = parseSlashCommandText(rawText);
     if (!parsed) return false;
     const alias = normalizeQueryBarSlashCommand(parsed.command);
+
+    if (alias === "mic") {
+      setMicRequestKey((current) => current + 1);
+      return true;
+    }
+
+    if (alias === "voice") {
+      setVoiceRequestKey((current) => current + 1);
+      return true;
+    }
 
     if (alias === "thinking") {
       const requestedThinking = parsed.args.trim().toLowerCase();
@@ -1080,32 +1260,10 @@ export function useQueryBarController({
     return true;
   }, [modelOptions, onChangeModel, onChangeThinking, visibleThinkingOptions]);
 
-  const applySuggestion = useCallback((option: SuggestionOption) => {
-    const next = buildValueWithSuggestion(option);
-    if (!next) return;
-    const { nextValue, nextCursor } = next;
-    if (activeToken?.trigger === "/" && handleLocalSlashCommand(nextValue)) {
-      resetComposer();
-      return;
-    }
-    setValue(nextValue);
-    setCursorPosition(nextCursor);
-    setDismissSuggestions(false);
-    if (option.reference?.kind === "drawing") {
-      void attachDrawingPreview(option.reference.token, option.reference.label, option.reference.detail);
-    }
-    requestAnimationFrame(() => {
-      const element = textareaRef.current;
-      if (!element) return;
-      element.focus();
-      element.setSelectionRange(nextCursor, nextCursor);
-    });
-  }, [activeToken?.trigger, attachDrawingPreview, buildValueWithSuggestion, handleLocalSlashCommand, resetComposer]);
-
   const submit = useCallback(async (valueOverride?: string) => {
     const baseValue = valueOverride ?? value;
     let text = baseValue.trim();
-    const isSlashCommand = baseValue.trimStart().startsWith("/");
+    const isSlashCommand = Boolean(parseSlashCommandText(baseValue));
     if (attachedReferences.length > 0) {
       const tokensStr = attachedReferences.map((reference) => withTriggerPrefix(reference.trigger, reference.token)).join(" ").trim();
       text = text ? `${text} ${tokensStr}` : tokensStr;
@@ -1166,7 +1324,40 @@ export function useQueryBarController({
     resetComposer();
   }, [attachedReferences, disabled, handleLocalSlashCommand, onSubmit, pendingAttachmentsRef, resetComposer, resolveInlineReferences, submitDisabled, value]);
 
-  const isSlashSubmissionAllowed = value.trimStart().startsWith("/");
+  const applySuggestion = useCallback((option: SuggestionOption) => {
+    const next = buildValueWithSuggestion(option);
+    if (!next) return;
+    const { nextValue, nextCursor } = next;
+    if (activeToken?.trigger === "/") {
+      if (handleLocalSlashCommand(nextValue)) {
+        resetComposer();
+        return;
+      }
+      const parsed = parseSlashCommandText(nextValue);
+      if (parsed) {
+        const alias = normalizeQueryBarSlashCommand(parsed.command);
+        if (IMMEDIATE_SLASH_COMMANDS.has(alias)) {
+          resetComposer();
+          void submit(nextValue);
+          return;
+        }
+      }
+    }
+    setValue(nextValue);
+    setCursorPosition(nextCursor);
+    setDismissSuggestions(false);
+    if (option.reference?.kind === "drawing") {
+      void attachDrawingPreview(option.reference.token, option.reference.label, option.reference.detail);
+    }
+    requestAnimationFrame(() => {
+      const element = textareaRef.current;
+      if (!element) return;
+      element.focus();
+      element.setSelectionRange(nextCursor, nextCursor);
+    });
+  }, [activeToken?.trigger, attachDrawingPreview, buildValueWithSuggestion, handleLocalSlashCommand, resetComposer, submit]);
+
+  const isSlashSubmissionAllowed = Boolean(parseSlashCommandText(value));
 
   const handleFileSelect = useCallback((event: ChangeEvent<HTMLInputElement>) => {
     const filesFromPicker = event.target.files;
@@ -1201,7 +1392,7 @@ export function useQueryBarController({
         const currentToken = value.slice(activeToken.start, activeToken.end);
         if (currentToken !== activeSuggestion.value) {
           event.preventDefault();
-          if (activeToken.trigger === "/") {
+          if (activeToken.trigger === "/" && activeToken.query.trim().length > 0) {
             const next = buildValueWithSuggestion(activeSuggestion);
             if (next) {
               void submit(next.nextValue);
@@ -1373,6 +1564,7 @@ export function useQueryBarController({
     applySuggestion,
     accessScope,
     accessScopeOptions,
+    attachAudioRecording,
     attachedReferences,
     disabled,
     dropNotice,
@@ -1401,6 +1593,8 @@ export function useQueryBarController({
     modelOpenRequestKey: modelOpenRequestKey > 0 ? modelOpenRequestKey : undefined,
     defaultModelValue,
     thinkingOpenRequestKey: thinkingOpenRequestKey > 0 ? thinkingOpenRequestKey : undefined,
+    micRequestKey,
+    voiceRequestKey,
     defaultThinkingValue,
     modelOptions,
     modelAvailability,
@@ -1430,6 +1624,9 @@ export function useQueryBarController({
     dontStop,
     selfRead,
     creatorContext,
+    voiceReply,
+    sttModel,
+    sttModelOptions,
     ultimateLocked,
     maxToolHops,
     maxPulses,
@@ -1441,9 +1638,12 @@ export function useQueryBarController({
     onChangeDontStop,
     onChangeSelfRead,
     onChangeCreatorContext,
+    onChangeVoiceReply,
+    onChangeSttModel,
     onChangeMaxToolHops,
     onChangeMaxPulses,
     onChangeMaxNodes,
+    appendTranscript,
     removeAttachedReference,
     resetKeyboardShortcuts,
     selectedIndex,

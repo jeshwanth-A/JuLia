@@ -9,7 +9,7 @@ export interface PanelProps extends HTMLAttributes<HTMLElement> {
 const panelStyle: CSSProperties = {
   background: "var(--app-surface-muted)",
   border: "none",
-  borderRadius: 0,
+  borderRadius: "var(--app-panel-radius, 8px)",
   boxShadow: "var(--shadow-soft)",
   padding: "1.15rem",
 };

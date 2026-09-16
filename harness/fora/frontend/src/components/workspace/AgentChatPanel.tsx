@@ -1,10 +1,12 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { useForgeRuntimeMode } from "@/hooks/useForgeRuntimeMode";
 import { postSessionReport } from "@/lib/api";
+import { resolveSpokenText } from "@/lib/publicText";
 import { toast } from "@/lib/toast";
+import { useVoiceReply } from "./chat/useVoiceReply";
 import { QueryBar } from "./QueryBar";
 import { PermissionDialog } from "./PermissionDialog";
 import { DrawModal } from "./chat/DrawModal";
@@ -20,6 +22,7 @@ import {
 } from "./chat/sessionChrome";
 import {
   copyTextToClipboard,
+  extractDisplayRecordExportText,
   formatSessionChatMarkdown,
   formatTokenCount,
   getMessageTokenUsage,
@@ -27,6 +30,7 @@ import {
   type AccessScope,
   type AgentChatPanelProps,
   type CapabilityFlag,
+  type DisplayRecord,
   type MemoryScope,
 } from "./chat/agentChatHelpers";
 import { useAgentChatController } from "./chat/useAgentChatController";
@@ -45,6 +49,71 @@ export function AgentChatPanel(props: AgentChatPanelProps) {
   const [workPane, setWorkPane] = useState<"tree" | "usage">("tree");
   const [feedbackOpen, setFeedbackOpen] = useState(false);
   const [feedbackSubmitting, setFeedbackSubmitting] = useState(false);
+  const [sessionFullscreen, setSessionFullscreen] = useState(false);
+
+  useEffect(() => {
+    if (!sessionFullscreen) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setSessionFullscreen(false);
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [sessionFullscreen]);
+
+  const voiceReply = useVoiceReply(Boolean(chat.voiceReply));
+  const lastSpokenIdRef = useRef<string | null>(null);
+  const wasGeneratingRef = useRef(chat.isGenerating);
+
+  const handleReadAloud = useCallback(
+    (record: DisplayRecord) => {
+      const text = extractDisplayRecordExportText(record, {
+        includeTools: false,
+        includeFiles: false,
+      });
+      // Speak the model's short digest when it sent one; otherwise a stripped
+      // version of the full reply so markup/tables/code are not read out.
+      const spoken = resolveSpokenText(record.speechText, text);
+      if (!spoken.trim()) {
+        toast.info("That message has no readable text.");
+        return;
+      }
+      if (voiceReply.activeId === record.id) {
+        voiceReply.stop();
+        return;
+      }
+      voiceReply.speakNow(record.id, spoken);
+    },
+    [voiceReply],
+  );
+
+  useEffect(() => {
+    if (chat.isGenerating) {
+      voiceReply.stop();
+      wasGeneratingRef.current = true;
+      return;
+    }
+
+    if (wasGeneratingRef.current && !chat.isGenerating && chat.voiceReply) {
+      wasGeneratingRef.current = false;
+      const assistantRecords = chat.displayRecords.filter((r) => r.message.role === "assistant");
+      const latest = assistantRecords[assistantRecords.length - 1];
+      if (latest && latest.id !== lastSpokenIdRef.current) {
+        lastSpokenIdRef.current = latest.id;
+        const text = extractDisplayRecordExportText(latest, {
+          includeTools: false,
+          includeFiles: false,
+        });
+        const spoken = resolveSpokenText(latest.speechText, text);
+        if (spoken) {
+          voiceReply.speak(latest.id, spoken);
+        }
+      }
+    } else {
+      wasGeneratingRef.current = chat.isGenerating;
+    }
+  }, [chat.isGenerating, chat.voiceReply, chat.displayRecords, voiceReply]);
 
   const sessionTokenUsage = useMemo(() => {
     if (!chat.showTokenUsage) {
@@ -191,6 +260,9 @@ export function AgentChatPanel(props: AgentChatPanelProps) {
     dontStop: chat.dontStop,
     selfRead: chat.selfRead,
     creatorContext: chat.creatorContext,
+    voiceReply: chat.voiceReply,
+    sttModel: chat.sttModel,
+    sttModelOptions: chat.STT_MODEL_OPTIONS,
     ultimateLocked: chat.ultimateAccess,
     maxToolHops: chat.maxToolHops,
     maxPulses: chat.maxPulses,
@@ -220,6 +292,8 @@ export function AgentChatPanel(props: AgentChatPanelProps) {
     onChangeDontStop: (enabled: boolean) => void chat.handleDontStopChange(enabled),
     onChangeSelfRead: (enabled: boolean) => void chat.handleSelfReadChange(enabled),
     onChangeCreatorContext: (enabled: boolean) => void chat.handleCreatorContextChange(enabled),
+    onChangeVoiceReply: (enabled: boolean) => void chat.handleVoiceReplyChange(enabled),
+    onChangeSttModel: (model: string) => void chat.handleSttModelChange(model),
     onChangeMaxToolHops: (hops: number) => void chat.handleMaxToolHopsChange(hops),
     onChangeMaxPulses: (pulses: number) => void chat.handleMaxPulsesChange(pulses),
     onChangeMaxNodes: (nodes: number) => void chat.handleMaxNodesChange(nodes),
@@ -241,7 +315,7 @@ export function AgentChatPanel(props: AgentChatPanelProps) {
     onOpenViews: chat.openViewsOverlay,
     onCycleAgent: chat.cycleAgent,
     projectId: chat.currentProjectId,
-    submitDisabled: !chat.workspaceReady,
+    submitDisabled: !chat.workspaceReady || chat.isGenerating,
     onSubmit: (value: string) => void chat.handleSubmit(value),
     searchFiles: chat.opencode.connected ? chat.searchFiles : undefined,
     workspaceReady: chat.workspaceReady,
@@ -251,22 +325,19 @@ export function AgentChatPanel(props: AgentChatPanelProps) {
 
   if (chat.overlayMode) {
     return (
-      <div className="bg-transparent border-none p-0">
-        {chat.activeError && (
-          <div className="text-[11px] text-[var(--app-error)] mb-1.5 px-1">{chat.activeError}</div>
-        )}
+      <div className="workspace-overlay-composer" aria-busy={chat.isGenerating}>
         <QueryBar
           {...sharedQueryProps}
           inputId="workspace-overlay-query-input"
         />
         {chat.isGenerating && (
-          <div className="flex items-center gap-2 mt-1.5 text-xs text-[var(--app-foreground-muted)]">
-            <div className="flex gap-1 animate-pulse">
-              <span className="w-1.5 h-1.5 bg-[var(--app-accent)] rounded-full" />
-              <span className="w-1.5 h-1.5 bg-[var(--app-accent)] rounded-full delay-75" />
-              <span className="w-1.5 h-1.5 bg-[var(--app-accent)] rounded-full delay-150" />
-            </div>
-            <span>Generating…</span>
+          <div className="workspace-overlay-generating" aria-live="polite">
+            <span className="workspace-overlay-generating__signal" aria-hidden="true">
+              <span className="workspace-overlay-generating__dot workspace-overlay-generating__dot--one" />
+              <span className="workspace-overlay-generating__dot workspace-overlay-generating__dot--two" />
+              <span className="workspace-overlay-generating__dot workspace-overlay-generating__dot--three" />
+            </span>
+            <span>{`Generating${chat.generatingDetail ? ` \u2014 ${chat.generatingDetail}` : "\u2026"}`}</span>
           </div>
         )}
       </div>
@@ -287,7 +358,7 @@ export function AgentChatPanel(props: AgentChatPanelProps) {
         />
       )}
 
-      <div className={`workspace-chat-frame${isDevSession ? " workspace-chat-frame--dev-session" : ""}${chat.showTokenUsage && !isDevSession ? " workspace-chat-frame--with-session-tokens" : ""}`}>
+      <div className={`workspace-chat-frame${isDevSession ? " workspace-chat-frame--dev-session" : ""}${chat.showTokenUsage && !isDevSession ? " workspace-chat-frame--with-session-tokens" : ""}${sessionFullscreen ? " workspace-chat-frame--session-fullscreen" : ""}`}>
         {isDevSession ? (
           <>
             <SessionHeadingBar
@@ -302,6 +373,8 @@ export function AgentChatPanel(props: AgentChatPanelProps) {
                 setWorkPane("usage");
                 setWorkOpen(true);
               }}
+              isFullscreen={sessionFullscreen}
+              onToggleFullscreen={() => setSessionFullscreen((prev) => !prev)}
               onTitleCommit={(next) => {
                 const id = chat.opencode.session?.id;
                 if (id) void chat.updateSessionTitle?.(id, next);
@@ -338,6 +411,9 @@ export function AgentChatPanel(props: AgentChatPanelProps) {
           onIrbAction={chat.handleIrbAction}
           onProposalApproved={chat.handleProposalApproved}
           onRedo={() => void chat.handleRedo()}
+          readingMessageId={voiceReply.activeId}
+          onReadAloud={handleReadAloud}
+          onStopReading={() => voiceReply.stop()}
           onSave={(messageId, text) => void chat.handleSaveFollowUpMemory(messageId, text)}
           onSubmitFollowUp={(messageId, text) => void chat.handleSubmit(text, { followUpMessageId: messageId })}
           onUpdateSaved={(messageId, noteId, text) => void chat.handleUpdateFollowUpMemory(messageId, noteId, text)}
@@ -361,72 +437,74 @@ export function AgentChatPanel(props: AgentChatPanelProps) {
           />
         ) : null}
 
-        <div className="workspace-chat-dock">
-          {chat.isGenerating && (
-            <div className="workspace-chat-dock__meta">
-              <div className="workspace-chat-live workspace-chat-live--busy" aria-live="polite">
-                <span className="workspace-chat-live__signal" aria-hidden="true">
-                  <span className="workspace-chat-live__dot workspace-chat-live__dot--one" />
-                  <span className="workspace-chat-live__dot workspace-chat-live__dot--two" />
-                  <span className="workspace-chat-live__dot workspace-chat-live__dot--three" />
-                </span>
-                <div className="workspace-chat-live__copy">
-                  <span className="workspace-chat-live__heading">Generating</span>
-                  <span className="workspace-chat-live__detail">{chat.generatingDetail}</span>
+        {!sessionFullscreen && (
+          <div className="workspace-chat-dock">
+            {chat.isGenerating && (
+              <div className="workspace-chat-dock__meta">
+                <div className="workspace-chat-live workspace-chat-live--busy" aria-live="polite">
+                  <span className="workspace-chat-live__signal" aria-hidden="true">
+                    <span className="workspace-chat-live__dot workspace-chat-live__dot--one" />
+                    <span className="workspace-chat-live__dot workspace-chat-live__dot--two" />
+                    <span className="workspace-chat-live__dot workspace-chat-live__dot--three" />
+                  </span>
+                  <div className="workspace-chat-live__copy">
+                    <span className="workspace-chat-live__heading">Generating</span>
+                    <span className="workspace-chat-live__detail">{chat.generatingDetail}</span>
+                  </div>
+                  {chat.isGenerating && (
+                    <button
+                      type="button"
+                      className="workspace-chat-live__abort"
+                      title="Stop generating (Esc)"
+                      onClick={() => {
+                        chat.abortGeneration();
+                      }}
+                    >
+                      Stop
+                    </button>
+                  )}
                 </div>
-                {chat.isGenerating && (
-                  <button
-                    type="button"
-                    className="workspace-chat-live__abort"
-                    title="Stop generating (Esc)"
-                    onClick={() => {
-                      chat.abortGeneration();
-                    }}
-                  >
-                    Stop
-                  </button>
-                )}
               </div>
-            </div>
-          )}
+            )}
 
-          {chat.alerts.length > 0 && (
-            <div className="workspace-command-deck__alerts">
-              {chat.alerts.map((alert) => (
-                <div
-                  key={alert.key}
-                  className={`workspace-chat-alert workspace-chat-alert--${alert.tone}`}
-                  role={alert.tone === "error" ? "alert" : "status"}
-                >
-                  {alert.text}
-                </div>
-              ))}
-            </div>
-          )}
+            {chat.alerts.length > 0 && (
+              <div className="workspace-command-deck__alerts">
+                {chat.alerts.map((alert) => (
+                  <div
+                    key={alert.key}
+                    className={`workspace-chat-alert workspace-chat-alert--${alert.tone}`}
+                    role={alert.tone === "error" ? "alert" : "status"}
+                  >
+                    {alert.text}
+                  </div>
+                ))}
+              </div>
+            )}
 
-          <NonstopRunPanel
-            busyAction={chat.nonstopBusyAction}
-            controls={chat.nonstopControls}
-            error={chat.nonstopError}
-            modeActive={chat.continuationMode === "nonstop"}
-            onControl={chat.handleNonstopControl}
-            onOpenResource={chat.handleOpenNonstopResource}
-            onRefresh={() => {
-              void chat.refreshNonstopRun();
-            }}
-            run={chat.nonstopRun}
-          />
-
-          <div className="workspace-command-deck__composer">
-            <QueryBar
-              {...sharedQueryProps}
-              inputId="workspace-query-input"
-              onDraw={chat.openDrawModal}
-              submitLabel={chat.continuationMode === "nonstop" ? "Start Nonstop" : "Send query"}
-              showModeTabs={true}
+            <NonstopRunPanel
+              busyAction={chat.nonstopBusyAction}
+              controls={chat.nonstopControls}
+              error={chat.nonstopError}
+              modeActive={chat.continuationMode === "nonstop"}
+              onControl={chat.handleNonstopControl}
+              onOpenResource={chat.handleOpenNonstopResource}
+              onRefresh={() => {
+                void chat.refreshNonstopRun();
+              }}
+              run={chat.nonstopRun}
             />
+
+            <div className="workspace-command-deck__composer">
+              <QueryBar
+                {...sharedQueryProps}
+                inputId="workspace-query-input"
+                onDraw={chat.openDrawModal}
+                submitLabel={chat.continuationMode === "nonstop" ? "Start Nonstop" : "Send query"}
+                showModeTabs={false}
+              />
+            </div>
           </div>
-        </div>
+        )}
       </div>
 
       {overviewChip ? (

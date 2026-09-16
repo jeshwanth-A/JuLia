@@ -441,6 +441,70 @@ def _selected_tool_ids(value: Any) -> list[str]:
     return out
 
 
+def is_user_facing_plugin_id(plugin_id: str, plugin_type: str = "") -> bool:
+    """Kernel `base-*` / `preset-*` packages are not user plugins."""
+    token = _text(plugin_id)
+    if not token or token.startswith("base-") or token.startswith("preset-"):
+        return False
+    if _text(plugin_type).lower() == "preset":
+        return False
+    return True
+
+
+def _capability_token(value: Any) -> str:
+    token = _text(value).lstrip("#").lower()
+    return token
+
+
+def _tool_matches_plugin_token(item: Mapping[str, Any], token: str) -> bool:
+    if not token:
+        return False
+    name = _text(item.get("name") or item.get("tool") or item.get("id")).lower()
+    if not name:
+        return False
+    if name == token or name.startswith(f"{token}_"):
+        return True
+    if _text(item.get("category")).lower() == token:
+        return True
+    if _text(item.get("package_id")).lower() == token:
+        return True
+    metadata = item.get("metadata")
+    if isinstance(metadata, Mapping):
+        if _text(metadata.get("package_id") or metadata.get("plugin_id")).lower() == token:
+            return True
+        if _text(metadata.get("category")).lower() == token:
+            return True
+    return False
+
+
+def _expand_selected_tool_ids(
+    selected_ids: Any,
+    rows: list[Mapping[str, Any]],
+    by_name: Dict[str, Mapping[str, Any]],
+) -> list[str]:
+    """Map `#github` onto github_* / category / package_id matches."""
+    out: list[str] = []
+    seen: set[str] = set()
+    for raw in _selected_tool_ids(selected_ids):
+        token = _capability_token(raw)
+        if not token:
+            continue
+        if raw in by_name and raw not in seen:
+            out.append(raw)
+            seen.add(raw)
+        elif token in by_name and token not in seen:
+            out.append(token)
+            seen.add(token)
+        for item in rows:
+            name = _text(item.get("name") or item.get("tool"))
+            if not name or name in seen:
+                continue
+            if _tool_matches_plugin_token(item, token):
+                out.append(name)
+                seen.add(name)
+    return out
+
+
 def resolve_selected_tool_ids(context: Mapping[str, Any] | None) -> list[str]:
     ctx = _mapping(context)
     captured = _mapping(
@@ -517,8 +581,9 @@ def letter_tool_kit(
     selected_ids: Any = None,
     unlimited: bool = False,
     limit: int = 20,
+    plugin_ids: Any = None,
 ) -> list[Dict[str, Any]]:
-    """Rank work tools first, keep CRUD/create-tools, union #tool ids."""
+    """Rank work tools first, keep CRUD/create-tools, union #tool / #plugin ids."""
     rows = [item for item in list(raw or []) if isinstance(item, Mapping)]
     by_name: Dict[str, Mapping[str, Any]] = {}
     order: list[str] = []
@@ -528,9 +593,13 @@ def letter_tool_kit(
             continue
         by_name[name] = item
         order.append(name)
-    selected = [name for name in _selected_tool_ids(selected_ids) if name in by_name]
+    selected = _expand_selected_tool_ids(selected_ids, rows, by_name)
+    plugin_held = _expand_selected_tool_ids(plugin_ids, rows, by_name)
     core = [name for name in CORE_TOOL_NAMES if name in by_name]
     keep = [name for name in order if name in KEEP_TOOL_NAMES and name not in core]
+    for name in plugin_held:
+        if name not in core and name not in keep:
+            keep.append(name)
     drop_noise = bool(core or keep)
     rest = [
         name
@@ -547,7 +616,8 @@ def letter_tool_kit(
                 ranked.append(name)
     if not unlimited:
         cap = max(1, int(limit or 20))
-        held = [name for name in ranked if name in KEEP_TOOL_NAMES or name in selected]
+        held_names = set(KEEP_TOOL_NAMES) | set(selected) | set(plugin_held)
+        held = [name for name in ranked if name in held_names]
         head = [name for name in ranked if name not in held][:cap]
         ranked = []
         for name in head + held:
@@ -562,6 +632,7 @@ def compact_tool_schemas(
     limit: int = 20,
     selected_ids: Any = None,
     unlimited: bool = False,
+    plugin_ids: Any = None,
 ) -> list[Dict[str, Any]]:
     """Keep disk-work tools first. Drop inventory/chrome noise from the letter kit."""
     return letter_tool_kit(
@@ -569,7 +640,29 @@ def compact_tool_schemas(
         selected_ids=selected_ids,
         unlimited=unlimited,
         limit=limit,
+        plugin_ids=plugin_ids,
     )
+
+
+def resolve_enabled_plugin_ids(context: Mapping[str, Any] | None) -> list[str]:
+    ctx = _mapping(context)
+    captured = _mapping(
+        ctx.get("forge_captured_turn_context_v1") or ctx.get("captured_turn_context")
+    )
+    overrides = _mapping(ctx.get("session_overrides"))
+    for candidate in (
+        ctx.get("enabled_plugin_ids"),
+        overrides.get("enabled_plugin_ids"),
+        captured.get("enabled_plugin_ids"),
+    ):
+        ids = [
+            token
+            for token in _selected_tool_ids(candidate)
+            if is_user_facing_plugin_id(token)
+        ]
+        if ids:
+            return ids
+    return []
 
 
 def resolve_tool_schemas(context: Mapping[str, Any] | None) -> list[Dict[str, Any]]:
@@ -580,6 +673,7 @@ def resolve_tool_schemas(context: Mapping[str, Any] | None) -> list[Dict[str, An
     overrides = _mapping(ctx.get("session_overrides"))
     selected = resolve_selected_tool_ids(ctx)
     unlimited = resolve_unlimited_kit(ctx)
+    plugin_ids = resolve_enabled_plugin_ids(ctx)
     for candidate in (
         ctx.get("tool_schemas"),
         overrides.get("tool_schemas"),
@@ -590,6 +684,7 @@ def resolve_tool_schemas(context: Mapping[str, Any] | None) -> list[Dict[str, An
                 candidate,
                 selected_ids=selected,
                 unlimited=unlimited,
+                plugin_ids=plugin_ids,
             )
     return []
 

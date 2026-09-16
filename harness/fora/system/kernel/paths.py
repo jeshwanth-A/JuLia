@@ -57,6 +57,7 @@ JULIA_ROOT = julia_repo_root()
 
 SYSTEM_ROOT = PROJECT_ROOT / "system"
 PACKAGES_ROOT = SYSTEM_ROOT / "packages"
+PACKAGES_SEED_ROOT = PACKAGES_ROOT / "seed"
 PACKAGES_INSTALLED_ROOT = PACKAGES_ROOT / "installed"
 PACKAGES_AVAILABLE_ROOT = PACKAGES_ROOT / "available"
 PACKAGES_MANIFESTS_ROOT = PACKAGES_ROOT / "manifests"
@@ -125,6 +126,7 @@ def _utc_now() -> str:
 def ensure_canonical_roots() -> None:
     for path in (
         PACKAGES_ROOT,
+        PACKAGES_SEED_ROOT,
         PACKAGES_INSTALLED_ROOT,
         PACKAGES_AVAILABLE_ROOT,
         PACKAGES_MANIFESTS_ROOT,
