@@ -81,17 +81,15 @@ function buildSections(): SettingsSectionMeta[] {
 
 function SectionIntro({ title, copy, actions }: { title: string; copy: string; actions?: ReactNode }) {
   return (
-    <section className="route-card route-stack" style={{ gap: 10 }}>
-      <div className="route-stack" style={{ gap: 4 }}>
-        <h2 className="route-card-title" style={{ marginBottom: 0 }}>
-          {title}
-        </h2>
+    <header className="flex flex-col gap-3 pb-1">
+      <div className="flex flex-col gap-1">
+        <h2 className="m-0 text-lg font-semibold leading-7 text-[var(--app-text)]">{title}</h2>
         <p className="route-copy" style={{ margin: 0 }}>
           {copy}
         </p>
       </div>
       {actions ? <div className="route-inline-actions">{actions}</div> : null}
-    </section>
+    </header>
   );
 }
 
@@ -155,7 +153,12 @@ export function UnifiedSettingsSurface({
           <span className="route-label">Settings</span>
           <p className="settings-sidebar__copy">Account, Fora Plus, and About.</p>
           {onClose ? (
-            <button className="route-btn route-btn--secondary route-btn--small" onClick={onClose} type="button">
+            <button
+              className="route-btn route-btn--secondary route-btn--small focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--primary)]"
+              onClick={onClose}
+              title="Close settings"
+              type="button"
+            >
               Close
             </button>
           ) : null}
@@ -169,7 +172,7 @@ export function UnifiedSettingsSurface({
                 <button
                   key={section.id}
                   aria-current={active ? "page" : undefined}
-                  className={`settings-section-rail__item${active ? " settings-section-rail__item--active" : ""}`}
+                  className={`settings-section-rail__item focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--primary)]${active ? " settings-section-rail__item--active" : ""}`}
                   onClick={() => setActiveSection(section.id)}
                   type="button"
                 >
@@ -184,7 +187,7 @@ export function UnifiedSettingsSurface({
 
       <div className="settings-main route-stack">
         {isLoading ? (
-          <section className="route-card">
+          <section aria-live="polite" className="route-card" role="status">
             <p className="route-empty" style={{ margin: 0 }}>
               Loading…
             </p>
@@ -347,7 +350,7 @@ function AccountSection({
           </p>
           <div className="route-inline-actions">
             <span className="route-chip">{otpReady ? "Email OTP on" : "Email OTP"}</span>
-            <button className="route-btn route-btn--secondary" onClick={onSignOut} type="button">
+            <button className="route-btn route-btn--secondary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--primary)]" onClick={onSignOut} type="button">
               Sign out
             </button>
           </div>
@@ -363,7 +366,11 @@ function AccountSection({
         copy="Sign in with Google, or email + one-time code. Nothing else."
       />
 
-      {error ? <p className="route-error">{error}</p> : null}
+      {error ? (
+        <p className="route-error" role="alert">
+          {error}
+        </p>
+      ) : null}
 
       {FORGE_GOOGLE_OAUTH_ENABLED ? (
         <section className="route-card route-stack" style={{ gap: 12 }}>
@@ -374,7 +381,7 @@ function AccountSection({
             Continue with your Gmail account.
           </p>
           <button
-            className="route-btn route-btn--primary"
+            className="route-btn route-btn--primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--primary)] disabled:cursor-not-allowed disabled:opacity-50"
             disabled={Boolean(busyAction)}
             onClick={() => void handleGoogle()}
             type="button"
@@ -415,7 +422,11 @@ function AccountSection({
               value={password}
             />
           </label>
-          <button className="route-btn route-btn--secondary" disabled={Boolean(busyAction)} type="submit">
+          <button
+            className="route-btn route-btn--secondary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--primary)] disabled:cursor-not-allowed disabled:opacity-50"
+            disabled={Boolean(busyAction)}
+            type="submit"
+          >
             {busyAction === "email" ? "Sending code…" : "Continue with email OTP"}
           </button>
         </form>

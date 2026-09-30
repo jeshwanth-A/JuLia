@@ -744,7 +744,7 @@ export function SettingsTab({ surface = "full" }: SettingsTabProps = {}) {
 
   if (isLoading) {
     return (
-      <section className="route-card">
+      <section aria-busy="true" aria-live="polite" className="route-card" role="status">
         <p className="route-empty">Loading settings...</p>
       </section>
     );
@@ -768,7 +768,11 @@ export function SettingsTab({ surface = "full" }: SettingsTabProps = {}) {
 
   return (
     <div className="route-stack">
-      {error ? <p className="route-error">{error}</p> : null}
+      {error ? (
+        <p className="route-error" role="alert">
+          {error}
+        </p>
+      ) : null}
 
       {showPersonalization ? (
         <AgentPersonalizationPanel

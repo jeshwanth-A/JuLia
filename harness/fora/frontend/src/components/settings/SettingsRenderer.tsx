@@ -54,13 +54,13 @@ function SettingsToggle({ checked, ariaLabel, disabled, onChange }: SettingsTogg
     <button
       aria-checked={checked}
       aria-label={ariaLabel}
-      className={`settings-toggle${checked ? " settings-toggle--on" : ""}`}
+      className={`settings-toggle focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--primary)] disabled:cursor-not-allowed disabled:opacity-50${checked ? " settings-toggle--on" : ""}`}
       disabled={disabled}
       onClick={() => onChange(!checked)}
       role="switch"
       type="button"
     >
-      <span className="settings-toggle__thumb" />
+      <span aria-hidden="true" className="settings-toggle__thumb" />
     </button>
   );
 }
@@ -139,7 +139,7 @@ export function SettingsRenderer({ schemaGroups, settings, disabled, savingPath,
               <div className="route-stack">
                 {Object.entries(grouped).map(([groupName, specs]) => (
                   <div key={`${section.plugin_id}-${groupName}`}>
-                    <h3 className="settings-panel__group-title">{groupName}</h3>
+                    <h4 className="settings-panel__group-title">{groupName}</h4>
                     <div className="route-stack">
                       {specs.map((spec) => {
                         const canonicalPath = resolvePath(section, spec);
@@ -319,7 +319,7 @@ export function SettingsRenderer({ schemaGroups, settings, disabled, savingPath,
                                 value={colorValue}
                                 style={{ height: 40, width: 68, padding: 6 }}
                               />
-                              <code className="route-empty">{colorValue}</code>
+                              <code className="route-empty font-mono text-xs">{colorValue}</code>
                             </div>
                           );
                         } else if (spec.type === "secret") {
@@ -339,9 +339,10 @@ export function SettingsRenderer({ schemaGroups, settings, disabled, savingPath,
                               />
                               <button
                                 aria-label={`${isRevealed ? "Hide" : "Reveal"} ${label}`}
-                                className="route-btn route-btn--small route-btn--secondary"
+                                className="route-btn route-btn--small route-btn--secondary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--primary)] disabled:cursor-not-allowed disabled:opacity-50"
                                 disabled={isDisabled}
                                 onClick={() => toggleSecretVisibility(canonicalPath)}
+                                title={`${isRevealed ? "Hide" : "Reveal"} ${label}`}
                                 type="button"
                               >
                                 {isRevealed ? "Hide" : "Reveal"}
@@ -367,7 +368,11 @@ export function SettingsRenderer({ schemaGroups, settings, disabled, savingPath,
                           <div className={`settings-item${!depMet ? " settings-item--disabled" : ""}`} key={canonicalPath}>
                             <div className="settings-item__header">
                               <label className="settings-item__label">{label}</label>
-                              {isSaving && <span className="route-chip">Saving...</span>}
+                              {isSaving && (
+                                <span aria-live="polite" className="route-chip" role="status">
+                                  Saving...
+                                </span>
+                              )}
                             </div>
                             {control}
                             {description && <p className="settings-item__description">{description}</p>}

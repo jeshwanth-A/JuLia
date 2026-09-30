@@ -666,10 +666,10 @@ export function ProgramsPanel({ projectId }: { projectId?: string | null }) {
                   <div className="programs-panel__result-head">
                     <span>{selectedLastRun.status}</span>
                     {typeof selectedLastRun.exit_code === "number" ? (
-                      <span>exit {selectedLastRun.exit_code}</span>
+                      <span className="font-mono tabular-nums">exit {selectedLastRun.exit_code}</span>
                     ) : null}
                   </div>
-                  <pre>{summarizeRun(selectedLastRun)}</pre>
+                  <pre className="overflow-x-auto font-mono leading-relaxed">{summarizeRun(selectedLastRun)}</pre>
                 </div>
               ) : (
                 <p className="programs-panel__overview-hint">

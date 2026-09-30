@@ -13,6 +13,13 @@ vi.mock("@/lib/api", () => ({
   getAgentBudget: (...args: unknown[]) => getAgentBudgetMock(...args),
   getBrainStatus: (...args: unknown[]) => getBrainStatusMock(...args),
   getMonitorSnapshot: (...args: unknown[]) => getMonitorSnapshotMock(...args),
+  getDevStack: () =>
+    Promise.resolve({
+      agents: [{ id: "forge", title: "Forge" }],
+      engines: [{ id: "opencode", title: "OpenCode" }],
+      selected: { agent_id: "forge", engine_id: "opencode" },
+    }),
+  postDevStack: () => Promise.resolve({}),
 }));
 
 vi.mock("@/lib/forgeRuntimeMode", () => ({

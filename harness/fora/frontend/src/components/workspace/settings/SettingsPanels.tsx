@@ -178,7 +178,7 @@ export function OpenCodeProviderSettingsSection({
         )}
       </div>
       <div className="route-stack" style={{ marginTop: 16 }}>
-        {error ? <p className="route-error">{error}</p> : null}
+        {error ? <p className="route-error" role="alert">{error}</p> : null}
         <div className="route-stack">
           <div className="route-card provider-runtime-card" style={{ padding: 12 }}>
             <div className="route-inline" style={{ justifyContent: "space-between", alignItems: "center" }}>
@@ -200,7 +200,7 @@ export function OpenCodeProviderSettingsSection({
                     background: runtimeConnected
                       ? "rgba(34, 197, 94, 0.1)"
                       : "rgba(239, 68, 68, 0.1)",
-                    color: runtimeConnected ? "#166534" : "#b91c1c",
+                    color: runtimeConnected ? "var(--app-success, #166534)" : "var(--app-error, #b91c1c)",
                     borderColor: runtimeConnected
                       ? "rgba(34, 197, 94, 0.24)"
                       : "rgba(239, 68, 68, 0.22)",
@@ -209,7 +209,7 @@ export function OpenCodeProviderSettingsSection({
                   {runtimeConnected ? "Runtime Online" : "Runtime Offline"}
                 </span>
                 <button
-                  className="route-btn route-btn--secondary route-btn--small"
+                  className="route-btn route-btn--secondary route-btn--small focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--primary)] disabled:cursor-not-allowed disabled:opacity-50"
                   onClick={onRefresh}
                   type="button"
                 >
@@ -221,7 +221,8 @@ export function OpenCodeProviderSettingsSection({
             {providerError && (
               <div
                 className="app-border"
-                style={{ marginTop: 8, padding: "10px 12px", background: "rgba(239, 68, 68, 0.06)", borderColor: "rgba(239, 68, 68, 0.18)" }}
+                role="alert"
+                style={{ marginTop: 8, padding: "10px 12px", borderRadius: 8, background: "rgba(239, 68, 68, 0.06)", borderColor: "rgba(239, 68, 68, 0.18)" }}
               >
                 <p className="route-error" style={{ margin: 0 }}>{providerError}</p>
                 {!runtimeConnected && (
@@ -301,7 +302,7 @@ export function OpenCodeProviderSettingsSection({
 
               <div className="route-inline" style={{ justifyContent: "flex-end", marginTop: 8 }}>
                 <button
-                  className="route-btn route-btn--secondary route-btn--small"
+                  className="route-btn route-btn--secondary route-btn--small focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--primary)] disabled:cursor-not-allowed disabled:opacity-50"
                   disabled={!connectReady}
                   title={selectedMethod?.type === "api" && !apiKey.trim() ? "Enter an API key before connecting" : undefined}
                   type="submit"
@@ -354,7 +355,7 @@ export function OpenCodeProviderSettingsSection({
                       {connected && manageable && (
                         <>
                           <button
-                            className="route-btn route-btn--secondary route-btn--small"
+                            className="route-btn route-btn--secondary route-btn--small focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--primary)] disabled:cursor-not-allowed disabled:opacity-50"
                             onClick={() => onDisconnect(provider.id)}
                             disabled={busyProviderId === provider.id}
                             type="button"
@@ -362,7 +363,7 @@ export function OpenCodeProviderSettingsSection({
                             {busyProviderId === provider.id ? "..." : "Disconnect"}
                           </button>
                           <button
-                            className="route-btn route-btn--secondary route-btn--small"
+                            className="route-btn route-btn--secondary route-btn--small focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--primary)] disabled:cursor-not-allowed disabled:opacity-50"
                             onClick={() => onRequestDelete(provider)}
                             disabled={busyProviderId === provider.id}
                             type="button"
@@ -378,7 +379,7 @@ export function OpenCodeProviderSettingsSection({
                       {!connected && (
                         <>
                           <button
-                            className="route-btn route-btn--secondary route-btn--small"
+                            className="route-btn route-btn--secondary route-btn--small focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--primary)] disabled:cursor-not-allowed disabled:opacity-50"
                             onClick={() => onReconnect(provider.id)}
                             disabled={busyProviderId === provider.id}
                             type="button"
@@ -387,7 +388,7 @@ export function OpenCodeProviderSettingsSection({
                           </button>
                           {manageable && provider.disconnected && (
                             <button
-                              className="route-btn route-btn--secondary route-btn--small"
+                              className="route-btn route-btn--secondary route-btn--small focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--primary)] disabled:cursor-not-allowed disabled:opacity-50"
                               onClick={() => onRequestDelete(provider)}
                               disabled={busyProviderId === provider.id}
                               type="button"
@@ -460,7 +461,7 @@ export function PermissionsSettingsSection({
         <button
           aria-label={`Set ${policyLabel} action policy to ${option}`}
           aria-pressed={currentMode === option}
-          className={`route-chip${currentMode === option ? " plugin-filter-chip--active" : ""}`}
+          className={`route-chip focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--primary)] disabled:cursor-not-allowed${currentMode === option ? " plugin-filter-chip--active" : ""}`}
           disabled={locked}
           key={`${keyPrefix}-${option}`}
           onClick={() => onChange(option)}
@@ -514,10 +515,15 @@ export function PermissionsSettingsSection({
               <input
                 aria-label="Ultimate access"
                 checked={ultimateAccess}
+                className="accent-[var(--primary)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--primary)]"
                 onChange={(event) => onChangeUltimateAccess?.(event.target.checked)}
                 type="checkbox"
               />
-              <span className="route-chip plugin-filter-chip--active" style={{ opacity: ultimateAccess ? 1 : 0.55 }}>
+              <span
+                aria-hidden="true"
+                className="route-chip plugin-filter-chip--active"
+                style={{ opacity: ultimateAccess ? 1 : 0.55 }}
+              >
                 {ultimateAccess ? "ON" : "OFF"}
               </span>
             </label>
@@ -645,7 +651,7 @@ export function GitHubSettingsSection({
             />
             <button
               aria-label={revealed ? "Hide GitHub token" : "Reveal GitHub token"}
-              className="route-btn route-btn--small route-btn--secondary"
+              className="route-btn route-btn--small route-btn--secondary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--primary)] disabled:cursor-not-allowed disabled:opacity-50"
               onClick={() => setRevealed((current) => !current)}
               type="button"
             >
@@ -655,7 +661,7 @@ export function GitHubSettingsSection({
         </label>
         <div className="route-inline" style={{ gap: 8 }}>
           <button
-            className="route-btn route-btn--small route-btn--primary"
+            className="route-btn route-btn--small route-btn--primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--primary)] disabled:cursor-not-allowed disabled:opacity-50"
             disabled={!token.trim()}
             onClick={onTokenSave}
             type="button"
@@ -664,7 +670,7 @@ export function GitHubSettingsSection({
           </button>
           {tokenSaved ? (
             <button
-              className="route-btn route-btn--small route-btn--secondary"
+              className="route-btn route-btn--small route-btn--secondary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--primary)] disabled:cursor-not-allowed disabled:opacity-50"
               onClick={onTokenClear}
               type="button"
             >
@@ -780,7 +786,7 @@ export function FigmaSettingsSection({
             />
             <button
               aria-label={revealed ? "Hide Figma token" : "Reveal Figma token"}
-              className="route-btn route-btn--small route-btn--secondary"
+              className="route-btn route-btn--small route-btn--secondary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--primary)] disabled:cursor-not-allowed disabled:opacity-50"
               onClick={() => setRevealed((current) => !current)}
               type="button"
             >
@@ -790,7 +796,7 @@ export function FigmaSettingsSection({
         </label>
         <div className="route-inline" style={{ gap: 8 }}>
           <button
-            className="route-btn route-btn--small route-btn--primary"
+            className="route-btn route-btn--small route-btn--primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--primary)] disabled:cursor-not-allowed disabled:opacity-50"
             disabled={!token.trim()}
             onClick={onTokenSave}
             type="button"
@@ -799,7 +805,7 @@ export function FigmaSettingsSection({
           </button>
           {tokenSaved ? (
             <button
-              className="route-btn route-btn--small route-btn--secondary"
+              className="route-btn route-btn--small route-btn--secondary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--primary)] disabled:cursor-not-allowed disabled:opacity-50"
               onClick={onTokenClear}
               type="button"
             >
@@ -902,14 +908,14 @@ export function McpServersSection({
                 </div>
                 <div className="route-inline">
                   <button
-                    className="route-btn route-btn--secondary route-btn--small"
+                    className="route-btn route-btn--secondary route-btn--small focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--primary)] disabled:cursor-not-allowed disabled:opacity-50"
                     onClick={() => onToggleEnabled(name, !Boolean(entry.enabled))}
                     type="button"
                   >
                     {Boolean(entry.enabled) ? "Disable" : "Enable"}
                   </button>
                   <button
-                    className="route-btn route-btn--secondary route-btn--small"
+                    className="route-btn route-btn--secondary route-btn--small focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--primary)] disabled:cursor-not-allowed disabled:opacity-50"
                     onClick={() => onRemove(name)}
                     type="button"
                   >
@@ -965,7 +971,7 @@ export function McpServersSection({
             )}
           </div>
           <button
-            className="route-btn route-btn--secondary"
+            className="route-btn route-btn--secondary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--primary)] disabled:cursor-not-allowed disabled:opacity-50"
             disabled={!canAdd}
             onClick={onAdd}
             title={canAdd ? "Add MCP server" : "Enter a server name and connection details"}
@@ -1028,7 +1034,7 @@ export function TaskRoutingSection({
         </div>
         <button
           aria-label="Add specialization row"
-          className="route-btn route-btn--secondary route-btn--small"
+          className="route-btn route-btn--secondary route-btn--small focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--primary)] disabled:cursor-not-allowed disabled:opacity-50"
           onClick={onAdd}
           type="button"
           title="Add specialization row"
@@ -1080,7 +1086,7 @@ export function TaskRoutingSection({
                 )}
                 <button
                   aria-label={`Remove ${heading.name || "guild preset"}`}
-                  className="route-btn route-btn--secondary route-btn--small"
+                  className="route-btn route-btn--secondary route-btn--small focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--primary)] disabled:cursor-not-allowed disabled:opacity-50"
                   onClick={() => onRemove(index)}
                   type="button"
                   title={`Remove ${heading.name || "guild preset"}`}

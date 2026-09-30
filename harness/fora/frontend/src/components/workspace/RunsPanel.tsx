@@ -608,6 +608,7 @@ export function RunsPanel({ projectId }: { projectId?: string | null }) {
                       aria-label={`Stop ${run.name}`}
                       className="route-btn route-btn--secondary route-btn--small"
                       onClick={() => void handleStop(run)}
+                      title="Stop command"
                       type="button"
                     >
                       <Square aria-hidden="true" size={12} />
@@ -642,6 +643,7 @@ export function RunsPanel({ projectId }: { projectId?: string | null }) {
                     aria-label={`View ${run.name}`}
                     className="route-btn route-btn--secondary route-btn--small"
                     onClick={() => handleView(run)}
+                    title="View run details"
                     type="button"
                   >
                     <Eye aria-hidden="true" size={12} />
@@ -676,8 +678,10 @@ export function RunsPanel({ projectId }: { projectId?: string | null }) {
                   <div className="runs-panel__overlay-head">
                     <span className="route-chip">Edit Run</span>
                     <button
+                      aria-label="Close run details"
                       className="runs-panel__overlay-close"
                       onClick={closeOverlay}
+                      title="Close"
                       type="button"
                     >
                       <X aria-hidden="true" size={16} />
@@ -729,8 +733,10 @@ export function RunsPanel({ projectId }: { projectId?: string | null }) {
                       <strong>{overlayRun.name}</strong>
                     </div>
                     <button
+                      aria-label="Close run details"
                       className="runs-panel__overlay-close"
                       onClick={closeOverlay}
+                      title="Close"
                       type="button"
                     >
                       <X aria-hidden="true" size={16} />

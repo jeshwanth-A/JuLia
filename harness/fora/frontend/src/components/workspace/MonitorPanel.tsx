@@ -50,6 +50,8 @@ const TABS: Array<{ id: MonitorTabId; label: string; note: string }> = [
 function toneFromStatus(status: string | undefined | null, critical = false): Tone {
   const token = String(status ?? "").trim().toLowerCase();
   if (!token || token === "checking") return "checking";
+  // Never let an unverified state read as healthy/saved.
+  if (token === "untested" || token === "not_ready" || token === "unknown") return critical ? "warn" : "idle";
   if (token === "ok" || token === "online" || token === "healthy" || token === "ready") return "ok";
   if (token === "degraded" || token === "warn" || token === "warning") return "warn";
   if (token === "error" || token === "offline" || token === "misconfigured" || token === "down" || token === "fail") {
@@ -558,6 +560,7 @@ export function MonitorPanel() {
           <span className="route-chip">Next {secondsLeft}s</span>
           <span className="route-chip">{shellMode}</span>
           <button
+            aria-busy={refreshing}
             className="route-btn route-btn--secondary route-btn--small"
             disabled={refreshing}
             onClick={() => void runChecks()}
@@ -604,6 +607,7 @@ export function MonitorPanel() {
               </select>
             </label>
             <button
+              aria-busy={stackBusy}
               className="route-btn route-btn--secondary route-btn--small"
               disabled={stackBusy}
               onClick={() => {
@@ -621,7 +625,11 @@ export function MonitorPanel() {
               {stackBusy ? "Starting…" : "Apply & start"}
             </button>
           </div>
-          {stackNote ? <p className="monitor-card__detail">{stackNote}</p> : null}
+          {stackNote ? (
+            <p className="monitor-card__detail" role="status">
+              {stackNote}
+            </p>
+          ) : null}
         </section>
       ) : null}
 

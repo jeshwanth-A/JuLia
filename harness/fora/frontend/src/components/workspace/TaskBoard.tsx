@@ -78,7 +78,7 @@ export function TaskBoard({
           <div className="workspace-task-board__eyebrow">Forge tasks</div>
           <h3 className="workspace-task-board__title">Live task board</h3>
         </div>
-        <div className="workspace-task-board__meta">
+        <div className="workspace-task-board__meta tabular-nums">
           {tasks.length} active task{tasks.length === 1 ? "" : "s"}
         </div>
       </div>
@@ -92,6 +92,7 @@ export function TaskBoard({
             <button
               key={taskItem.work_item_id}
               type="button"
+              aria-pressed={selected}
               className={`workspace-task-card${selected ? " workspace-task-card--selected" : ""}`}
               onClick={() => onSelectTask(taskItem.work_item_id)}
             >
@@ -99,7 +100,7 @@ export function TaskBoard({
                 <span className={`workspace-task-card__pill workspace-task-card__pill--${task?.task_status || "pending"}`}>
                   {formatTaskStatus(task?.task_status || taskItem.status)}
                 </span>
-                <span className="workspace-task-card__time">{formatTaskTime(taskItem.updated_at || taskItem.created_at)}</span>
+                <span className="workspace-task-card__time tabular-nums">{formatTaskTime(taskItem.updated_at || taskItem.created_at)}</span>
               </div>
               <div className="workspace-task-card__title">
                 {sanitizeVisibleText(taskItem.title || taskItem.query_text || "Untitled task")}
@@ -166,8 +167,8 @@ export function TaskBoard({
                       <div className="workspace-task-timeline__detail">{sanitizeVisibleText(entry.detail)}</div>
                     ) : null}
                     <div className="workspace-task-timeline__meta">
-                      {entry.agent_id ? <span>{sanitizeVisibleText(entry.agent_id)}</span> : null}
-                      {entry.timestamp ? <span>{formatTaskTime(entry.timestamp)}</span> : null}
+                      {entry.agent_id ? <span className="font-mono">{sanitizeVisibleText(entry.agent_id)}</span> : null}
+                      {entry.timestamp ? <span className="tabular-nums">{formatTaskTime(entry.timestamp)}</span> : null}
                     </div>
                   </li>
                 ))}
@@ -182,7 +183,7 @@ export function TaskBoard({
                 <ForgeIrb canvas={activeIrb} onAction={onIrbAction} />
               ) : (
                 <p className="workspace-task-detail__empty">
-                  No active response controls are attached to this task right now. The composer below will continue this task directly.
+                  No active controls on this task. Use the composer below to continue it.
                 </p>
               )}
             </div>

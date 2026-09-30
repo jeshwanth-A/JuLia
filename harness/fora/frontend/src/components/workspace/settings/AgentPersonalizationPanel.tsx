@@ -157,10 +157,10 @@ export function AgentPersonalizationPanel({
             <p className="route-empty">Sign in to save response style and workspace instructions.</p>
           ) : null}
           <div className="route-inline" style={{ gap: 8, flexWrap: "wrap" }}>
-            <Link className="route-btn route-btn--primary route-btn--small" href="/login?next=/workspace">
+            <Link className="route-btn route-btn--primary route-btn--small focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--primary)] disabled:cursor-not-allowed disabled:opacity-50" href="/login?next=/workspace">
               Log in
             </Link>
-            <Link className="route-btn route-btn--secondary route-btn--small" href="/signup">
+            <Link className="route-btn route-btn--secondary route-btn--small focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--primary)] disabled:cursor-not-allowed disabled:opacity-50" href="/signup">
               Create account
             </Link>
           </div>
@@ -192,10 +192,10 @@ export function AgentPersonalizationPanel({
         </div>
       ) : null}
       <div className="route-stack" style={{ marginTop: compact ? 0 : 16 }}>
-        {profileError ? <p className="route-error">{profileError.message}</p> : null}
-        {saveError ? <p className="route-error">{saveError}</p> : null}
+        {profileError ? <p className="route-error" role="alert">{profileError.message}</p> : null}
+        {saveError ? <p className="route-error" role="alert">{saveError}</p> : null}
         {profileLoading || !profile ? (
-          <p className="route-empty">Loading personalization controls...</p>
+          <p aria-live="polite" className="route-empty" role="status">Loading personalization controls...</p>
         ) : (
           <div className="route-stack">
             <div className="route-grid-2">
@@ -220,6 +220,7 @@ export function AgentPersonalizationPanel({
             <div className="route-stack" style={{ gap: 10 }}>
               <label className="views-toggle">
                 <input
+                  className="accent-[var(--primary)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--primary)]"
                   checked={autoScrollEnabled}
                   onChange={(event) => setAutoScrollEnabled(event.target.checked)}
                   type="checkbox"
@@ -228,6 +229,7 @@ export function AgentPersonalizationPanel({
               </label>
               <label className="views-toggle">
                 <input
+                  className="accent-[var(--primary)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--primary)]"
                   checked={showFollowUpPrompt}
                   onChange={(event) => updateFollowUpPrompt(event.target.checked)}
                   type="checkbox"
@@ -236,6 +238,7 @@ export function AgentPersonalizationPanel({
               </label>
               <label className="views-toggle">
                 <input
+                  className="accent-[var(--primary)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--primary)]"
                   checked={showTokenUsage}
                   onChange={(event) => updateTokenUsage(event.target.checked)}
                   type="checkbox"
@@ -266,7 +269,7 @@ export function AgentPersonalizationPanel({
                   Forge applies these instructions across workspace conversations. Project instructions can narrow them for one project.
                 </p>
                 <button
-                  className="route-btn route-btn--secondary route-btn--small"
+                  className="route-btn route-btn--primary route-btn--small focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--primary)] disabled:cursor-not-allowed disabled:opacity-50"
                   disabled={saveState === "saving"}
                   onClick={saveWorkspaceInstructions}
                   type="button"
