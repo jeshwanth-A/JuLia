@@ -84,8 +84,16 @@ export function LetterTreeView({ runtime, selectedId, onSelect }: Props) {
     const isDone = s === "done" || s === "completed";
     return (
       <span className={`letter-tree-card__status-pill letter-tree-card__status-pill--${s}`}>
-        {isActive ? <span className="letter-tree-card__status-pulse" /> : null}
-        {isDone ? <CheckCircle2 size={10} className="letter-tree-card__status-icon" /> : null}
+        {isActive ? <span aria-hidden="true" className="letter-tree-card__status-pulse" /> : null}
+        {!isActive && !isDone ? (
+          <span
+            aria-hidden="true"
+            className={`inline-block size-1.5 shrink-0 rounded-full ${
+              s === "blocked" || s === "error" || s === "failed" ? "bg-[var(--danger)]" : "bg-current opacity-60"
+            }`}
+          />
+        ) : null}
+        {isDone ? <CheckCircle2 aria-hidden="true" size={10} className="letter-tree-card__status-icon" /> : null}
         {status}
       </span>
     );
@@ -96,32 +104,32 @@ export function LetterTreeView({ runtime, selectedId, onSelect }: Props) {
       <div className="letter-tree-view__controls">
         <button
           type="button"
-          className="letter-tree-view__control-btn"
+          className="letter-tree-view__control-btn focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--primary)]"
           onClick={() => setZoom((z) => Math.min(1.5, Number((z + 0.1).toFixed(1))))}
-          title="Zoom In"
+          title="Zoom in"
           aria-label="Zoom in"
         >
-          <Plus size={13} />
+          <Plus aria-hidden="true" size={13} />
         </button>
-        <span className="letter-tree-view__zoom-level">{zoom.toFixed(1)}x</span>
+        <span className="letter-tree-view__zoom-level tabular-nums">{zoom.toFixed(1)}x</span>
         <button
           type="button"
-          className="letter-tree-view__control-btn"
+          className="letter-tree-view__control-btn focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--primary)]"
           onClick={() => setZoom((z) => Math.max(0.6, Number((z - 0.1).toFixed(1))))}
-          title="Zoom Out"
+          title="Zoom out"
           aria-label="Zoom out"
         >
-          <Minus size={13} />
+          <Minus aria-hidden="true" size={13} />
         </button>
         {zoom !== 1 ? (
           <button
             type="button"
-            className="letter-tree-view__control-btn"
+            className="letter-tree-view__control-btn focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--primary)]"
             onClick={() => setZoom(1)}
-            title="Reset Zoom"
+            title="Reset zoom"
             aria-label="Reset zoom"
           >
-            <RotateCcw size={12} />
+            <RotateCcw aria-hidden="true" size={12} />
           </button>
         ) : null}
       </div>
@@ -323,7 +331,7 @@ export function LetterTreeView({ runtime, selectedId, onSelect }: Props) {
                   <button
                     aria-label={node.id}
                     aria-pressed={selected}
-                    className={`letter-tree-card letter-tree-card--${role}${selected ? " letter-tree-card--selected" : ""}${isActive ? " letter-tree-card--active" : ""}`}
+                    className={`letter-tree-card letter-tree-card--${role}${selected ? " letter-tree-card--selected" : ""}${isActive ? " letter-tree-card--active" : ""} focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--primary)]`}
                     key={node.id}
                     onClick={() => onSelect(node.id)}
                     style={{ left: node.x, top: node.y, width: node.w, height: node.h }}
@@ -332,7 +340,7 @@ export function LetterTreeView({ runtime, selectedId, onSelect }: Props) {
                     <div className="letter-tree-card__top">
                       <span className="letter-tree-card__id-badge">
                         {getRoleIcon(role)}
-                        <span className="letter-tree-card__id">{node.id}</span>
+                        <span className="letter-tree-card__id font-mono">{node.id}</span>
                       </span>
                       {getStatusBadge(node.status)}
                     </div>
@@ -351,13 +359,13 @@ export function LetterTreeView({ runtime, selectedId, onSelect }: Props) {
 
                     {showTokens && source ? (
                       <div className="letter-tree-card__tokens-bar">
-                        <span className="letter-tree-card__tokens">{formatNodeTokenShare(source, treeTokens)}</span>
+                        <span className="letter-tree-card__tokens tabular-nums">{formatNodeTokenShare(source, treeTokens)}</span>
                       </div>
                     ) : null}
 
                     {node.summary ? <span className="letter-tree-card__summary" title={node.summary}>{node.summary}</span> : null}
                     {Array.isArray(runtime.trains?.[node.id]) && (runtime.trains?.[node.id]?.length ?? 0) > 0 ? (
-                      <span className="letter-tree-card__summary" title="Waiting behind this think">
+                      <span className="letter-tree-card__summary tabular-nums" title="Waiting behind this think">
                         train: {runtime.trains?.[node.id]?.length} waiting
                       </span>
                     ) : null}

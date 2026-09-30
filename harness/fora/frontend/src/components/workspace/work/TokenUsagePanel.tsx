@@ -49,12 +49,12 @@ function UsageList({
             <div className="token-usage-row__top">
               <span className="token-usage-row__id">
                 {kind === "node" ? (
-                  <span className="token-usage-row__node-tag">{label}</span>
+                  <span className="token-usage-row__node-tag font-mono">{label}</span>
                 ) : (
                   <span className="token-usage-row__model-tag">{label}</span>
                 )}
               </span>
-              <span className="token-usage-row__share">{share}</span>
+              <span className="token-usage-row__share text-right tabular-nums">{share}</span>
             </div>
             {meta || (row.label && kind === "node" && row.label !== row.id) ? (
               <div className="token-usage-row__meta-row">
@@ -77,7 +77,7 @@ function UsageList({
             {onSelect ? (
               <button
                 aria-pressed={selected}
-                className={`token-usage-row${selected ? " token-usage-row--selected" : ""}`}
+                className={`token-usage-row${selected ? " token-usage-row--selected" : ""} focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--primary)]`}
                 onClick={() => onSelect(row.id)}
                 type="button"
               >
@@ -104,12 +104,12 @@ export function TokenUsagePanel({ runtime, selectedId, onSelect }: Props) {
       <header className="token-usage-panel__header">
         <div className="token-usage-panel__header-top">
           <div className="token-usage-panel__title-group">
-            <Cpu size={16} className="token-usage-panel__title-icon" />
+            <Cpu aria-hidden="true" size={16} className="token-usage-panel__title-icon" />
             <h3>token usage</h3>
           </div>
           {recorded ? (
-            <span className="token-usage-panel__total-pill">
-              <Sparkles size={12} />
+            <span className="token-usage-panel__total-pill tabular-nums">
+              <Sparkles aria-hidden="true" size={12} />
               {formatTokenCount(total)} total tokens
             </span>
           ) : null}
@@ -124,9 +124,9 @@ export function TokenUsagePanel({ runtime, selectedId, onSelect }: Props) {
         <div className="token-usage-panel__columns">
           <section className="token-usage-panel__section">
             <div className="token-usage-panel__section-header">
-              <Layers size={13} />
+              <Layers aria-hidden="true" size={13} />
               <h4>nodes</h4>
-              <span className="token-usage-panel__section-count">{nodes.length}</span>
+              <span className="token-usage-panel__section-count tabular-nums">{nodes.length}</span>
             </div>
             <UsageList
               empty="No node has used tokens yet."
@@ -139,9 +139,9 @@ export function TokenUsagePanel({ runtime, selectedId, onSelect }: Props) {
           </section>
           <section className="token-usage-panel__section">
             <div className="token-usage-panel__section-header">
-              <Brain size={13} />
+              <Brain aria-hidden="true" size={13} />
               <h4>models</h4>
-              <span className="token-usage-panel__section-count">{models.length}</span>
+              <span className="token-usage-panel__section-count tabular-nums">{models.length}</span>
             </div>
             <UsageList
               empty="No model has used tokens yet."

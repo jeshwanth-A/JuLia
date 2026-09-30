@@ -11,15 +11,15 @@ export function LetterEventsRail({ runtime }: Props) {
   const getOpIcon = (op: string) => {
     switch ((op || "").toLowerCase()) {
       case "create":
-        return <FilePlus2 size={12} className="letter-events-rail__op-icon letter-events-rail__op-icon--create" />;
+        return <FilePlus2 aria-hidden="true" size={12} className="letter-events-rail__op-icon letter-events-rail__op-icon--create" />;
       case "letter":
-        return <MessageSquare size={12} className="letter-events-rail__op-icon letter-events-rail__op-icon--letter" />;
+        return <MessageSquare aria-hidden="true" size={12} className="letter-events-rail__op-icon letter-events-rail__op-icon--letter" />;
       case "stop":
-        return <OctagonAlert size={12} className="letter-events-rail__op-icon letter-events-rail__op-icon--stop" />;
+        return <OctagonAlert aria-hidden="true" size={12} className="letter-events-rail__op-icon letter-events-rail__op-icon--stop" />;
       case "up":
-        return <CheckCircle size={12} className="letter-events-rail__op-icon letter-events-rail__op-icon--up" />;
+        return <CheckCircle aria-hidden="true" size={12} className="letter-events-rail__op-icon letter-events-rail__op-icon--up" />;
       default:
-        return <Zap size={12} className="letter-events-rail__op-icon" />;
+        return <Zap aria-hidden="true" size={12} className="letter-events-rail__op-icon" />;
     }
   };
 
@@ -27,14 +27,14 @@ export function LetterEventsRail({ runtime }: Props) {
     <aside aria-label="Events" className="letter-events-rail">
       <header className="letter-events-rail__header">
         <div className="letter-events-rail__header-title">
-          <Activity size={14} className="letter-events-rail__title-icon" />
+          <Activity aria-hidden="true" size={14} className="letter-events-rail__title-icon" />
           <h3>Events</h3>
         </div>
         <span className="letter-events-rail__badge">{runtime.activations.length}</span>
       </header>
       {runtime.activations.length === 0 ? (
         <div className="letter-events-rail__empty">
-          <Sparkles size={20} className="letter-events-rail__empty-icon" />
+          <Sparkles aria-hidden="true" size={20} className="letter-events-rail__empty-icon" />
           <p>Every create, letter, up, and stop, in order.</p>
         </div>
       ) : (
@@ -52,7 +52,7 @@ export function LetterEventsRail({ runtime }: Props) {
                 </span>
                 <span className="letter-events-rail__path">
                   <span className="letter-events-rail__node-badge">{item.from || "—"}</span>
-                  <ArrowRight size={10} className="letter-events-rail__arrow" />
+                  <ArrowRight aria-hidden="true" size={10} className="letter-events-rail__arrow" />
                   <span className="letter-events-rail__node-badge">{item.to || "—"}</span>
                 </span>
               </div>

@@ -58,16 +58,18 @@ function TreeNode({
       <div className="hierarchy-tree__row" style={{ paddingLeft: depth * 14 }}>
         {kids.length > 0 ? (
           <button
+            aria-expanded={open}
             aria-label={open ? "Collapse" : "Expand"}
-            className="hierarchy-tree__toggle"
+            className="hierarchy-tree__toggle focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--primary)]"
             onClick={() => setOpen((v) => !v)}
+            title={open ? "Collapse" : "Expand"}
             type="button"
           >
-            {open ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+            {open ? <ChevronDown aria-hidden="true" size={14} /> : <ChevronRight aria-hidden="true" size={14} />}
           </button>
         ) : (
           <span className="hierarchy-tree__toggle hierarchy-tree__toggle--empty">
-            <Circle size={8} />
+            <Circle aria-hidden="true" size={8} />
           </span>
         )}
         <span className={`hierarchy-tree__role hierarchy-tree__role--${node.role}`}>
@@ -161,15 +163,15 @@ export function HierarchyTreeView({ run, compact = false }: Props) {
           </span>
         </div>
         <div className="hierarchy-tree__meta">
-          <span className="hierarchy-tree__run-id">{run.run_id}</span>
+          <span className="hierarchy-tree__run-id font-mono">{run.run_id}</span>
           {live ? (
             <button
-              className="hierarchy-tree__stop"
+              className="hierarchy-tree__stop focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--primary)]"
               disabled={stopping}
               onClick={() => void onStop()}
               type="button"
             >
-              <StopCircle size={14} />
+              <StopCircle aria-hidden="true" size={14} />
               {stopping ? "Stopping…" : "Stop"}
             </button>
           ) : null}

@@ -65,7 +65,7 @@ function NodeBubble({
       aria-pressed={selected}
       className={`hmap-node hmap-node--${role}${selected ? " hmap-node--selected" : ""}${
         live ? " hmap-node--live" : ""
-      }`}
+      } focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--primary)]`}
       onClick={() => onSelect(node)}
       type="button"
     >
@@ -179,7 +179,7 @@ export function HierarchyEventLoopAttachment({ run, live = false }: Props) {
           ))}
           {nodes.length === 0 ? <span className="hmap-chip__dot hmap-chip__dot--child" /> : null}
         </span>
-        <span className="hmap-chip__count">{nodes.length || "·"}</span>
+        <span className="hmap-chip__count tabular-nums">{nodes.length || "·"}</span>
       </button>
 
       {open ? (
@@ -203,11 +203,12 @@ export function HierarchyEventLoopAttachment({ run, live = false }: Props) {
               </h3>
               <button
                 aria-label="Close"
-                className="hmap-overlay__close"
+                className="hmap-overlay__close focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--primary)]"
                 onClick={() => setOpen(false)}
+                title="Close"
                 type="button"
               >
-                <X size={16} strokeWidth={2.25} />
+                <X aria-hidden="true" size={16} strokeWidth={2.25} />
               </button>
             </div>
 

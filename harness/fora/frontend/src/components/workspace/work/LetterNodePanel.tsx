@@ -57,11 +57,11 @@ export function LetterNodePanel({ runtime, nodeId, onClose }: Props) {
   const getRoleIcon = (role: string) => {
     switch (role.toLowerCase()) {
       case "node":
-        return <Cpu size={14} className="letter-node-panel__role-icon letter-node-panel__role-icon--child" />;
+        return <Cpu aria-hidden="true" size={14} className="letter-node-panel__role-icon letter-node-panel__role-icon--child" />;
       case "harness":
-        return <Zap size={14} className="letter-node-panel__role-icon letter-node-panel__role-icon--harness" />;
+        return <Zap aria-hidden="true" size={14} className="letter-node-panel__role-icon letter-node-panel__role-icon--harness" />;
       default:
-        return <Cpu size={14} className="letter-node-panel__role-icon letter-node-panel__role-icon--child" />;
+        return <Cpu aria-hidden="true" size={14} className="letter-node-panel__role-icon letter-node-panel__role-icon--child" />;
     }
   };
 
@@ -79,8 +79,8 @@ export function LetterNodePanel({ runtime, nodeId, onClose }: Props) {
           <p className="letter-node-panel__role">{node.role}</p>
         </div>
         {onClose ? (
-          <button aria-label="Close node" className="letter-node-panel__close-btn" onClick={onClose} type="button">
-            <X size={15} />
+          <button aria-label="Close node" className="letter-node-panel__close-btn focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--primary)]" onClick={onClose} title="Close node" type="button">
+            <X aria-hidden="true" size={15} />
             <span>Close</span>
           </button>
         ) : null}
@@ -106,9 +106,9 @@ export function LetterNodePanel({ runtime, nodeId, onClose }: Props) {
         return (
           <div className="letter-node-panel__lns">
             <div className="letter-node-panel__section-title">
-              <Wrench size={13} />
+              <Wrench aria-hidden="true" size={13} />
               <h4>Live now</h4>
-              <span className="letter-node-panel__count-pill">{lnsCount || node.status}</span>
+              <span className="letter-node-panel__count-pill tabular-nums">{lnsCount || node.status}</span>
             </div>
             <ul className="letter-node-panel__lns-list">
               {tools.map((item) => (
@@ -142,9 +142,9 @@ export function LetterNodePanel({ runtime, nodeId, onClose }: Props) {
       })()}
 
       <div className="letter-node-panel__section-title">
-        <Mail size={13} />
+        <Mail aria-hidden="true" size={13} />
         <h4>Sends &amp; receives</h4>
-        <span className="letter-node-panel__count-pill">{traffic.length}</span>
+        <span className="letter-node-panel__count-pill tabular-nums">{traffic.length}</span>
       </div>
 
       {traffic.length === 0 ? (
@@ -175,7 +175,7 @@ export function LetterNodePanel({ runtime, nodeId, onClose }: Props) {
                       title="Copy letter content"
                       aria-label="Copy letter text"
                     >
-                      {isCopied ? <Check size={11} /> : <Copy size={11} />}
+                      {isCopied ? <Check aria-hidden="true" size={11} /> : <Copy aria-hidden="true" size={11} />}
                     </button>
                   ) : null}
                 </div>

@@ -110,7 +110,7 @@ export function WorkViewOverlay({
       {empty ? (
         <div className="work-view-overlay__empty">
           <div className="work-view-overlay__empty-icon">
-            <Sparkles size={32} className="work-view-overlay__sparkle-icon" />
+            <Sparkles aria-hidden="true" size={32} className="work-view-overlay__sparkle-icon" />
           </div>
           <p className="work-view-overlay__empty-title">No work tree yet</p>
           <p className="work-view-overlay__empty-desc">Send a query in chat to spin up a hierarchy tree in real time.</p>
@@ -122,27 +122,27 @@ export function WorkViewOverlay({
               <button
                 aria-label="tree"
                 aria-selected={pane === "tree"}
-                className={`work-view-overlay__tab${pane === "tree" ? " work-view-overlay__tab--active" : ""}`}
+                className={`work-view-overlay__tab${pane === "tree" ? " work-view-overlay__tab--active" : ""} focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--primary)]`}
                 onClick={() => setPane("tree")}
                 role="tab"
                 type="button"
               >
-                <GitFork size={13} className="work-view-overlay__tab-icon" />
+                <GitFork aria-hidden="true" size={13} className="work-view-overlay__tab-icon" />
                 tree
-                <span className="work-view-overlay__tab-badge">{count}</span>
+                <span className="work-view-overlay__tab-badge tabular-nums">{count}</span>
               </button>
               <button
                 aria-label="token usage"
                 aria-selected={pane === "usage"}
-                className={`work-view-overlay__tab${pane === "usage" ? " work-view-overlay__tab--active" : ""}`}
+                className={`work-view-overlay__tab${pane === "usage" ? " work-view-overlay__tab--active" : ""} focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--primary)]`}
                 onClick={() => setPane("usage")}
                 role="tab"
                 type="button"
               >
-                <PieChart size={13} className="work-view-overlay__tab-icon" />
+                <PieChart aria-hidden="true" size={13} className="work-view-overlay__tab-icon" />
                 token usage
                 {used > 0 ? (
-                  <span className="work-view-overlay__tab-badge">{formatTokenCount(used)}</span>
+                  <span className="work-view-overlay__tab-badge tabular-nums">{formatTokenCount(used)}</span>
                 ) : null}
               </button>
             </div>
@@ -150,12 +150,12 @@ export function WorkViewOverlay({
             <div className="work-view-overlay__live-strip">
               {isRunning ? (
                 <span className="work-view-overlay__live-pill work-view-overlay__live-pill--active">
-                  <span className="work-view-overlay__pulse-dot" />
+                  <span aria-hidden="true" className="work-view-overlay__pulse-dot" />
                   LIVE
                 </span>
               ) : (
                 <span className="work-view-overlay__live-pill">
-                  <span className="work-view-overlay__idle-dot" />
+                  <span aria-hidden="true" className="work-view-overlay__idle-dot" />
                   {runtime.status || "idle"}
                 </span>
               )}
@@ -163,12 +163,12 @@ export function WorkViewOverlay({
               {onRefresh ? (
                 <button
                   type="button"
-                  className={`work-view-overlay__refresh-btn${isRefreshing ? " work-view-overlay__refresh-btn--spinning" : ""}`}
+                  className={`work-view-overlay__refresh-btn${isRefreshing ? " work-view-overlay__refresh-btn--spinning" : ""} focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--primary)]`}
                   onClick={handleManualRefresh}
                   title="Refresh letter runtime"
                   aria-label="Refresh runtime"
                 >
-                  <RefreshCw size={13} />
+                  <RefreshCw aria-hidden="true" size={13} />
                 </button>
               ) : null}
             </div>
