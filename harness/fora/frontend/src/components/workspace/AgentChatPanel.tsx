@@ -231,7 +231,7 @@ export function AgentChatPanel(props: AgentChatPanelProps) {
         <span className="workspace-session-tokens__label">Session tokens</span>
         <span className="workspace-token-usage workspace-token-usage--session">
           <span className="workspace-token-usage__part">
-            <span className="workspace-token-usage__value">
+            <span className="workspace-token-usage__value tabular-nums">
               {formatTokenCount(sessionTokenUsage?.input ?? 0)}
             </span>
             <span className="workspace-token-usage__unit">in</span>
@@ -240,7 +240,7 @@ export function AgentChatPanel(props: AgentChatPanelProps) {
             ·
           </span>
           <span className="workspace-token-usage__part">
-            <span className="workspace-token-usage__value">
+            <span className="workspace-token-usage__value tabular-nums">
               {formatTokenCount(sessionTokenUsage?.output ?? 0)}
             </span>
             <span className="workspace-token-usage__unit">out</span>
@@ -462,8 +462,9 @@ export function AgentChatPanel(props: AgentChatPanelProps) {
                   {chat.isGenerating && (
                     <button
                       type="button"
-                      className="workspace-chat-live__abort"
+                      className="workspace-chat-live__abort focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--primary)]"
                       title="Stop generating (Esc)"
+                      aria-keyshortcuts="Escape"
                       onClick={() => {
                         chat.abortGeneration();
                       }}

@@ -249,10 +249,10 @@ function MarkdownText({ content }: { content: string }) {
             return <tbody className="divide-y divide-app-border-subtle/50">{children}</tbody>;
           },
           tr({ children }) {
-            return <tr className="hover:bg-app-surface-muted/30 transition-colors">{children}</tr>;
+            return <tr className="hover:bg-app-surface-muted/30 motion-safe:transition-colors">{children}</tr>;
           },
           th({ children }) {
-            return <th className="px-3 py-2 text-xs font-semibold uppercase tracking-wider text-app-text-muted">{children}</th>;
+            return <th className="px-3 py-2 text-xs font-semibold text-app-text-muted">{children}</th>;
           },
           td({ children }) {
             return <td className="px-3 py-2 text-app-text">{children}</td>;
@@ -262,7 +262,7 @@ function MarkdownText({ content }: { content: string }) {
             if (isInline) {
               return (
                 <code
-                  className="px-1.5 py-0.5 rounded bg-app-surface-muted border border-app-border-subtle text-app-accent font-mono text-[13px] break-words [overflow-wrap:anywhere]"
+                  className="px-1.5 py-0.5 rounded bg-app-surface-muted border border-app-border-subtle text-app-text font-mono text-[13px] break-words [overflow-wrap:anywhere]"
                   {...props}
                 >
                   {children}
@@ -273,7 +273,7 @@ function MarkdownText({ content }: { content: string }) {
             const lang = match ? match[1] : "text";
             return (
               <div className="chat-msg__code my-3 rounded-lg overflow-hidden border border-app-border-subtle w-full max-w-full min-w-0">
-                <div className="flex items-center justify-between px-4 py-1.5 bg-black/80 text-white/70 text-[12px] font-mono tracking-wide">
+                <div className="flex items-center justify-between px-4 py-1.5 bg-black/80 text-white/70 text-[12px] font-mono">
                   <span>{lang}</span>
                 </div>
                 <HighlightedCode
@@ -293,7 +293,7 @@ function MarkdownText({ content }: { content: string }) {
                 href={href}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="text-app-accent underline hover:opacity-80 transition-opacity"
+                className="text-app-accent underline hover:opacity-80 motion-safe:transition-opacity rounded-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--primary)]"
               >
                 {children}
               </a>
@@ -344,7 +344,7 @@ function renderTextWithCodeBlocks(text: string, options?: { collapseLegacyToolJs
       <MarkdownText key={`text-${index}`} content={segment.value} />
     ) : (
       <div className="chat-msg__code my-3 rounded-lg overflow-hidden border border-app-border-subtle w-full max-w-full min-w-0" key={`code-${index}`}>
-        <div className="flex items-center justify-between px-4 py-1.5 bg-black/80 text-white/70 text-[12px] font-mono tracking-wide">
+        <div className="flex items-center justify-between px-4 py-1.5 bg-black/80 text-white/70 text-[12px] font-mono">
           <span>{segment.language}</span>
         </div>
         <HighlightedCode
@@ -533,7 +533,7 @@ export function MessageRenderer({
             }
             return <ToolExecutionDisplay key={part.id} part={part} />;
           case "step-start":
-            return <div key={part.id} className="my-4 h-px w-full bg-gradient-to-r from-transparent via-app-border to-transparent opacity-60"></div>;
+            return <div key={part.id} className="my-4 h-px w-full bg-app-border-subtle" aria-hidden="true"></div>;
           case "step-finish":
             return (
               <div key={part.id} className="flex justify-between items-center gap-2 text-[12px] text-app-text-muted bg-app-surface-muted/30 px-3 py-1.5 rounded-md border border-app-border-subtle">

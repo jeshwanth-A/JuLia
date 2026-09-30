@@ -54,7 +54,7 @@ export function PermissionDialog() {
     }}>
       <div className="permission-dialog-card" onClick={(event) => event.stopPropagation()} style={{
         background: "var(--app-surface-overlay)",
-        borderRadius: 12,
+        borderRadius: 10,
         padding: "24px",
         maxWidth: "480px",
         width: "min(480px, calc(100vw - 40px))",
@@ -73,7 +73,7 @@ export function PermissionDialog() {
             !
           </div>
           <div>
-            <h3 id="permission-dialog-title" style={{ margin: 0, fontSize: "1.1rem" }}>Permission Requested</h3>
+            <h3 id="permission-dialog-title" style={{ margin: 0, fontSize: "1.1rem" }}>Permission requested</h3>
             <p style={{ margin: 0, color: "var(--app-foreground-muted)", fontSize: "0.9rem" }}>
               Agent wants to use <strong>{permission.title || permission.type}</strong>
             </p>
@@ -84,8 +84,10 @@ export function PermissionDialog() {
           background: "var(--app-surface-raised)",
           padding: "12px",
           borderRadius: 8,
-          fontFamily: "monospace",
+          fontFamily: "var(--font-mono, monospace)",
           fontSize: "0.85rem",
+          whiteSpace: "pre-wrap",
+          overflowWrap: "anywhere",
           maxHeight: "200px",
           overflowY: "auto",
           marginBottom: "24px",
@@ -96,35 +98,41 @@ export function PermissionDialog() {
 
         <div style={{ display: "flex", gap: "12px", justifyContent: "flex-end" }}>
           <button
+          type="button"
+          className="cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--primary)] disabled:opacity-50 disabled:cursor-not-allowed"
             onClick={() => handleReply("reject")}
             disabled={submitting === permission.id}
             style={{
               padding: "8px 16px", borderRadius: 6, border: "1px solid var(--app-border)",
-              background: "var(--app-surface-raised)", color: "var(--app-error)", cursor: "pointer", fontWeight: 500
+              background: "var(--app-surface-raised)", color: "var(--app-error)", fontWeight: 500
             }}
           >
             Deny
           </button>
           <button
+          type="button"
+          className="cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--primary)] disabled:opacity-50 disabled:cursor-not-allowed"
             onClick={() => handleReply("always")}
             disabled={submitting === permission.id}
             style={{
               padding: "8px 16px", borderRadius: 6, border: "1px solid var(--app-border)",
-              background: "var(--app-surface-raised)", cursor: "pointer", fontWeight: 500
+              background: "var(--app-surface-raised)", fontWeight: 500
             }}
           >
-            Always Allow
+            Always allow
           </button>
           <button
+          type="button"
+          className="cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--primary)] disabled:opacity-50 disabled:cursor-not-allowed"
             autoFocus
             onClick={() => handleReply("once")}
             disabled={submitting === permission.id}
             style={{
               padding: "8px 16px", borderRadius: 6, border: "none",
-              background: "var(--app-accent)", color: "#fff", cursor: "pointer", fontWeight: 500
+              background: "var(--app-accent)", color: "#fff", fontWeight: 500
             }}
           >
-            Allow Once
+            Allow once
           </button>
         </div>
       </div>

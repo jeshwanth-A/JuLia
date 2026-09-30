@@ -103,10 +103,10 @@ export function ToolPartCard({ part }: ToolPartCardProps) {
   const { icon: ToolIcon, color: toolColor } = getToolTheme(part.tool);
 
   let statusConfig = { icon: CheckCircle2, color: "text-app-success", text: "Done" };
-  if (isRunning) statusConfig = { icon: Loader2, color: "text-app-accent animate-spin", text: "Running..." };
+  if (isRunning) statusConfig = { icon: Loader2, color: "text-app-accent motion-safe:animate-spin", text: "Running…" };
   else if (isDenied) statusConfig = { icon: XCircle, color: "text-app-error", text: "Denied" };
   else if (status === "error") statusConfig = { icon: XCircle, color: "text-app-error", text: "Failed" };
-  else if (isPendingObj) statusConfig = { icon: AlertTriangle, color: "text-app-warning", text: "Needs Approval" };
+  else if (isPendingObj) statusConfig = { icon: AlertTriangle, color: "text-app-warning", text: "Needs approval" };
 
   const StatusIcon = statusConfig.icon;
 
@@ -126,8 +126,9 @@ export function ToolPartCard({ part }: ToolPartCardProps) {
     <div
       aria-label={expanded ? `Collapse ${part.tool} details` : `Expand ${part.tool} details`}
       className={cn(
-        "flex flex-col gap-2 rounded-lg border bg-app-surface-muted/30 p-3 mb-2 font-mono text-[13px] transition-all duration-300",
-        expanded ? "border-app-accent bg-app-surface shadow-float" : "border-app-border-subtle",
+        "flex flex-col gap-2 rounded-lg border bg-app-surface-muted/30 p-3 mb-2 font-mono text-[13px] motion-safe:transition-colors",
+        "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--primary)]",
+        expanded ? "border-app-border bg-app-surface" : "border-app-border-subtle",
         hasOutput ? "cursor-pointer" : "cursor-default"
       )}
       onClick={() => hasOutput && setExpanded(!expanded)}
@@ -138,6 +139,7 @@ export function ToolPartCard({ part }: ToolPartCardProps) {
         }
       } : undefined}
       role={hasOutput ? "button" : undefined}
+      aria-expanded={hasOutput ? expanded : undefined}
       tabIndex={hasOutput ? 0 : undefined}
     >
       <div className="flex items-center justify-between">
@@ -149,7 +151,7 @@ export function ToolPartCard({ part }: ToolPartCardProps) {
             </span>
           </div>
           <div className="flex flex-col min-w-0">
-            <span className="font-semibold text-app-text capitalize tracking-wide">{part.tool}</span>
+            <span className="font-semibold text-app-text">{part.tool}</span>
             <span className="truncate text-app-text-muted text-[12px] opacity-80" title={summaryText}>
               {summaryText}
             </span>
@@ -159,10 +161,10 @@ export function ToolPartCard({ part }: ToolPartCardProps) {
         <div className="flex items-center gap-2 shrink-0">
           <div aria-label={`${part.tool} status: ${statusConfig.text}`} className={cn("flex items-center gap-1.5 px-2 py-1 rounded-md bg-app-surface border border-app-border-subtle", statusConfig.color)}>
             <StatusIcon aria-hidden="true" className="w-3.5 h-3.5" />
-            <span className="text-[11px] font-medium tracking-wide uppercase">{statusConfig.text}</span>
+            <span className="text-[11px] font-medium">{statusConfig.text}</span>
           </div>
           {hasOutput && (
-            <ChevronDown aria-hidden="true" className={cn("w-4 h-4 text-app-text-muted transition-transform duration-300", expanded ? "rotate-180" : "rotate-0")} />
+            <ChevronDown aria-hidden="true" className={cn("w-4 h-4 text-app-text-muted motion-safe:transition-transform motion-safe:duration-200", expanded ? "rotate-180" : "rotate-0")} />
           )}
         </div>
       </div>
@@ -174,14 +176,14 @@ export function ToolPartCard({ part }: ToolPartCardProps) {
         >
           {isDenied && (
             <div className="flex items-center gap-2 text-app-error font-medium">
-              <AlertTriangle className="w-4 h-4" /> This action was blocked by security policies.
+              <AlertTriangle className="w-4 h-4" aria-hidden="true" /> This action was blocked by security policy.
             </div>
           )}
           
           {isPendingObj && (
             <div className="flex flex-col gap-3 p-3 rounded-lg border border-app-warning/30 bg-app-warning/10">
-              <div className="flex items-center gap-2 font-bold text-app-warning">
-                <AlertTriangle className="w-4 h-4" /> Waiting for user approval to proceed
+              <div className="flex items-center gap-2 font-medium text-app-warning">
+                <AlertTriangle className="w-4 h-4" aria-hidden="true" /> Waiting for your approval
               </div>
               {actionId && (
                 <div className="flex gap-2">
@@ -197,7 +199,8 @@ export function ToolPartCard({ part }: ToolPartCardProps) {
                         setApproving(false);
                       }
                     }}
-                    className={cn("flex items-center gap-2 px-3 py-1.5 bg-app-success text-white font-bold rounded-md transition-all hover:bg-app-success/90", approving && "opacity-70 cursor-not-allowed")}
+                    type="button"
+                    className="flex items-center gap-2 px-3 py-1.5 bg-app-success text-white font-medium rounded-md motion-safe:transition-colors hover:bg-app-success/90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--primary)] disabled:opacity-50 disabled:cursor-not-allowed"
                   >
                     <Check className="w-4 h-4" aria-hidden="true" /> {approving ? "Working…" : "Approve"}
                   </button>
@@ -213,7 +216,8 @@ export function ToolPartCard({ part }: ToolPartCardProps) {
                         setApproving(false);
                       }
                     }}
-                    className={cn("flex items-center gap-2 px-3 py-1.5 border border-app-error text-app-error font-bold rounded-md transition-all hover:bg-app-error/10", approving && "opacity-70 cursor-not-allowed")}
+                    type="button"
+                    className="flex items-center gap-2 px-3 py-1.5 border border-app-error text-app-error font-medium rounded-md motion-safe:transition-colors hover:bg-app-error/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--primary)] disabled:opacity-50 disabled:cursor-not-allowed"
                   >
                     <X className="w-4 h-4" aria-hidden="true" /> Reject
                   </button>
@@ -224,7 +228,7 @@ export function ToolPartCard({ part }: ToolPartCardProps) {
           
           {Object.keys(inputObj).length > 0 && (
             <div className="flex flex-col gap-1 pb-2 border-b border-app-border-subtle">
-              <span className="text-[10px] uppercase tracking-wider text-app-text-muted font-bold opacity-70">Parameters</span>
+              <span className="text-[11px] font-medium text-app-text-muted">Parameters</span>
               <div className="flex flex-col gap-1 mt-1">
                 {Object.entries(inputObj).map(([k, v]) => (
                   <div key={k} className="flex gap-2 text-[12px]">
@@ -248,42 +252,45 @@ export function ToolPartCard({ part }: ToolPartCardProps) {
                     <button
                       type="button"
                       onClick={() => setViewMode("tree")}
+                      aria-pressed={viewMode === "tree"}
                       className={cn(
-                        "flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-medium transition-colors",
+                        "flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-medium motion-safe:transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--primary)]",
                         viewMode === "tree"
                           ? "bg-app-accent text-white"
                           : "text-app-text-muted hover:text-app-text hover:bg-app-surface-muted"
                       )}
                     >
-                      <ListTree className="w-3 h-3" /> Tree
+                      <ListTree className="w-3 h-3" aria-hidden="true" /> Tree
                     </button>
                   ) : null}
                   <button
                     type="button"
                     onClick={() => setViewMode("list")}
+                    aria-pressed={viewMode === "list"}
                     className={cn(
-                      "flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-medium transition-colors",
+                      "flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-medium motion-safe:transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--primary)]",
                       viewMode === "list"
                         ? "bg-app-accent text-white"
                         : "text-app-text-muted hover:text-app-text hover:bg-app-surface-muted"
                     )}
                   >
-                    <FileText className="w-3 h-3" /> List ({listDirData.entries?.length ?? 0})
+                    <FileText className="w-3 h-3" aria-hidden="true" /> List ({listDirData.entries?.length ?? 0})
                   </button>
                   <button
                     type="button"
                     onClick={() => setViewMode("raw")}
+                    aria-pressed={viewMode === "raw"}
                     className={cn(
-                      "flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-medium transition-colors",
+                      "flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-medium motion-safe:transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--primary)]",
                       viewMode === "raw"
                         ? "bg-app-accent text-white"
                         : "text-app-text-muted hover:text-app-text hover:bg-app-surface-muted"
                     )}
                   >
-                    <Code2 className="w-3 h-3" /> JSON
+                    <Code2 className="w-3 h-3" aria-hidden="true" /> JSON
                   </button>
                 </div>
-                <div className="text-[11px] text-app-text-muted">
+                <div className="text-[11px] text-app-text-muted tabular-nums">
                   {typeof listDirData.dirs_count === "number" && typeof listDirData.files_count === "number"
                     ? `${listDirData.dirs_count} dirs, ${listDirData.files_count} files`
                     : `${listDirData.count ?? 0} items`}
@@ -304,16 +311,16 @@ export function ToolPartCard({ part }: ToolPartCardProps) {
                     >
                       <div className="flex items-center gap-2 min-w-0">
                         {entry.type === "dir" ? (
-                          <Folder className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+                          <Folder className="w-3.5 h-3.5 text-app-text-muted shrink-0" aria-hidden="true" />
                         ) : (
-                          <FileText className="w-3.5 h-3.5 text-app-text-muted shrink-0" />
+                          <FileText className="w-3.5 h-3.5 text-app-text-muted shrink-0" aria-hidden="true" />
                         )}
                         <span className={cn("truncate", entry.type === "dir" ? "font-semibold text-app-text" : "text-app-text")}>
                           {entry.name}{entry.type === "dir" ? "/" : ""}
                         </span>
                       </div>
                       {entry.size_formatted ? (
-                        <span className="text-[11px] text-app-text-muted shrink-0 font-mono">
+                        <span className="text-[11px] text-app-text-muted shrink-0 font-mono tabular-nums">
                           {entry.size_formatted}
                         </span>
                       ) : null}

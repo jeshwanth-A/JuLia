@@ -271,7 +271,7 @@ export function SessionsOverlay() {
           <div className="sessions-overview__actions">
             <button
               aria-label="Refresh sessions"
-              className="sessions-overview__icon-btn"
+              className="sessions-overview__icon-btn focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--primary)]"
               disabled={isRefreshing}
               onClick={() => void handleRefresh()}
               title="Refresh sessions"
@@ -281,7 +281,7 @@ export function SessionsOverlay() {
             </button>
             <button
               aria-label="New session"
-              className="sessions-overview__icon-btn"
+              className="sessions-overview__icon-btn focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--primary)]"
               onClick={() => void handleCreate()}
               title="New session"
               type="button"
@@ -296,7 +296,7 @@ export function SessionsOverlay() {
         <div className="sessions-overview__list" role="listbox" aria-label="Sessions list">
           {visibleSessions.length === 0 ? (
             <div className="sessions-overview__empty">
-              {filter ? "No matching sessions" : currentProjectId ? "No sessions for this project yet" : "No sessions yet"}
+              {filter ? "No matching sessions. Clear the search to see all." : currentProjectId ? "No sessions for this project yet. Start one from the query bar." : "No sessions yet. Start one from the query bar."}
             </div>
           ) : (
             visibleSessions.map((session, index) => {
@@ -305,9 +305,10 @@ export function SessionsOverlay() {
               const isRunning = isRunningStatus(sessionStatuses[session.id]);
               return (
                 <button
+                  aria-current={isCurrent ? "true" : undefined}
                   aria-label={`Open session ${session.title || session.id}`}
                   aria-selected={isSelected}
-                  className={`sessions-overview__row${isCurrent ? " sessions-overview__row--current" : ""}${isSelected ? " sessions-overview__row--selected" : ""}`}
+                  className={`sessions-overview__row focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--primary)]${isCurrent ? " sessions-overview__row--current" : ""}${isSelected ? " sessions-overview__row--selected" : ""}`}
                   key={session.id}
                   onClick={() => void handleSelect(session.id)}
                   onMouseEnter={() => setSelectedIndex(index)}
@@ -318,14 +319,14 @@ export function SessionsOverlay() {
                   type="button"
                 >
                   <span className="sessions-overview__row-main">
-                    <span className="sessions-overview__title">{session.title || "Untitled session"}</span>
-                    <span className="sessions-overview__meta">
+                    <span className="sessions-overview__title min-w-0 overflow-hidden text-ellipsis whitespace-nowrap">{session.title || "Untitled session"}</span>
+                    <span className="sessions-overview__meta tabular-nums">
                       {formatSessionAge(session)}
                       <span className="sessions-overview__id">{session.id}</span>
                     </span>
                   </span>
                   <span className="sessions-overview__badges">
-                    {isRunning ? <span className="sessions-overview__badge sessions-overview__badge--running">Running</span> : null}
+                    {isRunning ? <span className="sessions-overview__badge sessions-overview__badge--running inline-flex items-center gap-1"><span aria-hidden="true" className="inline-block size-1.5 rounded-full bg-[var(--primary)] motion-safe:animate-pulse" />Running</span> : null}
                     {isCurrent ? <span className="sessions-overview__badge">Current</span> : null}
                     <ArrowRight aria-hidden="true" size={15} strokeWidth={2} />
                   </span>

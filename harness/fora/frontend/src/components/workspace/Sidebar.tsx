@@ -49,7 +49,7 @@ export function Sidebar({ onCollapse }: SidebarProps) {
         {onCollapse ? (
           <button
             aria-label="Collapse workspace sidebar"
-            className="workspace-panel-close-btn"
+            className="workspace-panel-close-btn focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--primary)]"
             onClick={onCollapse}
             title="Collapse sidebar"
             type="button"

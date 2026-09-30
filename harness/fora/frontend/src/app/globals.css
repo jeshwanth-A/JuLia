@@ -160,6 +160,7 @@ body {
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+  font-kerning: normal;
 }
 
 a {
@@ -189,16 +190,56 @@ pre {
   font-family: var(--code-font-family, var(--font-mono, monospace));
 }
 
-/* Sleek, dynamic focus rings for interactive elements */
-a:focus-visible,
-button:focus-visible,
-input:focus-visible,
-select:focus-visible,
-textarea:focus-visible,
-[role="button"]:focus-visible,
-*:focus-visible {
-  outline: 2px solid var(--app-accent) !important;
-  outline-offset: 2px !important;
+/* Global keyboard focus ring. Zero specificity (:where) so component
+   :focus-visible rules can refine it; accent follows workspaceAppearance. */
+:where(
+    a[href],
+    button,
+    input,
+    select,
+    textarea,
+    summary,
+    [role="button"],
+    [role="tab"],
+    [role="menuitem"],
+    [role="menuitemradio"],
+    [role="menuitemcheckbox"],
+    [role="option"],
+    [role="switch"],
+    [role="checkbox"],
+    [role="radio"],
+    [role="link"],
+    [role="treeitem"],
+    [role="gridcell"],
+    [role="slider"],
+    [role="combobox"],
+    [contenteditable]:not([contenteditable="false"]),
+    [tabindex]
+  ):focus-visible {
+  outline: 2px solid var(--app-focus, var(--app-accent));
+  outline-offset: 2px;
+}
+
+::selection {
+  background: color-mix(in srgb, var(--app-accent) 32%, transparent);
+  color: inherit;
+}
+
+/* Disabled controls: communicate non-interactivity without forcing opacity. */
+:where(button, [role="button"], input, select, textarea):disabled,
+:where([aria-disabled="true"]) {
+  cursor: not-allowed;
+}
+
+/* Firefox: thin, token-colored scrollbars (WebKit/Blink use ::-webkit-scrollbar below). */
+@supports not selector(::-webkit-scrollbar) {
+  :where(html) {
+    scrollbar-color: color-mix(in srgb, var(--app-border) 86%, transparent) transparent;
+  }
+
+  :where(*) {
+    scrollbar-width: thin;
+  }
 }
 
 *::-webkit-scrollbar {
@@ -5180,6 +5221,10 @@ textarea:focus-visible,
   font-size: 0.9rem;
 }
 
+.sessions-overview__search:focus-within {
+  border-color: var(--app-focus, var(--app-accent));
+}
+
 .sessions-overview__actions {
   display: inline-flex;
   gap: 8px;
@@ -5803,10 +5848,6 @@ textarea:focus-visible,
   border-color: color-mix(in srgb, var(--app-accent) 24%, var(--app-border) 76%);
   background: color-mix(in srgb, var(--app-accent) 11%, var(--app-surface) 89%);
   color: var(--app-text);
-}
-
-.sidebar-brand-button:focus-visible {
-  outline: none;
 }
 
 .sidebar-brand-copy {
@@ -8651,6 +8692,11 @@ textarea:focus-visible,
   outline: none;
 }
 
+.query-model-select:focus-visible {
+  outline: 2px solid var(--app-focus, var(--app-accent));
+  outline-offset: 2px;
+}
+
 .query-options-overlay .overlay-panel__body {
   overflow: hidden;
 }
@@ -11086,7 +11132,7 @@ textarea:focus-visible,
 
 .sidebar-session-title-input:focus {
   outline: none;
-  box-shadow: 0 0 0 1px #ffffff;
+  box-shadow: 0 0 0 1px var(--app-focus, var(--app-accent));
 }
 
 .enter-send-btn:disabled {
@@ -17513,7 +17559,6 @@ textarea:focus-visible,
 .multi-agent-graph__resource--button:focus-visible {
   border-color: color-mix(in srgb, var(--app-accent) 35%, var(--app-border) 65%);
   color: var(--app-accent);
-  outline: none;
 }
 
 .multi-agent-graph__synthesis-grid {
@@ -17941,7 +17986,6 @@ textarea:focus-visible,
 .super-agent-graph__control:focus-visible {
   border-color: color-mix(in srgb, var(--app-accent) 35%, var(--app-border) 65%);
   color: var(--app-accent);
-  outline: none;
 }
 
 .super-agent-graph__control:disabled {

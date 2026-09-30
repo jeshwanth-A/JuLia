@@ -68,7 +68,7 @@ export function ProposalCard({
     return (
       <div className="proposal-card proposal-card--propose">
         <div className="proposal-card__header">
-          <span className="proposal-card__header-icon">🛡️</span> Action Proposal
+          <span className="proposal-card__header-icon" aria-hidden="true">🛡️</span> Action proposal
         </div>
         <div className="proposal-card__desc">
           Forge is requesting permission to use the following capabilities for this task:
@@ -80,7 +80,7 @@ export function ProposalCard({
             <div className="proposal-card__chips">
               {proposedToolIds.map(id => (
                 <span key={id} className="proposal-card__chip">
-                  <span style={{ fontSize: "0.8rem", opacity: 0.8 }}>🔧</span> {id}
+                  <span aria-hidden="true" style={{ fontSize: "0.8rem", opacity: 0.8 }}>🔧</span> {id}
                 </span>
               ))}
             </div>
@@ -104,20 +104,21 @@ export function ProposalCard({
 
         <div className="proposal-card__actions">
           <button
-            className="proposal-card__approve-btn"
+            type="button"
+            className="proposal-card__approve-btn focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--primary)] disabled:opacity-50 disabled:cursor-not-allowed"
             disabled={approving}
             onClick={handleApprove}
           >
             {approving ? (
               <>
-                <span className="spinner" style={{
+                <span className="spinner motion-reduce:hidden" aria-hidden="true" style={{
                   width: "14px", height: "14px",
                   border: "2px solid rgba(0,0,0,0.1)", borderTopColor: "#000",
                   borderRadius: "50%", animation: "spin 1s linear infinite",
                   display: "inline-block",
-                }} /> Approving...
+                }} /> Approving…
               </>
-            ) : "Approve & Continue"}
+            ) : "Approve and continue"}
           </button>
         </div>
       </div>
@@ -136,7 +137,7 @@ export function ProposalCard({
 
     return (
       <div className="proposal-card proposal-card--locked" style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: "8px" }}>
-        <div className="proposal-card__scope-label">Scope Locked</div>
+        <div className="proposal-card__scope-label">Scope locked</div>
         <div className="proposal-card__chips">
           {scopeAllowedTools.map(id => (
             <span key={`tool-${id}`} className="proposal-card__chip proposal-card__chip--locked">
@@ -154,9 +155,17 @@ export function ProposalCard({
         {showGovernedProgress && graphId && totalNodes > 0 && (
           <div className="governed-progress" style={{ width: "100%", margin: "8px 0 0" }}>
             <div className="governed-progress__header">
-              ⚡ Task Graph: {graphId}
+              Task graph: {graphId}
+              <span className="tabular-nums" style={{ marginLeft: 8, opacity: 0.7 }}>{completedNodes}/{totalNodes}</span>
             </div>
-            <div className="governed-progress__bar-track">
+            <div
+              className="governed-progress__bar-track"
+              role="progressbar"
+              aria-label={`Task graph progress: ${completedNodes} of ${totalNodes}`}
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={progressPct}
+            >
               <div className="governed-progress__bar-fill" style={{ width: `${progressPct}%` }} />
             </div>
           </div>

@@ -729,7 +729,7 @@ export function SessionsPanel() {
           </button>
         )}
         <div
-          className="sidebar-list-item-btn"
+          className="sidebar-list-item-btn rounded-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--primary)]"
           aria-label={`Session ${sessionTitle}`}
           aria-current={isActive && !selectMode ? "true" : undefined}
           draggable={rowDraggable}
@@ -776,11 +776,11 @@ export function SessionsPanel() {
             ) : (
               <span className="sidebar-list-item-title">
                 {isPinned && <span className="sidebar-list-item-pin" aria-hidden="true"><PinIcon /></span>}
-                <span className="sidebar-list-item-title-text">{sessionTitle}</span>
+                <span className="sidebar-list-item-title-text min-w-0 overflow-hidden text-ellipsis whitespace-nowrap">{sessionTitle}</span>
                 {isActive ? <span className="sidebar-list-item-current-badge">Current</span> : null}
               </span>
             )}
-            {dateStr && <span className="sidebar-list-item-meta">{formatSessionDate(dateStr)}</span>}
+            {dateStr && <span className="sidebar-list-item-meta tabular-nums">{formatSessionDate(dateStr)}</span>}
           </div>
         </div>
       </div>
@@ -793,6 +793,8 @@ export function SessionsPanel() {
         <h3 className="sidebar-panel-title">Sessions</h3>
         <div className="sidebar-header-actions">
           <button
+            aria-label={selectMode ? "Cancel selection" : "Select sessions"}
+            aria-pressed={selectMode}
             className={`sidebar-icon-btn${selectMode ? " sidebar-icon-btn--active" : ""}`}
             onClick={() => { setSelectMode(!selectMode); if (selectMode) setSelectedIds(new Set()); }}
             title={selectMode ? "Cancel selection" : "Select sessions"}
@@ -801,6 +803,7 @@ export function SessionsPanel() {
             <CheckBoxIcon />
           </button>
           <button
+            aria-label="New session"
             className="sidebar-icon-btn"
             onClick={() => void handleCreate()}
             title="New session"
@@ -947,14 +950,14 @@ export function SessionsPanel() {
                   >
                     <button
                       aria-expanded={open}
-                      className="session-focus-heading__toggle"
+                      className="session-focus-heading__toggle rounded-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--primary)]"
                       onClick={() => toggleCollapsed(focus.id)}
                       onDragOver={(event) => handleDragOverTarget(event, `focus:${focus.id}`)}
                       type="button"
                     >
                       <ChevronIcon open={open} />
                       <span className="session-focus-heading__name">{focus.name}</span>
-                      <span className="session-focus-heading__count">{sessions.length}</span>
+                      <span className="session-focus-heading__count tabular-nums">{sessions.length}</span>
                     </button>
                     <div className="session-focus-heading__actions">
                       <button
@@ -967,6 +970,7 @@ export function SessionsPanel() {
                         <PlusIcon />
                       </button>
                       <button
+                        aria-expanded={settingsOpen}
                         aria-label={`Focus settings for ${focus.name}`}
                         className={`sidebar-icon-btn${settingsOpen ? " sidebar-icon-btn--active" : ""}`}
                         onClick={(event) => {
@@ -1049,7 +1053,7 @@ export function SessionsPanel() {
               >
                 <div className="session-focus-heading session-focus-heading--loose">
                   <span className="session-focus-heading__name">Ungrouped</span>
-                  <span className="session-focus-heading__count">{groupedSessions.ungrouped.length}</span>
+                  <span className="session-focus-heading__count tabular-nums">{groupedSessions.ungrouped.length}</span>
                 </div>
                 {groupedSessions.ungrouped.map(renderSessionRow)}
               </div>
