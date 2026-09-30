@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Activity, GitFork, PieChart, RefreshCw, Sparkles } from "lucide-react";
+import { GitFork, PieChart, RefreshCw, Sparkles } from "lucide-react";
 
 import { CenteredOverlay } from "../CenteredOverlay";
 import { LetterEventsRail } from "./LetterEventsRail";

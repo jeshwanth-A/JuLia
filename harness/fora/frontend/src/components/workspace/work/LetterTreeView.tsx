@@ -2,12 +2,8 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  Brain,
   CheckCircle2,
-  ChevronDown,
-  Clock,
   Cpu,
-  Maximize2,
   Minus,
   Plus,
   RotateCcw,
