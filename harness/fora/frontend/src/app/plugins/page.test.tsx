@@ -56,7 +56,8 @@ vi.mock("@/lib/api", () => ({
 
 import * as api from "@/lib/api";
 
-import PluginsPage from "./page";
+import PluginsPageImpl from "./page";
+const PluginsPage = PluginsPageImpl as unknown as import("react").ComponentType;
 
 describe("PluginsPage", () => {
   beforeEach(() => {

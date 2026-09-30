@@ -16,7 +16,8 @@ vi.mock("@/lib/api", () => ({
 
 import * as api from "@/lib/api";
 
-import SellerOnboardingPage from "./page";
+import SellerOnboardingPageImpl from "./page";
+const SellerOnboardingPage = SellerOnboardingPageImpl as unknown as import("react").ComponentType;
 
 describe("SellerOnboardingPage", () => {
   beforeEach(() => {

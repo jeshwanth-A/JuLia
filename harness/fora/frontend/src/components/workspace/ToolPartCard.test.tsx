@@ -32,7 +32,7 @@ describe("ToolPartCard", () => {
       },
     };
 
-    render(<ToolPartCard part={part} />);
+    render(<ToolPartCard part={part as unknown as import("react").ComponentProps<typeof ToolPartCard>["part"]} />);
 
     // Click to expand
     fireEvent.click(screen.getByText("list_dir"));

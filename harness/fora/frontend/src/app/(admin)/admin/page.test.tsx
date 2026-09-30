@@ -7,7 +7,8 @@ vi.mock("@/lib/api", () => ({
 
 import * as api from "@/lib/api";
 
-import AdminDashboardPage from "./page";
+import AdminDashboardPageImpl from "./page";
+const AdminDashboardPage = AdminDashboardPageImpl as unknown as import("react").ComponentType;
 
 describe("AdminDashboardPage", () => {
   beforeEach(() => {

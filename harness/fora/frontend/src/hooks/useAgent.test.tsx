@@ -525,7 +525,7 @@ describe("useAgent", () => {
     });
 
     expect(truncated).not.toBeNull();
-    expect(truncated?.text).toBe("Second message to redo");
+    expect((truncated as { text: string } | null)?.text).toBe("Second message to redo");
     expect(result.current.messages.map((m) => m.text)).toEqual([
       "First message",
       "First response",
@@ -1125,7 +1125,7 @@ describe("useAgent", () => {
   });
 
   it("clears and isolates state immediately when switching between sessions", async () => {
-    requestMock.mockImplementation(async (url: unknown) => {
+    (requestMock as unknown as { mockImplementation: (impl: (url: unknown) => Promise<unknown>) => unknown }).mockImplementation(async (url: unknown) => {
       const urlStr = String(url);
       if (urlStr.includes("session_id=s1")) {
         return {

@@ -1280,7 +1280,7 @@ describe("AgentChatPanel", () => {
     await waitFor(() => {
       expect(postSessionReportMock).toHaveBeenCalled();
     });
-    expect(postSessionReportMock.mock.calls[0]?.[0]).toEqual(
+    expect((postSessionReportMock.mock.calls[0] as unknown[] | undefined)?.[0]).toEqual(
       expect.objectContaining({
         note: "Chat froze after Enter.",
         session_id: "session-test",
@@ -2295,6 +2295,7 @@ describe("AgentChatPanel", () => {
           thinking_display: "expanded",
           control_policy: "forge_chooses",
           continuation_mode: "reply_once",
+          // @ts-expect-error model_availability is not yet part of the typed settings shape
           model_availability: {
             parent: ["openai/gpt-5", "openai/gpt-5-mini"],
             child: ["openai/gpt-5-mini"],
