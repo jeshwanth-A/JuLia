@@ -166,7 +166,7 @@ export function NonstopRunPanel({
                 type="button"
               >
                 {controlIcon(actionType)}
-                <span>{busyAction === actionType ? "Working..." : label}</span>
+                <span>{busyAction === actionType ? "Working…" : label}</span>
               </button>
             );
           })}
@@ -174,6 +174,7 @@ export function NonstopRunPanel({
             <button
               aria-label="Refresh Nonstop run"
               className="nonstop-control"
+              title="Refresh Nonstop run"
               disabled={Boolean(busyAction)}
               onClick={onRefresh}
               type="button"
@@ -197,11 +198,11 @@ export function NonstopRunPanel({
             <span className={`workspace-status-pill workspace-status-pill--${statusTone(status)}`}>
               {compactLabel(status, "Status")}
             </span>
-            <span className="workspace-status-pill workspace-status-pill--neutral">
+            <span className="workspace-status-pill workspace-status-pill--neutral tabular-nums">
               Iteration {iteration}{maxIterations ? ` / ${maxIterations}` : ""}
             </span>
             {checkpoint?.summary ? (
-              <span className="workspace-status-pill workspace-status-pill--neutral">
+              <span className="workspace-status-pill workspace-status-pill--neutral tabular-nums">
                 Checkpoint {Number(checkpoint.iteration ?? iteration)}
               </span>
             ) : null}

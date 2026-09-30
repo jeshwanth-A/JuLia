@@ -37,6 +37,7 @@ export function WorkspaceSigil({
     <span
       aria-hidden={label ? undefined : true}
       aria-label={label}
+      role={label ? "img" : undefined}
       className={`workspace-sigil workspace-sigil--${tone}${className ? ` ${className}` : ""}`}
       style={style}
     >

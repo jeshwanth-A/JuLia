@@ -76,14 +76,13 @@ export function ContextPanel({ onCollapse: _onCollapse }: ContextPanelProps) {
                 id={`context-tab-${tab.id}`}
                 onClick={() => setResourceSubTab(tab.id)}
                 role="tab"
-                tabIndex={isActive ? 0 : -1}
                 type="button"
               >
                 <span className="sidebar-nav-label">{tab.label}</span>
               </button>
             );
           })}
-          <div className="context-panel-utility-grid" aria-label="Workspace utilities">
+          <div className="context-panel-utility-grid" role="group" aria-label="Workspace utilities">
             <button
               aria-label="Settings"
               className="sidebar-nav-btn context-panel-nav-btn context-panel-nav-btn--utility"
@@ -123,7 +122,6 @@ export function ContextPanel({ onCollapse: _onCollapse }: ContextPanelProps) {
                 id={`context-tab-${tab.id}`}
                 onClick={() => setResourceSubTab(tab.id)}
                 role="tab"
-                tabIndex={isActive ? 0 : -1}
                 type="button"
               >
                 <span className="sidebar-nav-label">{tab.label}</span>

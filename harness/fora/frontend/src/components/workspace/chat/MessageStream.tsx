@@ -17,7 +17,6 @@ import type { ForgeIrbActionHandler } from "@/types/forgeIrb";
 import { toast } from "@/lib/toast";
 import {
   copyTextToClipboard,
-  extractDisplayRecordExportText,
   filterTranscriptAnnotations,
   formatDisplayTime,
   formatSessionChatMarkdown,
@@ -475,7 +474,7 @@ export function MessageStream({
                     title="Input and output tokens for this message"
                   >
                     <span className="workspace-message-tokens__label">Tokens</span>
-                    <span className="workspace-token-usage workspace-token-usage--message">
+                    <span className="workspace-token-usage workspace-token-usage--message tabular-nums">
                       <span className="workspace-token-usage__part">
                         <span className="workspace-token-usage__value">
                           {messageTokens.input.toLocaleString()}

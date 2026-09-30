@@ -21,6 +21,7 @@ export function SessionFeedbackComposer({ submitting, onCancel, onSubmit }: Prop
 
   return (
     <form
+      aria-busy={submitting}
       className="session-feedback-composer"
       onSubmit={(event) => {
         event.preventDefault();

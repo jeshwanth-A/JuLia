@@ -72,6 +72,7 @@ export function SessionHeadingBar({
         </button>
         {onToggleFullscreen && (
           <button
+            aria-pressed={isFullscreen}
             className={`session-heading-bar__fullscreen${isFullscreen ? " session-heading-bar__fullscreen--active" : ""}`}
             onClick={onToggleFullscreen}
             title={isFullscreen ? "Exit full screen (Esc)" : "Full screen session"}

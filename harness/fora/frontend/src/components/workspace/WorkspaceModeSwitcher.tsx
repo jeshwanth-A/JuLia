@@ -142,6 +142,7 @@ export function WorkspaceModeSwitcher({ variant = "chrome" }: WorkspaceModeSwitc
   return (
     <div
       className={`workspace-runtime-chrome${variant === "compact" ? " workspace-runtime-chrome--compact" : ""}`}
+      role="group"
       aria-label="Fora chrome"
     >
       <div className="workspace-runtime-chrome__modes" role="tablist" aria-label="Fora views">

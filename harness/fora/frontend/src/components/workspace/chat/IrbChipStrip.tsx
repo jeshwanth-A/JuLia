@@ -25,6 +25,7 @@ export function IrbChipStrip({ chips, onScrollTo, onOpenOverview }: Props) {
       <button
         aria-label="Previous IRBs"
         className="irb-chip-strip__arrow"
+        title="Previous IRBs"
         onClick={() => nudge(-1)}
         type="button"
       >
@@ -58,6 +59,7 @@ export function IrbChipStrip({ chips, onScrollTo, onOpenOverview }: Props) {
       <button
         aria-label="Next IRBs"
         className="irb-chip-strip__arrow"
+        title="Next IRBs"
         onClick={() => nudge(1)}
         type="button"
       >

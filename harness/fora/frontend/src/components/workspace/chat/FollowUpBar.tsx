@@ -174,13 +174,14 @@ export function FollowUpBar({
       <div className={`ric-followup${savedMemoryStatus ? " ric-followup--collapsed" : ""}`} data-followup-message-id={messageId}>
         <button
           type="button"
+          aria-expanded={false}
           className="ric-followup__trigger"
           onClick={() => {
             setExpanded(true);
             requestAnimationFrame(() => inputRef.current?.focus());
           }}
         >
-          <span className="ric-followup__trigger-icon">+</span>
+          <span aria-hidden="true" className="ric-followup__trigger-icon">+</span>
           <span>Add a follow-up</span>
         </button>
         {savedMemoryStatus}
@@ -194,6 +195,7 @@ export function FollowUpBar({
         <input
         ref={inputRef}
           type="text"
+          aria-label="Follow-up message"
           className="ric-followup__input"
           placeholder="Add context, ask a follow-up, or refine..."
           value={text}
@@ -211,7 +213,7 @@ export function FollowUpBar({
           }}
           onKeyDown={(e) => handleActionKeyDown(e, "save")}
         >
-          {saving ? "Saving..." : "Save to project context"}
+          {saving ? "Saving…" : "Save to project context"}
         </button>
         <button
           ref={submitButtonRef}
