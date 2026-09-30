@@ -411,7 +411,7 @@ function FileInspector({
           </div>
 
           <div className="route-inline" style={{ gap: 8, flexWrap: "wrap", marginTop: 8 }}>
-            <span className="route-chip">{formatSize(preview?.size_bytes ?? file.size_bytes)}</span>
+            <span className="route-chip tabular-nums">{formatSize(preview?.size_bytes ?? file.size_bytes)}</span>
             <span className="route-chip">{previewKind}</span>
             <span className="route-chip">{preview?.media_type || file.media_type || "unknown"}</span>
             {file.favorite ? <span className="route-chip">Favorite</span> : null}
@@ -857,7 +857,7 @@ export function FilesPanel({ projectId }: { projectId?: string | null }) {
   const renderFileRow = (file: RuntimeFileRecord) => (
     <div
       key={file.file_id}
-      className={`files-panel__row flex items-center justify-between gap-3 rounded-md px-2 py-1.5 ${pendingFavoriteId === file.file_id ? "opacity-60" : ""}`}
+      className={`files-panel__row flex items-center justify-between gap-3 rounded-md px-2 py-1.5 cursor-pointer hover:bg-[var(--app-surface-hover)] ${pendingFavoriteId === file.file_id ? "opacity-60" : ""}`}
       draggable
       onClick={() => setSelectedFile(file)}
       onContextMenu={(event) => openFileActionMenu(file, event)}
@@ -869,7 +869,7 @@ export function FilesPanel({ projectId }: { projectId?: string | null }) {
         <WorkspaceSigil kind="file" size={16} tone={file.favorite ? "accent" : "muted"} />
         <div className="min-w-0">
           <div className="truncate text-sm font-medium">{fileNameForRecord(file)}</div>
-          <div className="truncate text-xs text-[var(--app-text-dim)]">{directoryForRecord(file)}</div>
+          <div className="truncate font-mono text-xs text-[var(--app-text-dim)]">{directoryForRecord(file)}</div>
         </div>
       </div>
       {file.favorite ? <span className="route-chip">Favorite</span> : null}
@@ -884,7 +884,8 @@ export function FilesPanel({ projectId }: { projectId?: string | null }) {
     return (
       <div key={folder.path} className="route-stack" style={{ gap: 4 }}>
         <button
-          className="files-panel__tree-folder flex items-center gap-3 rounded-md px-2 py-2 text-left"
+          aria-expanded={isOpen}
+          className="files-panel__tree-folder flex items-center gap-3 rounded-md px-2 py-2 text-left hover:bg-[var(--app-surface-hover)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--primary)]"
           onClick={() => {
             if (searchActive || !isCollapsible) return;
             setExpanded((current) => {
@@ -897,7 +898,7 @@ export function FilesPanel({ projectId }: { projectId?: string | null }) {
           type="button"
         >
           <FolderIcon open={isOpen} />
-          <span className="flex-1 truncate">{folder.name}</span>
+          <span className="flex-1 truncate" title={folder.name}>{folder.name}</span>
           <span className="route-chip">{folder.totalFiles}</span>
         </button>
         {isOpen ? (
@@ -937,7 +938,7 @@ export function FilesPanel({ projectId }: { projectId?: string | null }) {
                   {index > 0 ? <span aria-hidden="true" className="files-panel__project-divider">|</span> : null}
                   <button
                     aria-pressed={entry.isAll ? isAllView : (!isAllView && currentProject?.id === entry.id)}
-                    className={`route-btn route-btn--small flex items-center justify-center gap-1.5 ${(entry.isAll ? isAllView : (!isAllView && currentProject?.id === entry.id)) ? "route-btn--primary" : "route-btn--secondary"}`}
+                    className={`route-btn route-btn--small flex items-center justify-center gap-1.5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--primary)] ${(entry.isAll ? isAllView : (!isAllView && currentProject?.id === entry.id)) ? "route-btn--primary" : "route-btn--secondary"}`}
                     onClick={() => setSelectedProjectId(entry.isAll ? (defaultSpaceProject?.id ?? null) : entry.id)}
                     onDragEnter={() => {
                       if (!entry.project) return;
@@ -972,9 +973,10 @@ export function FilesPanel({ projectId }: { projectId?: string | null }) {
 
             <div className="flex items-center gap-2">
               <div className="relative flex-1">
-                <SearchIcon className="absolute left-3 top-1/2 -translate-y-1/2" />
+                <SearchIcon className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var(--app-text-muted)]" />
                 <input
-                  className="files-panel__search-input w-full rounded-lg border border-[var(--app-border)] py-2 pl-9 pr-3 text-[13px]"
+                  aria-label="Search files"
+                  className="files-panel__search-input h-8 w-full rounded-md border border-[var(--app-border)] pl-9 pr-3 text-[13px] placeholder:text-[var(--app-text-muted)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--primary)]"
                   onChange={(event) => setSearchTerm(event.target.value)}
                   placeholder="Search files…"
                   type="text"
@@ -983,7 +985,7 @@ export function FilesPanel({ projectId }: { projectId?: string | null }) {
               </div>
               <button
                 aria-label={`Add file to ${currentProjectLabel}`}
-                className="files-panel__icon-btn p-2"
+                className="files-panel__icon-btn p-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--primary)] disabled:opacity-50 disabled:cursor-not-allowed"
                 disabled={!uploadTargetProjectId}
                 onClick={() => fileInputRef.current?.click()}
                 title={uploadTargetProjectId ? `Add file to ${currentProjectLabel}` : "Select a project before adding a file"}
@@ -991,13 +993,13 @@ export function FilesPanel({ projectId }: { projectId?: string | null }) {
               >
                 <PlusIcon />
               </button>
-              <button aria-label="Open draw canvas" className="files-panel__icon-btn p-2" onClick={() => requestDrawOpen("files")} title="Draw canvas" type="button"><DrawIcon /></button>
-              <button aria-label="Refresh file list" className="files-panel__icon-btn p-2" onClick={() => { void refreshFiles(); void refreshWorkspace(); }} title="Refresh" type="button"><RefreshIcon /></button>
+              <button aria-label="Open draw canvas" className="files-panel__icon-btn p-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--primary)]" onClick={() => requestDrawOpen("files")} title="Draw canvas" type="button"><DrawIcon /></button>
+              <button aria-label="Refresh file list" className="files-panel__icon-btn p-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--primary)]" onClick={() => { void refreshFiles(); void refreshWorkspace(); }} title="Refresh file list" type="button"><RefreshIcon /></button>
             </div>
 
             <div className="route-inline" style={{ gap: 8 }}>
-              <button aria-pressed={viewMode === "tree"} className={`route-btn route-btn--small ${viewMode === "tree" ? "route-btn--primary" : "route-btn--secondary"}`} onClick={() => setViewMode("tree")} type="button">Tree</button>
-              <button aria-pressed={viewMode === "grid"} className={`route-btn route-btn--small ${viewMode === "grid" ? "route-btn--primary" : "route-btn--secondary"}`} onClick={() => setViewMode("grid")} type="button">Grid</button>
+              <button aria-pressed={viewMode === "tree"} className={`route-btn route-btn--small focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--primary)] ${viewMode === "tree" ? "route-btn--primary" : "route-btn--secondary"}`} onClick={() => setViewMode("tree")} title="Tree view" type="button">Tree</button>
+              <button aria-pressed={viewMode === "grid"} className={`route-btn route-btn--small focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--primary)] ${viewMode === "grid" ? "route-btn--primary" : "route-btn--secondary"}`} onClick={() => setViewMode("grid")} title="Grid view" type="button">Grid</button>
             </div>
             {lastUploadStatus ? (
               <span className="route-chip" role="status" aria-live="polite">{lastUploadStatus}</span>
@@ -1028,7 +1030,7 @@ export function FilesPanel({ projectId }: { projectId?: string | null }) {
                 {filteredCurrentFiles.map((file) => (
                   <button
                     key={file.file_id}
-                    className="files-panel__grid-card route-card route-stack min-w-0 overflow-hidden text-left"
+                    className="files-panel__grid-card route-card route-stack min-w-0 overflow-hidden text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--primary)]"
                     draggable
                     onClick={() => setSelectedFile(file)}
                     onContextMenu={(event) => openFileActionMenu(file, event)}
@@ -1040,12 +1042,12 @@ export function FilesPanel({ projectId }: { projectId?: string | null }) {
                     <div className="route-inline min-w-0" style={{ justifyContent: "space-between", alignItems: "flex-start", gap: 8 }}>
                       <div className="min-w-0 flex-1">
                         <strong className="files-panel__grid-title block truncate">{fileNameForRecord(file)}</strong>
-                        <p className="files-panel__grid-directory truncate">{directoryForRecord(file)}</p>
+                        <p className="files-panel__grid-directory truncate font-mono">{directoryForRecord(file)}</p>
                       </div>
                       {file.favorite ? <span className="route-chip">Starred</span> : null}
                     </div>
                     <div className="route-inline files-panel__grid-meta min-w-0" style={{ gap: 8, flexWrap: "wrap" }}>
-                      <span className="route-chip files-panel__grid-chip" title={formatSize(file.size_bytes)}>{formatSize(file.size_bytes)}</span>
+                      <span className="route-chip files-panel__grid-chip tabular-nums" title={formatSize(file.size_bytes)}>{formatSize(file.size_bytes)}</span>
                       <span className="route-chip files-panel__grid-chip" title={formatTimestamp(file.updated_at)}>{formatCompactTimestamp(file.updated_at)}</span>
                     </div>
                   </button>

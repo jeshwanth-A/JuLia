@@ -470,12 +470,12 @@ function ToolInspector({
             {activeTab === "overview" && (
               <div className="route-stack" style={{ gap: 14 }}>
                 <div>
-                  <h4 className="text-xs font-semibold uppercase tracking-wider text-[var(--app-text-dim)] mb-1">Description</h4>
+                  <h4 className="text-xs font-semibold text-[var(--app-text-dim)] mb-1">Description</h4>
                   <p className="route-copy text-sm" style={{ margin: 0 }}>{tool.description || "No description provided."}</p>
                 </div>
 
                 <div>
-                  <h4 className="text-xs font-semibold uppercase tracking-wider text-[var(--app-text-dim)] mb-2">
+                  <h4 className="text-xs font-semibold text-[var(--app-text-dim)] mb-2">
                     Parameters ({schemaProperties.length})
                   </h4>
                   {schemaProperties.length === 0 ? (
@@ -537,7 +537,7 @@ function ToolInspector({
                 {testResult ? (
                   <div className="rounded-md border border-[var(--app-border)] p-3 bg-[var(--app-bg-inset)]">
                     <div className="flex items-center justify-between mb-2">
-                      <strong className="text-xs font-bold uppercase tracking-wider">Test Output</strong>
+                      <strong className="text-xs font-semibold">Test Output</strong>
                       <span className={`route-chip ${testResult.passed ? "text-[var(--app-accent)]" : "text-[var(--app-error)]"}`}>
                         {testResult.passed ? "Passed" : "Failed"}
                       </span>
@@ -964,7 +964,7 @@ export function ToolsTab() {
           {dynamicScoped ? (
             <>
               <button
-                className="route-btn route-btn--small route-btn--secondary"
+                className="route-btn route-btn--small route-btn--secondary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--primary)] disabled:opacity-50 disabled:cursor-not-allowed"
                 disabled={pending}
                 onClick={(e) => {
                   e.stopPropagation();
@@ -975,7 +975,7 @@ export function ToolsTab() {
                 Test
               </button>
               <button
-                className="route-btn route-btn--small route-btn--secondary"
+                className="route-btn route-btn--small route-btn--secondary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--primary)] disabled:opacity-50 disabled:cursor-not-allowed"
                 disabled={pending}
                 onClick={(e) => {
                   e.stopPropagation();
@@ -986,7 +986,7 @@ export function ToolsTab() {
                 Edit
               </button>
               <button
-                className="route-btn route-btn--small route-btn--secondary text-[var(--app-error)]"
+                className="route-btn route-btn--small route-btn--secondary text-[var(--app-error)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--primary)] disabled:opacity-50 disabled:cursor-not-allowed"
                 disabled={pending}
                 onClick={(e) => {
                   e.stopPropagation();
@@ -1001,7 +1001,7 @@ export function ToolsTab() {
 
           <button
             aria-label={tool.enabled ? `Disable ${tool.id}` : `Enable ${tool.id}`}
-            className={`settings-toggle${tool.enabled ? " settings-toggle--on" : ""}`}
+            className={`settings-toggle focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--primary)] disabled:opacity-50 disabled:cursor-not-allowed${tool.enabled ? " settings-toggle--on" : ""}`}
             disabled={pending}
             onClick={(e) => {
               e.stopPropagation();
@@ -1025,7 +1025,8 @@ export function ToolsTab() {
     return (
       <div key={group.id} className="route-stack" style={{ gap: 4 }}>
         <button
-          className="files-panel__tree-folder flex items-center gap-3 rounded-md px-2 py-2 text-left cursor-pointer hover:bg-[var(--app-surface-hover)]"
+          aria-expanded={isOpen}
+          className="files-panel__tree-folder flex items-center gap-3 rounded-md px-2 py-2 text-left cursor-pointer hover:bg-[var(--app-surface-hover)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--primary)]"
           onClick={() => {
             if (searchActive) return;
             setCollapsedCategories((current) => {
@@ -1038,8 +1039,8 @@ export function ToolsTab() {
           type="button"
         >
           <FolderIcon open={isOpen} />
-          <span className="flex-1 truncate font-medium text-xs uppercase tracking-wider text-[var(--app-text-dim)]">{group.name}</span>
-          <span className="route-chip">{group.tools.length}</span>
+          <span className="flex-1 truncate text-xs font-semibold text-[var(--app-text-dim)]" title={group.name}>{group.name}</span>
+          <span className="route-chip tabular-nums">{group.tools.length}</span>
         </button>
 
         {isOpen ? (
@@ -1060,7 +1061,7 @@ export function ToolsTab() {
               {index > 0 ? <span aria-hidden="true" className="files-panel__project-divider">|</span> : null}
               <button
                 aria-pressed={entry.id === selectedScopeId}
-                className={`route-btn route-btn--small flex items-center justify-center gap-1.5 ${entry.id === selectedScopeId ? "route-btn--primary" : "route-btn--secondary"}`}
+                className={`route-btn route-btn--small flex items-center justify-center gap-1.5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--primary)] ${entry.id === selectedScopeId ? "route-btn--primary" : "route-btn--secondary"}`}
                 onClick={() => setSelectedScopeId(entry.id)}
                 type="button"
               >
@@ -1073,9 +1074,10 @@ export function ToolsTab() {
 
         <div className="flex items-center gap-2">
           <div className="relative flex-1">
-            <SearchIcon className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--app-text-muted)]" />
+            <SearchIcon className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var(--app-text-muted)]" />
             <input
-              className="files-panel__search-input w-full rounded-lg border border-[var(--app-border)] py-2 pl-9 pr-3 text-[13px]"
+              aria-label="Search tools"
+              className="files-panel__search-input h-8 w-full rounded-md border border-[var(--app-border)] pl-9 pr-3 text-[13px] placeholder:text-[var(--app-text-muted)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--primary)]"
               onChange={(event) => setSearchTerm(event.target.value)}
               placeholder="Search tools..."
               type="text"
@@ -1085,7 +1087,7 @@ export function ToolsTab() {
 
           <button
             aria-label="New"
-            className="files-panel__icon-btn p-2 flex items-center gap-1"
+            className="files-panel__icon-btn p-2 flex items-center gap-1 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--primary)] disabled:opacity-50 disabled:cursor-not-allowed"
             onClick={openCreateEditor}
             title="Create dynamic tool"
             type="button"
@@ -1096,9 +1098,9 @@ export function ToolsTab() {
 
           <button
             aria-label="Refresh tool list"
-            className="files-panel__icon-btn p-2"
+            className="files-panel__icon-btn p-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--primary)] disabled:opacity-50 disabled:cursor-not-allowed"
             onClick={() => { void refreshTools(); }}
-            title="Refresh tools"
+            title="Refresh tool list"
             type="button"
           >
             <RefreshIcon />
@@ -1109,16 +1111,18 @@ export function ToolsTab() {
           <div className="route-inline" style={{ gap: 8 }}>
             <button
               aria-pressed={viewMode === "tree"}
-              className={`route-btn route-btn--small ${viewMode === "tree" ? "route-btn--primary" : "route-btn--secondary"}`}
+              className={`route-btn route-btn--small focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--primary)] ${viewMode === "tree" ? "route-btn--primary" : "route-btn--secondary"}`}
               onClick={() => setViewMode("tree")}
+              title="Tree view"
               type="button"
             >
               Tree
             </button>
             <button
               aria-pressed={viewMode === "grid"}
-              className={`route-btn route-btn--small ${viewMode === "grid" ? "route-btn--primary" : "route-btn--secondary"}`}
+              className={`route-btn route-btn--small focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--primary)] ${viewMode === "grid" ? "route-btn--primary" : "route-btn--secondary"}`}
               onClick={() => setViewMode("grid")}
+              title="Grid view"
               type="button"
             >
               Grid
@@ -1127,7 +1131,7 @@ export function ToolsTab() {
 
           <div className="route-inline" style={{ gap: 6, flexWrap: "wrap" }}>
             {summaryChips.map((chip) => (
-              <span key={chip.label} className="route-chip">
+              <span key={chip.label} className="route-chip tabular-nums">
                 {chip.label} {chip.count}
               </span>
             ))}
