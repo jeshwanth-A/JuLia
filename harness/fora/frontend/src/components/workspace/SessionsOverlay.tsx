@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowRight, Plus, RefreshCw, Search } from "lucide-react";
 
 import { useOpenCodeContext } from "@/hooks/OpenCodeProvider";
@@ -14,6 +14,7 @@ import {
   setLastSessionForProject,
 } from "@/lib/projectSessionBindings";
 import { getErrorMessage } from "@/lib/utils";
+import { compareSessionsByUpdated } from "@/lib/sessionOrder";
 
 import { OverviewOverlay } from "./OverviewOverlay";
 import { useWorkspaceState } from "./WorkspaceStateContext";
@@ -69,10 +70,16 @@ export function SessionsOverlay() {
     selectSession,
   } = useOpenCodeContext();
   const [filter, setFilter] = useState("");
+  const [selectedIndex, setSelectedIndex] = useState(0);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [bindingsVersion, setBindingsVersion] = useState(0);
   const sessionStatuses = opencode.sessionStatuses ?? {};
+
+  const containerRef = useRef<HTMLDivElement>(null);
+  const searchInputRef = useRef<HTMLInputElement>(null);
+  const rowRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const isSelectingRef = useRef(false);
 
   useEffect(() => {
     const handleBindingsChanged = () => setBindingsVersion((current) => current + 1);
@@ -91,23 +98,15 @@ export function SessionsOverlay() {
         return projectSessionIds.has(session.id) || getProjectForSession(session.id) === currentProjectId;
       })
       .filter((session) => sessionMatchesFilter(session, filter))
-      .sort((left, right) => {
-        const leftRunning = isRunningStatus(sessionStatuses[left.id]) ? 1 : 0;
-        const rightRunning = isRunningStatus(sessionStatuses[right.id]) ? 1 : 0;
-        if (leftRunning !== rightRunning) {
-          return rightRunning - leftRunning;
-        }
-        const leftAge = (left as { time?: { updated?: number; created?: number } }).time?.updated ?? 0;
-        const rightAge = (right as { time?: { updated?: number; created?: number } }).time?.updated ?? 0;
-        return rightAge - leftAge;
-      });
-  }, [bindingsVersion, currentProjectId, filter, opencode.sessions, sessionStatuses]);
+      .sort(compareSessionsByUpdated);
+  }, [bindingsVersion, currentProjectId, filter, opencode.sessions]);
 
   const runningCount = visibleSessions.filter((session) => isRunningStatus(sessionStatuses[session.id])).length;
 
   const close = useCallback(() => {
     setSessionsOverlayOpen(false);
     setError(null);
+    isSelectingRef.current = false;
   }, [setSessionsOverlayOpen]);
 
   const handleRefresh = useCallback(async () => {
@@ -146,6 +145,8 @@ export function SessionsOverlay() {
   }, [bindToCurrentProject, close, createSession]);
 
   const handleSelect = useCallback(async (sessionId: string) => {
+    if (isSelectingRef.current) return;
+    isSelectingRef.current = true;
     setError(null);
     try {
       await selectSession(sessionId);
@@ -153,8 +154,96 @@ export function SessionsOverlay() {
       close();
     } catch (cause) {
       setError(getErrorMessage(cause, "Failed to open session."));
+    } finally {
+      isSelectingRef.current = false;
     }
   }, [bindToCurrentProject, close, selectSession]);
+
+  // Focus search input & reset navigation state when overlay opens
+  useEffect(() => {
+    if (!sessionsOverlayOpen) return;
+    setFilter("");
+    setSelectedIndex(0);
+    setError(null);
+    const frame = requestAnimationFrame(() => {
+      searchInputRef.current?.focus();
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [sessionsOverlayOpen]);
+
+  // Keep selected index within bounds if list shrinks
+  useEffect(() => {
+    setSelectedIndex((current) => {
+      if (visibleSessions.length === 0) return 0;
+      if (current >= visibleSessions.length) return visibleSessions.length - 1;
+      return current;
+    });
+  }, [visibleSessions.length]);
+
+  // Scroll active item into view
+  useEffect(() => {
+    if (sessionsOverlayOpen && selectedIndex >= 0 && rowRefs.current[selectedIndex]) {
+      rowRefs.current[selectedIndex]?.scrollIntoView({
+        block: "nearest",
+      });
+    }
+  }, [selectedIndex, sessionsOverlayOpen]);
+
+  // Keyboard navigation: ArrowDown, ArrowUp, Enter
+  useEffect(() => {
+    if (!sessionsOverlayOpen) return;
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.isComposing) return;
+
+      const target = event.target as Element | null;
+      // Ignore keystrokes originating from inputs/textareas outside this overlay,
+      // or from outside the overlay panel altogether (such as the QueryBar).
+      if (
+        target instanceof HTMLTextAreaElement ||
+        (target instanceof HTMLInputElement && target !== searchInputRef.current) ||
+        (typeof target?.closest === "function" && target.closest(".query-bar"))
+      ) {
+        return;
+      }
+
+      if (event.key === "ArrowDown") {
+        if (visibleSessions.length === 0) return;
+        event.preventDefault();
+        setSelectedIndex((current) => (current + 1) % visibleSessions.length);
+        return;
+      }
+
+      if (event.key === "ArrowUp") {
+        if (visibleSessions.length === 0) return;
+        event.preventDefault();
+        setSelectedIndex((current) => (current - 1 + visibleSessions.length) % visibleSessions.length);
+        return;
+      }
+
+      if (event.key === "Enter") {
+        if (event.repeat) {
+          return;
+        }
+
+        if (typeof target?.closest === "function" && target.closest(".sessions-overview__actions")) {
+          return;
+        }
+
+        if (visibleSessions.length > 0) {
+          event.preventDefault();
+          const targetIndex = selectedIndex >= 0 && selectedIndex < visibleSessions.length ? selectedIndex : 0;
+          const targetSession = visibleSessions[targetIndex];
+          if (targetSession) {
+            void handleSelect(targetSession.id);
+          }
+        }
+      }
+    };
+
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [handleSelect, selectedIndex, sessionsOverlayOpen, visibleSessions]);
 
   return (
     <OverviewOverlay
@@ -163,14 +252,18 @@ export function SessionsOverlay() {
       title="Sessions"
       subtitle={runningCount > 0 ? `${runningCount} running` : undefined}
     >
-      <div className="sessions-overview">
+      <div className="sessions-overview" ref={containerRef}>
         <div className="sessions-overview__toolbar">
           <label className="sessions-overview__search">
             <Search aria-hidden="true" size={15} strokeWidth={2} />
             <input
               aria-label="Search sessions"
-              onChange={(event) => setFilter(event.target.value)}
+              onChange={(event) => {
+                setFilter(event.target.value);
+                setSelectedIndex(0);
+              }}
               placeholder="Search sessions"
+              ref={searchInputRef}
               type="search"
               value={filter}
             />
@@ -200,21 +293,28 @@ export function SessionsOverlay() {
 
         {error ? <div className="sessions-overview__error" role="alert">{error}</div> : null}
 
-        <div className="sessions-overview__list">
+        <div className="sessions-overview__list" role="listbox" aria-label="Sessions list">
           {visibleSessions.length === 0 ? (
             <div className="sessions-overview__empty">
               {filter ? "No matching sessions" : currentProjectId ? "No sessions for this project yet" : "No sessions yet"}
             </div>
           ) : (
-            visibleSessions.map((session) => {
+            visibleSessions.map((session, index) => {
               const isCurrent = session.id === opencode.session?.id;
+              const isSelected = index === selectedIndex;
               const isRunning = isRunningStatus(sessionStatuses[session.id]);
               return (
                 <button
                   aria-label={`Open session ${session.title || session.id}`}
-                  className={`sessions-overview__row${isCurrent ? " sessions-overview__row--current" : ""}`}
+                  aria-selected={isSelected}
+                  className={`sessions-overview__row${isCurrent ? " sessions-overview__row--current" : ""}${isSelected ? " sessions-overview__row--selected" : ""}`}
                   key={session.id}
                   onClick={() => void handleSelect(session.id)}
+                  onMouseEnter={() => setSelectedIndex(index)}
+                  ref={(node) => {
+                    rowRefs.current[index] = node;
+                  }}
+                  role="option"
                   type="button"
                 >
                   <span className="sessions-overview__row-main">

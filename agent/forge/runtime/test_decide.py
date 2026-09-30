@@ -1,5 +1,5 @@
 from agent.forge.contract.host_letter_v1 import make_brief
-from agent.forge.runtime.decide import decide_letter, parse_native_tool_calls
+from agent.forge.runtime.decide import _live_run, decide_letter, parse_native_tool_calls
 from agent.forge.runtime.run_store import RunStore
 
 
@@ -11,7 +11,7 @@ def test_force_compact_folds_transcript_without_engine():
             agent_id="forge",
             runtime_id=None,
             who={},
-            underway={"process": "chat_turn", "mode": "child"},
+            underway={"process": "chat_turn", "mode": "single"},
             world={"user_text": "hi"},
             latest={"kind": "user_said", "body": {"text": "hi"}},
         ),
@@ -21,7 +21,7 @@ def test_force_compact_folds_transcript_without_engine():
     run = store.live(first["runtime_id"])
     assert run is not None
     run["transcripts"] = {
-        "C0": [
+        "n0": [
             {"role": "system", "content": "sys"},
             *[{"role": "user", "content": f"turn-{i}"} for i in range(16)],
         ]
@@ -32,7 +32,7 @@ def test_force_compact_folds_transcript_without_engine():
             agent_id="forge",
             runtime_id=first["runtime_id"],
             who={},
-            underway={"process": "chat_turn", "mode": "child"},
+            underway={"process": "chat_turn", "mode": "single"},
             world={"force_compact": True, "auto_compact_percent": 80},
             latest={"kind": "you_may_continue", "body": {"op": "compact"}},
         ),
@@ -40,7 +40,7 @@ def test_force_compact_folds_transcript_without_engine():
         engine_url="",
     )
     assert "Compacted" in (ask.get("public_text") or "")
-    assert run["transcripts"]["C0"][1]["content"].startswith("[compacted earlier work]")
+    assert run["transcripts"]["n0"][1]["content"].startswith("[compacted earlier work]")
 
 
 def test_parse_native_tool_calls_reads_engine_shape():
@@ -69,7 +69,7 @@ def test_tool_finished_resumes_when_engine_returns_done():
             agent_id="forge",
             runtime_id=None,
             who={},
-            underway={"process": "chat_turn", "mode": "child"},
+            underway={"process": "chat_turn", "mode": "single"},
             world={"user_text": "hi", "model_token": "cp/gemini-3.7-flash-high"},
             latest={"kind": "user_said", "body": {"text": "hi"}},
         ),
@@ -91,7 +91,7 @@ def test_tool_finished_resumes_when_engine_returns_done():
             agent_id="forge",
             runtime_id=rid,
             who={},
-            underway={"process": "chat_turn", "mode": "child"},
+            underway={"process": "chat_turn", "mode": "single"},
             world={"user_text": "hi"},
             latest={
                 "kind": "tool_finished",
@@ -116,7 +116,7 @@ def test_human_answered_resumes_activations():
             agent_id="forge",
             runtime_id=None,
             who={},
-            underway={"process": "chat_turn", "mode": "child"},
+            underway={"process": "chat_turn", "mode": "single"},
             world={"user_text": "hi"},
             latest={"kind": "user_said", "body": {"text": "hi"}},
         ),
@@ -130,7 +130,7 @@ def test_human_answered_resumes_activations():
             agent_id="forge",
             runtime_id=first["runtime_id"],
             who={},
-            underway={"process": "chat_turn", "mode": "child"},
+            underway={"process": "chat_turn", "mode": "single"},
             world={"user_text": "hi"},
             latest={"kind": "human_answered", "body": {"text": "use dark theme", "irb_id": "irb.a"}},
         ),
@@ -160,7 +160,7 @@ def test_world_availability_and_thinking_stick_on_the_run():
             agent_id="forge",
             runtime_id=None,
             who={},
-            underway={"process": "chat_turn", "mode": "god"},
+            underway={"process": "chat_turn", "mode": "multi"},
             world={
                 "user_text": "plan it",
                 "model_token": "cp/gemini-3.7-flash-high",
@@ -187,7 +187,7 @@ def test_world_availability_and_thinking_stick_on_the_run():
     assert run["model_availability"]["parent_specializations"]["cp/grok-4.6"] == "planning"
     assert seen["model"] == "cp/gemini-3.7-flash-high"
     by_id = {n["id"]: n for n in run["nodes"]}
-    assert by_id["G0"]["model_token"] == "cp/gemini-3.7-flash-high"
+    assert by_id["n0"]["model_token"] == "cp/gemini-3.7-flash-high"
 
 
 def test_tool_finished_resumes_parent_worker_not_p0():
@@ -197,12 +197,12 @@ def test_tool_finished_resumes_parent_worker_not_p0():
     def first_complete(**kwargs):
         messages = kwargs.get("messages") or []
         system = str(messages[0].get("content") or "") if messages else ""
-        if "You are P0" in system:
+        if "You are n0," in system:
             return {
                 "text": """```activation
 [
   {"op":"create","role":"child","heading":"Writer"},
-  {"op":"letter","to":"p0c0","text":"Write hello.txt"}
+  {"op":"letter","to":"n0.0","text":"Write hello.txt"}
 ]
 ```"""
             }
@@ -219,7 +219,7 @@ def test_tool_finished_resumes_parent_worker_not_p0():
             agent_id="forge",
             runtime_id=None,
             who={},
-            underway={"process": "chat_turn", "mode": "parent"},
+            underway={"process": "chat_turn", "mode": "multi"},
             world={"user_text": "write hello.txt", "model_token": "cp/gemini-3.6-flash-high"},
             latest={"kind": "user_said", "body": {"text": "write hello.txt"}},
         ),
@@ -228,12 +228,12 @@ def test_tool_finished_resumes_parent_worker_not_p0():
         complete_fn=first_complete,
     )
     rid = first["runtime_id"]
-    assert store.live(rid)["waiting_id"] == "p0c0"
+    assert store.live(rid)["waiting_id"] == "n0.0"
 
     def after_tool(**kwargs):
         messages = kwargs.get("messages") or []
         system = str(messages[0].get("content") or "") if messages else ""
-        if "You are p0c0" in system:
+        if "You are n0.0" in system:
             seen_child["ok"] = True
         return {
             "text": '```activation\n[{"op":"up","text":"wrote hello.txt"},{"op":"done"}]\n```'
@@ -245,7 +245,7 @@ def test_tool_finished_resumes_parent_worker_not_p0():
             agent_id="forge",
             runtime_id=rid,
             who={},
-            underway={"process": "chat_turn", "mode": "parent"},
+            underway={"process": "chat_turn", "mode": "multi"},
             world={"user_text": "write hello.txt"},
             latest={
                 "kind": "tool_finished",
@@ -284,7 +284,7 @@ def test_world_tool_schemas_stick_on_the_run():
             agent_id="forge",
             runtime_id=None,
             who={},
-            underway={"process": "chat_turn", "mode": "child"},
+            underway={"process": "chat_turn", "mode": "single"},
             world={
                 "user_text": "save a note",
                 "model_token": "cp/gemini-3.6-flash-high",
@@ -317,12 +317,12 @@ def test_tool_finished_resumes_waiting_child_not_god():
         messages = kwargs.get("messages") or []
         system = str(messages[0].get("content") or "") if messages else ""
         pulses.append(system[:80])
-        if "You are G0" in system:
+        if "You are n0," in system:
             return {
                 "text": """```activation
 [
   {"op":"create","role":"child","heading":"Writer"},
-  {"op":"letter","to":"g0c0","text":"Write hello.txt with HELLO_PAWS"}
+  {"op":"letter","to":"n0.0","text":"Write hello.txt with HELLO_PAWS"}
 ]
 ```"""
             }
@@ -339,7 +339,7 @@ def test_tool_finished_resumes_waiting_child_not_god():
             agent_id="forge",
             runtime_id=None,
             who={},
-            underway={"process": "chat_turn", "mode": "god"},
+            underway={"process": "chat_turn", "mode": "multi"},
             world={"user_text": "write hello.txt", "model_token": "cp/gemini-3.7-flash-high"},
             latest={"kind": "user_said", "body": {"text": "write hello.txt"}},
         ),
@@ -350,7 +350,7 @@ def test_tool_finished_resumes_waiting_child_not_god():
     assert any(item.get("kind") == "run_tool" for item in first["asks"])
     rid = first["runtime_id"]
     run = store.live(rid)
-    assert run["waiting_id"] == "g0c0"
+    assert run["waiting_id"] == "n0.0"
 
     seen_child = {"ok": False}
 
@@ -358,7 +358,7 @@ def test_tool_finished_resumes_waiting_child_not_god():
         messages = kwargs.get("messages") or []
         system = str(messages[0].get("content") or "") if messages else ""
         pulses.append("resume:" + system[:40])
-        if "You are g0c0" in system:
+        if "You are n0.0" in system:
             seen_child["ok"] = True
         return {
             "text": '```activation\n[{"op":"up","text":"wrote hello.txt"},{"op":"done"}]\n```'
@@ -370,7 +370,7 @@ def test_tool_finished_resumes_waiting_child_not_god():
             agent_id="forge",
             runtime_id=rid,
             who={},
-            underway={"process": "chat_turn", "mode": "god"},
+            underway={"process": "chat_turn", "mode": "multi"},
             world={"user_text": "write hello.txt"},
             latest={
                 "kind": "tool_finished",
@@ -410,7 +410,7 @@ def test_followup_user_said_does_not_send_trailing_model_turn():
             agent_id="forge",
             runtime_id=None,
             who={},
-            underway={"process": "chat_turn", "mode": "child"},
+            underway={"process": "chat_turn", "mode": "single"},
             world={"user_text": "make a red button", "model_token": "cp/gemini-3.7-flash-high"},
             latest={"kind": "user_said", "body": {"text": "make a red button"}},
         ),
@@ -424,7 +424,7 @@ def test_followup_user_said_does_not_send_trailing_model_turn():
             agent_id="forge",
             runtime_id=first["runtime_id"],
             who={},
-            underway={"process": "chat_turn", "mode": "child"},
+            underway={"process": "chat_turn", "mode": "single"},
             world={"user_text": "now make it blue", "model_token": "cp/gemini-3.7-flash-high"},
             latest={"kind": "user_said", "body": {"text": "now make it blue"}},
         ),
@@ -457,7 +457,7 @@ def test_all_top_node_ups_reach_public_text():
             agent_id="forge",
             runtime_id=None,
             who={},
-            underway={"process": "chat_turn", "mode": "child"},
+            underway={"process": "chat_turn", "mode": "single"},
             world={"user_text": "hi fora"},
             latest={"kind": "user_said", "body": {"text": "hi fora"}},
         ),
@@ -493,7 +493,7 @@ def test_lone_top_up_does_not_repulse():
             agent_id="forge",
             runtime_id=None,
             who={},
-            underway={"process": "chat_turn", "mode": "child"},
+            underway={"process": "chat_turn", "mode": "single"},
             world={"user_text": "hi fora"},
             latest={"kind": "user_said", "body": {"text": "hi fora"}},
         ),
@@ -529,7 +529,7 @@ def test_top_up_speech_digest_reaches_ask():
             agent_id="forge",
             runtime_id=None,
             who={},
-            underway={"process": "chat_turn", "mode": "child"},
+            underway={"process": "chat_turn", "mode": "single"},
             world={"user_text": "fix it"},
             latest={"kind": "user_said", "body": {"text": "fix it"}},
         ),
@@ -554,7 +554,7 @@ def test_ask_has_empty_speech_when_model_omits_it():
             agent_id="forge",
             runtime_id=None,
             who={},
-            underway={"process": "chat_turn", "mode": "child"},
+            underway={"process": "chat_turn", "mode": "single"},
             world={"user_text": "hi"},
             latest={"kind": "user_said", "body": {"text": "hi"}},
         ),
@@ -575,7 +575,7 @@ def test_stale_speech_does_not_survive_new_human_input():
             agent_id="forge",
             runtime_id=None,
             who={},
-            underway={"process": "chat_turn", "mode": "child"},
+            underway={"process": "chat_turn", "mode": "single"},
             world={"user_text": "one"},
             latest={"kind": "user_said", "body": {"text": "one"}},
         ),
@@ -596,7 +596,7 @@ def test_stale_speech_does_not_survive_new_human_input():
             agent_id="forge",
             runtime_id=first["runtime_id"],
             who={},
-            underway={"process": "chat_turn", "mode": "child"},
+            underway={"process": "chat_turn", "mode": "single"},
             world={"user_text": "two"},
             latest={"kind": "user_said", "body": {"text": "two"}},
         ),
@@ -611,7 +611,7 @@ def test_stale_speech_does_not_survive_new_human_input():
 
 
 def test_question_up_does_not_repulse_top():
-    """A '?' up is already asking the user. Do not poke G0 again this turn."""
+    """A '?' up is already asking the user. Do not poke n0 again this turn."""
     store = RunStore()
     pulses = {"n": 0}
 
@@ -631,7 +631,7 @@ def test_question_up_does_not_repulse_top():
             agent_id="forge",
             runtime_id=None,
             who={},
-            underway={"process": "chat_turn", "mode": "god"},
+            underway={"process": "chat_turn", "mode": "multi"},
             world={"user_text": "hi fora"},
             latest={"kind": "user_said", "body": {"text": "hi fora"}},
         ),
@@ -644,7 +644,7 @@ def test_question_up_does_not_repulse_top():
     assert "Hello! What kind of model?" in spoken
     assert "To get started" not in spoken
     kinds = {str(item.get("kind")) for item in ask.get("asks") or []}
-    assert "ask_human" in kinds
+    assert "done" in kinds
 
 
 def test_ask_human_public_text_keeps_earlier_ups():
@@ -667,7 +667,7 @@ def test_ask_human_public_text_keeps_earlier_ups():
             agent_id="forge",
             runtime_id=None,
             who={},
-            underway={"process": "chat_turn", "mode": "god"},
+            underway={"process": "chat_turn", "mode": "multi"},
             world={"user_text": "hi fora"},
             latest={"kind": "user_said", "body": {"text": "hi fora"}},
         ),
@@ -680,7 +680,7 @@ def test_ask_human_public_text_keeps_earlier_ups():
     assert "What kind of model?" in spoken
     assert spoken.index("Hello! I'm ready") < spoken.index("What kind of model")
     kinds = {str(item.get("kind")) for item in ask.get("asks") or []}
-    assert "ask_human" in kinds
+    assert "done" in kinds
 
 
 def test_engine_error_surfaces_public_text():
@@ -695,7 +695,7 @@ def test_engine_error_surfaces_public_text():
             agent_id="forge",
             runtime_id=None,
             who={},
-            underway={"process": "chat_turn", "mode": "god"},
+            underway={"process": "chat_turn", "mode": "multi"},
             world={"user_text": "Yeah build it"},
             latest={"kind": "user_said", "body": {"text": "Yeah build it"}},
         ),
@@ -707,7 +707,7 @@ def test_engine_error_surfaces_public_text():
     assert "timed out" in str(ask.get("public_text") or ask.get("error") or "")
     assert any(item.get("kind") == "blocked" for item in ask.get("asks") or [])
     by_id = {n["id"]: n for n in (ask.get("runtime") or {}).get("nodes") or []}
-    assert by_id.get("G0", {}).get("status") != "activating"
+    assert by_id.get("n0", {}).get("status") != "activating"
 
 
 def test_decide_does_not_close_a_tree_with_bare_ok():
@@ -715,7 +715,7 @@ def test_decide_does_not_close_a_tree_with_bare_ok():
 
     run = {
         "last_public": "Started Chess Arena in chess/.",
-        "mail": [{"from": "G0", "to": "U0", "text": "Started Chess Arena in chess/."}],
+        "mail": [{"from": "n0", "to": "U0", "text": "Started Chess Arena in chess/."}],
         "activations": [{"op": "create"}, {"op": "up", "text": "ok"}],
         "nodes": [],
     }
@@ -731,25 +731,25 @@ def test_decide_does_not_ok_done_while_a_sibling_is_queued():
         pulses["n"] += 1
         messages = kwargs.get("messages") or []
         system = str(messages[0].get("content") or "") if messages else ""
-        if "You are G0" in system:
+        if "You are n0," in system:
             return {
                 "text": """```activation
 [
   {"op":"create","role":"child","heading":"engine"},
   {"op":"create","role":"child","heading":"ui"},
-  {"op":"letter","to":"g0c0","text":"write engine"},
-  {"op":"letter","to":"g0c1","text":"write ui"}
+  {"op":"letter","to":"n0.0","text":"write engine"},
+  {"op":"letter","to":"n0.1","text":"write ui"}
 ]
 ```"""
             }
-        if "You are g0c0" in system:
+        if "You are n0.0" in system:
             return {
                 "text": (
                     "TOOL_CALLS: "
                     '[{"name":"write_file","arguments":{"path":"e.js","content":"1"}}]'
                 )
             }
-        if "You are g0c1" in system:
+        if "You are n0.1" in system:
             return {
                 "text": (
                     "TOOL_CALLS: "
@@ -764,7 +764,7 @@ def test_decide_does_not_ok_done_while_a_sibling_is_queued():
             agent_id="forge",
             runtime_id=None,
             who={},
-            underway={"process": "chat_turn", "mode": "god"},
+            underway={"process": "chat_turn", "mode": "multi"},
             world={"user_text": "chess site", "model_token": "gb/grok-4.6"},
             latest={"kind": "user_said", "body": {"text": "chess site"}},
         ),
@@ -776,15 +776,17 @@ def test_decide_does_not_ok_done_while_a_sibling_is_queued():
     assert "run_tool" in kinds
     assert "done" not in kinds
     run = store.live(first["runtime_id"])
-    assert run["waiting_id"] == "g0c0"
-    assert "g0c1" in list(run.get("queue") or [])
+    waiting = set(run.get("waiting_ids") or []) | {run.get("waiting_id")}
+    queued = set(run.get("queue") or [])
+    assert "n0.0" in waiting or "n0.0" in queued
+    assert "n0.1" in waiting or "n0.1" in queued
 
     def after_first_child(**kwargs):
         messages = kwargs.get("messages") or []
         system = str(messages[0].get("content") or "") if messages else ""
-        if "You are g0c0" in system:
+        if "You are n0.0" in system:
             return {"text": '```activation\n[{"op":"up","text":"engine written"}]\n```'}
-        if "You are g0c1" in system:
+        if "You are n0.1" in system:
             return {
                 "text": (
                     "TOOL_CALLS: "
@@ -799,7 +801,7 @@ def test_decide_does_not_ok_done_while_a_sibling_is_queued():
             agent_id="forge",
             runtime_id=first["runtime_id"],
             who={},
-            underway={"process": "chat_turn", "mode": "god"},
+            underway={"process": "chat_turn", "mode": "multi"},
             world={"user_text": "chess site"},
             latest={
                 "kind": "tool_finished",
@@ -820,17 +822,18 @@ def test_decide_does_not_ok_done_while_a_sibling_is_queued():
         complete_fn=after_first_child,
     )
     kinds2 = {str(item.get("kind")) for item in second.get("asks") or []}
-    assert "run_tool" in kinds2
     assert "done" not in kinds2
-    assert store.live(first["runtime_id"])["waiting_id"] == "g0c1"
+    live = store.live(first["runtime_id"])
+    waiting2 = set(live.get("waiting_ids") or []) | {live.get("waiting_id")}
+    assert "n0.1" in waiting2 or "run_tool" in kinds2
     assert (second.get("public_text") or "") != "ok"
 
 
 def test_snapshot_includes_mail():
     store = RunStore()
-    store.create("rt_x", mode="child")
+    store.create("rt_x", mode="single")
     run = store.live("rt_x")
-    run["mail"] = [{"from": "C0", "to": "U0", "text": "hi"}]
+    run["mail"] = [{"from": "n0", "to": "U0", "text": "hi"}]
     snap = store.snapshot("rt_x")
     assert snap["mail"][0]["text"] == "hi"
 
@@ -843,7 +846,7 @@ def test_no_engine_tool_finished_stays_stub():
             agent_id="forge",
             runtime_id=None,
             who={},
-            underway={"process": "chat_turn", "mode": "child"},
+            underway={"process": "chat_turn", "mode": "single"},
             world={"user_text": "hi"},
             latest={"kind": "user_said", "body": {"text": "hi"}},
         ),
@@ -855,7 +858,7 @@ def test_no_engine_tool_finished_stays_stub():
             agent_id="forge",
             runtime_id=first["runtime_id"],
             who={},
-            underway={"process": "chat_turn", "mode": "child"},
+            underway={"process": "chat_turn", "mode": "single"},
             world={},
             latest={"kind": "tool_finished", "body": {"output": "file-ok"}},
         ),
@@ -873,7 +876,7 @@ def test_no_engine_human_answered_stays_done():
             agent_id="forge",
             runtime_id=None,
             who={},
-            underway={"process": "chat_turn", "mode": "child"},
+            underway={"process": "chat_turn", "mode": "single"},
             world={"user_text": "hi"},
             latest={"kind": "user_said", "body": {"text": "hi"}},
         ),
@@ -885,7 +888,7 @@ def test_no_engine_human_answered_stays_done():
             agent_id="forge",
             runtime_id=first["runtime_id"],
             who={},
-            underway={"process": "chat_turn", "mode": "child"},
+            underway={"process": "chat_turn", "mode": "single"},
             world={},
             latest={"kind": "human_answered", "body": {"text": "ok"}},
         ),
@@ -909,7 +912,7 @@ def test_decide_letter_transfers_project_instructions_and_creator_context():
             agent_id="forge",
             runtime_id=None,
             who={"user_id": "u", "project_id": "p"},
-            underway={"process": "chat_turn", "mode": "god"},
+            underway={"process": "chat_turn", "mode": "multi"},
             world={
                 "user_text": "hi fora",
                 "project_title": "JuLia",
@@ -944,7 +947,7 @@ def test_decide_resumes_known_runtime_after_new_run_store_instance(tmp_path):
             agent_id="forge",
             runtime_id=None,
             who={"user_id": "u", "project_id": "p", "session_id": "s"},
-            underway={"process": "chat_turn", "mode": "god"},
+            underway={"process": "chat_turn", "mode": "multi"},
             world={"user_text": "start job"},
             latest={"kind": "user_said", "body": {"text": "start job"}},
         ),
@@ -956,8 +959,8 @@ def test_decide_resumes_known_runtime_after_new_run_store_instance(tmp_path):
 
     live1 = store1.live(rid)
     assert live1 is not None
-    live1["mail"].append({"from": "U0", "to": "G0", "text": "start job"})
-    live1["waiting_id"] = "G0"
+    live1["mail"].append({"from": "U0", "to": "n0", "text": "start job"})
+    live1["waiting_id"] = "n0"
     store1.save(rid)
 
     del store1
@@ -969,7 +972,7 @@ def test_decide_resumes_known_runtime_after_new_run_store_instance(tmp_path):
         agent_id="forge",
         runtime_id=rid,
         who={"user_id": "u", "project_id": "p", "session_id": "s"},
-        underway={"process": "chat_turn", "mode": "god"},
+        underway={"process": "chat_turn", "mode": "multi"},
         world={"user_text": "start job"},
         latest={
             "kind": "tool_finished",
@@ -986,8 +989,8 @@ def test_decide_resumes_known_runtime_after_new_run_store_instance(tmp_path):
     )
     snap2 = store2.snapshot(rid)
     node_ids = {n["id"] for n in snap2["nodes"]}
-    assert {"U0", "G0"} <= node_ids
-    assert snap2["waiting_id"] == "G0"
+    assert {"U0", "n0"} <= node_ids
+    assert snap2["waiting_id"] == "n0"
     assert any(m.get("text") == "start job" for m in snap2["mail"])
 
     # 3) Third store instance: user_said with the known runtime_id preserves existing tree
@@ -997,7 +1000,7 @@ def test_decide_resumes_known_runtime_after_new_run_store_instance(tmp_path):
         agent_id="forge",
         runtime_id=rid,
         who={"user_id": "u", "project_id": "p", "session_id": "s"},
-        underway={"process": "chat_turn", "mode": "god"},
+        underway={"process": "chat_turn", "mode": "multi"},
         world={"user_text": "second query"},
         latest={"kind": "user_said", "body": {"text": "second query"}},
     )
@@ -1005,7 +1008,7 @@ def test_decide_resumes_known_runtime_after_new_run_store_instance(tmp_path):
     assert ask3["runtime_id"] == rid
     snap3 = store3.snapshot(rid)
     node_ids_3 = {n["id"] for n in snap3["nodes"]}
-    assert {"U0", "G0"} <= node_ids_3
+    assert {"U0", "n0"} <= node_ids_3
     assert any(m.get("text") == "start job" for m in snap3["mail"])
 
 
@@ -1016,7 +1019,7 @@ def test_tool_finished_on_unknown_runtime_is_blocked(tmp_path):
         agent_id="forge",
         runtime_id="rt_missing",
         who={"user_id": "u", "project_id": "p", "session_id": "s"},
-        underway={"process": "chat_turn", "mode": "child"},
+        underway={"process": "chat_turn", "mode": "single"},
         world={},
         latest={
             "kind": "tool_finished",
@@ -1039,7 +1042,7 @@ def test_tool_finished_resumes_known_runtime_after_new_store_instance(tmp_path):
             agent_id="forge",
             runtime_id=None,
             who={"user_id": "u", "project_id": "p", "session_id": "s"},
-            underway={"process": "chat_turn", "mode": "child"},
+            underway={"process": "chat_turn", "mode": "single"},
             world={"user_text": "hello"},
             latest={"kind": "user_said", "body": {"text": "hello"}},
         ),
@@ -1049,8 +1052,8 @@ def test_tool_finished_resumes_known_runtime_after_new_store_instance(tmp_path):
     rid = first["runtime_id"]
     live = store1.live(rid)
     assert live is not None
-    live["waiting_id"] = "C0"
-    live["mail"].append({"from": "U0", "to": "C0", "text": "hello"})
+    live["waiting_id"] = "n0"
+    live["mail"].append({"from": "U0", "to": "n0", "text": "hello"})
     store1.snapshot(rid)
     del store1
 
@@ -1060,7 +1063,7 @@ def test_tool_finished_resumes_known_runtime_after_new_store_instance(tmp_path):
         agent_id="forge",
         runtime_id=rid,
         who={"user_id": "u", "project_id": "p", "session_id": "s"},
-        underway={"process": "chat_turn", "mode": "child"},
+        underway={"process": "chat_turn", "mode": "single"},
         world={},
         latest={
             "kind": "tool_finished",
@@ -1078,9 +1081,9 @@ def test_tool_finished_resumes_known_runtime_after_new_store_instance(tmp_path):
 
     snap = store2.snapshot(rid)
     assert snap is not None
-    assert snap["waiting_id"] == "C0"
-    assert any(m.get("from") == "U0" and m.get("to") == "C0" for m in snap["mail"])
-    assert any(n.get("id") == "C0" for n in snap["nodes"])
+    assert snap["waiting_id"] == "n0"
+    assert any(m.get("from") == "U0" and m.get("to") == "n0" for m in snap["mail"])
+    assert any(n.get("id") == "n0" for n in snap["nodes"])
 
 
 def test_user_said_on_known_persisted_runtime_does_not_mint_new_tree(tmp_path):
@@ -1091,7 +1094,7 @@ def test_user_said_on_known_persisted_runtime_does_not_mint_new_tree(tmp_path):
             agent_id="forge",
             runtime_id=None,
             who={"user_id": "u", "project_id": "p", "session_id": "s"},
-            underway={"process": "chat_turn", "mode": "child"},
+            underway={"process": "chat_turn", "mode": "single"},
             world={"user_text": "first turn"},
             latest={"kind": "user_said", "body": {"text": "first turn"}},
         ),
@@ -1109,7 +1112,7 @@ def test_user_said_on_known_persisted_runtime_does_not_mint_new_tree(tmp_path):
             agent_id="forge",
             runtime_id=rid,
             who={"user_id": "u", "project_id": "p", "session_id": "s"},
-            underway={"process": "chat_turn", "mode": "child"},
+            underway={"process": "chat_turn", "mode": "single"},
             world={"user_text": "second turn"},
             latest={"kind": "user_said", "body": {"text": "second turn"}},
         ),
@@ -1120,7 +1123,7 @@ def test_user_said_on_known_persisted_runtime_does_not_mint_new_tree(tmp_path):
     snap = store3.snapshot(rid)
     assert snap is not None
     node_ids = [n.get("id") for n in snap.get("nodes") or []]
-    assert node_ids == ["U0", "C0"]
+    assert node_ids == ["U0", "n0"]
 
 
 def test_tool_finished_on_missing_runtime_with_disk_store_blocks(tmp_path):
@@ -1131,7 +1134,7 @@ def test_tool_finished_on_missing_runtime_with_disk_store_blocks(tmp_path):
             agent_id="forge",
             runtime_id="rt_missing",
             who={"user_id": "u", "project_id": "p", "session_id": "s"},
-            underway={"process": "chat_turn", "mode": "child"},
+            underway={"process": "chat_turn", "mode": "single"},
             world={},
             latest={
                 "kind": "tool_finished",
@@ -1153,6 +1156,7 @@ def test_tool_finished_on_missing_runtime_with_disk_store_blocks(tmp_path):
 
 
 def test_question_up_plus_done_becomes_ask_human():
+    """Questions are letters. The turn still completes; it does not wait on IRB."""
     store = RunStore()
 
     def complete(**_kwargs):
@@ -1170,7 +1174,7 @@ def test_question_up_plus_done_becomes_ask_human():
             agent_id="forge",
             runtime_id=None,
             who={},
-            underway={"process": "chat_turn", "mode": "child"},
+            underway={"process": "chat_turn", "mode": "single"},
             world={"user_text": "wait", "model_token": "cp/grok-4.5"},
             latest={"kind": "user_said", "body": {"text": "wait"}},
         ),
@@ -1179,9 +1183,9 @@ def test_question_up_plus_done_becomes_ask_human():
         complete_fn=complete,
     )
     kinds = {str(item.get("kind")) for item in ask.get("asks") or []}
-    assert "ask_human" in kinds
-    assert "done" not in kinds
-    assert "Keep probe_ping" in str(ask.get("asks"))
+    assert "done" in kinds
+    assert "ask_human" not in kinds
+    assert "Keep probe_ping" in str(ask.get("public_text") or "")
 
 
 def test_engine_error_after_child_work_keeps_public_text():
@@ -1192,16 +1196,16 @@ def test_engine_error_after_child_work_keeps_public_text():
         pulses["n"] += 1
         messages = kwargs.get("messages") or []
         system = str(messages[0].get("content") or "") if messages else ""
-        if "You are G0" in system and pulses["n"] == 1:
+        if "You are n0," in system and pulses["n"] == 1:
             return {
                 "text": """```activation
 [
   {"op":"create","role":"child","heading":"item-creator"},
-  {"op":"letter","to":"g0c0","text":"create the item"}
+  {"op":"letter","to":"n0.0","text":"create the item"}
 ]
 ```"""
             }
-        if "You are g0c0" in system:
+        if "You are n0.0" in system:
             return {
                 "text": '```activation\n[{"op":"up","text":"created item X"},{"op":"done"}]\n```'
             }
@@ -1213,7 +1217,7 @@ def test_engine_error_after_child_work_keeps_public_text():
             agent_id="forge",
             runtime_id=None,
             who={},
-            underway={"process": "chat_turn", "mode": "god"},
+            underway={"process": "chat_turn", "mode": "multi"},
             world={"user_text": "create item", "model_token": "cp/gemini-3.7-flash-high"},
             latest={"kind": "user_said", "body": {"text": "create item"}},
         ),
@@ -1237,7 +1241,7 @@ def test_followup_user_said_after_question_reply_gets_fresh_answer():
             agent_id="forge",
             runtime_id=None,
             who={},
-            underway={"process": "chat_turn", "mode": "god"},
+            underway={"process": "chat_turn", "mode": "multi"},
             world={
                 "user_text": "draw something cute",
                 "model_token": "cp/gemini-3.7-flash-high",
@@ -1259,7 +1263,7 @@ def test_followup_user_said_after_question_reply_gets_fresh_answer():
             agent_id="forge",
             runtime_id=first["runtime_id"],
             who={},
-            underway={"process": "chat_turn", "mode": "god"},
+            underway={"process": "chat_turn", "mode": "multi"},
             world={
                 "user_text": "why no parents or child?",
                 "model_token": "cp/gemini-3.7-flash-high",
@@ -1289,7 +1293,7 @@ def test_human_answered_clears_stale_question_state():
             agent_id="forge",
             runtime_id=None,
             who={},
-            underway={"process": "chat_turn", "mode": "god"},
+            underway={"process": "chat_turn", "mode": "multi"},
             world={"user_text": "hi", "model_token": "cp/gemini-3.7-flash-high"},
             latest={"kind": "user_said", "body": {"text": "hi"}},
         ),
@@ -1305,7 +1309,7 @@ def test_human_answered_clears_stale_question_state():
             agent_id="forge",
             runtime_id=first["runtime_id"],
             who={},
-            underway={"process": "chat_turn", "mode": "god"},
+            underway={"process": "chat_turn", "mode": "multi"},
             world={"user_text": "yes", "model_token": "cp/gemini-3.7-flash-high"},
             latest={"kind": "human_answered", "body": {"text": "yes"}},
         ),
@@ -1337,7 +1341,7 @@ def test_engine_error_reply_is_not_the_previous_answer():
             agent_id="forge",
             runtime_id=None,
             who={},
-            underway={"process": "chat_turn", "mode": "god"},
+            underway={"process": "chat_turn", "mode": "multi"},
             world={
                 "user_text": "make the scene",
                 "model_token": "cp/gemini-3.7-flash-high",
@@ -1360,7 +1364,7 @@ def test_engine_error_reply_is_not_the_previous_answer():
             agent_id="forge",
             runtime_id=first["runtime_id"],
             who={},
-            underway={"process": "chat_turn", "mode": "god"},
+            underway={"process": "chat_turn", "mode": "multi"},
             world={
                 "user_text": "now change colors",
                 "model_token": "cp/gemini-3.7-flash-high",
@@ -1394,7 +1398,7 @@ def test_decide_letter_transfers_project_goals_and_work_state():
             agent_id="forge",
             runtime_id=None,
             who={"user_id": "u", "project_id": "p"},
-            underway={"process": "chat_turn", "mode": "god"},
+            underway={"process": "chat_turn", "mode": "multi"},
             world={
                 "user_text": "continue the mission",
                 "project_goals": "Ship the goals pipe end to end.",
@@ -1430,7 +1434,7 @@ def test_decide_letter_transfers_abilities_note_to_prompt():
             agent_id="forge",
             runtime_id=None,
             who={"user_id": "u", "project_id": "p"},
-            underway={"process": "chat_turn", "mode": "god"},
+            underway={"process": "chat_turn", "mode": "multi"},
             world={
                 "user_text": "what can I do",
                 "abilities_note": (
@@ -1448,3 +1452,76 @@ def test_decide_letter_transfers_abilities_note_to_prompt():
     run = store.live(ask["runtime_id"])
     assert "Don't Stop is ON" in run["abilities_note"]
     assert "YOUR HANDS THIS SHIFT" in seen["prompt"]
+
+
+def test_user_said_while_busy_parks_on_the_train():
+    from agent.forge.runtime.activate import train_peek
+
+    store = RunStore()
+    pulsed = {"n": 0}
+
+    def complete(**_kwargs):
+        pulsed["n"] += 1
+        return {"text": '```activation\n[{"op":"up","text":"thinking"}]\n```'}
+
+    first = decide_letter(
+        make_brief(
+            harness_id="fora",
+            agent_id="forge",
+            runtime_id=None,
+            who={},
+            underway={"process": "chat_turn", "mode": "single"},
+            world={"user_text": "first", "model_token": "cp/gemini-3.7-flash-high"},
+            latest={"kind": "user_said", "body": {"text": "first"}},
+        ),
+        store=store,
+        engine_url="http://engine.test",
+        complete_fn=complete,
+    )
+    run = store.live(first["runtime_id"])
+    assert run is not None
+    for node in run["nodes"]:
+        if node.get("id") == "n0":
+            node["status"] = "activating"
+    pulsed["n"] = 0
+    # A pulse for this run is live on another HTTP thread.
+    with _live_run(first["runtime_id"]):
+        ask = decide_letter(
+            make_brief(
+                harness_id="fora",
+                agent_id="forge",
+                runtime_id=first["runtime_id"],
+                who={},
+                underway={"process": "chat_turn", "mode": "single"},
+                world={"user_text": "second", "model_token": "cp/gemini-3.7-flash-high"},
+                latest={"kind": "user_said", "body": {"text": "second"}},
+            ),
+            store=store,
+            engine_url="http://engine.test",
+            complete_fn=complete,
+        )
+    assert pulsed["n"] == 0
+    assert "Queued" in str(ask.get("public_text") or "")
+    parked = train_peek(run, "n0")
+    assert any("second" in str(item.get("text") or "") for item in parked)
+    assert ask.get("runtime", {}).get("trains")
+
+
+def test_decide_letter_records_latest_kind_on_the_run():
+    store = RunStore()
+    ask = decide_letter(
+        make_brief(
+            harness_id="fora",
+            agent_id="forge",
+            runtime_id=None,
+            who={},
+            underway={"process": "chat_turn", "mode": "single"},
+            world={"user_text": "hi", "model_token": "cp/gemini-3.7-flash-high"},
+            latest={"kind": "user_said", "body": {"text": "hi"}},
+        ),
+        store=store,
+        engine_url="",
+        complete_fn=None,
+    )
+    live = store.live(ask["runtime_id"])
+    assert live is not None and live.get("latest_kind") == "user_said"

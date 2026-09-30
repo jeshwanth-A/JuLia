@@ -7,6 +7,7 @@ import json
 import os
 from pathlib import Path
 import re
+import threading
 from typing import Any, Dict
 
 
@@ -19,6 +20,47 @@ def default_runtime_root() -> Path:
     if env_dir:
         return Path(env_dir).expanduser().resolve()
     return Path.home() / ".forge" / "agent" / "runtimes"
+
+
+EVENT_OUTPUT_CAP = 4000
+
+
+def _cap_output(value: Any) -> Any:
+    if isinstance(value, str):
+        if len(value) <= EVENT_OUTPUT_CAP:
+            return value
+        return value[:EVENT_OUTPUT_CAP] + f"… [{len(value) - EVENT_OUTPUT_CAP} chars dropped]"
+    try:
+        blob = json.dumps(value, ensure_ascii=False, default=str)
+    except (TypeError, ValueError):
+        blob = str(value)
+    if len(blob) <= EVENT_OUTPUT_CAP:
+        return value
+    return blob[:EVENT_OUTPUT_CAP] + f"… [{len(blob) - EVENT_OUTPUT_CAP} chars dropped]"
+
+
+def compact_event(event: Dict[str, Any]) -> Dict[str, Any]:
+    """Event log copy with tool outputs capped.
+
+    Events are an audit trail, not a tool archive. One raw `grep` over a
+    build dir once put 121 MB of stdout into an event, and the whole run is
+    rewritten on every hop (a 288 MB runtime file).
+    """
+    item = dict(event or {})
+    body = item.get("body")
+    if not isinstance(body, dict):
+        return item
+    body = dict(body)
+    if "output" in body:
+        body["output"] = _cap_output(body.get("output"))
+    results = body.get("results")
+    if isinstance(results, list):
+        body["results"] = [
+            {**row, "output": _cap_output(row.get("output"))} if isinstance(row, dict) else row
+            for row in results
+        ]
+    item["body"] = body
+    return item
 
 
 def _sanitize_runtime_id(runtime_id: str) -> str:
@@ -66,10 +108,24 @@ class RunStore:
             return
         try:
             path.parent.mkdir(parents=True, exist_ok=True)
-            tmp_path = path.with_suffix(f".tmp.{os.getpid()}.{id(run)}")
-            with open(tmp_path, "w", encoding="utf-8") as f:
-                json.dump(run, f, indent=2, ensure_ascii=False)
-            tmp_path.replace(path)
+        except Exception:
+            return
+        tmp_path = path.with_suffix(f".tmp.{os.getpid()}.{threading.get_ident()}")
+        # A parked letter on another HTTP thread can mutate the run mid-dump
+        # ("dictionary changed size during iteration"); retry instead of
+        # silently skipping the save.
+        for _attempt in range(3):
+            try:
+                with open(tmp_path, "w", encoding="utf-8") as f:
+                    json.dump(run, f, ensure_ascii=False)
+                tmp_path.replace(path)
+                return
+            except RuntimeError:
+                continue
+            except Exception:
+                break
+        try:
+            tmp_path.unlink()
         except Exception:
             pass
 
@@ -103,7 +159,7 @@ class RunStore:
         if run is not None and self._root is not None:
             self._save_to_disk(token, run)
 
-    def create(self, runtime_id: str, *, mode: str = "child") -> Dict[str, Any]:
+    def create(self, runtime_id: str, *, mode: str = "single") -> Dict[str, Any]:
         now = _utc_now()
         run = {
             "runtime_id": runtime_id,
@@ -126,7 +182,7 @@ class RunStore:
         if run is None:
             raise KeyError(f"Unknown runtime_id: {runtime_id}")
         events = list(run.get("events") or [])
-        events.append(dict(event))
+        events.append(compact_event(event))
         run["events"] = events
         run["updated_at"] = _utc_now()
         if self._root is not None:
@@ -140,7 +196,7 @@ class RunStore:
         run = live_run or self.get(runtime_id) or {}
         payload = {
             "status": run.get("status") or "running",
-            "mode": run.get("mode") or "child",
+            "mode": run.get("mode") or "single",
             "nodes": list(run.get("nodes") or []),
             "activations": list(run.get("activations") or []),
             "mail": list(run.get("mail") or []),
@@ -148,4 +204,32 @@ class RunStore:
         waiting_id = str(run.get("waiting_id") or "").strip()
         if waiting_id:
             payload["waiting_id"] = waiting_id
+        waiting_ids = [str(item) for item in list(run.get("waiting_ids") or []) if str(item)]
+        if waiting_ids:
+            payload["waiting_ids"] = waiting_ids
+        trains = run.get("trains") if isinstance(run.get("trains"), dict) else {}
+        if trains:
+            payload["trains"] = {
+                str(key): [
+                    dict(item)
+                    for item in list(rows or [])
+                    if isinstance(item, dict)
+                ]
+                for key, rows in trains.items()
+                if rows
+            }
+        inbox = run.get("inbox_this_pulse") if isinstance(run.get("inbox_this_pulse"), dict) else {}
+        if inbox:
+            payload["inbox_this_pulse"] = {
+                str(key): [dict(item) for item in list(rows or []) if isinstance(item, dict)]
+                for key, rows in inbox.items()
+                if rows
+            }
+        inflight = [
+            dict(item)
+            for item in list(run.get("inflight_tools") or [])
+            if isinstance(item, dict)
+        ]
+        if inflight:
+            payload["inflight_tools"] = inflight
         return payload

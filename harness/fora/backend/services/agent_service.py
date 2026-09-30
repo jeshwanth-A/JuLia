@@ -6,6 +6,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import asdict, is_dataclass
 from datetime import datetime, timezone
 import re
+import threading
 from typing import Any, Callable, Dict
 from uuid import uuid4
 
@@ -4209,6 +4210,9 @@ class AgentService:
                     "public_text": public,
                     "mail": list(runtime_bag.get("mail") or []),
                     "activations": list(runtime_bag.get("activations") or []),
+                    "trains": dict(runtime_bag.get("trains") or {}),
+                    "inbox_this_pulse": dict(runtime_bag.get("inbox_this_pulse") or {}),
+                    "inflight_tools": list(runtime_bag.get("inflight_tools") or []),
                     "runtime_id": letter.get("runtime_id"),
                     "run_id": letter.get("runtime_id"),
                     "runtime": runtime_bag,
@@ -4220,14 +4224,24 @@ class AgentService:
             updated["tool_schemas"] = self._live_letter_tool_schemas(ctx)
             return updated
 
-        ask = exchange(
-            agent_url=agent_url,
-            brief=brief,
-            run_tool=run_tool,
-            on_tools=lambda rows: tool_hops.extend(rows),
-            on_letter=_on_letter,
-            refresh_world=_refresh_world,
-        )
+        cancel_event = ctx.get("cancel_event")
+        exchange_done = ctx.get("letter_exchange_done")
+        try:
+            ask = exchange(
+                agent_url=agent_url,
+                brief=brief,
+                run_tool=run_tool,
+                on_tools=lambda rows: tool_hops.extend(rows),
+                on_letter=_on_letter,
+                refresh_world=_refresh_world,
+                cancel_event=cancel_event if isinstance(cancel_event, threading.Event) else None,
+            )
+        finally:
+            # The WS layer parks follow-ups only while the letter exchange is
+            # open; after this, a follow-up waits for the turn tail instead of
+            # riding a train nobody will pulse.
+            if isinstance(exchange_done, threading.Event):
+                exchange_done.set()
         public = str(ask.get("public_text") or "")
         if not public:
             for item in ask.get("asks") or []:
@@ -4309,6 +4323,89 @@ class AgentService:
             "public_steps": public_steps,
             "steps": public_steps,
         }
+
+    def park_user_letter(
+        self,
+        runtime_id: str,
+        text: str,
+        context: Dict[str, Any] | None = None,
+    ) -> Dict[str, Any]:
+        """Park a follow-up user letter on n0's train without aborting the live think."""
+        import os
+
+        from harness.fora.host_adapter import post_letter
+        from harness.fora.host_letter import make_brief
+
+        agent_url = str(os.environ.get("FORA_AGENT_URL") or os.environ.get("FORGE_AGENT_URL") or "").strip()
+        if not agent_url or not str(runtime_id or "").strip():
+            return {}
+        ctx = dict(context or {})
+        brief = make_brief(
+            harness_id="fora",
+            agent_id="forge",
+            runtime_id=str(runtime_id).strip(),
+            who={
+                "user_id": str(ctx.get("user_id") or ""),
+                "project_id": str(ctx.get("project_id") or ""),
+                "session_id": str(ctx.get("session_id") or ""),
+            },
+            underway={"process": "chat_turn", "mode": str(ctx.get("taskation_mode") or "multi")},
+            world={"user_text": str(text or "")},
+            # park: the live exchange owns the tree; Forge only rides n0's
+            # train (never starts a second think or fails live tools).
+            latest={"kind": "user_said", "body": {"text": str(text or ""), "park": True}},
+        )
+        try:
+            ask = post_letter(agent_url, brief, timeout=15.0)
+        except Exception:
+            return {}
+        runtime = dict(ask.get("runtime") or {}) if isinstance(ask, dict) else {}
+        return {
+            "status": str(runtime.get("status") or "running"),
+            "mode": str(runtime.get("mode") or ""),
+            "nodes": list(runtime.get("nodes") or []),
+            "mail": list(runtime.get("mail") or []),
+            "activations": list(runtime.get("activations") or []),
+            "trains": dict(runtime.get("trains") or {}),
+            "runtime_id": str((ask or {}).get("runtime_id") or runtime_id),
+            "run_id": str((ask or {}).get("runtime_id") or runtime_id),
+            "runtime": runtime,
+            "public_text": str((ask or {}).get("public_text") or ""),
+        }
+
+    def abort_letter_run(
+        self,
+        runtime_id: str,
+        context: Dict[str, Any] | None = None,
+    ) -> bool:
+        """Tell the agent the human pressed stop: settle the tree, drop late results."""
+        import os
+
+        from harness.fora.host_adapter import post_letter
+        from harness.fora.host_letter import make_brief
+
+        agent_url = str(os.environ.get("FORA_AGENT_URL") or os.environ.get("FORGE_AGENT_URL") or "").strip()
+        if not agent_url or not str(runtime_id or "").strip():
+            return False
+        ctx = dict(context or {})
+        brief = make_brief(
+            harness_id="fora",
+            agent_id="forge",
+            runtime_id=str(runtime_id).strip(),
+            who={
+                "user_id": str(ctx.get("user_id") or ""),
+                "project_id": str(ctx.get("project_id") or ""),
+                "session_id": str(ctx.get("session_id") or ""),
+            },
+            underway={"process": "chat_turn", "mode": str(ctx.get("taskation_mode") or "multi")},
+            world={},
+            latest={"kind": "you_may_continue", "body": {"op": "abort"}},
+        )
+        try:
+            post_letter(agent_url, brief, timeout=15.0)
+        except Exception:
+            return False
+        return True
 
     def query(self, text: str, context: Dict[str, Any] | None = None) -> Dict[str, Any]:
         import os

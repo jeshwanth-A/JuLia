@@ -970,4 +970,83 @@ describe("MessageRenderer", () => {
     expect(screen.getAllByText(/Sentry/i).length).toBeGreaterThan(0);
     expect(screen.getByText(/\$100 and \$200/i)).toBeInTheDocument();
   });
+
+  it("renders wide markdown tables, code, and display math with responsive overflow wrapper constraints", () => {
+    const wideContent = [
+      "Here is the cost breakdown for your setup:",
+      "",
+      "| ITEM & SPEC | CATEGORY | UNIT PRICE | QUANTITY | COST (INR) |",
+      "| --- | --- | --- | --- | --- |",
+      "| Studio Display (27-inch 5K Retina, Nano-texture) | Monitor | 189900 | 2 | 379800 |",
+      "| Ergonomic Standing Desk Setup | Furniture | 45000 | 1 | 45000 |",
+      "",
+      "And the revenue projection formula:",
+      "$$\\text{ARR} = \\text{Lead Volume} \\times \\text{Conservative Close Rate} \\times \\text{ACV}$$",
+      "",
+      "```bash",
+      "python harness/fora/scripts/dev.py --port 8317 --host 127.0.0.1 --model gemini-3.7-flash",
+      "```",
+    ].join("\n");
+
+    const { container } = render(
+      <WorkspaceStateProvider>
+        <MessageRenderer
+          message={assistantMessage}
+          parts={[
+            {
+              ...textPartBase,
+              id: "part-wide",
+              type: "text",
+              text: wideContent,
+            },
+          ]}
+        />
+      </WorkspaceStateProvider>,
+    );
+
+    // Root message renderer container has min-w-0 max-w-full w-full
+    const rootContainer = container.firstElementChild as HTMLElement;
+    expect(rootContainer).toHaveClass("w-full");
+    expect(rootContainer).toHaveClass("min-w-0");
+    expect(rootContainer).toHaveClass("max-w-full");
+
+    // Part text container has min-w-0 max-w-full w-full
+    const partText = container.querySelector(".part-text") as HTMLElement;
+    expect(partText).toHaveClass("w-full");
+    expect(partText).toHaveClass("min-w-0");
+    expect(partText).toHaveClass("max-w-full");
+
+    // Markdown text container has min-w-0 max-w-full w-full
+    const markdownContainer = container.querySelector(".chat-msg__markdown") as HTMLElement;
+    expect(markdownContainer).toHaveClass("w-full");
+    expect(markdownContainer).toHaveClass("min-w-0");
+    expect(markdownContainer).toHaveClass("max-w-full");
+
+    // Table wrapper has overflow-x-auto, w-full, max-w-full, min-w-0
+    const table = container.querySelector("table");
+    expect(table).toBeInTheDocument();
+    const tableWrapper = table?.parentElement as HTMLElement;
+    expect(tableWrapper).toHaveClass("overflow-x-auto");
+    expect(tableWrapper).toHaveClass("w-full");
+    expect(tableWrapper).toHaveClass("max-w-full");
+    expect(tableWrapper).toHaveClass("min-w-0");
+
+    // Table content is intact
+    expect(screen.getByText(/ITEM & SPEC/i)).toBeInTheDocument();
+    expect(screen.getByText(/COST \(INR\)/i)).toBeInTheDocument();
+    expect(screen.getByText(/Studio Display/i)).toBeInTheDocument();
+
+    // KaTeX display math renders without clipping errors
+    const katexDisplay = container.querySelector(".katex-display");
+    expect(katexDisplay).toBeInTheDocument();
+    expect(container.querySelectorAll(".katex-error")).toHaveLength(0);
+    expect(screen.getAllByText(/Conservative Close Rate/i).length).toBeGreaterThan(0);
+
+    // Code block wrapper has w-full, max-w-full, min-w-0
+    const codeWrapper = container.querySelector(".chat-msg__code");
+    expect(codeWrapper).toBeInTheDocument();
+    expect(codeWrapper).toHaveClass("w-full");
+    expect(codeWrapper).toHaveClass("max-w-full");
+    expect(codeWrapper).toHaveClass("min-w-0");
+  });
 });

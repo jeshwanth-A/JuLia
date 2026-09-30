@@ -6,11 +6,13 @@ This is the binding contract for agents working in `JuLia/`.
 
 **`glance.md`** (this folder’s root) is the living context file. Read it. Update it in the same pass when this repo’s truth moves.
 
+**“audit glance”** → follow § Audit in [`../workspace/skills/glancing.md`](../workspace/skills/glancing.md).
+
 **Extras** (do not replace `glance.md`):
 
 | Extra | When |
 | --- | --- |
-| [`docs/mysituation.md`](../docs/mysituation.md) | Life / house strategy (workspace file) |
+| [`workspace/docs/mysituation.md`](../workspace/docs/mysituation.md) | Life / house strategy (workspace file; only if asked/attached) |
 | workspace [`glance.md`](../glance.md) | Host / CLIProxy / ports |
 | `harness/fora/glance.md` | Fora harness only |
 | `harness/fora/reports/AGENTS.md` + `harness/fora/reports/glance.md` | Drain Fora session-feedback reports: verify still there, fix, delete only if fixed |
@@ -18,7 +20,7 @@ This is the binding contract for agents working in `JuLia/`.
 | `harness/forge_test/glance.md` | forge_test harness only |
 | `agent/forge/glance.md` | Forge agent only |
 | `engine/opencode/glance.md` | Engine only |
-| [`work/server-hub/glance.md`](../work/server-hub/glance.md) | Hub start/stop |
+| [`workspace/tools/server-hub/glance.md`](../workspace/tools/server-hub/glance.md) | Hub start/stop |
 
 ## Step 0
 

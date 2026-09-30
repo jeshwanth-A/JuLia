@@ -25,7 +25,7 @@ class NonstopRunCreateRequest(BaseModel):
     session_id: str = Field(min_length=1)
     objective: str = Field(min_length=1)
     selected_model_token: str | None = None
-    agent_structure: str = "single_agent"
+    agent_structure: str = "single"
     capability_selection: list[str] = Field(
         default_factory=lambda: ["use_existing_tools", "create_tools"]
     )

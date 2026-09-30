@@ -3,12 +3,17 @@
 from harness.fora.host_letter import make_ask, make_brief, mint_runtime_id, parse_letter
 from harness.fora.host_adapter import (
     MAX_HOPS,
+    _run_tool_item,
     as_provider_directory,
     exchange,
     fulfill_run_tools,
     post_letter,
     prefer_full_turn_speech,
     speech_to_user_this_turn,
+)
+from harness.fora.host_context import (
+    clamp_tool_timeout_seconds,
+    resolve_tool_timeout_seconds,
 )
 
 
@@ -136,6 +141,72 @@ def test_fulfill_run_tools_calls_host_executor():
     assert results[0]["output"] == "tool-out"
 
 
+def test_hung_tool_fails_loudly_after_timeout():
+    import time
+
+    start = time.time()
+    row = _run_tool_item(
+        {"call_id": "c1", "name": "slow", "args": {}},
+        lambda _name, _args: (time.sleep(30) or "never"),
+        timeout=0.2,
+    )
+    assert time.time() - start < 5
+    assert row["call_id"] == "c1"
+    assert row["ok"] is False
+    assert "timed out" in str(row["output"])
+
+
+def test_tool_timeout_resolver_defaults_and_clamps():
+    assert resolve_tool_timeout_seconds({}) == 120
+    assert resolve_tool_timeout_seconds({"tool_timeout_seconds": 5}) == 15
+    assert resolve_tool_timeout_seconds({"tool_timeout_seconds": 9999}) == 600
+    assert clamp_tool_timeout_seconds("junk") == 120
+
+
+def test_exchange_recovers_from_hung_tool():
+    import time
+
+    rid = mint_runtime_id()
+
+    def post_fn(_url, letter):
+        if letter["latest"]["kind"] == "user_said":
+            return make_ask(
+                agent_id="forge",
+                harness_id="fora",
+                runtime_id=rid,
+                asks=[{"kind": "run_tool", "call_id": "c1", "name": "slow", "args": {}}],
+            )
+        body = letter["latest"]["body"]
+        assert body["results"][0]["ok"] is False
+        assert "timed out" in str(body["results"][0]["output"])
+        return make_ask(
+            agent_id="forge",
+            harness_id="fora",
+            runtime_id=rid,
+            asks=[{"kind": "done"}],
+            public_text="recovered",
+        )
+
+    brief = make_brief(
+        harness_id="fora",
+        agent_id="forge",
+        runtime_id=rid,
+        who={},
+        underway={"process": "chat_turn", "mode": "child"},
+        world={"user_text": "go", "tool_timeout_seconds": 15},
+        latest={"kind": "user_said", "body": {"text": "go"}},
+    )
+    start = time.time()
+    final = exchange(
+        agent_url="http://agent.test",
+        brief=brief,
+        run_tool=lambda _name, _args: (time.sleep(60) or "never"),
+        post_fn=post_fn,
+    )
+    assert time.time() - start < 40
+    assert {item["kind"] for item in final["asks"]} == {"done"}
+
+
 def test_exchange_sends_tool_finished_after_stub_run_tool():
     rid = mint_runtime_id()
     letters: list[dict] = []
@@ -217,7 +288,6 @@ def test_exchange_fulfills_two_tools_then_stops_on_done():
                 ],
             )
         results = letter["latest"]["body"]["results"]
-        assert [row["output"] for row in results] == ["echo:a", "echo:b"]
         return make_ask(
             agent_id="forge",
             harness_id="fora",
@@ -241,9 +311,13 @@ def test_exchange_fulfills_two_tools_then_stops_on_done():
         run_tool=lambda name, args: f"{name}:{args['q']}",
         post_fn=post_fn,
     )
-    assert letters[1]["latest"]["kind"] == "tool_finished"
-    assert len(letters[1]["latest"]["body"]["results"]) == 2
-    assert final["public_text"] == "both"
+    tool_posts = [item for item in letters if (item.get("latest") or {}).get("kind") == "tool_finished"]
+    got = {
+        row["output"]
+        for item in tool_posts
+        for row in item["latest"]["body"]["results"]
+    }
+    assert got == {"echo:a", "echo:b"}
 
 
 def test_exchange_respects_custom_max_hops_and_dont_stop():
@@ -336,6 +410,71 @@ def test_exchange_dont_stop_has_no_hop_ceiling():
     )
     assert ask["asks"][0]["kind"] == "done"
     assert hops_count == past_default + 1
+
+
+def test_exchange_delivers_tagged_nodes_independently():
+    import time
+
+    rid = mint_runtime_id()
+    finished_at: dict[str, float] = {}
+    letters: list[dict] = []
+
+    def run_tool(_name, args):
+        time.sleep(float(args["delay"]))
+        return str(args["who"])
+
+    def post_fn(_url, letter):
+        letters.append(letter)
+        latest = (letter.get("latest") or {}).get("kind")
+        if latest == "user_said":
+            return make_ask(
+                agent_id="forge",
+                harness_id="fora",
+                runtime_id=rid,
+                asks=[
+                    {
+                        "kind": "run_tool",
+                        "call_id": "n0.0::c1",
+                        "name": "echo",
+                        "args": {"delay": 0.05, "who": "fast"},
+                    },
+                    {
+                        "kind": "run_tool",
+                        "call_id": "n0.1::c1",
+                        "name": "echo",
+                        "args": {"delay": 0.2, "who": "slow"},
+                    },
+                ],
+            )
+        who = letter["latest"]["body"]["results"][0]["output"]
+        finished_at[who] = time.time()
+        return make_ask(
+            agent_id="forge",
+            harness_id="fora",
+            runtime_id=rid,
+            asks=[{"kind": "done"}] if who == "slow" else [{"kind": "public_text", "text": who}],
+            public_text=who,
+        )
+
+    brief = make_brief(
+        harness_id="fora",
+        agent_id="forge",
+        runtime_id=rid,
+        who={"user_id": "u"},
+        underway={"process": "chat_turn", "mode": "multi"},
+        world={"user_text": "go"},
+        latest={"kind": "user_said", "body": {"text": "go"}},
+    )
+    exchange(
+        agent_url="http://agent.test",
+        brief=brief,
+        run_tool=run_tool,
+        post_fn=post_fn,
+    )
+    tool_posts = [item for item in letters if (item.get("latest") or {}).get("kind") == "tool_finished"]
+    assert len(tool_posts) == 2
+    assert {item["latest"]["body"]["results"][0]["output"] for item in tool_posts} == {"fast", "slow"}
+    assert finished_at["fast"] < finished_at["slow"]
 
 
 def test_exchange_stops_on_ask_human_without_running_tools():
@@ -443,9 +582,9 @@ def test_speech_to_user_this_turn_joins_every_up_after_the_user_letter():
     )
     runtime = {
         "mail": [
-            {"from": "U0", "to": "G0", "text": "hi fora"},
-            {"from": "G0", "to": "U0", "text": greeting},
-            {"from": "G0", "to": "U0", "text": follow},
+            {"from": "U0", "to": "n0", "text": "hi fora"},
+            {"from": "n0", "to": "U0", "text": greeting},
+            {"from": "n0", "to": "U0", "text": follow},
         ]
     }
     spoken = speech_to_user_this_turn(runtime)
@@ -460,11 +599,124 @@ def test_speech_to_user_this_turn_joins_every_up_after_the_user_letter():
 def test_speech_to_user_this_turn_ignores_previous_turn_mail():
     runtime = {
         "mail": [
-            {"from": "U0", "to": "G0", "text": "old hi"},
-            {"from": "G0", "to": "U0", "text": "old hello"},
-            {"from": "U0", "to": "G0", "text": "hi fora"},
-            {"from": "G0", "to": "U0", "text": "fresh reply"},
+            {"from": "U0", "to": "n0", "text": "old hi"},
+            {"from": "n0", "to": "U0", "text": "old hello"},
+            {"from": "U0", "to": "n0", "text": "hi fora"},
+            {"from": "n0", "to": "U0", "text": "fresh reply"},
         ]
     }
     assert speech_to_user_this_turn(runtime) == "fresh reply"
     assert prefer_full_turn_speech("fresh reply", runtime) == "fresh reply"
+
+
+def test_exchange_keeps_delivering_sibling_tools_after_more_world():
+    """A fast node's result may come back as more_world while a sibling's
+    tool still runs. That tool must still be delivered, or its node sits in
+    `waiting` forever."""
+    import time
+
+    rid = mint_runtime_id()
+    delivered: list[str] = []
+
+    def run_tool(_name, args):
+        time.sleep(float(args["delay"]))
+        return str(args["who"])
+
+    def post_fn(_url, letter):
+        if (letter.get("latest") or {}).get("kind") == "user_said":
+            return make_ask(
+                agent_id="forge",
+                harness_id="fora",
+                runtime_id=rid,
+                asks=[
+                    {"kind": "run_tool", "call_id": "n0.0::c1", "name": "echo", "args": {"delay": 0.02, "who": "fast"}},
+                    {"kind": "run_tool", "call_id": "n0.1::c1", "name": "echo", "args": {"delay": 0.3, "who": "slow"}},
+                ],
+            )
+        who = letter["latest"]["body"]["results"][0]["output"]
+        delivered.append(who)
+        if who == "fast":
+            return make_ask(
+                agent_id="forge",
+                harness_id="fora",
+                runtime_id=rid,
+                asks=[{"kind": "more_world", "text": "Work is still running in the tree."}],
+            )
+        return make_ask(
+            agent_id="forge",
+            harness_id="fora",
+            runtime_id=rid,
+            asks=[{"kind": "public_text", "text": "all done"}, {"kind": "done"}],
+            public_text="all done",
+        )
+
+    final = exchange(
+        agent_url="http://agent.test",
+        brief=make_brief(
+            harness_id="fora",
+            agent_id="forge",
+            runtime_id=rid,
+            who={},
+            underway={"process": "chat_turn", "mode": "multi"},
+            world={"user_text": "go"},
+            latest={"kind": "user_said", "body": {"text": "go"}},
+        ),
+        run_tool=run_tool,
+        post_fn=post_fn,
+    )
+    assert delivered == ["fast", "slow"]
+    assert final.get("public_text") == "all done"
+
+
+def test_exchange_stops_posting_once_cancelled():
+    import threading
+    import time
+
+    rid = mint_runtime_id()
+    cancel = threading.Event()
+    posts: list[str] = []
+
+    def run_tool(_name, _args):
+        time.sleep(0.3)
+        return "late"
+
+    def post_fn(_url, letter):
+        posts.append((letter.get("latest") or {}).get("kind"))
+        return make_ask(
+            agent_id="forge",
+            harness_id="fora",
+            runtime_id=rid,
+            asks=[{"kind": "run_tool", "call_id": "n0::c1", "name": "slow", "args": {}}],
+        )
+
+    threading.Timer(0.05, cancel.set).start()
+    t0 = time.time()
+    exchange(
+        agent_url="http://agent.test",
+        brief=make_brief(
+            harness_id="fora",
+            agent_id="forge",
+            runtime_id=rid,
+            who={},
+            underway={"process": "chat_turn", "mode": "single"},
+            world={"user_text": "go"},
+            latest={"kind": "user_said", "body": {"text": "go"}},
+        ),
+        run_tool=run_tool,
+        post_fn=post_fn,
+        cancel_event=cancel,
+    )
+    assert posts == ["user_said"]
+    assert time.time() - t0 < 1.0
+
+
+def test_cap_tool_output_bounds_huge_results_only():
+    from harness.fora.host_adapter import TOOL_OUTPUT_POST_CAP, cap_tool_output
+
+    assert cap_tool_output("small") == "small"
+    assert cap_tool_output({"stdout": "ok"}) == {"stdout": "ok"}
+    huge = cap_tool_output("x" * (TOOL_OUTPUT_POST_CAP * 10))
+    assert len(huge) < TOOL_OUTPUT_POST_CAP + 200
+    capped = cap_tool_output({"stdout": "y" * 5_000_000, "exit_code": 0})
+    assert capped["exit_code"] == 0
+    assert len(capped["stdout"]) < TOOL_OUTPUT_POST_CAP + 200

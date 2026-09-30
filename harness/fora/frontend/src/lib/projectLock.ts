@@ -17,7 +17,7 @@ export function isProjectLocked(project: ProjectRecord | null | undefined): bool
     return true;
   }
   const name = String(project.name ?? "").trim().toLowerCase();
-  return name === "julia" || name === "forgefora";
+  return name === "julia" || name === "forgefora" || name === "creator";
 }
 
 /** Real directory bound to this project, if any. */

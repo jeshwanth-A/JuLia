@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import re
 import shlex
 import shutil
 import signal
@@ -283,25 +284,59 @@ def _port_listener_pids(port: int) -> list[int]:
                 pids.append(int(token))
         return sorted(set(pids))
 
-    lsof = shutil.which("lsof")
-    if lsof:
+    pids: set[int] = set()
+
+    # 1. ss: strict LISTEN sockets on sport (Linux default)
+    ss = shutil.which("ss")
+    if ss:
         completed = subprocess.run(
-            [lsof, "-ti", f"tcp:{int(port)}"],
+            [ss, "-tlnp", f"sport = :{int(port)}"],
             check=False,
             capture_output=True,
             text=True,
         )
-        return sorted(
-            {
-                int(line.strip())
-                for line in (completed.stdout or "").splitlines()
-                if line.strip().isdigit()
-            }
-        )
-    return []
+        for match in re.finditer(r"pid=(\d+)", completed.stdout or ""):
+            pid = int(match.group(1))
+            if pid > 0:
+                pids.add(pid)
+
+    # 2. fuser: fallback if ss not present or returned nothing
+    if not pids:
+        fuser = shutil.which("fuser")
+        if fuser:
+            completed = subprocess.run(
+                [fuser, f"{int(port)}/tcp"],
+                check=False,
+                capture_output=True,
+                text=True,
+            )
+            # fuser writes PIDs to stdout and socket label to stderr
+            for token in re.findall(r"\b\d+\b", completed.stdout or ""):
+                pid = int(token)
+                if pid > 0 and pid != int(port):
+                    pids.add(pid)
+
+    # 3. lsof: fallback for macOS / BSD or minimal containers
+    if not pids:
+        lsof = shutil.which("lsof")
+        if lsof:
+            completed = subprocess.run(
+                [lsof, "-t", f"-iTCP:{int(port)}", "-sTCP:LISTEN"],
+                check=False,
+                capture_output=True,
+                text=True,
+            )
+            for line in (completed.stdout or "").splitlines():
+                token = line.strip()
+                if token.isdigit():
+                    pid = int(token)
+                    if pid > 0:
+                        pids.add(pid)
+
+    return sorted(pids)
 
 
-def _stop_process(pid: int) -> bool:
+def _stop_process(pid: int, *, force: bool = False) -> bool:
     if pid <= 0 or pid == os.getpid():
         return False
     if os.name == "nt":
@@ -313,34 +348,47 @@ def _stop_process(pid: int) -> bool:
         )
         return completed.returncode == 0
     try:
-        os.kill(pid, signal.SIGTERM)
+        os.kill(pid, signal.SIGKILL if force else signal.SIGTERM)
         return True
     except OSError:
         return False
 
 
-def _stop_frontend_listeners() -> None:
-    pids = _port_listener_pids(FRONTEND_PORT)
+def _stop_port_listeners(port: int, label: str) -> None:
+    pids = _port_listener_pids(port)
     if not pids:
-        print(f"frontend port {FRONTEND_PORT}: no existing listener")
+        print(f"{label} port {port}: no existing listener")
         return
     print(
-        f"frontend port {FRONTEND_PORT}: stopping existing listener pid(s) "
+        f"{label} port {port}: stopping existing listener pid(s) "
         + ", ".join(str(pid) for pid in pids)
     )
     for pid in pids:
         _stop_process(pid)
     deadline = time.monotonic() + 5
     while time.monotonic() < deadline:
-        if not _port_listener_pids(FRONTEND_PORT):
+        if not _port_listener_pids(port):
             return
         time.sleep(0.2)
-    remaining = _port_listener_pids(FRONTEND_PORT)
+    remaining = _port_listener_pids(port)
+    if remaining:
+        for pid in remaining:
+            _stop_process(pid, force=True)
+        time.sleep(0.5)
+        remaining = _port_listener_pids(port)
     if remaining:
         print(
-            f"frontend port {FRONTEND_PORT}: listener still present after stop request: "
+            f"{label} port {port}: listener still present after stop request: "
             + ", ".join(str(pid) for pid in remaining)
         )
+
+
+def _stop_frontend_listeners() -> None:
+    _stop_port_listeners(FRONTEND_PORT, "frontend")
+
+
+def _stop_backend_listeners() -> None:
+    _stop_port_listeners(BACKEND_PORT, "backend")
 
 
 def _clear_next_cache() -> None:
@@ -352,6 +400,10 @@ def _clear_next_cache() -> None:
         raise RuntimeError(f"Refusing to remove unexpected path: {target}")
     print(f"frontend .next: removing {target}")
     shutil.rmtree(target, ignore_errors=True)
+
+
+def _prepare_api_dev() -> None:
+    _stop_backend_listeners()
 
 
 def _prepare_web_dev() -> None:
@@ -406,6 +458,11 @@ def _run_clean_web() -> int:
     return 0
 
 
+def _run_clean_api() -> int:
+    _stop_backend_listeners()
+    return 0
+
+
 def _api_command_spec(*, label: str = "Start JuLia API", extra_env: dict[str, str] | None = None) -> CommandSpec:
     reload_args = _backend_reload_args()
     return CommandSpec(
@@ -434,6 +491,7 @@ def _api_command_spec(*, label: str = "Start JuLia API", extra_env: dict[str, st
             str(BACKEND_PORT),
         ),
         extra_env=extra_env or DEFAULT_DEV_API_ENV,
+        preflight=_prepare_api_dev,
     )
 
 
@@ -710,30 +768,55 @@ def _start_background_command(spec: CommandSpec) -> subprocess.Popen:
     env = dict(os.environ)
     for key, value in spec.extra_env.items():
         env[key] = value
-    return subprocess.Popen(command, cwd=str(spec.cwd), env=env)
+    popen_kwargs = {}
+    if os.name != "nt":
+        popen_kwargs["start_new_session"] = True
+    return subprocess.Popen(command, cwd=str(spec.cwd), env=env, **popen_kwargs)
 
 
 def _stop_background_process(process: subprocess.Popen) -> None:
-    if process.poll() is not None:
-        return
     if os.name == "nt":
+        if process.poll() is None:
+            try:
+                subprocess.run(
+                    ["taskkill", "/PID", str(process.pid), "/T", "/F"],
+                    check=False,
+                    capture_output=True,
+                    text=True,
+                )
+            except OSError:
+                pass
+        return
+
+    # POSIX: terminate the entire process group if we are group leader, else just process
+    try:
+        pgid = os.getpgid(process.pid)
+        if pgid == process.pid:
+            os.killpg(pgid, signal.SIGTERM)
+        else:
+            process.terminate()
+    except OSError:
         try:
-            subprocess.run(
-                ["taskkill", "/PID", str(process.pid), "/T", "/F"],
-                check=False,
-                capture_output=True,
-                text=True,
-            )
-            return
+            process.terminate()
         except OSError:
             pass
+
+    deadline = time.monotonic() + 5
+    while time.monotonic() < deadline:
+        if process.poll() is not None:
+            try:
+                os.killpg(process.pid, 0)
+            except OSError:
+                return
+        time.sleep(0.2)
+
     try:
-        process.terminate()
+        pgid = os.getpgid(process.pid)
+        if pgid == process.pid:
+            os.killpg(pgid, signal.SIGKILL)
+        else:
+            process.kill()
     except OSError:
-        return
-    try:
-        process.wait(timeout=5)
-    except subprocess.TimeoutExpired:
         try:
             process.kill()
         except OSError:
@@ -787,7 +870,7 @@ def main(argv: list[str] | None = None) -> int:
             "phase7-integration, forge-launch-gate, forge-cutover, "
             "forge-monetization-freeze, forge-beta-release-gate, "
             "forge-memory-gate, "
-            "doctor, clean-web, compose-up, compose-down."
+            "doctor, clean-web, clean-api, compose-up, compose-down."
         ),
     )
     parser.add_argument(
@@ -805,9 +888,14 @@ def main(argv: list[str] | None = None) -> int:
         return _run_doctor()
     if args.task == "clean-web":
         if args.dry_run:
-            print("Would stop frontend listeners and remove dev/frontend/.next.")
+            print("Would stop frontend listeners and remove harness/fora/frontend/.next.")
             return 0
         return _run_clean_web()
+    if args.task == "clean-api":
+        if args.dry_run:
+            print(f"Would stop backend listeners on port {BACKEND_PORT}.")
+            return 0
+        return _run_clean_api()
 
     if args.task not in specs:
         parser.error(f"Unknown task '{args.task}'.")

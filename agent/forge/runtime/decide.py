@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+from contextlib import contextmanager
 import json
 import re
-from typing import Any, Callable, Dict, List, Mapping
+import threading
+from typing import Any, Callable, Dict, Iterator, List, Mapping
 
 from agent.forge.contract.host_letter_v1 import mint_runtime_id, parse_letter
 from agent.forge.engine_client import (
@@ -21,7 +23,111 @@ from agent.forge.runtime.activate import (
 )
 from agent.forge.runtime.models import parse_availability
 from agent.forge.runtime.run_store import RunStore
-from agent.forge.runtime.tree import HARNESS_CODE, seed_if_empty, top_code
+from agent.forge.runtime.tree import HARNESS_CODE, ROOT_CODE, normalize_mode, seed_if_empty, top_code
+
+
+ABORT_DRAIN_SECONDS = 5.0
+STOPPED_TEXT = "Stopped."
+
+# Runs with a pulse in flight in *this* process. Persisted node status alone
+# cannot say whether a think is live: a Forge restart leaves `activating` on
+# disk forever, and a parked letter must never start a second think beside a
+# live one on another HTTP thread.
+_LIVE_COND = threading.Condition()
+_LIVE_RUNS: Dict[str, int] = {}
+
+
+@contextmanager
+def _live_run(runtime_id: str) -> Iterator[None]:
+    key = str(runtime_id or "")
+    with _LIVE_COND:
+        _LIVE_RUNS[key] = _LIVE_RUNS.get(key, 0) + 1
+    try:
+        yield
+    finally:
+        with _LIVE_COND:
+            left = _LIVE_RUNS.get(key, 1) - 1
+            if left > 0:
+                _LIVE_RUNS[key] = left
+            else:
+                _LIVE_RUNS.pop(key, None)
+            _LIVE_COND.notify_all()
+
+
+def run_is_live(runtime_id: str) -> bool:
+    with _LIVE_COND:
+        return _LIVE_RUNS.get(str(runtime_id or ""), 0) > 0
+
+
+def _wait_until_quiet(runtime_id: str, timeout: float) -> bool:
+    key = str(runtime_id or "")
+    with _LIVE_COND:
+        return _LIVE_COND.wait_for(lambda: _LIVE_RUNS.get(key, 0) == 0, timeout=timeout)
+
+
+def _control_letter(
+    run: Dict[str, Any],
+    latest: Mapping[str, Any],
+    *,
+    store: RunStore,
+    runtime_id: str,
+    harness_id: str,
+    engine_url: str,
+) -> Dict[str, Any] | None:
+    """Stop / park / late-after-stop letters. None means a normal turn."""
+    from agent.forge.contract.host_letter_v1 import make_ask
+    from agent.forge.runtime.activate import (
+        _append_mail as _append_mail_fn,
+        heal_interrupted_thinks,
+        settle_aborted,
+    )
+
+    kind = str(latest.get("kind") or "")
+    body = latest.get("body") if isinstance(latest.get("body"), Mapping) else {}
+    op = str(body.get("op") or "").strip().lower()
+
+    def _reply(asks: List[Dict[str, Any]], text: str) -> Dict[str, Any]:
+        return make_ask(
+            agent_id="forge",
+            harness_id=harness_id,
+            runtime_id=runtime_id,
+            asks=asks,
+            runtime=store.snapshot(runtime_id),
+            public_text=text,
+        )
+
+    if kind == "you_may_continue" and op == "abort":
+        # The live pulse (if any) sees the flag within a poll and settles the
+        # tree itself; otherwise settle now.
+        run["abort_requested"] = True
+        if not run_is_live(runtime_id):
+            settle_aborted(run)
+        return _reply([{"kind": "done"}], STOPPED_TEXT)
+
+    if kind == "tool_finished" and run.get("abort_requested"):
+        # Results from an exchange the human already stopped. Do not wake
+        # the tree for them.
+        return _reply([{"kind": "blocked", "reason": "stopped by user"}], STOPPED_TEXT)
+
+    if kind != "user_said" or not engine_url:
+        return None
+
+    if run.get("abort_requested") and run_is_live(runtime_id):
+        # A stop just landed; the old pulse exits within a poll. Let it
+        # settle so this letter starts a fresh turn instead of parking.
+        _wait_until_quiet(runtime_id, ABORT_DRAIN_SECONDS)
+
+    text = str(body.get("text") or latest.get("text") or "").strip()
+    if bool(body.get("park")) or run_is_live(runtime_id):
+        # The harness still has an exchange open (or a pulse is live here):
+        # ride n0's train. The live exchange drains it on n0's next pulse.
+        _append_mail_fn(run, src=HARNESS_CODE, dst=ROOT_CODE, text=text or "(queued)")
+        closing = "Queued behind the current think."
+        return _reply([{"kind": "more_world", "text": closing}], closing)
+
+    # Nothing is live for this run: any `activating` status is a dead think.
+    heal_interrupted_thinks(run)
+    return None
 
 
 def _last_ops_for(run: Mapping[str, Any] | None, actor_id: str) -> List[Dict[str, Any]]:
@@ -42,7 +148,7 @@ def _top_is_asking_human(run: Mapping[str, Any] | None) -> bool:
     data = run if isinstance(run, Mapping) else {}
     if data.get("asking_human"):
         return True
-    top = top_code(str(data.get("mode") or "child"))
+    top = top_code(str(data.get("mode") or "single"))
     ops = _last_ops_for(data, top)
     if any(str(item.get("op") or "") == "ask" for item in ops):
         return True
@@ -240,7 +346,7 @@ def decide_letter(
 
     latest = brief["latest"]
     runtime_id = brief.get("runtime_id")
-    mode = str(brief.get("underway", {}).get("mode") or "child")
+    mode = normalize_mode(str(brief.get("underway", {}).get("mode") or "single"))
 
     if not runtime_id:
         if latest["kind"] != "user_said":
@@ -286,8 +392,24 @@ def decide_letter(
 
     store.append_event(runtime_id, latest)
     run = store.live(runtime_id)
+    harness_id = brief["from"].get("id") or "fora"
+    from agent.forge.contract.host_letter_v1 import make_ask
+
     if run is not None:
         seed_if_empty(run)
+        # Control letters (stop / park / late results after a stop) must not
+        # touch turn state: a live pulse on another thread still owns it.
+        control = _control_letter(
+            run,
+            latest,
+            store=store,
+            runtime_id=runtime_id,
+            harness_id=harness_id,
+            engine_url=engine_url,
+        )
+        if control is not None:
+            return control
+        run["latest_kind"] = str(latest.get("kind") or "")
         if latest["kind"] in {"user_said", "human_answered"}:
             # Fresh human input resolves any open question. asking_human is
             # otherwise sticky forever, so every later turn would re-serve the
@@ -296,8 +418,7 @@ def decide_letter(
             run["ask_prompt"] = ""
             run["ask_options"] = []
             run["last_speech"] = ""
-    harness_id = brief["from"].get("id") or "fora"
-    from agent.forge.contract.host_letter_v1 import make_ask
+            run["abort_requested"] = False
 
     if latest["kind"] == "tool_finished":
         body = latest.get("body") or {}
@@ -336,10 +457,13 @@ def decide_letter(
         body = latest.get("body") or {}
         text = str(body.get("text") or "") if isinstance(body, dict) else ""
         if run is not None:
-            from agent.forge.runtime.activate import _append_mail, _append_user_turn
+            from agent.forge.runtime.activate import (
+                _append_mail as _append_mail_fn,
+                _append_user_turn as _append_user_turn_fn,
+            )
 
-            _append_mail(run, src="U0", dst=top_code(mode), text=text or "(answered)")
-            _append_user_turn(run, top_code(mode), text or "(answered)")
+            _append_mail_fn(run, src="U0", dst=top_code(mode), text=text or "(answered)")
+            _append_user_turn_fn(run, top_code(mode), text or "(answered)")
             run["last_human"] = body if isinstance(body, dict) else {"text": text}
         if not (engine_url and run is not None):
             return make_ask(
@@ -425,210 +549,20 @@ def decide_letter(
             )
 
     if engine_url and run is not None:
-        completer = complete_fn or engine_complete
-        if model_token:
-            run["model_token"] = model_token
-        run["model_availability"] = parse_availability(world.get("model_availability"))
-        thinking = str(world.get("thinking") or world.get("variant") or "").strip()
-        if thinking:
-            run["thinking"] = thinking
-        run["dont_stop"] = bool(world.get("dont_stop") or world.get("no_caps"))
-        if world.get("max_pulses"):
-            try:
-                run["max_pulses"] = int(world.get("max_pulses"))
-            except (TypeError, ValueError):
-                pass
-        if world.get("max_nodes"):
-            try:
-                run["max_nodes"] = int(world.get("max_nodes"))
-            except (TypeError, ValueError):
-                pass
-        run["complete_timeout_seconds"] = clamp_complete_timeout(
-            world.get("complete_timeout_seconds")
-            if world.get("complete_timeout_seconds") not in (None, "")
-            else world.get("timeout_seconds"),
-            default=DEFAULT_COMPLETE_TIMEOUT_SECONDS,
-        )
-        surface = str(world.get("response_surface_mode") or "").strip().lower()
-        if surface:
-            run["response_surface_mode"] = "irb" if surface in {"irb", "full", "advanced"} else "simple"
-        schemas = world.get("tool_schemas")
-        if isinstance(schemas, list) and schemas:
-            run["tool_schemas"] = [row for row in schemas if isinstance(row, dict)]
-        resume = latest["kind"] in {"tool_finished", "human_answered"}
-        start_id = top_code(mode)
-        if latest["kind"] == "tool_finished":
-            start_id = str(run.get("waiting_id") or start_id)
-        try:
-            result = run_activations(
+        with _live_run(runtime_id):
+            return _decide_with_engine(
                 run,
+                brief=brief,
+                latest=latest,
+                store=store,
+                runtime_id=runtime_id,
+                harness_id=harness_id,
                 engine_url=engine_url,
-                complete_fn=completer,
-                start_id=start_id,
+                complete_fn=complete_fn,
                 user_text=user_text,
                 model_token=model_token,
-                resume=resume,
+                mode=mode,
             )
-        except RuntimeError as exc:
-            return make_ask(
-                agent_id="forge",
-                harness_id=harness_id,
-                runtime_id=runtime_id,
-                asks=[{"kind": "blocked", "reason": str(exc)}],
-                runtime=store.snapshot(runtime_id),
-                public_text=str(exc),
-                error=str(exc),
-            )
-        calls = list(result.get("tool_calls") or [])
-        spoken = str(result.get("public_text") or "").strip()
-        speech = str(result.get("speech_text") or "").strip()
-        if not calls and not result.get("error"):
-            leftover = unfinished_worker_ids(run)
-            kicks = 0
-            while leftover and kicks < 8:
-                run["queue"] = leftover[1:]
-                result = run_activations(
-                    run,
-                    engine_url=engine_url,
-                    complete_fn=completer,
-                    start_id=leftover[0],
-                    user_text=user_text,
-                    model_token=model_token,
-                    resume=True,
-                )
-                extra = str(result.get("public_text") or "").strip()
-                if extra:
-                    spoken = f"{spoken}\n\n{extra}".strip() if spoken else extra
-                extra_speech = str(result.get("speech_text") or "").strip()
-                if extra_speech:
-                    speech = f"{speech}\n\n{extra_speech}".strip() if speech else extra_speech
-                calls = list(result.get("tool_calls") or [])
-                if calls or result.get("error"):
-                    break
-                nxt = unfinished_worker_ids(run)
-                if nxt == leftover:
-                    break
-                leftover = nxt
-                kicks += 1
-            if (
-                not calls
-                and not result.get("error")
-                and not unfinished_worker_ids(run)
-                and not top_node_is_done(run)
-                and not _top_is_asking_human(run)
-                # Already spoke to the user and there is no tree to continue.
-                # Do not poke the top node for a second user letter.
-                and (not spoken or tree_work_this_turn(run))
-            ):
-                result = run_activations(
-                    run,
-                    engine_url=engine_url,
-                    complete_fn=completer,
-                    start_id=top_code(mode),
-                    user_text=user_text,
-                    model_token=model_token,
-                    resume=True,
-                )
-                extra = str(result.get("public_text") or "").strip()
-                if extra:
-                    spoken = f"{spoken}\n\n{extra}".strip() if spoken else extra
-                extra_speech = str(result.get("speech_text") or "").strip()
-                if extra_speech:
-                    speech = f"{speech}\n\n{extra_speech}".strip() if speech else extra_speech
-                calls = list(result.get("tool_calls") or [])
-        if calls:
-            return make_ask(
-                agent_id="forge",
-                harness_id=harness_id,
-                runtime_id=runtime_id,
-                asks=calls,
-                runtime=store.snapshot(runtime_id),
-                public_text=_user_facing_text(run, spoken),
-                speech_text=_speech_digest(run, speech),
-            )
-        text = spoken or str(result.get("public_text") or "").strip()
-        err = str(result.get("error") or "").strip()
-        if err:
-            # Honest failure. Close with what was genuinely said during this
-            # exchange (activate signals "nothing real" by falling back to the
-            # error text itself); never let a leftover last_public from an
-            # earlier turn pose as this message's answer.
-            fresh = text.strip()
-            if fresh and fresh != err:
-                return make_ask(
-                    agent_id="forge",
-                    harness_id=harness_id,
-                    runtime_id=runtime_id,
-                    asks=[{"kind": "public_text", "text": fresh}, {"kind": "done"}],
-                    runtime=store.snapshot(runtime_id),
-                    public_text=fresh,
-                    speech_text=_speech_digest(run, speech),
-                    error=err,
-                )
-            return make_ask(
-                agent_id="forge",
-                harness_id=harness_id,
-                runtime_id=runtime_id,
-                asks=[{"kind": "blocked", "reason": err}],
-                runtime=store.snapshot(runtime_id),
-                public_text=err,
-                error=err,
-            )
-
-        def _is_engine_failure(token: str) -> bool:
-            return "engine complete failed" in token.lower()
-
-        # Prefer everything spoken to the harness this exchange (all top-node
-        # ups, joined in order). last_public only holds the newest up, so
-        # leading with it dropped every earlier speech from the chat surface.
-        fresh = str(text or "").strip()
-        if fresh and fresh.lower() != "ok" and not _is_engine_failure(fresh):
-            work_text = fresh
-        else:
-            work_text = str((run or {}).get("last_public") or "").strip()
-            if not work_text or _is_engine_failure(work_text):
-                work_text = _user_facing_text(run, text)
-            if work_text.lower() == "ok" or _is_engine_failure(work_text):
-                work_text = text
-        if _top_is_asking_human(run):
-            human = _ask_human_payload(run, work_text or text)
-            # ask_prompt is the newest question. Chat still needs every up
-            # from this exchange, not last-question-wins.
-            public = work_text or str(human.get("prompt") or text)
-            return make_ask(
-                agent_id="forge",
-                harness_id=harness_id,
-                runtime_id=runtime_id,
-                asks=[human],
-                runtime=store.snapshot(runtime_id),
-                public_text=public,
-                speech_text=_speech_digest(run, speech),
-            )
-        if unfinished_worker_ids(run):
-            closing = work_text or "Work is still running in the tree. Open view work."
-            if closing.lower() == "ok":
-                closing = "Work is still running in the tree. Open view work."
-            return make_ask(
-                agent_id="forge",
-                harness_id=harness_id,
-                runtime_id=runtime_id,
-                asks=[{"kind": "more_world", "text": closing}],
-                runtime=store.snapshot(runtime_id),
-                public_text=closing,
-                speech_text=_speech_digest(run, speech),
-            )
-        closing = work_text
-        asks = [{"kind": "public_text", "text": closing}, {"kind": "done"}]
-        return make_ask(
-            agent_id="forge",
-            harness_id=harness_id,
-            runtime_id=runtime_id,
-            asks=asks,
-            runtime=store.snapshot(runtime_id),
-            public_text=closing,
-            speech_text=_speech_digest(run, speech),
-            error=err or None,
-        )
 
     # No engine: still a valid agent turn (Task 2 stub / offline).
     return make_ask(
@@ -638,4 +572,249 @@ def decide_letter(
         asks=[{"kind": "public_text", "text": "pong"}, {"kind": "done"}],
         runtime=store.snapshot(runtime_id),
         public_text="pong",
+    )
+
+
+def _decide_with_engine(
+    run: Dict[str, Any],
+    *,
+    brief: Mapping[str, Any],
+    latest: Mapping[str, Any],
+    store: RunStore,
+    runtime_id: str,
+    harness_id: str,
+    engine_url: str,
+    complete_fn: Callable[..., Dict[str, Any]] | None,
+    user_text: str,
+    model_token: str,
+    mode: str,
+) -> Dict[str, Any]:
+    """One exchange with the engine. Caller holds this run's live mark."""
+    from agent.forge.contract.host_letter_v1 import make_ask
+
+    world = brief.get("world") or {}
+    from agent.forge.runtime.activate import (
+        _append_mail as _append_mail_fn,
+        _append_user_turn as _append_user_turn_fn,
+        node_is_busy as _node_is_busy_fn,
+    )
+
+    completer = complete_fn or engine_complete
+
+    def _stopped(partial: Mapping[str, Any]) -> Dict[str, Any]:
+        said = str(partial.get("public_text") or "").strip()
+        text = f"{said}\n\n{STOPPED_TEXT}".strip() if said else STOPPED_TEXT
+        return make_ask(
+            agent_id="forge",
+            harness_id=harness_id,
+            runtime_id=runtime_id,
+            asks=[{"kind": "public_text", "text": text}, {"kind": "done"}],
+            runtime=store.snapshot(runtime_id),
+            public_text=text,
+        )
+
+    if model_token:
+        run["model_token"] = model_token
+    run["model_availability"] = parse_availability(world.get("model_availability"))
+    thinking = str(world.get("thinking") or world.get("variant") or "").strip()
+    if thinking:
+        run["thinking"] = thinking
+    run["dont_stop"] = bool(world.get("dont_stop") or world.get("no_caps"))
+    if world.get("max_pulses"):
+        try:
+            run["max_pulses"] = int(world.get("max_pulses"))
+        except (TypeError, ValueError):
+            pass
+    if world.get("max_nodes"):
+        try:
+            run["max_nodes"] = int(world.get("max_nodes"))
+        except (TypeError, ValueError):
+            pass
+    run["complete_timeout_seconds"] = clamp_complete_timeout(
+        world.get("complete_timeout_seconds")
+        if world.get("complete_timeout_seconds") not in (None, "")
+        else world.get("timeout_seconds"),
+        default=DEFAULT_COMPLETE_TIMEOUT_SECONDS,
+    )
+    surface = str(world.get("response_surface_mode") or "").strip().lower()
+    if surface:
+        run["response_surface_mode"] = "irb" if surface in {"irb", "full", "advanced"} else "simple"
+    schemas = world.get("tool_schemas")
+    if isinstance(schemas, list) and schemas:
+        run["tool_schemas"] = [row for row in schemas if isinstance(row, dict)]
+    resume = latest["kind"] in {"tool_finished", "human_answered"}
+    start_id = ROOT_CODE
+    if latest["kind"] == "tool_finished":
+        waiting_ids = [str(item) for item in list(run.get("waiting_ids") or []) if str(item)]
+        start_id = waiting_ids[0] if waiting_ids else str(run.get("waiting_id") or start_id)
+    elif latest["kind"] == "user_said" and _node_is_busy_fn(run, ROOT_CODE):
+        # Fresh user turn while the top node is stuck `waiting` on tools
+        # whose harness turn is dead (backend restart / hung exchange):
+        # resume the run so orphaned inflight rows fail loudly and the
+        # train (parked follow-ups, child reports) drains, instead of
+        # parking yet another letter behind a think that will never end.
+        _append_mail_fn(run, src=HARNESS_CODE, dst=ROOT_CODE, text=user_text or "(nudge)")
+        _append_user_turn_fn(run, ROOT_CODE, user_text or "(nudge)")
+        resume = True
+    try:
+        result = run_activations(
+            run,
+            engine_url=engine_url,
+            complete_fn=completer,
+            start_id=start_id,
+            user_text=user_text,
+            model_token=model_token,
+            resume=resume,
+        )
+    except RuntimeError as exc:
+        return make_ask(
+            agent_id="forge",
+            harness_id=harness_id,
+            runtime_id=runtime_id,
+            asks=[{"kind": "blocked", "reason": str(exc)}],
+            runtime=store.snapshot(runtime_id),
+            public_text=str(exc),
+            error=str(exc),
+        )
+    if result.get("aborted"):
+        return _stopped(result)
+    calls = list(result.get("tool_calls") or [])
+    spoken = str(result.get("public_text") or "").strip()
+    speech = str(result.get("speech_text") or "").strip()
+    if not calls and not result.get("error"):
+        leftover = unfinished_worker_ids(run)
+        kicks = 0
+        while leftover and kicks < 8:
+            run["queue"] = leftover[1:]
+            result = run_activations(
+                run,
+                engine_url=engine_url,
+                complete_fn=completer,
+                start_id=leftover[0],
+                user_text=user_text,
+                model_token=model_token,
+                resume=True,
+            )
+            if result.get("aborted"):
+                return _stopped(result)
+            extra = str(result.get("public_text") or "").strip()
+            if extra:
+                spoken = f"{spoken}\n\n{extra}".strip() if spoken else extra
+            extra_speech = str(result.get("speech_text") or "").strip()
+            if extra_speech:
+                speech = f"{speech}\n\n{extra_speech}".strip() if speech else extra_speech
+            calls = list(result.get("tool_calls") or [])
+            if calls or result.get("error"):
+                break
+            nxt = unfinished_worker_ids(run)
+            if nxt == leftover:
+                break
+            leftover = nxt
+            kicks += 1
+        if (
+            not calls
+            and not result.get("error")
+            and not unfinished_worker_ids(run)
+            and not top_node_is_done(run)
+            and not _top_is_asking_human(run)
+            # Already spoke to the user and there is no tree to continue.
+            # Do not poke the top node for a second user letter.
+            and (not spoken or tree_work_this_turn(run))
+        ):
+            result = run_activations(
+                run,
+                engine_url=engine_url,
+                complete_fn=completer,
+                start_id=top_code(mode),
+                user_text=user_text,
+                model_token=model_token,
+                resume=True,
+            )
+            if result.get("aborted"):
+                return _stopped(result)
+            extra = str(result.get("public_text") or "").strip()
+            if extra:
+                spoken = f"{spoken}\n\n{extra}".strip() if spoken else extra
+            extra_speech = str(result.get("speech_text") or "").strip()
+            if extra_speech:
+                speech = f"{speech}\n\n{extra_speech}".strip() if speech else extra_speech
+            calls = list(result.get("tool_calls") or [])
+    if calls:
+        return make_ask(
+            agent_id="forge",
+            harness_id=harness_id,
+            runtime_id=runtime_id,
+            asks=calls,
+            runtime=store.snapshot(runtime_id),
+            public_text=_user_facing_text(run, spoken),
+            speech_text=_speech_digest(run, speech),
+        )
+    text = spoken or str(result.get("public_text") or "").strip()
+    err = str(result.get("error") or "").strip()
+    if err:
+        # Honest failure. Close with what was genuinely said during this
+        # exchange (activate signals "nothing real" by falling back to the
+        # error text itself); never let a leftover last_public from an
+        # earlier turn pose as this message's answer.
+        fresh = text.strip()
+        if fresh and fresh != err:
+            return make_ask(
+                agent_id="forge",
+                harness_id=harness_id,
+                runtime_id=runtime_id,
+                asks=[{"kind": "public_text", "text": fresh}, {"kind": "done"}],
+                runtime=store.snapshot(runtime_id),
+                public_text=fresh,
+                speech_text=_speech_digest(run, speech),
+                error=err,
+            )
+        return make_ask(
+            agent_id="forge",
+            harness_id=harness_id,
+            runtime_id=runtime_id,
+            asks=[{"kind": "blocked", "reason": err}],
+            runtime=store.snapshot(runtime_id),
+            public_text=err,
+            error=err,
+        )
+
+    def _is_engine_failure(token: str) -> bool:
+        return "engine complete failed" in token.lower()
+
+    # Prefer everything spoken to the harness this exchange (all top-node
+    # ups, joined in order). last_public only holds the newest up, so
+    # leading with it dropped every earlier speech from the chat surface.
+    fresh = str(text or "").strip()
+    if fresh and fresh.lower() != "ok" and not _is_engine_failure(fresh):
+        work_text = fresh
+    else:
+        work_text = str((run or {}).get("last_public") or "").strip()
+        if not work_text or _is_engine_failure(work_text):
+            work_text = _user_facing_text(run, text)
+        if work_text.lower() == "ok" or _is_engine_failure(work_text):
+            work_text = text
+    if unfinished_worker_ids(run):
+        closing = work_text or "Work is still running in the tree. Open view work."
+        if closing.lower() == "ok":
+            closing = "Work is still running in the tree. Open view work."
+        return make_ask(
+            agent_id="forge",
+            harness_id=harness_id,
+            runtime_id=runtime_id,
+            asks=[{"kind": "more_world", "text": closing}],
+            runtime=store.snapshot(runtime_id),
+            public_text=closing,
+            speech_text=_speech_digest(run, speech),
+        )
+    closing = work_text
+    asks = [{"kind": "public_text", "text": closing}, {"kind": "done"}]
+    return make_ask(
+        agent_id="forge",
+        harness_id=harness_id,
+        runtime_id=runtime_id,
+        asks=asks,
+        runtime=store.snapshot(runtime_id),
+        public_text=closing,
+        speech_text=_speech_digest(run, speech),
+        error=err or None,
     )

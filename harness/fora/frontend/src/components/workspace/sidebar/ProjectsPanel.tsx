@@ -63,6 +63,21 @@ const ChevronDownIcon = () => (
     <polyline points="6 9 12 15 18 9" />
   </svg>
 );
+const TrashIcon = () => (
+  <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <polyline points="3 6 5 6 21 6" /><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
+  </svg>
+);
+const CheckBoxIcon = () => (
+  <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <polyline points="9 11 12 14 22 4" /><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" />
+  </svg>
+);
+const UncheckedIcon = () => (
+  <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <rect x="3" y="3" width="18" height="18" rx="2" ry="2" />
+  </svg>
+);
 
 function formatTimestamp(value: string): string {
   if (!value.trim()) return "";
@@ -88,7 +103,12 @@ function formatProjectSessionLabel(count: number): string {
 }
 
 interface CtxMenuState { projectId: string; x: number; y: number; }
-interface DeleteDialogState { id: string; name: string; mode: "archive" | "delete"; }
+interface DeleteDialogState {
+  ids: string[];
+  name?: string;
+  count: number;
+  mode: "archive" | "delete";
+}
 
 function clearPersistedProjectSelection(projectId: string) {
   if (typeof window === "undefined") {
@@ -161,6 +181,8 @@ export function ProjectsPanel() {
   // Context menu
   const [contextMenu, setContextMenu] = useState<CtxMenuState | null>(null);
   const [deleteDialog, setDeleteDialog] = useState<DeleteDialogState | null>(null);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [selectMode, setSelectMode] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
   const [isCreating, setIsCreating] = useState(false);
   const [createDialogOpen, setCreateDialogOpen] = useState(false);
@@ -253,6 +275,13 @@ export function ProjectsPanel() {
     return () => window.removeEventListener(PROJECT_SESSION_BINDINGS_EVENT, handleBindingsChanged);
   }, []);
 
+  useEffect(() => {
+    setSelectedIds((cur) => {
+      const valid = new Set(Array.from(cur).filter((id) => projects.some((p) => p.id === id)));
+      return valid.size === cur.size ? cur : valid;
+    });
+  }, [projects]);
+
   // Close context menu and dropdown on outside click or escape
   useEffect(() => {
     const handleClick = (e: MouseEvent) => {
@@ -262,12 +291,16 @@ export function ProjectsPanel() {
         !containerRef.current.contains(e.target as Node)
       ) {
         setIsDropdownOpen(false);
+        setSelectMode(false);
+        setSelectedIds(new Set());
       }
     };
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         setContextMenu(null);
         setIsDropdownOpen(false);
+        setSelectMode(false);
+        setSelectedIds(new Set());
       }
     };
     window.addEventListener("click", handleClick);
@@ -291,6 +324,12 @@ export function ProjectsPanel() {
   const visibleProjects = useMemo(() => {
     return [...projects].sort((left, right) => right.updated_at.localeCompare(left.updated_at));
   }, [projects]);
+
+  const selectableProjects = useMemo(() => {
+    return visibleProjects.filter((p) => !isProjectLocked(p));
+  }, [visibleProjects]);
+
+  const allSelected = selectableProjects.length > 0 && selectedIds.size === selectableProjects.length;
 
   const sessionCountByProject = useMemo(() => {
     void bindingsVersion;
@@ -402,47 +441,88 @@ export function ProjectsPanel() {
     }
   }, [notifyProjectsChanged]);
 
+  // Selection
+  const toggleSelection = useCallback((projectId: string) => {
+    const target = projects.find((p) => p.id === projectId);
+    if (isProjectLocked(target)) return;
+    setSelectedIds((cur) => {
+      const next = new Set(cur);
+      if (next.has(projectId)) next.delete(projectId); else next.add(projectId);
+      return next;
+    });
+  }, [projects]);
+
+  const handleSelectAll = useCallback(() => {
+    if (selectedIds.size === selectableProjects.length && selectableProjects.length > 0) {
+      setSelectedIds(new Set());
+    } else {
+      setSelectedIds(new Set(selectableProjects.map((p) => p.id)));
+    }
+  }, [selectedIds.size, selectableProjects]);
+
+  const handleDeleteSelected = useCallback(async () => {
+    const validIds = Array.from(selectedIds).filter((id) => {
+      const p = projects.find((proj) => proj.id === id);
+      return !isProjectLocked(p);
+    });
+    if (validIds.length === 0 || isDeleting) return;
+    setContextMenu(null);
+    setDeleteDialog({
+      ids: validIds,
+      count: validIds.length,
+      mode: "delete",
+      name: validIds.length === 1 ? projects.find((p) => p.id === validIds[0])?.name || "Untitled project" : undefined,
+    });
+  }, [selectedIds, isDeleting, projects]);
+
   // Archive
   const handleArchive = useCallback((projectId: string, name: string) => {
     setContextMenu(null);
     const target = projects.find((row) => row.id === projectId);
     if (isProjectLocked(target)) {
-      toast.error("JuLia is locked and cannot be archived.");
+      toast.error(`${target?.name || "This project"} is locked and cannot be archived.`);
       return;
     }
-    setDeleteDialog({ id: projectId, name, mode: "archive" });
+    setDeleteDialog({ ids: [projectId], name, count: 1, mode: "archive" });
   }, [projects]);
 
   const handleDelete = useCallback((projectId: string, name: string) => {
     setContextMenu(null);
     const target = projects.find((row) => row.id === projectId);
     if (isProjectLocked(target)) {
-      toast.error("JuLia is locked and cannot be deleted.");
+      toast.error(`${target?.name || "This project"} is locked and cannot be deleted.`);
       return;
     }
-    setDeleteDialog({ id: projectId, name, mode: "delete" });
+    setDeleteDialog({ ids: [projectId], name, count: 1, mode: "delete" });
   }, [projects]);
 
   const confirmDeleteDialog = useCallback(async () => {
-    if (!deleteDialog || isDeleting) return;
-    const target = projects.find((row) => row.id === deleteDialog.id);
-    if (isProjectLocked(target)) {
-      toast.error("JuLia is locked and cannot be deleted or archived.");
-      setDeleteDialog(null);
-      return;
-    }
+    if (!deleteDialog || deleteDialog.ids.length === 0 || isDeleting) return;
     setIsDeleting(true);
+    const deletedIdSet = new Set<string>();
     try {
-      if (deleteDialog.mode === "delete") {
-        await deleteProject(deleteDialog.id);
-        removeProjectSessionBindings(deleteDialog.id);
-      } else {
-        await archiveProject(deleteDialog.id);
+      for (const id of deleteDialog.ids) {
+        const target = projects.find((row) => row.id === id);
+        if (isProjectLocked(target)) {
+          continue;
+        }
+        try {
+          if (deleteDialog.mode === "delete") {
+            await deleteProject(id);
+            removeProjectSessionBindings(id);
+          } else {
+            await archiveProject(id);
+          }
+          clearPersistedProjectSelection(id);
+          deletedIdSet.add(id);
+        } catch {
+          // ignore individual error and continue
+        }
       }
-      clearPersistedProjectSelection(deleteDialog.id);
-      const remaining = projects.filter((project) => project.id !== deleteDialog.id);
+
+      const remaining = projects.filter((project) => !deletedIdSet.has(project.id));
       setProjects(remaining);
-      if (currentProjectId === deleteDialog.id) {
+      if (currentProjectId && deletedIdSet.has(currentProjectId)) {
         if (remaining.length > 0) {
           setCurrentProjectId(remaining[0].id);
         } else {
@@ -451,17 +531,29 @@ export function ProjectsPanel() {
         }
       }
       notifyProjectsChanged();
-      toast.success(deleteDialog.mode === "delete" ? "Project deleted." : "Project archived.");
+      if (deletedIdSet.size > 0) {
+        toast.success(
+          deleteDialog.mode === "delete"
+            ? deletedIdSet.size === 1
+              ? "Project deleted."
+              : `${deletedIdSet.size} projects deleted.`
+            : deletedIdSet.size === 1
+              ? "Project archived."
+              : `${deletedIdSet.size} projects archived.`,
+        );
+      }
     } catch (cause) {
       toast.error(
         cause instanceof Error
           ? cause.message
           : deleteDialog.mode === "delete"
-            ? "Failed to delete project."
-            : "Failed to archive project.",
+            ? "Failed to delete projects."
+            : "Failed to archive projects.",
       );
     } finally {
       setDeleteDialog(null);
+      setSelectedIds(new Set());
+      setSelectMode(false);
       setIsDeleting(false);
     }
   }, [currentProjectId, deleteDialog, isDeleting, notifyProjectsChanged, projects, refreshProjects, setCurrentProjectId]);
@@ -563,6 +655,23 @@ export function ProjectsPanel() {
 
         <div className="sidebar-project-bar-actions">
           <button
+            aria-label={selectMode ? "Cancel selection" : "Select projects"}
+            className={`sidebar-icon-btn${selectMode ? " sidebar-icon-btn--active" : ""}`}
+            onClick={() => {
+              const next = !selectMode;
+              setSelectMode(next);
+              if (next) {
+                setIsDropdownOpen(true);
+              } else {
+                setSelectedIds(new Set());
+              }
+            }}
+            title={selectMode ? "Cancel selection" : "Select projects"}
+            type="button"
+          >
+            <CheckBoxIcon />
+          </button>
+          <button
             aria-label={currentProject ? `Open settings for ${currentProjectTitle}` : "Project settings"}
             className="sidebar-icon-btn"
             disabled={!currentProject && projects.length === 0}
@@ -578,6 +687,27 @@ export function ProjectsPanel() {
       {/* Project Dropdown Popover */}
       {isDropdownOpen ? (
         <div className="sidebar-project-dropdown" ref={dropdownRef}>
+          {selectMode && (
+            <div className="sidebar-bulk-bar">
+              <button
+                className="sidebar-bulk-btn"
+                onClick={handleSelectAll}
+                type="button"
+              >
+                {allSelected ? "Deselect all" : "Select all"}
+              </button>
+              <button
+                className="sidebar-bulk-btn sidebar-bulk-btn--danger"
+                onClick={() => void handleDeleteSelected()}
+                disabled={selectedIds.size === 0 || isDeleting}
+                type="button"
+              >
+                <TrashIcon />
+                {isDeleting ? "Deleting..." : `Delete ${selectedIds.size > 0 ? `(${selectedIds.size})` : ""}`}
+              </button>
+            </div>
+          )}
+
           {/* Dropdown Project List directly clickable */}
           <div className="sidebar-project-dropdown-list">
             {loading && projects.length === 0 ? (
@@ -589,6 +719,7 @@ export function ProjectsPanel() {
             ) : (
               visibleProjects.map((project) => {
                 const isActive = currentProjectId === project.id;
+                const isSelected = selectedIds.has(project.id);
                 const sessionCount = sessionCountByProject.get(project.id) ?? 0;
                 const projectTitle = project.name || "Untitled project";
                 const isLocked = isProjectLocked(project);
@@ -608,7 +739,7 @@ export function ProjectsPanel() {
                 return (
                   <div
                     key={project.id}
-                    className={`sidebar-list-item${isActive ? " sidebar-list-item--active" : ""}${sessionDropProjectId === project.id ? " sidebar-list-item--session-drop" : ""}`}
+                    className={`sidebar-list-item${isActive && !selectMode ? " sidebar-list-item--active" : ""}${isSelected ? " sidebar-list-item--selected" : ""}${sessionDropProjectId === project.id ? " sidebar-list-item--session-drop" : ""}`}
                     onDragEnter={() => setSessionDropProjectId(project.id)}
                     onDragLeave={() => setSessionDropProjectId((current) => (current === project.id ? null : current))}
                     onDragOver={(event) => handleSessionDragOverProject(event, project.id)}
@@ -616,18 +747,60 @@ export function ProjectsPanel() {
                       void handleDropSessionOnProject(event, project);
                     }}
                   >
+                    {selectMode && (
+                      isLocked ? (
+                        <span
+                          aria-label="Locked project cannot be selected"
+                          className="sidebar-checkbox-btn sidebar-checkbox-btn--disabled"
+                          title="Locked project cannot be selected"
+                        >
+                          <LockIcon />
+                        </span>
+                      ) : (
+                        <button
+                          aria-label={isSelected ? "Deselect" : "Select"}
+                          className="sidebar-checkbox-btn"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            toggleSelection(project.id);
+                          }}
+                          type="button"
+                        >
+                          {isSelected ? <CheckBoxIcon /> : <UncheckedIcon />}
+                        </button>
+                      )
+                    )}
                     <button
                       className="sidebar-list-item-btn"
                       aria-label={`Project ${projectTitle}`}
                       aria-busy={busyProjectId === project.id}
-                      aria-current={isActive ? "true" : undefined}
-                      onClick={() => void handleSelectProject(project)}
+                      aria-current={isActive && !selectMode ? "true" : undefined}
+                      onClick={() => {
+                        if (selectMode) {
+                          if (!isLocked) {
+                            toggleSelection(project.id);
+                          }
+                        } else {
+                          void handleSelectProject(project);
+                        }
+                      }}
                       onDoubleClick={() => {
-                        if (isLocked) return;
-                        beginRename(project.id, project.name || "");
+                        if (!selectMode && !isLocked) {
+                          beginRename(project.id, project.name || "");
+                        }
                       }}
                       onContextMenu={(e) => handleOpenContextMenu(e, project.id)}
-                      title={isLocked ? "Locked project" : "Click to select, double-click to rename, right-click for options"}
+                      title={
+                        selectMode
+                          ? isLocked
+                            ? "Locked project cannot be selected"
+                            : isSelected
+                              ? "Click to deselect"
+                              : "Click to select"
+                          : isLocked
+                            ? "Locked project"
+                            : "Click to select, double-click to rename, right-click for options"
+                      }
                       type="button"
                     >
                       <div className="sidebar-list-item-main">
@@ -672,19 +845,21 @@ export function ProjectsPanel() {
                         </span>
                       </div>
                     </button>
-                    <button
-                      aria-label={`Open settings for ${projectTitle}`}
-                      className="sidebar-icon-btn sidebar-list-item-settings"
-                      onClick={(event) => {
-                        event.stopPropagation();
-                        setIsDropdownOpen(false);
-                        setSettingsProjectId(project.id);
-                      }}
-                      title="Project settings"
-                      type="button"
-                    >
-                      <GearIcon />
-                    </button>
+                    {!selectMode && (
+                      <button
+                        aria-label={`Open settings for ${projectTitle}`}
+                        className="sidebar-icon-btn sidebar-list-item-settings"
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          setIsDropdownOpen(false);
+                          setSettingsProjectId(project.id);
+                        }}
+                        title="Project settings"
+                        type="button"
+                      >
+                        <GearIcon />
+                      </button>
+                    )}
                   </div>
                 );
               })
@@ -699,6 +874,8 @@ export function ProjectsPanel() {
               disabled={isCreating}
               onClick={() => {
                 setIsDropdownOpen(false);
+                setSelectMode(false);
+                setSelectedIds(new Set());
                 handleCreate();
               }}
               type="button"
@@ -727,7 +904,7 @@ export function ProjectsPanel() {
               </button>
             ) : (
               <button className="context-menu-item" disabled type="button" title="Locked creator home">
-                Locked (JuLia)
+                Locked ({project.name || "System"})
               </button>
             )}
             <button className="context-menu-item" onClick={() => void handleDuplicate(project.id)} type="button">
@@ -769,22 +946,34 @@ export function ProjectsPanel() {
       })()}
 
       <ConfirmDialog
-        cancelLabel="Keep project"
+        cancelLabel={deleteDialog?.count === 1 ? "Keep project" : "Keep projects"}
         confirmLabel={
           deleteDialog?.mode === "delete"
-            ? (isDeleting ? "Deleting..." : "Delete project")
+            ? (isDeleting
+                ? "Deleting..."
+                : deleteDialog?.count === 1
+                  ? "Delete project"
+                  : `Delete ${deleteDialog?.count ?? 0} projects`)
             : (isDeleting ? "Archiving..." : "Archive project")
         }
         description={
           deleteDialog?.mode === "delete"
-            ? `This permanently deletes "${deleteDialog?.name || "Untitled project"}" and clears its sidebar bindings.`
+            ? (deleteDialog?.count === 1
+                ? `This permanently deletes "${deleteDialog?.name || "Untitled project"}" and clears its sidebar bindings.`
+                : `This permanently deletes ${deleteDialog?.count ?? 0} selected projects and clears their sidebar bindings. This cannot be undone.`)
             : `This archives "${deleteDialog?.name || "Untitled project"}" and removes it from the active list.`
         }
         isPending={isDeleting}
         onCancel={() => setDeleteDialog(null)}
         onConfirm={() => void confirmDeleteDialog()}
         open={deleteDialog !== null}
-        title={deleteDialog?.mode === "delete" ? "Delete this project?" : "Archive this project?"}
+        title={
+          deleteDialog?.mode === "delete"
+            ? (deleteDialog?.count === 1
+                ? "Delete this project?"
+                : `Delete ${deleteDialog?.count ?? 0} projects?`)
+            : "Archive this project?"
+        }
         tone="danger"
       />
 

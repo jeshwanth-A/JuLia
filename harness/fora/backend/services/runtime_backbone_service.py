@@ -1911,6 +1911,14 @@ class RuntimeBackboneService:
                     on_setup=record.on_setup,
                 )
                 payload["execution"] = result
+            else:
+                payload["execution"] = {
+                    "status": "untested",
+                    "verified": False,
+                    "note": (
+                        "Run saved but not started. Saved is not ready."
+                    ),
+                }
             return payload
 
     def update_run(

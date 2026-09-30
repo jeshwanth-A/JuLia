@@ -39,11 +39,31 @@ class SettingsRegistryTransformMixin:
             self.set_payload_value(
                 target, "core.font_family", str(legacy["font_family"])
             )
+        if "font_family_content" in legacy:
+            self.set_payload_value(
+                target, "core.font_family_content", str(legacy["font_family_content"])
+            )
+        if "font_family_code" in legacy:
+            self.set_payload_value(
+                target, "core.font_family_code", str(legacy["font_family_code"])
+            )
         if "font_size" in legacy:
             self.set_payload_value(
                 target,
                 "core.font_size",
-                self._to_int(legacy["font_size"], fallback=12, minimum=8, maximum=30),
+                self._to_int(legacy["font_size"], fallback=18, minimum=8, maximum=30),
+            )
+        if "font_size_query" in legacy:
+            self.set_payload_value(
+                target,
+                "core.font_size_query",
+                self._to_int(legacy["font_size_query"], fallback=18, minimum=8, maximum=30),
+            )
+        if "font_size_response" in legacy:
+            self.set_payload_value(
+                target,
+                "core.font_size_response",
+                self._to_int(legacy["font_size_response"], fallback=18, minimum=8, maximum=30),
             )
         if "accent_color" in legacy:
             self.set_payload_value(
@@ -351,6 +371,12 @@ class SettingsRegistryTransformMixin:
 
         # Core defaults
         font_family_default = str(self.CORE_DEFAULTS["font_family"])
+        font_family_content_default = str(
+            self.CORE_DEFAULTS.get("font_family_content", "Roboto Mono")
+        )
+        font_family_code_default = str(
+            self.CORE_DEFAULTS.get("font_family_code", "Roboto Mono")
+        )
         font_size_default = int(self.CORE_DEFAULTS["font_size"])
         font_size_query_default = int(self.CORE_DEFAULTS["font_size_query"])
         font_size_response_default = int(self.CORE_DEFAULTS["font_size_response"])
@@ -367,6 +393,30 @@ class SettingsRegistryTransformMixin:
                 )
             )
             or font_family_default,
+        )
+        self.set_payload_value(
+            target,
+            "core.font_family_content",
+            str(
+                self.get_payload_value(
+                    target,
+                    "core.font_family_content",
+                    font_family_content_default,
+                )
+            )
+            or font_family_content_default,
+        )
+        self.set_payload_value(
+            target,
+            "core.font_family_code",
+            str(
+                self.get_payload_value(
+                    target,
+                    "core.font_family_code",
+                    font_family_code_default,
+                )
+            )
+            or font_family_code_default,
         )
         ui_font_size = self._to_int(
             self.get_payload_value(target, "core.font_size", font_size_default),
@@ -978,10 +1028,44 @@ class SettingsRegistryTransformMixin:
             "font_family": str(
                 get(payload, "core.font_family", cls.CORE_DEFAULTS["font_family"])
             ),
+            "font_family_content": str(
+                get(
+                    payload,
+                    "core.font_family_content",
+                    cls.CORE_DEFAULTS.get("font_family_content", "Roboto Mono"),
+                )
+            ),
+            "font_family_code": str(
+                get(
+                    payload,
+                    "core.font_family_code",
+                    cls.CORE_DEFAULTS.get("font_family_code", "Roboto Mono"),
+                )
+            ),
             "font_size": int(
                 cls._to_int(
                     get(payload, "core.font_size", cls.CORE_DEFAULTS["font_size"]),
                     fallback=int(cls.CORE_DEFAULTS["font_size"]),
+                )
+            ),
+            "font_size_query": int(
+                cls._to_int(
+                    get(
+                        payload,
+                        "core.font_size_query",
+                        cls.CORE_DEFAULTS["font_size_query"],
+                    ),
+                    fallback=int(cls.CORE_DEFAULTS["font_size_query"]),
+                )
+            ),
+            "font_size_response": int(
+                cls._to_int(
+                    get(
+                        payload,
+                        "core.font_size_response",
+                        cls.CORE_DEFAULTS["font_size_response"],
+                    ),
+                    fallback=int(cls.CORE_DEFAULTS["font_size_response"]),
                 )
             ),
             "accent_color": str(

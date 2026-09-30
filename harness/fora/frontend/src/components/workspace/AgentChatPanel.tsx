@@ -52,6 +52,12 @@ export function AgentChatPanel(props: AgentChatPanelProps) {
   const [sessionFullscreen, setSessionFullscreen] = useState(false);
 
   useEffect(() => {
+    setWorkOpen(false);
+    setWorkPane("tree");
+    setOverviewChip(null);
+  }, [chat.currentProjectId, chat.opencode.session?.id]);
+
+  useEffect(() => {
     if (!sessionFullscreen) return;
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
@@ -299,12 +305,14 @@ export function AgentChatPanel(props: AgentChatPanelProps) {
     onChangeMaxNodes: (nodes: number) => void chat.handleMaxNodesChange(nodes),
     onChangeCapabilitySelection: (selection: string[]) => void chat.handleCapabilitySelectionChange(selection as CapabilityFlag[]),
     onChangeModelAvailability: (next: {
+      headings?: Array<{ heading: string; model: string; thinking?: string; when?: string }>;
       parent: string[];
       child: string[];
       parent_specializations?: Record<string, string>;
       child_specializations?: Record<string, string>;
     }) =>
       void chat.handleModelAvailabilityChange({
+        headings: next.headings ?? [],
         parent: next.parent,
         child: next.child,
         parent_specializations: next.parent_specializations ?? {},
@@ -526,6 +534,7 @@ export function AgentChatPanel(props: AgentChatPanelProps) {
           onRefresh={chat.refreshLetterRuntime}
           isStreaming={chat.isGenerating}
           runtime={chat.letterRuntime ?? normalizeLetterRuntime(null)}
+          runtimeId={chat.runtimeId}
         />
       ) : null}
 

@@ -70,6 +70,7 @@ interface QueryOptionsPanelProps {
   maxNodesOptions?: Array<{ label: string; value: string; description?: string }>;
   modelOptions?: string[];
   modelAvailability?: {
+    headings?: Array<{ heading: string; model: string; thinking?: string; when?: string }>;
     parent: string[];
     child: string[];
     parent_specializations?: Record<string, string>;
@@ -93,6 +94,7 @@ interface QueryOptionsPanelProps {
   onChangeMemoryScope?: (scope: string) => void;
   onChangeCapabilitySelection?: (selection: string[]) => void;
   onChangeModelAvailability?: (next: {
+    headings?: Array<{ heading: string; model: string; thinking?: string; when?: string }>;
     parent: string[];
     child: string[];
     parent_specializations?: Record<string, string>;
@@ -105,13 +107,6 @@ interface QueryOptionsPanelProps {
 /** Same display label as the query-bar Model selector. */
 function modelDisplayLabel(token: string): string {
   return formatModelLabelWithToolCapability(token);
-}
-
-function allowedSetForRole(list: string[]): Set<string> {
-  if (list.length === 0 || (list.length === 1 && list[0] === "__none__")) {
-    return new Set<string>([SELF_MODEL_TOKEN]);
-  }
-  return new Set(list.map((token) => (isSelfModelToken(token) ? SELF_MODEL_TOKEN : token)));
 }
 
 type OptionsSection =
@@ -183,7 +178,7 @@ const OPTIONS_SECTIONS: Array<{ id: OptionsSection; label: string; detail: strin
   { id: "voice", label: "Voice", detail: "Input, reply & models" },
   { id: "micbutton", label: "PMB", detail: "Physical mic button workflow & routing" },
   { id: "permissions", label: "Permissions", detail: "Allow / ask / deny" },
-  { id: "modelAvailability", label: "Model availability", detail: "Self, parent & child" },
+  { id: "modelAvailability", label: "Model headings", detail: "Name + model + thinking for spawned nodes" },
   { id: "personalisation", label: "Personalisation", detail: "Profile and memory" },
   { id: "appearance", label: "Appearance", detail: "Workspace view" },
   { id: "keyboardShortcuts", label: "Keyboard Shortcuts", detail: "Composer keys" },
@@ -754,8 +749,6 @@ export function QueryOptionsPanel({
   onResetKeyboardShortcuts,
 }: QueryOptionsPanelProps) {
   const [activeSection, setActiveSection] = useState<OptionsSection>("toggles");
-  const [parentModelSearch, setParentModelSearch] = useState("");
-  const [childModelSearch, setChildModelSearch] = useState("");
   const [responseSurfaceMode, setResponseSurfaceModeState] = useState<ResponseSurfaceMode>(() =>
     getResponseSurfaceMode(),
   );
@@ -820,11 +813,10 @@ export function QueryOptionsPanel({
   const agentTypeOptions = taskationModeOptions.length > 0
     ? taskationModeOptions
     : [
-        { label: "Child", value: "child", description: "One LLM executes. No tree." },
-        { label: "Parent", value: "parent", description: "Parent LLM may create children." },
-        { label: "God", value: "god", description: "God LLM may create parents and act lower." },
+        { label: "Single", value: "single", description: "One node. Cannot spawn children." },
+        { label: "Multi", value: "multi", description: "n0 may spawn children." },
       ];
-  const agentTypeValue = taskationMode ?? agentTypeOptions[0]?.value ?? "child";
+  const agentTypeValue = taskationMode ?? agentTypeOptions[0]?.value ?? "single";
   const timeoutOptions = completeTimeoutOptions.length > 0
     ? completeTimeoutOptions
     : [
@@ -873,123 +865,42 @@ export function QueryOptionsPanel({
     );
   };
 
-  const parentAllowed = useMemo(
-    () => allowedSetForRole(modelAvailability.parent),
-    [modelAvailability.parent],
-  );
-  const childAllowed = useMemo(
-    () => allowedSetForRole(modelAvailability.child),
-    [modelAvailability.child],
-  );
-
-  const parentSpecs = modelAvailability.parent_specializations ?? {};
-  const childSpecs = modelAvailability.child_specializations ?? {};
-
-  const commitAvailability = (patch: {
-    parent?: string[];
-    child?: string[];
-    parent_specializations?: Record<string, string>;
-    child_specializations?: Record<string, string>;
-  }) => {
-    onChangeModelAvailability?.({
-      parent: patch.parent ?? modelAvailability.parent,
-      child: patch.child ?? modelAvailability.child,
-      parent_specializations: patch.parent_specializations ?? parentSpecs,
-      child_specializations: patch.child_specializations ?? childSpecs,
-    });
-  };
-
-  const commitRoleList = (role: "parent" | "child", selected: Set<string>) => {
-    const catalogPicked = modelOptions.filter((item) => selected.has(item));
-    const selfOn = [...selected].some((item) => isSelfModelToken(item));
-    let nextList: string[];
-    if (selfOn && catalogPicked.length === 0) {
-      nextList = [SELF_MODEL_TOKEN];
-    } else if (!selfOn && catalogPicked.length === 0) {
-      nextList = [SELF_MODEL_TOKEN];
-    } else if (selfOn) {
-      nextList = [SELF_MODEL_TOKEN, ...catalogPicked];
-    } else {
-      nextList = catalogPicked;
+  const headings = useMemo(() => {
+    const rows = Array.isArray(modelAvailability.headings) ? modelAvailability.headings : [];
+    if (rows.length > 0) {
+      return rows.map((row) => ({
+        heading: String(row.heading || row.when || "node"),
+        model: isSelfModelToken(row.model) ? SELF_MODEL_TOKEN : String(row.model || SELF_MODEL_TOKEN),
+        thinking: String(row.thinking || ""),
+        when: String(row.when || ""),
+      }));
     }
-    commitAvailability({
-      parent: role === "parent" ? nextList : modelAvailability.parent,
-      child: role === "child" ? nextList : modelAvailability.child,
-    });
-  };
+    return [{ heading: "Self", model: SELF_MODEL_TOKEN, thinking: "", when: "" }];
+  }, [modelAvailability.headings]);
 
-  const toggleRoleModel = (role: "parent" | "child", token: string, checked: boolean) => {
-    const current = new Set(role === "parent" ? parentAllowed : childAllowed);
-    if (checked) {
-      current.add(token);
-    } else {
-      current.delete(token);
-    }
-    commitRoleList(role, current);
-  };
-
-  const toggleSelfModel = (role: "parent" | "child", checked: boolean) => {
-    const current = new Set(role === "parent" ? parentAllowed : childAllowed);
-    if (checked) {
-      current.add(SELF_MODEL_TOKEN);
-    } else {
-      current.delete(SELF_MODEL_TOKEN);
-    }
-    commitRoleList(role, current);
-  };
-
-  const setAllRoleModels = (role: "parent" | "child", enabled: boolean) => {
-    if (enabled) {
-      const current = new Set(role === "parent" ? parentAllowed : childAllowed);
-      const next = new Set(modelOptions);
-      if ([...current].some((item) => isSelfModelToken(item))) {
-        next.add(SELF_MODEL_TOKEN);
+  const commitHeadings = (
+    next: Array<{ heading: string; model: string; thinking?: string; when?: string }>,
+  ) => {
+    const models: string[] = [];
+    const specs: Record<string, string> = {};
+    for (const row of next) {
+      const token = isSelfModelToken(row.model) ? SELF_MODEL_TOKEN : row.model;
+      if (token && !models.includes(token)) {
+        models.push(token);
       }
-      commitRoleList(role, next);
-      return;
+      const note = [row.when, row.thinking ? `[thinking:${row.thinking}]` : ""].filter(Boolean).join(" ").trim();
+      if (token && note) {
+        specs[token] = note;
+      }
     }
-    commitRoleList(role, new Set([SELF_MODEL_TOKEN]));
-  };
-
-  const setRoleSpecialization = (role: "parent" | "child", token: string, text: string) => {
-    const key = role === "parent" ? "parent_specializations" : "child_specializations";
-    const current = { ...(role === "parent" ? parentSpecs : childSpecs) };
-    const trimmed = text.trim();
-    if (!trimmed) {
-      delete current[token];
-    } else {
-      current[token] = text; // keep live typing spaces until blur-normalize on save
-    }
-    commitAvailability({ [key]: current });
-  };
-
-  const sortAndFilterModels = (
-    tokens: string[],
-    query: string,
-    allowedSet: Set<string>,
-  ): string[] => {
-    const q = query.trim().toLowerCase();
-    const matched = tokens.filter((token) => {
-      if (!q) return true;
-      const label = modelDisplayLabel(token).toLowerCase();
-      return token.toLowerCase().includes(q) || label.includes(q);
-    });
-    return matched.sort((a, b) => {
-      const aSel = allowedSet.has(a) ? 1 : 0;
-      const bSel = allowedSet.has(b) ? 1 : 0;
-      if (aSel !== bSel) return bSel - aSel;
-      return a.localeCompare(b);
+    onChangeModelAvailability?.({
+      headings: next,
+      parent: models.length ? models : [SELF_MODEL_TOKEN],
+      child: models.length ? models : [SELF_MODEL_TOKEN],
+      parent_specializations: specs,
+      child_specializations: specs,
     });
   };
-
-  const parentFilteredModels = useMemo(
-    () => sortAndFilterModels(modelOptions, parentModelSearch, parentAllowed),
-    [modelOptions, parentModelSearch, parentAllowed],
-  );
-  const childFilteredModels = useMemo(
-    () => sortAndFilterModels(modelOptions, childModelSearch, childAllowed),
-    [modelOptions, childModelSearch, childAllowed],
-  );
 
   const activeSectionMeta = useMemo(
     () => OPTIONS_SECTIONS.find((section) => section.id === activeSection) ?? OPTIONS_SECTIONS[0],
@@ -1432,175 +1343,105 @@ export function QueryOptionsPanel({
           ) : null}
 
           {activeSection === "modelAvailability" ? (
-            <section className="route-card route-stack" aria-label="Model availability">
+            <section className="route-card route-stack" aria-label="Model headings">
               <div className="route-stack" style={{ gap: 6 }}>
                 <h3 className="route-card-title" style={{ marginBottom: 0 }}>
-                  Model availability
+                  Model headings
                 </h3>
                 <p className="route-copy" style={{ margin: 0 }}>
-                  This list tells Forge which LLM to put on a Parent or Child node. Self copies the
-                  query-bar model and thinking onto a new node — same LLM, not the same node. God vs
-                  Child is the role (God may create parents and children; a child does the work), not
-                  which model. Tick other models when Forge should pick among them; set thinking and a
-                  When note on those (e.g. “when the job is backend”).
+                  Named headings n0 can allocate on a down-letter. Self copies the query-bar model
+                  and thinking onto a new node. A later letter can change that node&apos;s model
+                  anytime. Live node status shows what each node is on.
                 </p>
               </div>
-
-              {modelOptions.length === 0 ? (
-                <p className="route-empty">Connect providers to list models here.</p>
-              ) : (
-                <div className="model-availability-grid">
-                  {(["parent", "child"] as const).map((role) => {
-                    const allowed = role === "parent" ? parentAllowed : childAllowed;
-                    const search = role === "parent" ? parentModelSearch : childModelSearch;
-                    const setSearch = role === "parent" ? setParentModelSearch : setChildModelSearch;
-                    const filtered = role === "parent" ? parentFilteredModels : childFilteredModels;
-                    const specs = role === "parent" ? parentSpecs : childSpecs;
-                    const allSelected =
-                      modelOptions.length > 0 && modelOptions.every((m) => allowed.has(m));
-                    const selfOn = allowed.has(SELF_MODEL_TOKEN);
-                    const catalogNone = modelOptions.every((m) => !allowed.has(m));
-                    return (
-                      <div className="model-availability-column" key={role}>
-                        <div className="model-availability-column__head">
-                          <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
-                            <strong style={{ fontSize: "0.92rem" }}>{role === "parent" ? "Parent" : "Child"}</strong>
-                            <label className="views-toggle" style={{ fontSize: "0.8rem", cursor: "pointer" }}>
-                              <input
-                                checked={selfOn}
-                                onChange={(event) => toggleSelfModel(role, event.target.checked)}
-                                type="checkbox"
-                              />
-                              <span>Self (same model + thinking as query bar)</span>
-                            </label>
-                          </div>
-                          <span className="model-availability-column__actions">
-                            <button
-                              className="route-btn route-btn--secondary route-btn--small"
-                              disabled={allSelected}
-                              onClick={() => setAllRoleModels(role, true)}
-                              type="button"
-                            >
-                              All
-                            </button>
-                            <button
-                              className="route-btn route-btn--secondary route-btn--small"
-                              disabled={selfOn && catalogNone}
-                              onClick={() => setAllRoleModels(role, false)}
-                              type="button"
-                            >
-                              Reset
-                            </button>
-                          </span>
-                        </div>
-                        {selfOn ? (
-                          <input
-                            aria-label={`When to use ${role} Self (query-bar model)`}
-                            className="route-input model-availability-spec"
-                            onChange={(event) =>
-                              setRoleSpecialization(role, SELF_MODEL_TOKEN, event.target.value)
-                            }
-                            placeholder="When: same model and thinking as this query, new node"
-                            type="text"
-                            value={specs[SELF_MODEL_TOKEN] ?? ""}
-                          />
-                        ) : null}
+              <div className="route-stack" style={{ gap: 10 }}>
+                {headings.map((row, index) => {
+                  const efforts = reasoningEffortsForModelId(row.model) || [];
+                  return (
+                    <div className="model-availability-row is-selected" key={`${row.heading}-${index}`}>
+                      <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
                         <input
-                          aria-label={`Search ${role} models`}
-                          className="route-input model-availability-search__input"
-                          onChange={(event) => setSearch(event.target.value)}
-                          placeholder={`Search ${role} models…`}
-                          type="search"
-                          value={search}
+                          aria-label={`Heading ${index + 1} name`}
+                          className="route-input"
+                          onChange={(event) => {
+                            const next = headings.map((item, i) =>
+                              i === index ? { ...item, heading: event.target.value } : item,
+                            );
+                            commitHeadings(next);
+                          }}
+                          placeholder="e.g. frontend deep"
+                          type="text"
+                          value={row.heading}
                         />
-                        <div className="model-availability-list" role="group" aria-label={`${role} models`}>
-                          {filtered.length === 0 ? (
-                            <p className="model-availability-empty">
-                              No models match “{search.trim()}”.
-                            </p>
-                          ) : (
-                            filtered.map((token) => {
-                              const selected = allowed.has(token);
-                              const efforts = reasoningEffortsForModelId(token);
-                              const currentSpec = specs[token] ?? "";
-                              return (
-                                <div
-                                  className={`model-availability-row${selected ? " is-selected" : ""}`}
-                                  key={`${role}-${token}`}
-                                >
-                                  <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}>
-                                    <label className="views-toggle model-availability-item" style={{ flex: 1, minWidth: 200 }}>
-                                      <input
-                                        checked={selected}
-                                        onChange={(event) =>
-                                          toggleRoleModel(role, token, event.target.checked)
-                                        }
-                                        type="checkbox"
-                                      />
-                                      <span title={token}>{modelDisplayLabel(token)}</span>
-                                    </label>
-                                    {selected && efforts && efforts.length > 0 ? (
-                                      <div className="model-availability-efforts" style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
-                                        <span style={{ fontSize: "0.72rem", color: "var(--app-text-muted)" }}>Thinking:</span>
-                                        {efforts.map((effort) => {
-                                          const isEffortSet =
-                                            currentSpec.includes(`[thinking:${effort}]`) ||
-                                            currentSpec.includes(`thinking: ${effort}`) ||
-                                            currentSpec.includes(`thinking:${effort}`);
-                                          return (
-                                            <button
-                                              className={`route-btn route-btn--small ${isEffortSet ? "route-btn--primary" : "route-btn--secondary"}`}
-                                              key={effort}
-                                              onClick={() => {
-                                                const cleaned = currentSpec
-                                                  .replace(/\[thinking:[^\]]+\]/gi, "")
-                                                  .replace(/\bthinking:\s*\w+/gi, "")
-                                                  .trim();
-                                                const next = isEffortSet
-                                                  ? cleaned
-                                                  : `[thinking:${effort}] ${cleaned}`.trim();
-                                                setRoleSpecialization(role, token, next);
-                                              }}
-                                              style={{
-                                                padding: "1px 6px",
-                                                fontSize: "0.7rem",
-                                                minHeight: "20px",
-                                                height: "20px",
-                                                lineHeight: "1",
-                                              }}
-                                              type="button"
-                                            >
-                                              {effort}
-                                            </button>
-                                          );
-                                        })}
-                                      </div>
-                                    ) : null}
-                                  </div>
-                                  {selected ? (
-                                    <input
-                                      aria-label={`When to use ${role} model ${modelDisplayLabel(token)}`}
-                                      className="route-input model-availability-spec"
-                                      onChange={(event) =>
-                                        setRoleSpecialization(role, token, event.target.value)
-                                      }
-                                      placeholder="When: e.g. use for backend, review, UI"
-                                      type="text"
-                                      value={specs[token] ?? ""}
-                                    />
-                                  ) : null}
-                                </div>
-                              );
-                            })
-                          )}
-                        </div>
+                        <SearchableDropdown
+                          aria-label={`Heading ${index + 1} model`}
+                          className="query-inline-select query-inline-select--opaque"
+                          onValueChange={(value) => {
+                            const next = headings.map((item, i) =>
+                              i === index ? { ...item, model: value, thinking: "" } : item,
+                            );
+                            commitHeadings(next);
+                          }}
+                          options={[
+                            { label: "Self (query bar)", value: SELF_MODEL_TOKEN },
+                            ...modelOptions.map((token) => ({
+                              label: modelDisplayLabel(token),
+                              value: token,
+                            })),
+                          ]}
+                          placeholder="Model"
+                          showSearch={modelOptions.length > 8}
+                          value={row.model}
+                        />
+                        <button
+                          className="route-btn route-btn--secondary route-btn--small"
+                          onClick={() => commitHeadings(headings.filter((_, i) => i !== index))}
+                          type="button"
+                        >
+                          Remove
+                        </button>
                       </div>
-                    );
-                  })}
-                </div>
-              )}
+                      {efforts.length > 0 && !isSelfModelToken(row.model) ? (
+                        <div style={{ display: "inline-flex", gap: 4, alignItems: "center", marginTop: 6 }}>
+                          <span style={{ fontSize: "0.72rem", color: "var(--app-text-muted)" }}>Thinking:</span>
+                          {efforts.map((effort) => (
+                            <button
+                              className={`route-btn route-btn--small ${row.thinking === effort ? "route-btn--primary" : "route-btn--secondary"}`}
+                              key={effort}
+                              onClick={() => {
+                                const next = headings.map((item, i) =>
+                                  i === index
+                                    ? { ...item, thinking: item.thinking === effort ? "" : effort }
+                                    : item,
+                                );
+                                commitHeadings(next);
+                              }}
+                              type="button"
+                            >
+                              {effort}
+                            </button>
+                          ))}
+                        </div>
+                      ) : null}
+                    </div>
+                  );
+                })}
+                <button
+                  className="route-btn route-btn--secondary"
+                  onClick={() =>
+                    commitHeadings([
+                      ...headings,
+                      { heading: "new heading", model: SELF_MODEL_TOKEN, thinking: "", when: "" },
+                    ])
+                  }
+                  type="button"
+                >
+                  Add heading
+                </button>
+              </div>
             </section>
           ) : null}
+
 
           {activeSection === "voice" ? (
             <VoiceOptionsSection
@@ -1632,6 +1473,14 @@ export function QueryOptionsPanel({
                   onChangeKeyboardShortcut={onChangeKeyboardShortcut}
                   onResetKeyboardShortcuts={onResetKeyboardShortcuts}
                   value={keyboardShortcuts.cycleThinking || DEFAULT_QUERY_KEYBOARD_SHORTCUTS.cycleThinking}
+                />
+                <KeyboardShortcutField
+                  action="cycleFavoriteModels"
+                  inputId={inputId}
+                  label="Favourite models"
+                  onChangeKeyboardShortcut={onChangeKeyboardShortcut}
+                  onResetKeyboardShortcuts={onResetKeyboardShortcuts}
+                  value={keyboardShortcuts.cycleFavoriteModels || DEFAULT_QUERY_KEYBOARD_SHORTCUTS.cycleFavoriteModels}
                 />
               </div>
             </section>

@@ -1,9 +1,11 @@
 {
   "core": {
     "font_family": "Cerebri Sans",
-    "font_size": 15,
-    "font_size_query": 15,
-    "font_size_response": 15,
+    "font_family_content": "Roboto Mono",
+    "font_family_code": "Roboto Mono",
+    "font_size": 18,
+    "font_size_query": 18,
+    "font_size_response": 18,
     "accent_color": "#4e9ec7"
   },
   "plugins": {

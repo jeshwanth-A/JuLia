@@ -23,16 +23,14 @@ import {
   unbindSession,
 } from "@/lib/projectSessionBindings";
 import { toast } from "@/lib/toast";
+import { compareSessionsByUpdated, sessionUpdatedTime } from "@/lib/sessionOrder";
 import { getErrorMessage } from "@/lib/utils";
 
 import { useWorkspaceState } from "../WorkspaceStateContext";
 import {
-  commitSessionOrder,
   dropPlacementFromPoint,
   hasSessionDrag,
-  placeSessionInOrder,
   readSessionDrag,
-  readSessionOrder,
   writeSessionDrag,
 } from "./sessionDrag";
 
@@ -55,11 +53,6 @@ function formatSessionDate(dateStr: string): string {
   } catch {
     return "";
   }
-}
-
-function sessionTimestamp(session: Record<string, unknown>): string {
-  const raw = session.updatedAt ?? session.createdAt ?? "";
-  return typeof raw === "string" ? raw : "";
 }
 
 interface CtxMenuState { sessionId: string; x: number; y: number; }
@@ -159,7 +152,6 @@ export function SessionsPanel() {
   const [moveMenuOpen, setMoveMenuOpen] = useState(false);
   const [draggingSessionId, setDraggingSessionId] = useState<string | null>(null);
   const [dropTarget, setDropTarget] = useState<{ key: string; placement?: "before" | "after" } | null>(null);
-  const [orderVersion, setOrderVersion] = useState(0);
   const didDragRef = useRef(false);
   const draggingSessionIdRef = useRef<string | null>(null);
   const newFocusInputRef = useRef<HTMLInputElement | null>(null);
@@ -320,27 +312,13 @@ export function SessionsPanel() {
     const sessions = projectSessionIds
       ? opencode.sessions.filter((session) => projectSessionIds.has(session.id))
       : [...opencode.sessions];
-    const order = currentProjectId ? readSessionOrder(currentProjectId) : [];
-    const orderIndex = new Map(order.map((id, index) => [id, index]));
-    sessions.sort((a, b) => {
-      const aPinned = pinnedSessionIds.has(a.id) ? 1 : 0;
-      const bPinned = pinnedSessionIds.has(b.id) ? 1 : 0;
-      if (aPinned !== bPinned) return bPinned - aPinned;
-      const aOrder = orderIndex.get(a.id);
-      const bOrder = orderIndex.get(b.id);
-      if (aOrder != null && bOrder != null && aOrder !== bOrder) return aOrder - bOrder;
-      if (aOrder != null && bOrder == null) return -1;
-      if (aOrder == null && bOrder != null) return 1;
-      const dateA = sessionTimestamp(a as unknown as Record<string, unknown>);
-      const dateB = sessionTimestamp(b as unknown as Record<string, unknown>);
-      return String(dateB).localeCompare(String(dateA));
-    });
+    sessions.sort(compareSessionsByUpdated);
     if (!filter.trim()) return sessions;
     const term = filter.trim().toLowerCase();
     return sessions.filter(
       (s) => (s.title ?? "").toLowerCase().includes(term) || (s.id ?? "").toLowerCase().includes(term),
     );
-  }, [bindingsVersion, currentProjectId, filter, opencode.sessions, orderVersion, pinnedSessionIds]);
+  }, [bindingsVersion, currentProjectId, filter, opencode.sessions]);
 
   const sessionFocusId = useMemo(() => {
     const map = new Map<string, string>();
@@ -559,14 +537,6 @@ export function SessionsPanel() {
     }
   }, [currentProjectId, reloadFocuses, sessionFocusId]);
 
-  const persistVisibleOrder = useCallback((nextVisibleIds: string[]) => {
-    if (!currentProjectId) {
-      return;
-    }
-    commitSessionOrder(currentProjectId, nextVisibleIds);
-    setOrderVersion((current) => current + 1);
-  }, [currentProjectId]);
-
   const canDragSessions = Boolean(currentProjectId) && !selectMode && !filter.trim() && !editingSessionId;
 
   const handleSessionDragStart = useCallback((sessionId: string, title: string, event: ReactDragEvent<HTMLElement>) => {
@@ -630,16 +600,12 @@ export function SessionsPanel() {
     }
 
     let nextFocusId: string | null;
-    let orderTargetId: string | null = null;
-    let placement: "before" | "after" | "end" = "end";
 
     if ("sessionId" in target) {
       if (target.sessionId === sessionId) {
         return;
       }
       nextFocusId = sessionFocusId.get(target.sessionId) ?? null;
-      orderTargetId = target.sessionId;
-      placement = dropPlacementFromPoint(event.clientY, event.currentTarget);
     } else {
       nextFocusId = target.focusId;
     }
@@ -649,9 +615,8 @@ export function SessionsPanel() {
       await handleAssignSession(sessionId, nextFocusId);
     }
 
-    const visibleIds = sortedSessions.map((session) => session.id);
-    persistVisibleOrder(placeSessionInOrder(visibleIds, sessionId, orderTargetId, placement));
-  }, [currentProjectId, draggingSessionId, handleAssignSession, persistVisibleOrder, sessionFocusId, sortedSessions]);
+    // Dragging changes focus membership, never the last-updated ordering.
+  }, [currentProjectId, draggingSessionId, handleAssignSession, sessionFocusId]);
 
   const openFocusSettings = useCallback((focus: FocusRecord) => {
     setSettingsFocusId(focus.id);
@@ -728,7 +693,8 @@ export function SessionsPanel() {
     const isActive = session.id === opencode.session?.id;
     const isSelected = selectedIds.has(session.id);
     const isPinned = pinnedSessionIds.has(session.id);
-    const dateStr = sessionTimestamp(session as unknown as Record<string, unknown>);
+    const timestamp = sessionUpdatedTime(session);
+    const dateStr = timestamp ? new Date(timestamp).toISOString() : "";
     const sessionTitle = session.title || "Untitled session";
     const isDragging = draggingSessionId === session.id;
     const isDropTarget = dropTarget?.key === `session:${session.id}`;
@@ -1111,7 +1077,7 @@ export function SessionsPanel() {
               onClick={() => { togglePin(session.id); setContextMenu(null); }}
               type="button"
             >
-              {pinnedSessionIds.has(session.id) ? "Unpin" : "Pin to top"}
+              {pinnedSessionIds.has(session.id) ? "Unpin" : "Pin"}
             </button>
             {currentProjectId ? (
               <>

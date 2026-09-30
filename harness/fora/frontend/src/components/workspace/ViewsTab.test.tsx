@@ -187,6 +187,39 @@ describe("ViewsTab", () => {
     });
   });
 
+  it("exposes UI, Content, and Code font selectors and font size controls", async () => {
+    window.localStorage.setItem(
+      WORKSPACE_APPEARANCE_CACHE_KEY,
+      JSON.stringify({
+        core: {
+          theme: "julia",
+          font_family: "Cerebri Sans",
+          font_family_content: "Roboto Mono",
+          font_family_code: "Roboto Mono",
+          font_size: 18,
+          font_size_query: 18,
+          font_size_response: 18,
+          accent_color: "#4e9ec7",
+        },
+      }),
+    );
+
+    render(
+      <WorkspaceStateProvider>
+        <ViewsTab />
+      </WorkspaceStateProvider>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText("UI font")).toBeInTheDocument();
+      expect(screen.getByText("Content font")).toBeInTheDocument();
+      expect(screen.getByText("Code font")).toBeInTheDocument();
+      expect(screen.getByText("UI size")).toBeInTheDocument();
+      expect(screen.getByText("Query bar")).toBeInTheDocument();
+      expect(screen.getByText("Response")).toBeInTheDocument();
+    });
+  });
+
   it("updates live chat display controls from the views panel", async () => {
     render(
       <WorkspaceStateProvider>

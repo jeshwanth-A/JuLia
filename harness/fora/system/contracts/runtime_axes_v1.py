@@ -9,18 +9,19 @@ from __future__ import annotations
 from typing import Any, Iterable
 
 
-# Product modes: child / parent / god. Legacy tokens accepted via aliases.
+# Product modes: single / multi. Legacy caste tokens accepted via aliases.
 AGENT_STRUCTURE_MODES = {
+    "single",
+    "multi",
     "child",
     "parent",
     "god",
-    # legacy wire tokens (normalized away)
     "single_agent",
     "multi_agent",
     "super_multi_agent",
 }
-DEFAULT_AGENT_STRUCTURE = "child"
-CANONICAL_AGENT_STRUCTURE_MODES = {"child", "parent", "god"}
+DEFAULT_AGENT_STRUCTURE = "single"
+CANONICAL_AGENT_STRUCTURE_MODES = {"single", "multi"}
 
 CAPABILITY_SELECTION_VALUES = {
     "use_existing_tools",
@@ -73,36 +74,32 @@ RUN_GRAPH_STATUSES = {
 
 
 def normalize_agent_structure_mode(value: Any) -> str:
-    """Normalize to child | parent | god (canonical product modes)."""
+    """Normalize to single | multi (canonical product modes)."""
     token = str(value or "").strip().lower()
     aliases = {
-        "agent": "child",
-        "single_agent": "child",
-        "child_agent": "child",
-        "advanced_multi_agent": "parent",
-        "multi_agent": "parent",
-        "parent_agent": "parent",
-        "super_multi_agent": "god",
-        "super_agent": "god",
-        "god_agent": "god",
+        "agent": "single",
+        "single_agent": "single",
+        "child_agent": "single",
+        "child": "single",
+        "advanced_multi_agent": "multi",
+        "multi_agent": "multi",
+        "parent_agent": "multi",
+        "parent": "multi",
+        "super_multi_agent": "multi",
+        "super_agent": "multi",
+        "god_agent": "multi",
+        "god": "multi",
     }
     token = aliases.get(token, token)
     if token in CANONICAL_AGENT_STRUCTURE_MODES:
         return token
-    if token in AGENT_STRUCTURE_MODES:
-        # Should not happen after aliases; keep safe default
-        return aliases.get(token, DEFAULT_AGENT_STRUCTURE)
     return DEFAULT_AGENT_STRUCTURE
 
 
 def agent_structure_to_legacy(value: Any) -> str:
-    """Map canonical mode back to legacy taskation tokens when needed."""
+    """Map canonical mode back to older taskation tokens when needed."""
     token = normalize_agent_structure_mode(value)
-    return {
-        "child": "single_agent",
-        "parent": "multi_agent",
-        "god": "super_multi_agent",
-    }.get(token, "single_agent")
+    return "multi_agent" if token == "multi" else "single_agent"
 
 
 def normalize_control_policy(value: Any) -> str:

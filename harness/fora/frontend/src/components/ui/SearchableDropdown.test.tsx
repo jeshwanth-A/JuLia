@@ -139,4 +139,20 @@ describe("SearchableDropdown", () => {
 
     expect(onSetDefault).toHaveBeenCalledWith("model-02");
   });
+
+  it("inserts a divider when option groups change", async () => {
+    render(
+      <SearchableDropdown
+        label="Model"
+        options={[
+          { label: "Favorite one", value: "fav-1", group: "favorites" },
+          { label: "Other", value: "other-1", group: "all" },
+        ]}
+        value="other-1"
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Model" }));
+    expect(await screen.findByRole("separator")).toBeInTheDocument();
+  });
 });

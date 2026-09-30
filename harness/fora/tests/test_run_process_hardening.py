@@ -11,6 +11,7 @@ import pytest
 from harness.fora.backend.services.run_command import peek_script_port
 from harness.fora.backend.services.run_process_manager import (
     RunProcessManager,
+    get_run_process_manager,
     infer_setup_command,
     is_address_in_use_output,
     missing_module_name,
@@ -271,6 +272,70 @@ def test_create_run_stores_setup_policy_and_rewrites_uvicorn(tmp_path: Path) -> 
     assert "-m uvicorn" in created["command"]
     assert created["on_setup"] == "auto"
     assert "requirements.txt" in created["setup"]
+
+
+def test_create_run_without_start_marks_execution_untested(tmp_path: Path) -> None:
+    from system.storage.context_store import ContextStore
+    from tools.runtime.tool_manager import ToolManager
+
+    workspace = tmp_path / "project"
+    workspace.mkdir()
+    (workspace / "server.py").write_text("app = None\n", encoding="utf-8")
+    manager = ToolManager(
+        project_id="project-1",
+        context_store=ContextStore(
+            root=tmp_path / "ctx",
+            project_id="project-1",
+        ),
+        working_dir=tmp_path / "internal",
+        project_workspace=workspace,
+    )
+    created = manager._handle_create_run(
+        {"name": "Server", "command": "python3 server.py --port 8001"}
+    )
+    execution = created.get("execution") or {}
+    assert execution.get("status") == "untested"
+    assert execution.get("verified") is False
+
+
+def test_get_run_status_reports_untested_without_starting(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from system.storage.context_store import ContextStore
+    from tools.runtime.tool_manager import ToolManager
+
+    monkeypatch.setenv("JULIA_TRUSTED_DEV_EXECUTION", "1")
+    monkeypatch.delenv("JULIA_DISABLE_TRUSTED_DEV_EXECUTION", raising=False)
+    workspace = tmp_path / "project"
+    workspace.mkdir()
+    (workspace / "server.py").write_text(
+        "import time\nwhile True:\n    time.sleep(1)\n",
+        encoding="utf-8",
+    )
+    manager = ToolManager(
+        project_id="project-1",
+        context_store=ContextStore(
+            root=tmp_path / "ctx",
+            project_id="project-1",
+        ),
+        working_dir=tmp_path / "internal",
+        project_workspace=workspace,
+    )
+    created = manager._handle_create_run(
+        {"name": "Forever", "command": "python3 server.py --port 8099"}
+    )
+    status = manager._handle_get_run_status({"run_id": created["run_id"]})
+    assert status["schema"] == "forge_run_status_v1"
+    assert status["status"] == "untested"
+    assert status.get("process_id") is None
+    # Read-only: a status probe must not launch the run.
+    probe = get_run_process_manager().get_status(
+        run_id=created["run_id"],
+        user_id="local",
+        project_id="project-1",
+    )
+    assert probe is None
 
 
 def test_create_run_refuses_missing_entrypoint(tmp_path: Path) -> None:

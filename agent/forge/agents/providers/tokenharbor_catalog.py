@@ -69,6 +69,13 @@ def tokenharbor_model_entry(
 
 
 TOKENHARBOR_PAID_MODELS: Dict[str, Dict[str, Any]] = {
+    "th-orchestra": tokenharbor_model_entry(
+        "th-orchestra",
+        "Token Harbor Orchestra",
+        1_048_576,
+        65_536,
+        reasoning=True,
+    ),
     "deepseek-v4.1-flash": tokenharbor_model_entry(
         "deepseek-v4.1-flash",
         "DeepSeek V4.1 Flash",
@@ -79,6 +86,24 @@ TOKENHARBOR_PAID_MODELS: Dict[str, Dict[str, Any]] = {
     "gpt-5.6-luna": tokenharbor_model_entry(
         "gpt-5.6-luna",
         "GPT-5.6 Luna",
+        1_050_000,
+        128_000,
+        reasoning=True,
+        default_variant="medium",
+        variants_func=_luna_variants,
+    ),
+    "gpt-6-luna": tokenharbor_model_entry(
+        "gpt-6-luna",
+        "GPT-6 Luna",
+        1_050_000,
+        128_000,
+        reasoning=True,
+        default_variant="medium",
+        variants_func=_luna_variants,
+    ),
+    "gpt-6-luna-fast": tokenharbor_model_entry(
+        "gpt-6-luna-fast",
+        "GPT-6 Luna Fast",
         1_050_000,
         128_000,
         reasoning=True,

@@ -80,6 +80,26 @@ describe("SessionsPanel", () => {
     vi.restoreAllMocks();
   });
 
+  it("sorts by real update timestamps despite saved order or pins, and reorders on updates", async () => {
+    workspaceStateMock.currentProjectId = "project-1";
+    bindSessionToProject("project-1", "session-1");
+    bindSessionToProject("project-1", "session-2");
+    window.localStorage.setItem("julia.sidebar.sessionOrder.v1", JSON.stringify({ "project-1": ["session-1", "session-2"] }));
+    window.localStorage.setItem("julia.sidebar.pinnedSessions", JSON.stringify(["session-1"]));
+    openCodeContextMock.state.sessions = [
+      { id: "session-1", title: "Alpha", updatedAt: "", ...{ time: { created: 1000, updated: 2000 } } },
+      { id: "session-2", title: "Beta", updatedAt: "", ...{ time: { created: 500, updated: 3000 } } },
+    ];
+    const { rerender } = render(<SessionsPanel />);
+    const titles = () => screen.getAllByRole("button", { name: /^Session / }).map((row) => row.getAttribute("aria-label"));
+    await waitFor(() => expect(titles()).toEqual(["Session Beta", "Session Alpha"]));
+    openCodeContextMock.state.sessions = openCodeContextMock.state.sessions.map((session) =>
+      session.id === "session-1" ? { ...session, time: { created: 1000, updated: 4000 } } : session,
+    );
+    rerender(<SessionsPanel />);
+    expect(titles()).toEqual(["Session Alpha", "Session Beta"]);
+  });
+
   it("marks the current session row visibly", async () => {
     render(<SessionsPanel />);
 

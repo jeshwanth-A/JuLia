@@ -21,6 +21,8 @@ import { QUERY_KEYBOARD_SHORTCUT_STORAGE_KEY } from "@/components/workspace/quer
 import {
   QUERY_DEFAULT_MODEL_STORAGE_KEY,
   QUERY_DEFAULT_THINKING_STORAGE_KEY,
+  QUERY_FAVORITE_MODELS_STORAGE_KEY,
+  QUERY_MODEL_THINKING_DEFAULTS_STORAGE_KEY,
 } from "@/components/workspace/queryBar/queryDefaults";
 
 const workspaceStateMock = vi.hoisted(() => ({
@@ -134,6 +136,8 @@ describe("QueryBar", () => {
     window.localStorage.removeItem(QUERY_KEYBOARD_SHORTCUT_STORAGE_KEY);
     window.localStorage.removeItem(QUERY_DEFAULT_MODEL_STORAGE_KEY);
     window.localStorage.removeItem(QUERY_DEFAULT_THINKING_STORAGE_KEY);
+    window.localStorage.removeItem(QUERY_FAVORITE_MODELS_STORAGE_KEY);
+    window.localStorage.removeItem(QUERY_MODEL_THINKING_DEFAULTS_STORAGE_KEY);
     workspaceStateMock.setContextOpen.mockReset();
     workspaceStateMock.setResourceSubTab.mockReset();
     mockedListRuntimeFiles.mockReset();
@@ -984,7 +988,7 @@ describe("QueryBar", () => {
     expect(screen.getByText("Permitted Capabilities")).toBeInTheDocument();
     expect(screen.getByText("Auto summarize old context")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "workspace-query-input-continuation-mode" })).toHaveTextContent("Reply once");
-    expect(screen.getByRole("button", { name: "workspace-query-input-taskation-mode" })).toHaveTextContent("Child");
+    expect(screen.getByRole("button", { name: "workspace-query-input-taskation-mode" })).toHaveTextContent("Single");
     expect(screen.getByRole("button", { name: "workspace-query-input-complete-timeout" })).toHaveTextContent("5 min");
     expect(screen.getByRole("button", { name: "workspace-query-input-access-scope" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "workspace-query-input-memory-scope" })).toBeInTheDocument();
@@ -1301,7 +1305,82 @@ describe("QueryBar", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Set as default" }));
 
     expect(window.localStorage.getItem(QUERY_DEFAULT_THINKING_STORAGE_KEY)).toBe("high");
+    expect(JSON.parse(window.localStorage.getItem(QUERY_MODEL_THINKING_DEFAULTS_STORAGE_KEY) ?? "{}")).toEqual({
+      "openai/gpt-5": "high",
+    });
     expect(onChangeThinking).toHaveBeenCalledWith("high");
+  });
+
+  it("applies a model's own default thinking when switching to it", async () => {
+    const onChangeModel = vi.fn();
+    const onChangeThinking = vi.fn();
+    const { rerender } = render(
+      <QueryBar
+        model="openai/gpt-5"
+        modelOptions={["openai/gpt-5", "openai/gpt-5-mini"]}
+        thinking="medium"
+        thinkingOptions={["low", "medium", "high"]}
+        onChangeModel={onChangeModel}
+        onChangeThinking={onChangeThinking}
+        onSubmit={vi.fn()}
+      />,
+    );
+
+    await waitFor(() => expect(mockedListTools).toHaveBeenCalled());
+
+    fireEvent.click(screen.getByRole("button", { name: "workspace-query-input-thinking-level" }));
+    fireEvent.contextMenu(await screen.findByRole("option", { name: "high" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Set as default" }));
+
+    rerender(
+      <QueryBar
+        model="openai/gpt-5-mini"
+        modelOptions={["openai/gpt-5", "openai/gpt-5-mini"]}
+        thinking="low"
+        thinkingOptions={["low", "medium", "high"]}
+        onChangeModel={onChangeModel}
+        onChangeThinking={onChangeThinking}
+        onSubmit={vi.fn()}
+      />,
+    );
+
+    onChangeThinking.mockClear();
+    fireEvent.click(screen.getByRole("button", { name: "workspace-query-input-model" }));
+    fireEvent.click(await screen.findByRole("option", { name: "gpt-5 · OpenAI · Tools" }));
+    expect(onChangeModel).toHaveBeenCalledWith("openai/gpt-5");
+    expect(onChangeThinking).toHaveBeenCalledWith("high");
+  });
+
+  it("favourites a model from right-click, pins it above a divider, and cycles with Ctrl+M", async () => {
+    const onChangeModel = vi.fn();
+    render(
+      <QueryBar
+        model="openai/gpt-5"
+        modelOptions={["openai/gpt-5", "openai/gpt-5-mini"]}
+        onChangeModel={onChangeModel}
+        onSubmit={vi.fn()}
+      />,
+    );
+
+    await waitFor(() => expect(mockedListTools).toHaveBeenCalled());
+
+    fireEvent.click(screen.getByRole("button", { name: "workspace-query-input-model" }));
+    const miniOption = await screen.findByRole("option", { name: "gpt-5-mini · OpenAI · Tools" });
+    fireEvent.contextMenu(miniOption);
+    fireEvent.click(await screen.findByRole("button", { name: "Favourite" }));
+
+    expect(JSON.parse(window.localStorage.getItem(QUERY_FAVORITE_MODELS_STORAGE_KEY) ?? "[]")).toEqual([
+      "openai/gpt-5-mini",
+    ]);
+
+    fireEvent.click(screen.getByRole("button", { name: "workspace-query-input-model" }));
+    const options = await screen.findAllByRole("option");
+    expect(options[0]).toHaveTextContent("gpt-5-mini · OpenAI · Tools");
+    expect(options[1]).toHaveTextContent("gpt-5 · OpenAI · Tools");
+    expect(screen.getByRole("separator")).toBeInTheDocument();
+
+    fireEvent.keyDown(window, { key: "m", ctrlKey: true });
+    expect(onChangeModel).toHaveBeenCalledWith("openai/gpt-5-mini");
   });
 
   it("keeps /thinking click-opened dropdown keyboard selectable with arrows and enter", async () => {
@@ -1352,6 +1431,7 @@ describe("QueryBar", () => {
 
     const shortcutInput = screen.getByLabelText("workspace-query-input-shortcut-cycleThinking");
     expect(shortcutInput).toHaveValue("Ctrl+T");
+    expect(screen.getByLabelText("workspace-query-input-shortcut-cycleFavoriteModels")).toHaveValue("Ctrl+M");
 
     fireEvent.keyDown(shortcutInput, { key: "y", ctrlKey: true, shiftKey: true });
 

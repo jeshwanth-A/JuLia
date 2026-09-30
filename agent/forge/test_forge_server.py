@@ -48,7 +48,7 @@ def _brief(**kwargs):
         agent_id="forge",
         runtime_id=kwargs.get("runtime_id"),
         who={"user_id": "u", "project_id": "p", "session_id": "s"},
-        underway={"process": "chat_turn", "mode": "child"},
+        underway={"process": "chat_turn", "mode": "single"},
         world={"user_text": kwargs.get("text", "hi")},
         latest={"kind": "user_said", "body": {"text": kwargs.get("text", "hi")}},
     )
@@ -62,7 +62,7 @@ def test_letter_mints_runtime_and_does_not_need_fora():
         kinds = {a["kind"] for a in ask["asks"]}
         assert kinds & {"done", "public_text", "run_tool", "blocked", "ask_human"}
         ids = {node["id"] for node in (ask.get("runtime") or {}).get("nodes") or []}
-        assert ids == {"U0", "C0"}
+        assert ids == {"U0", "n0"}
     finally:
         httpd.shutdown()
         httpd.server_close()
@@ -78,7 +78,7 @@ def test_second_brief_same_runtime():
             agent_id="forge",
             runtime_id=rid,
             who={"user_id": "u", "project_id": "p", "session_id": "s"},
-            underway={"process": "chat_turn", "mode": "child"},
+            underway={"process": "chat_turn", "mode": "single"},
             world={},
             latest={
                 "kind": "tool_finished",
@@ -106,7 +106,7 @@ def test_unknown_runtime_tool_finished_blocks():
             agent_id="forge",
             runtime_id="rt_missing",
             who={"user_id": "u", "project_id": "p", "session_id": "s"},
-            underway={"process": "chat_turn", "mode": "child"},
+            underway={"process": "chat_turn", "mode": "single"},
             world={},
             latest={
                 "kind": "tool_finished",
@@ -146,7 +146,7 @@ def test_decide_god_seeds_tree_and_runs_activation():
         agent_id="forge",
         runtime_id=None,
         who={"user_id": "u", "project_id": "p", "session_id": "s"},
-        underway={"process": "chat_turn", "mode": "god"},
+        underway={"process": "chat_turn", "mode": "multi"},
         world={"user_text": "build a website"},
         latest={"kind": "user_said", "body": {"text": "build a website"}},
     )
@@ -165,7 +165,7 @@ def test_decide_god_seeds_tree_and_runs_activation():
         complete_fn=fake_complete,
     )
     ids = {node["id"] for node in (ask.get("runtime") or {}).get("nodes") or []}
-    assert {"U0", "G0", "g0p0"} <= ids
+    assert {"U0", "n0", "n0.0"} <= ids
     assert "allocated" in (ask.get("public_text") or "")
 
 
@@ -300,10 +300,10 @@ def test_module_does_not_import_fora():
 
 def test_snapshot_includes_mail():
     store = RunStore()
-    store.create("rt_mail", mode="child")
+    store.create("rt_mail", mode="single")
     run = store.live("rt_mail")
     assert run is not None
-    run["mail"] = [{"from": "C0", "to": "U0", "text": "hi"}]
+    run["mail"] = [{"from": "n0", "to": "U0", "text": "hi"}]
     assert store.snapshot("rt_mail")["mail"][0]["text"] == "hi"
 
 
@@ -317,7 +317,7 @@ def test_human_answered_without_engine_is_done():
             agent_id="forge",
             runtime_id=rid,
             who={"user_id": "u", "project_id": "p", "session_id": "s"},
-            underway={"process": "chat_turn", "mode": "child"},
+            underway={"process": "chat_turn", "mode": "single"},
             world={},
             latest={"kind": "human_answered", "body": {"text": "ok", "irb_id": "irb.a"}},
         )

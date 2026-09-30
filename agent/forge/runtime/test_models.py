@@ -89,7 +89,7 @@ def test_empty_availability_uses_query_bar_for_created_nodes():
         pick_created_model(
             role="parent",
             heading="planning",
-            requested="cp/claude-sonnet",
+            requested="",
             availability={"parent": [], "child": []},
             fallback="cp/query-bar",
         )
@@ -97,13 +97,12 @@ def test_empty_availability_uses_query_bar_for_created_nodes():
     )
     assert (
         pick_created_model(
-            role="child",
             heading="implementation",
             requested="cp/gpt-5.5",
             availability={"parent": [], "child": []},
             fallback="cp/query-bar",
         )
-        == "cp/query-bar"
+        == "cp/gpt-5.5"
     )
 
 

@@ -47,6 +47,7 @@ FORGE_DOMAIN_TOOLS = frozenset(
         "get_item",
         "create_run",
         "start_run",
+        "get_run_status",
         "create_vision",
         "draw_on_drawing",
         "get_drawing",

@@ -22,6 +22,12 @@ export const cerebriSans = localFont({
   display: "swap",
 });
 
+export const robotoMono = localFont({
+  src: "./fonts/RobotoMono-Variable.ttf",
+  variable: "--font-roboto-mono",
+  display: "swap",
+});
+
 export const inter = Inter({
   variable: "--font-inter",
   subsets: ["latin"],
@@ -115,6 +121,7 @@ export const sourceCodePro = Source_Code_Pro({
 
 export const workspaceFontVariables = [
   cerebriSans.variable,
+  robotoMono.variable,
   inter.variable,
   roboto.variable,
   outfit.variable,

@@ -62,6 +62,8 @@ export interface SavedWorkspaceView {
   appearance: {
     core_theme: string;
     font_family: string;
+    font_family_content?: string;
+    font_family_code?: string;
     font_size: number;
     font_size_query?: number;
     font_size_response?: number;

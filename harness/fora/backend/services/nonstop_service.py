@@ -137,7 +137,7 @@ class NonstopRunService:
         agent_structure = normalize_agent_structure_mode(
             payload.get("agent_structure") or payload.get("taskation_mode")
         )
-        if agent_structure != "single_agent":
+        if agent_structure != "single":
             raise ValueError("Phase 16 supports Single Agent Nonstop only.")
 
         capability_selection = normalize_capability_selection(
@@ -477,7 +477,7 @@ class NonstopRunService:
             if state.budget.is_exhausted():
                 exhausted = self._finish_for_budget(state)
                 return self._response(exhausted)
-            if state.agent_structure != "single_agent":
+            if state.agent_structure != "single":
                 blocked = self._block_state(
                     state,
                     reason="policy_blocked",

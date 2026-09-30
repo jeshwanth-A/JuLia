@@ -286,6 +286,7 @@ def test_compact_tool_schemas_keeps_run_lifecycle_tools_available():
             {"name": "list_runs", "description": "list"},
             {"name": "update_run", "description": "update"},
             {"name": "start_run", "description": "start"},
+            {"name": "get_run_status", "description": "status"},
             {"name": "delete_run", "description": "delete"},
             {"name": "write_file", "description": "write"},
         ]
@@ -296,6 +297,7 @@ def test_compact_tool_schemas_keeps_run_lifecycle_tools_available():
         "list_runs",
         "update_run",
         "start_run",
+        "get_run_status",
         "delete_run",
     }.issubset(names)
 
@@ -467,7 +469,7 @@ def test_query_via_agent_simple_mode_flattens_ask_human_to_text(tmp_path, monkey
             "from": {"kind": "agent", "id": "forge"},
             "to": {"kind": "harness", "id": "fora"},
             "runtime_id": "rt_simple",
-            "runtime": {"nodes": [{"id": "U0"}, {"id": "G0"}]},
+            "runtime": {"nodes": [{"id": "U0"}, {"id": "n0"}]},
             "asks": [{"kind": "ask_human", "title": "Pick", "prompt": "A or B?"}],
             "public_text": "Need a choice",
             "error": None,
@@ -528,14 +530,14 @@ def test_query_via_agent_shows_every_up_this_turn(tmp_path, monkeypatch):
             "runtime": {
                 "last_public": follow,
                 "mail": [
-                    {"from": "U0", "to": "G0", "text": "hi fora"},
-                    {"from": "G0", "to": "U0", "text": greeting},
-                    {"from": "G0", "to": "U0", "text": follow},
+                    {"from": "U0", "to": "n0", "text": "hi fora"},
+                    {"from": "n0", "to": "U0", "text": greeting},
+                    {"from": "n0", "to": "U0", "text": follow},
                 ],
                 "activations": [
-                    {"from": "U0", "op": "letter", "to": "G0", "text": "hi fora"},
-                    {"from": "G0", "op": "up", "to": "U0", "text": greeting},
-                    {"from": "G0", "op": "up", "to": "U0", "text": follow},
+                    {"from": "U0", "op": "letter", "to": "n0", "text": "hi fora"},
+                    {"from": "n0", "op": "up", "to": "U0", "text": greeting},
+                    {"from": "n0", "op": "up", "to": "U0", "text": follow},
                 ],
             },
             "asks": [{"kind": "ask_human", "title": "Question", "prompt": follow}],
@@ -640,7 +642,7 @@ def test_query_via_agent_surfaces_blocked_letter(tmp_path, monkeypatch):
             "runtime": {
                 "nodes": [
                     {"id": "U0", "role": "harness", "status": "idle"},
-                    {"id": "G0", "role": "god", "status": "error"},
+                    {"id": "n0", "role": "god", "status": "error"},
                 ]
             },
             "asks": [{"kind": "blocked", "reason": "engine complete failed: timed out"}],
@@ -740,7 +742,7 @@ def test_query_via_agent_injects_runtime_tool_schemas(tmp_path, monkeypatch):
     names = [row["name"] for row in seen["brief"]["world"]["tool_schemas"]]
     assert "create_item" in names
     assert "write_file" in names
-    assert seen["brief"]["underway"]["mode"] == "parent"
+    assert seen["brief"]["underway"]["mode"] == "multi"
     assert seen["brief"]["world"]["thinking"] == "high"
     assert seen["brief"]["world"]["complete_timeout_seconds"] == 180
     assert seen["caps"] == ["use_existing_tools"]

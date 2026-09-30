@@ -53,6 +53,7 @@ interface AttachmentManagerProps {
   modelOptions: string[];
   defaultModelValue?: string | null;
   defaultThinkingValue?: string | null;
+  favoriteModels?: string[];
   thinkingValue: string;
   visibleThinkingOptions: string[];
   thinkingDisabled?: boolean;
@@ -60,6 +61,7 @@ interface AttachmentManagerProps {
   thinkingOpenRequestKey?: number;
   onChangeModel?: (model: string) => void;
   onSetDefaultModel?: (model: string) => void;
+  onToggleFavoriteModel?: (model: string) => void;
   onChangeThinking?: (thinking: string) => void;
   onSetDefaultThinking?: (thinking: string) => void;
 }
@@ -97,6 +99,7 @@ export function AttachmentManager({
   modelOptions,
   defaultModelValue,
   defaultThinkingValue,
+  favoriteModels,
   thinkingValue,
   visibleThinkingOptions,
   thinkingDisabled,
@@ -104,6 +107,7 @@ export function AttachmentManager({
   thinkingOpenRequestKey,
   onChangeModel,
   onSetDefaultModel,
+  onToggleFavoriteModel,
   onChangeThinking,
   onSetDefaultThinking,
 }: AttachmentManagerProps) {
@@ -190,8 +194,10 @@ export function AttachmentManager({
             model={model}
             modelOptions={modelOptions}
             defaultModelValue={defaultModelValue}
+            favoriteModels={favoriteModels}
             onChangeModel={onChangeModel}
             onSetDefaultModel={onSetDefaultModel}
+            onToggleFavoriteModel={onToggleFavoriteModel}
             openRequestKey={modelOpenRequestKey}
           />
 

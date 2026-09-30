@@ -1421,6 +1421,19 @@
         "apiKey": "{env:TOKENHARBOR_API_KEY}"
       },
       "models": {
+        "th-orchestra": {
+          "id": "th-orchestra",
+          "name": "Token Harbor Orchestra",
+          "tool_call": true,
+          "reasoning": true,
+          "limit": {
+            "context": 1048576,
+            "output": 65536
+          },
+          "interleaved": {
+            "field": "reasoning_content"
+          }
+        },
         "deepseek-v4.1-flash:free": {
           "id": "deepseek-v4.1-flash:free",
           "name": "DeepSeek V4.1 Flash (Free)",
@@ -1482,6 +1495,74 @@
           "limit": {
             "context": 1048576,
             "output": 32768
+          }
+        },
+        "gpt-6-luna": {
+          "id": "gpt-6-luna",
+          "name": "GPT-6 Luna",
+          "tool_call": true,
+          "reasoning": true,
+          "limit": {
+            "context": 1050000,
+            "output": 128000
+          },
+          "interleaved": {
+            "field": "reasoning_content"
+          },
+          "default_variant": "medium",
+          "variants": {
+            "off": {
+              "reasoningEffort": "off"
+            },
+            "low": {
+              "reasoningEffort": "low"
+            },
+            "medium": {
+              "reasoningEffort": "medium"
+            },
+            "high": {
+              "reasoningEffort": "high"
+            },
+            "xhigh": {
+              "reasoningEffort": "xhigh"
+            },
+            "max": {
+              "reasoningEffort": "max"
+            }
+          }
+        },
+        "gpt-6-luna-fast": {
+          "id": "gpt-6-luna-fast",
+          "name": "GPT-6 Luna Fast",
+          "tool_call": true,
+          "reasoning": true,
+          "limit": {
+            "context": 1050000,
+            "output": 128000
+          },
+          "interleaved": {
+            "field": "reasoning_content"
+          },
+          "default_variant": "medium",
+          "variants": {
+            "off": {
+              "reasoningEffort": "off"
+            },
+            "low": {
+              "reasoningEffort": "low"
+            },
+            "medium": {
+              "reasoningEffort": "medium"
+            },
+            "high": {
+              "reasoningEffort": "high"
+            },
+            "xhigh": {
+              "reasoningEffort": "xhigh"
+            },
+            "max": {
+              "reasoningEffort": "max"
+            }
           }
         }
       }

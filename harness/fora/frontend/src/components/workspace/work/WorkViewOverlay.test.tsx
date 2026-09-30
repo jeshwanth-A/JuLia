@@ -1,17 +1,17 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { WorkViewOverlay } from "./WorkViewOverlay";
 import { normalizeLetterRuntime } from "./letterRuntime";
 
 const runtime = normalizeLetterRuntime({
   status: "running",
-  mode: "god",
+  mode: "multi",
   nodes: [
     { id: "U0", role: "harness", heading: "You", status: "idle", boss_id: null },
     {
-      id: "G0",
-      role: "god",
-      heading: "God",
+      id: "n0",
+      role: "node",
+      heading: "n0",
       status: "running",
       boss_id: "U0",
       model_token: "cp/grok-4.6",
@@ -20,21 +20,21 @@ const runtime = normalizeLetterRuntime({
       output_tokens: 50,
     },
     {
-      id: "g0p0",
-      role: "parent",
+      id: "n0.0",
+      role: "node",
       heading: "Frontend",
       status: "done",
-      boss_id: "G0",
+      boss_id: "n0",
       model_token: "cp/gemini-3.7-flash-high",
       tokens: 50,
       input_tokens: 40,
       output_tokens: 10,
     },
   ],
-  mail: [{ from: "G0", to: "U0", text: "need a file" }],
+  mail: [{ from: "n0", to: "U0", text: "need a file" }],
   activations: [
-    { from: "U0", op: "letter", to: "G0", text: "build a site" },
-    { from: "G0", op: "create", to: "g0p0", text: "Frontend" },
+    { from: "U0", op: "letter", to: "n0", text: "build a site" },
+    { from: "n0", op: "create", to: "n0.0", text: "Frontend" },
   ],
 });
 
@@ -50,7 +50,7 @@ describe("WorkViewOverlay", () => {
     expect(screen.getByRole("complementary", { name: "Events" })).toBeInTheDocument();
     expect(screen.getByText("build a site")).toBeInTheDocument();
     expect(screen.queryByRole("dialog", { name: "Node detail" })).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: /G0/ }));
+    fireEvent.click(screen.getByRole("button", { name: "n0" }));
     expect(screen.getByRole("dialog", { name: "Node detail" })).toBeInTheDocument();
     expect(screen.getByText("need a file")).toBeInTheDocument();
   });
@@ -58,7 +58,7 @@ describe("WorkViewOverlay", () => {
   it("closes node detail with Escape without closing view work", () => {
     const onClose = vi.fn();
     render(<WorkViewOverlay onClose={onClose} open runtime={runtime} />);
-    fireEvent.click(screen.getByRole("button", { name: /G0/ }));
+    fireEvent.click(screen.getByRole("button", { name: "n0" }));
     expect(screen.getByRole("dialog", { name: "Node detail" })).toBeInTheDocument();
     fireEvent.keyDown(window, { key: "Escape" });
     expect(screen.queryByRole("dialog", { name: "Node detail" })).toBeNull();
@@ -90,7 +90,11 @@ describe("WorkViewOverlay", () => {
     expect(screen.getAllByText("150 · 75%").length).toBeGreaterThan(0);
     expect(screen.getAllByText("grok-4.6").length).toBeGreaterThan(0);
     expect(screen.getAllByText("gemini-3.7-flash-high").length).toBeGreaterThan(0);
-    fireEvent.click(screen.getByRole("button", { name: /G0/ }));
+    fireEvent.click(
+      within(screen.getByRole("region", { name: "Token usage" })).getByRole("button", {
+        name: (accessible) => /^n0(\s|$)/.test(accessible.trim()),
+      }),
+    );
     const detail = screen.getByRole("dialog", { name: "Node detail" });
     expect(detail).toHaveTextContent("150 · 75%");
     expect(detail).toHaveTextContent("input");
@@ -106,14 +110,41 @@ describe("WorkViewOverlay", () => {
   it("does not print 0% for old trees with no recorded usage", () => {
     const old = normalizeLetterRuntime({
       status: "done",
-      mode: "god",
+      mode: "multi",
       nodes: [
         { id: "U0", role: "harness", heading: "You", status: "idle", boss_id: null },
-        { id: "G0", role: "god", heading: "God", status: "done", boss_id: "U0" },
+        { id: "n0", role: "node", heading: "n0", status: "done", boss_id: "U0" },
       ],
     });
     render(<WorkViewOverlay initialPane="usage" onClose={() => undefined} open runtime={old} />);
     expect(screen.queryByText("0 · 0%")).toBeNull();
     expect(screen.getByText(/No recorded token usage/)).toBeInTheDocument();
+  });
+
+  it("resets selected node when runtime nodes change", () => {
+    const { rerender } = render(<WorkViewOverlay onClose={() => undefined} open runtime={runtime} />);
+    fireEvent.click(screen.getByRole("button", { name: "n0" }));
+    expect(screen.getByRole("dialog", { name: "Node detail" })).toBeInTheDocument();
+
+    const newRuntime = normalizeLetterRuntime({
+      status: "running",
+      mode: "single",
+      nodes: [
+        { id: "U0", role: "harness", heading: "You", status: "idle", boss_id: null },
+        { id: "node-x", role: "node", heading: "node-x", status: "running", boss_id: "U0" },
+      ],
+    });
+    rerender(<WorkViewOverlay onClose={() => undefined} open runtime={newRuntime} />);
+    expect(screen.queryByRole("dialog", { name: "Node detail" })).toBeNull();
+  });
+
+  it("resets selected node when overlay is closed and reopened", () => {
+    const { rerender } = render(<WorkViewOverlay onClose={() => undefined} open runtime={runtime} />);
+    fireEvent.click(screen.getByRole("button", { name: "n0" }));
+    expect(screen.getByRole("dialog", { name: "Node detail" })).toBeInTheDocument();
+
+    rerender(<WorkViewOverlay onClose={() => undefined} open={false} runtime={runtime} />);
+    rerender(<WorkViewOverlay onClose={() => undefined} open runtime={runtime} />);
+    expect(screen.queryByRole("dialog", { name: "Node detail" })).toBeNull();
   });
 });

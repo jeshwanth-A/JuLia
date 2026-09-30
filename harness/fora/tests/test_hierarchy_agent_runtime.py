@@ -79,8 +79,8 @@ def test_mode_normalization() -> None:
     assert normalize_hierarchy_mode("single_agent") == "child"
     assert normalize_hierarchy_mode("multi_agent") == "parent"
     assert normalize_hierarchy_mode("super_multi_agent") == "god"
-    assert normalize_agent_structure_mode("super_multi_agent") == "god"
-    assert normalize_agent_structure_mode("parent") == "parent"
+    assert normalize_agent_structure_mode("super_multi_agent") == "multi"
+    assert normalize_agent_structure_mode("parent") == "multi"
     assert can_create_role("god", "parent")
     assert can_create_role("parent", "child")
     assert not can_create_role("child", "parent")
@@ -175,18 +175,11 @@ def test_god_uses_specializations_when_allocating(
 
 
 def test_orchestrator_routes_canonical_parent_and_god_modes() -> None:
-    """Regression: UI sends parent/god; normalize must still hit hierarchy runner."""
-    hierarchy_route_modes = {
-        "parent",
-        "god",
-        "multi_agent",
-        "super_multi_agent",
-    }
+    """Caste aliases collapse to single | multi."""
     for raw in ("god", "parent", "super_multi_agent", "multi_agent"):
-        normalized = normalize_agent_structure_mode(raw)
-        assert normalized in hierarchy_route_modes, raw
-    assert normalize_agent_structure_mode("child") not in hierarchy_route_modes
-    assert normalize_agent_structure_mode("single_agent") not in hierarchy_route_modes
+        assert normalize_agent_structure_mode(raw) == "multi", raw
+    assert normalize_agent_structure_mode("child") == "single"
+    assert normalize_agent_structure_mode("single_agent") == "single"
 
 
 def test_parent_seed_children_and_reports(

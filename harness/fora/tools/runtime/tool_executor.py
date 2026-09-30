@@ -1645,6 +1645,28 @@ class ToolExecutionMixin:
 
         self.register(
             ToolDefinition(
+                name="get_run_status",
+                description=(
+                    "Check a named run's live execution snapshot (status, exit code, "
+                    "stdout/stderr tail, url) WITHOUT starting or restarting it. "
+                    "Read-only. Use after start_run to inspect evidence before "
+                    "claiming a launch works."
+                ),
+                parameters={
+                    "run_id": ParamSchema(
+                        type="string",
+                        required=True,
+                        description="The run ID to inspect",
+                    ),
+                },
+                handler=self._handle_get_run_status,
+                category="agent",
+                tool_type="system",
+            )
+        )
+
+        self.register(
+            ToolDefinition(
                 name="delete_run",
                 description="Delete an existing named command run by ID",
                 parameters={
@@ -4794,6 +4816,16 @@ class ToolExecutionMixin:
         payload = record.to_dict()
         if bool(args.get("start")):
             payload["execution"] = self._start_named_run(record)
+        else:
+            payload["execution"] = {
+                "status": "untested",
+                "verified": False,
+                "note": (
+                    "Run saved but not started. Saved is not ready: use start_run "
+                    "on this run_id, read its status/stdout/stderr, and confirm the "
+                    "app actually behaves as expected before telling the user it works."
+                ),
+            }
         return payload
 
     def _handle_list_runs(self, args: Dict[str, Any]) -> Dict[str, Any]:
@@ -4862,6 +4894,34 @@ class ToolExecutionMixin:
         return {
             "schema": "forge_run_execute_v1",
             "run_id": run_id,
+            **snapshot,
+        }
+
+    def _handle_get_run_status(self, args: Dict[str, Any]) -> Dict[str, Any]:
+        run_id = str(args.get("run_id", "")).strip()
+        if not run_id:
+            raise ValueError("Missing required parameter: run_id")
+        record = self.context_store.get_run(run_id)
+        if record is None:
+            raise KeyError(f"Unknown run: {run_id}")
+        snapshot = get_run_process_manager().get_status(
+            run_id=run_id,
+            user_id="local",
+            project_id=str(self.project_id or ""),
+        )
+        if snapshot is None:
+            snapshot = {
+                "status": "untested",
+                "verified": False,
+                "note": (
+                    "This run has never been started in this Fora session. "
+                    "Use start_run to launch it, then inspect this evidence."
+                ),
+            }
+        return {
+            "schema": "forge_run_status_v1",
+            "run_id": run_id,
+            "command": str(record.command or ""),
             **snapshot,
         }
 

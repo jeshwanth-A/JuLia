@@ -7,24 +7,15 @@
 
 | Fact | Value |
 | --- | --- |
-| Last audited | 2026-09-16 |
-| Latest change | **Figma Bridge fileKey (2026-09-16)**: `enablePrivatePluginApi` on Fora Bridge — `figma.fileKey` was undefined without it, so comments had no file. Re-run the plugin after the manifest change. |
-| Latest change | **Figma live bridge loop hop (2026-09-16)**: Fora canvas tools wait on the uvicorn WebSocket loop instead of a fresh `asyncio.run()` loop, so plugin Success replies complete the tool instead of 15s timeouts after a blank `create_frame`. |
-| Latest change | **Fora plugin # mentions + kit (2026-09-16)**: QueryBar filters kernel `base-*`/`preset-*` from `#` suggestions; letter kit expands plugin tokens; enabled plugins announced and kept in the agent tool kit; scoped runtimes sync plugin load on toggle. |
+| Last audited | 2026-09-30 |
 | Folder / repo | `JuLia/` |
-| GitHub | Private **`jeshwanth-A/JuLia`** — https://github.com/jeshwanth-A/JuLia (`origin`). Renamed from `forgefora`. |
-| House | Forgefora (`forgefora.com`) |
-| Harnesses | **Fora** (web/desktop) · **foracli** · **forge_test** |
-| Agent | **Forge** — not printed in Fora chrome |
-| Engine | **OpenCode** — complete only |
-| Builder UI label | **Dev** (`dev`) · publish tab **Fora** |
-| Fora run | `python harness/fora/scripts/dev.py dev` from JuLia root |
-| Forge run | `python -m agent.forge.forge_server` from JuLia root |
-| Engine run | `cd engine/opencode && bun run serve.ts` |
-| Latest change | **Deepgram TTS (2026-09-16)**: Fora voice reply posts to Deepgram `v1/speak` (`aura-2-delia-en`) instead of OpenRouter flux-tts. |
-| Latest change | **Fast Direct-Mic Voice Query Workflow, Auto-Send & State Persistence (2026-09-16)**: Added direct multimodal mic workflow in QueryBar recording `.webm` audio and auto-sending to multimodal Gemini 3.7 Flash High on CLIProxy (`cp/gemini-3.7-flash-high`) with thinking levels and OpenRouter TTS voice replies. Added dedicated `Mic Button` tab in `QueryOptionsPanel.tsx` configuring target session mode (`fixed_session` to Dev "Voice Assistant" vs `current_session`), capture mode (`direct_audio` vs `stt`), voice model, thinking effort, auto-send on record stop, and voice reply. Fixed state persistence across reloads/switches for model, thinking, plugins, and voice reply in `queryDefaults.ts` and `OpenCodeProvider.tsx`. |
-| Latest change | **Sentry Error Tracking & In-App Plugin Integration (2026-09-16)**: Integrated Sentry error capture into FastAPI backend, Forge agent, and Next.js frontend (`@sentry/nextjs` with `withSentryConfig`). Added in-app `sentry` seed plugin with 5 REST tools, OpenCode Sentry MCP configuration, and dynamically surfaced Sentry in Fora's Plugins UI. |
-| Latest change | **Figma System Plugin, Live Bridge & Canvas Edit Integration (2026-09-16)**: Added Figma seed package (`system/packages/seed/figma/` with `plugin.json` and `main.py`) and FastAPI WebSocket bridge router (`backend/routers/figma_bridge.py` on `/api/figma/bridge/ws`) paired with browser client plugin (`workspace/tools/figma-fora-plugin/`). Exposes 16 Figma tools covering both live canvas editing (`figma_get_selection`, `figma_edit_node`, `figma_create_frame`, `figma_create_text`, `figma_create_shape`, `figma_delete_node`, `figma_execute_code`) and cloud REST inspection (`figma_get_me`, `figma_get_file`, `figma_get_file_nodes`, `figma_get_images`, `figma_get_image_fills`, `figma_get_comments`, `figma_post_comment`, `figma_get_components`, `figma_get_styles`), with frontend settings card (`FigmaSettingsSection`), PluginsTab integration, and Personal Access Token management (`figd_...`). |
+| GitHub | Private **`jeshwanth-A/JuLia`** — https://github.com/jeshwanth-A/JuLia (`origin`) |
+| Branch / HEAD | `main` / `2bf74a5` |
+| Working tree | dirty (uncommitted changes in Fora UI/backend, Forge runtime, Token Harbor catalog) |
+| Products | **Fora** (harness: web/desktop) · **Forge** (agent) · **OpenCode** (engine) |
+| Primary run command | `python harness/fora/scripts/dev.py dev` from JuLia root |
+| Latest change | **Nodes hardening (2026-09-30)**: sibling tools no longer dropped on `more_world` (no more forever-`waiting` children); follow-up letters actually park (broken import fixed) and never start a second think; Stop really stops (Fora cancel event + Forge `you_may_continue {op: abort}`); restart mid-think no longer wedges a run; workers start from their task letter; deleted node codes never reused; tool output capped in events/wire. See Forge + Fora glances. |
+| Previous change | Token Harbor models (`th-orchestra`, `gpt-6-luna`, `gpt-6-luna-fast`) added with reasoning variants to engine & Forge catalog; Fora UI/Content/Code font roles & 18px default. |
 
 ## How To Read This File
 
@@ -59,6 +50,9 @@ Public: user talks to **Fora**. House is **Forgefora**. Forge is not a second ap
 - **complete** — Forge ↔ engine. `POST /provider/chat`. Fora never sends a prompt to the engine.
 - **Wrap** — a harness may start the engine, start Forge, and set `FORGE_ENGINE_URL`. That is the only harness–engine relationship.
 - **Context in the harness, runtime in the agent.**
+- **Runtime resilience:** follow-up letters in the same session park on n0's train (`latest.body.park`, only while the harness exchange is open or a pulse is live in Forge); Stop sends `you_may_continue {op: abort}`; cross-session queries execute independently; orphaned `waiting` nodes drain on next turn; stale `activating` after a Forge restart re-queues; tool calls time out (default 120s); runs require verification (`get_run_status`) before claiming done.
+- **Appearance & font roles:** UI font (`core.font_family`, Cerebri Sans), Content font (`core.font_family_content`, Roboto Mono), Code font (`core.font_family_code`, Roboto Mono/JetBrains Mono), with default 18px size.
+- **Voice & TTS:** dual-mode voice queries (direct `.webm` recording and Groq Whisper STT) and voice replies via Deepgram TTS (`aura-2-delia-en`).
 - **No root aliases.** `agents` / `tools` / `apps` / `system` / `dev` at JuLia root are gone.
 
 ## Part 4: How The Main Flow Works
@@ -99,9 +93,9 @@ JuLia/
 | Forge (copy) | 7211 | — |
 | Engine (copy) | 4196 | — |
 
-Hub (`/mnt/data/work/server-hub`): command rows **restart all of fora** / **restart all of foraoffora with resync**; **Fora (dev)**, **Fora (publish)**, **Fora Electron**, **Forge (agent)**, **Engine (opencode)**, **forge_test**, **Fora/Forge/Engine (foraoffora)**.
+Hub (`/mnt/data/workspace/tools/server-hub`): command rows **restart all of fora** / **restart all of foraoffora with resync**; **Fora (dev)**, **Fora (publish)**, **Fora Electron**, **Forge (agent)**, **Engine (opencode)**, **forge_test**, **Fora/Forge/Engine (foraoffora)**.
 
-Instance glances: `harness/fora/glance.md`, `harness/fora/reports/glance.md` (session-feedback inbox), `harness/foracli/glance.md`, `harness/forge_test/glance.md`, `agent/forge/glance.md`, `engine/opencode/glance.md`. Hub: `work/server-hub/glance.md`.
+Instance glances: `harness/fora/glance.md`, `harness/fora/reports/glance.md` (session-feedback inbox), `harness/foracli/glance.md`, `harness/forge_test/glance.md`, `agent/forge/glance.md`, `engine/opencode/glance.md`. Hub: `workspace/tools/server-hub/glance.md`.
 
 ## Development Workflow
 
@@ -109,7 +103,7 @@ Instance glances: `harness/fora/glance.md`, `harness/fora/reports/glance.md` (se
 - Forge alone: `python -m agent.forge.forge_server` from JuLia root.
 - Engine alone: `cd engine/opencode && bun run serve.ts`.
 - Tests: `.venv/bin/python -m pytest` (see `pytest.ini`).
-- Hub: `python3 work/server-hub/hub.py` from `/mnt/data`.
+- Hub: `python3 workspace/tools/server-hub/hub.py` from `/mnt/data`.
 
 ## Environment Variables
 
@@ -120,7 +114,8 @@ Instance glances: `harness/fora/glance.md`, `harness/fora/reports/glance.md` (se
 | `FORGE_ENGINE_URL` | Forge → engine |
 | `FORGE_AGENT_PORT` | Forge listen (7201) |
 | `JULIA_OPENCODE_PORT` | Engine listen (4096) |
-| `OPENROUTER_API_KEY` | Engine OpenRouter auth (ox-alpha). Also in Fora settings + `auth.json`. |
+| `OPENROUTER_API_KEY` | Engine OpenRouter auth (ox-alpha). Also in Fora settings + `~/.local/share/opencode/auth.json`. |
+| `TOKENHARBOR_API_KEY` | Engine Token Harbor auth (`th-orchestra`, `gpt-6-luna`, `gpt-6-luna-fast`). |
 
 No secret values in this file.
 
