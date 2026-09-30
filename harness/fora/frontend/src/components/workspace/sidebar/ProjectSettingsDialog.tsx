@@ -451,17 +451,17 @@ export function ProjectSettingsDialog({
         <section className="route-grid-3">
           <article className="route-card route-stack">
             <span className="route-label">Budget</span>
-            <h2 className="route-card-title" style={{ marginBottom: 0 }}>{formatThreshold(budgetThreshold)}</h2>
+            <h2 className="route-card-title tabular-nums" style={{ marginBottom: 0 }}>{formatThreshold(budgetThreshold)}</h2>
             <p className="route-empty">Project-bound warning threshold used during routing and execution.</p>
           </article>
           <article className="route-card route-stack">
             <span className="route-label">Packages</span>
-            <h2 className="route-card-title" style={{ marginBottom: 0 }}>{packages.length}</h2>
+            <h2 className="route-card-title tabular-nums" style={{ marginBottom: 0 }}>{packages.length}</h2>
             <p className="route-empty">Only selected package tools stay active by default.</p>
           </article>
           <article className="route-card route-stack">
             <span className="route-label">Tools</span>
-            <h2 className="route-card-title" style={{ marginBottom: 0 }}>{toolCount}</h2>
+            <h2 className="route-card-title tabular-nums" style={{ marginBottom: 0 }}>{toolCount}</h2>
             <p className="route-empty">Current project tool inventory after filtering.</p>
           </article>
         </section>

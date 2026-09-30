@@ -9,28 +9,28 @@ import { ErrorBoundary } from "@/components/ErrorBoundary";
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <div style={{ marginBottom: 24 }}>
-      <h4 style={{ fontSize: 13, fontWeight: 600, color: "var(--app-text-muted)", marginBottom: 12, textTransform: "uppercase", letterSpacing: "0.05em" }}>
+    <section style={{ marginBottom: 24 }}>
+      <h4 style={{ fontSize: 13, fontWeight: 600, color: "var(--app-text-muted)", marginBottom: 12 }}>
         {title}
       </h4>
       {children}
-    </div>
+    </section>
   );
 }
 
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 4, marginBottom: 12 }}>
-      <label style={{ fontSize: 13, fontWeight: 500, color: "var(--app-text)" }}>{label}</label>
+    <label style={{ display: "flex", flexDirection: "column", gap: 4, marginBottom: 12 }}>
+      <span style={{ fontSize: 13, fontWeight: 500, color: "var(--app-text)" }}>{label}</span>
       {children}
-    </div>
+    </label>
   );
 }
 
 function CheckboxField({ label, checked, onChange }: { label: string; checked: boolean; onChange: (checked: boolean) => void }) {
   return (
     <label style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 12, cursor: "pointer" }}>
-      <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} className="route-checkbox" />
+      <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} className="route-checkbox" style={{ accentColor: "var(--primary)" }} />
       <span style={{ fontSize: 13, color: "var(--app-text)" }}>{label}</span>
     </label>
   );

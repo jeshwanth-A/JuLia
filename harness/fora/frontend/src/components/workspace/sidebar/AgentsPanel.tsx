@@ -194,7 +194,7 @@ function SettingsSchemaForm({
 
   return (
     <div style={{ marginTop: "0.5rem" }}>
-      <div style={{ fontSize: "0.7rem", color: "var(--app-text-muted)", marginBottom: "0.3rem", fontWeight: 600, textTransform: "uppercase", letterSpacing: "0.05em" }}>
+      <div style={{ fontSize: "0.7rem", color: "var(--app-text-muted)", marginBottom: "0.3rem", fontWeight: 600 }}>
         Adapter Settings
       </div>
       {entries.map(([key, field]) => {
@@ -368,7 +368,7 @@ function AgentEditForm({
 
       {/* Capabilities */}
       <div style={{ marginBottom: "0.35rem" }}>
-        <div style={{ fontSize: "0.7rem", color: "var(--app-text-muted)", marginBottom: "0.2rem", fontWeight: 600, textTransform: "uppercase", letterSpacing: "0.05em" }}>Capabilities</div>
+        <div style={{ fontSize: "0.7rem", color: "var(--app-text-muted)", marginBottom: "0.2rem", fontWeight: 600 }}>Capabilities</div>
         {Object.entries(capabilities).map(([cap, val]) => (
           <label key={cap} style={{ display: "flex", alignItems: "center", gap: "0.5rem", fontSize: "0.75rem", cursor: "pointer", marginBottom: "0.2rem" }}>
             <input
@@ -395,14 +395,14 @@ function AgentEditForm({
       )}
 
       {saveError && (
-        <div style={{ fontSize: "0.72rem", color: "rgb(239,68,68)", marginBottom: "0.3rem" }}>{saveError}</div>
+        <div role="alert" style={{ fontSize: "0.72rem", color: "var(--danger)", marginBottom: "0.3rem" }}>{saveError}</div>
       )}
 
       <div style={{ display: "flex", gap: "0.4rem", marginTop: "0.4rem" }}>
-        <button className="sidebar-bulk-btn" onClick={handleSave} disabled={saving} data-testid="edit-save-btn">
+        <button className="sidebar-bulk-btn" type="button" onClick={handleSave} disabled={saving} data-testid="edit-save-btn">
           {saving ? "Saving…" : "Save"}
         </button>
-        <button className="sidebar-bulk-btn" onClick={onCancel} disabled={saving}>
+        <button className="sidebar-bulk-btn" type="button" onClick={onCancel} disabled={saving}>
           Cancel
         </button>
       </div>
@@ -491,14 +491,14 @@ function CreateAgentForm({
       )}
 
       {spawnError && (
-        <div style={{ fontSize: "0.72rem", color: "rgb(239,68,68)", marginBottom: "0.3rem" }}>{spawnError}</div>
+        <div role="alert" style={{ fontSize: "0.72rem", color: "var(--danger)", marginBottom: "0.3rem" }}>{spawnError}</div>
       )}
 
       <div style={{ display: "flex", gap: "0.4rem" }}>
-        <button className="sidebar-bulk-btn" onClick={handleSpawn} disabled={spawning} data-testid="spawn-btn">
+        <button className="sidebar-bulk-btn" type="button" onClick={handleSpawn} disabled={spawning} data-testid="spawn-btn">
           {spawning ? "Spawning…" : "Spawn"}
         </button>
-        <button className="sidebar-bulk-btn" onClick={onCancel} disabled={spawning}>
+        <button className="sidebar-bulk-btn" type="button" onClick={onCancel} disabled={spawning}>
           Cancel
         </button>
       </div>
@@ -583,6 +583,7 @@ function AgentCard({
         <div className="agent-card__actions">
           {!isActive && (
             <button
+              type="button"
               onClick={() => doAction(() => switchAgent(agent.agent_id))}
               className="sidebar-bulk-btn agent-card__action"
               disabled={busy}
@@ -592,6 +593,7 @@ function AgentCard({
             </button>
           )}
           <button
+            type="button"
             aria-label={agent.enabled ? `Disable ${agent.name || agent.agent_id}` : `Enable ${agent.name || agent.agent_id}`}
             onClick={() => doAction(() => agent.enabled ? disableAgent(agent.agent_id) : enableAgent(agent.agent_id))}
             className="sidebar-bulk-btn agent-card__action"
@@ -601,6 +603,7 @@ function AgentCard({
             {agent.enabled ? "Disable" : "Enable"}
           </button>
           <button
+            type="button"
             aria-expanded={editing}
             aria-label={`Edit ${agent.name || agent.agent_id}`}
             onClick={() => setEditing(e => !e)}
@@ -611,6 +614,7 @@ function AgentCard({
             <EditIcon />
           </button>
           <button
+            type="button"
             aria-label={`Delete ${agent.name || agent.agent_id}`}
             onClick={() => setPendingDelete(true)}
             className="sidebar-icon-btn agent-card__icon-action agent-card__icon-action--danger"
@@ -699,7 +703,7 @@ export function AgentsPanel() {
             aria-label={isCreating ? "Close agent creator" : "Spawn agent"}
             className={`sidebar-icon-btn${isCreating ? " sidebar-icon-btn--active" : ""}`}
             onClick={() => setIsCreating(c => !c)}
-            title="Spawn Agent"
+            title={isCreating ? "Close agent creator" : "Spawn agent"}
             type="button"
             data-testid="spawn-toggle-btn"
           >
@@ -709,7 +713,7 @@ export function AgentsPanel() {
             aria-label="Refresh agents"
             className="sidebar-icon-btn"
             onClick={() => fetchAgents()}
-            title="Refresh"
+            title="Refresh agents"
             type="button"
           >
             <RefreshIcon />
@@ -748,7 +752,7 @@ export function AgentsPanel() {
           <div style={{ display: "flex", flexDirection: "column", gap: "1rem" }}>
             {activeAgent && (
               <div>
-                <div style={{ fontSize: "0.75rem", fontWeight: 600, textTransform: "uppercase", letterSpacing: "0.05em", color: "var(--app-text-muted)", marginBottom: "0.5rem", padding: "0 0.5rem" }}>
+                <div style={{ fontSize: "0.75rem", fontWeight: 600, color: "var(--app-text-muted)", marginBottom: "0.5rem", padding: "0 0.5rem" }}>
                   Active Brain
                 </div>
                 <AgentCard
@@ -768,7 +772,7 @@ export function AgentsPanel() {
             )}
             {otherAgents.length > 0 && (
               <div>
-                <div style={{ fontSize: "0.75rem", fontWeight: 600, textTransform: "uppercase", letterSpacing: "0.05em", color: "var(--app-text-muted)", marginBottom: "0.5rem", padding: "0 0.5rem" }}>
+                <div style={{ fontSize: "0.75rem", fontWeight: 600, color: "var(--app-text-muted)", marginBottom: "0.5rem", padding: "0 0.5rem" }}>
                   Available Brains
                 </div>
                 {otherAgents.map(agent => (

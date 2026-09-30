@@ -29,22 +29,24 @@ const wrapperStyle: CSSProperties = {
 };
 
 const triggerStyle: CSSProperties = {
+  borderRadius: 4,
   display: "inline-flex",
-  outline: "none",
 };
 
 const bubbleStyle: CSSProperties = {
   background: "var(--app-surface)",
-  border: "none",
+  border: "1px solid var(--app-border)",
   borderRadius: "var(--radius-md, 6px)",
   boxShadow: "var(--shadow-float)",
   color: "var(--app-text)",
   fontSize: "0.76rem",
+  lineHeight: 1.4,
   maxWidth: 260,
   padding: "0.45rem 0.6rem",
   pointerEvents: "none",
   position: "absolute",
-  whiteSpace: "nowrap",
+  whiteSpace: "normal",
+  width: "max-content",
   zIndex: 80,
 };
 
@@ -112,7 +114,12 @@ export function Tooltip({
       onFocus={handleFocus}
       onBlur={handleBlur}
     >
-      <span aria-describedby={open ? tooltipId : undefined} style={triggerStyle} tabIndex={0}>
+      <span
+        aria-describedby={open ? tooltipId : undefined}
+        className="focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--primary)]"
+        style={triggerStyle}
+        tabIndex={0}
+      >
         {children}
       </span>
       {open ? (

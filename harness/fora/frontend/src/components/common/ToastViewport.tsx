@@ -12,6 +12,13 @@ interface ToastItem {
 
 const AUTO_DISMISS_MS = 3600;
 
+const TONE_META: Record<ToastTone, { icon: string; label: string }> = {
+  success: { icon: "\u2713", label: "Success" },
+  warning: { icon: "!", label: "Warning" },
+  error: { icon: "\u2715", label: "Error" },
+  info: { icon: "i", label: "Info" },
+};
+
 function toneColors(tone: ToastTone): { border: string; background: string } {
   if (tone === "success") {
     return { border: "var(--app-success)", background: "color-mix(in srgb, var(--app-success) 14%, var(--app-surface-overlay) 86%)" };
@@ -53,15 +60,14 @@ export function ToastViewport() {
 
   const visible = useMemo(() => toasts.slice(-4), [toasts]);
 
-  if (!visible.length) {
-    return null;
-  }
-
   return (
     <div
+      role="status"
       aria-atomic="false"
       aria-live="polite"
+      aria-relevant="additions"
       style={{
+        pointerEvents: visible.length ? "auto" : "none",
         position: "fixed",
         right: 18,
         bottom: 18,
@@ -74,11 +80,15 @@ export function ToastViewport() {
     >
       {visible.map((item) => {
         const colors = toneColors(item.tone);
+        const meta = TONE_META[item.tone] ?? TONE_META.info;
         return (
           <div
             key={item.id}
-            role="status"
+            data-tone={item.tone}
             style={{
+              alignItems: "flex-start",
+              display: "flex",
+              gap: 8,
               border: `1px solid ${colors.border}`,
               borderLeftWidth: 3,
               background: colors.background,
@@ -90,7 +100,27 @@ export function ToastViewport() {
               lineHeight: 1.45,
             }}
           >
-            {item.message}
+            <span
+              aria-hidden="true"
+              style={{
+                alignItems: "center",
+                border: `1px solid ${colors.border}`,
+                borderRadius: 999,
+                color: colors.border,
+                display: "inline-flex",
+                flex: "0 0 auto",
+                fontSize: 10,
+                fontWeight: 700,
+                height: 16,
+                justifyContent: "center",
+                marginTop: 2,
+                width: 16,
+              }}
+            >
+              {meta.icon}
+            </span>
+            <span className="sr-only">{meta.label}: </span>
+            <span style={{ minWidth: 0, overflowWrap: "anywhere" }}>{item.message}</span>
           </div>
         );
       })}

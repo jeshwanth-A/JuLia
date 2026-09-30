@@ -417,6 +417,8 @@ export function WorkItemsPanel() {
         </div>
         <div className="sidebar-header-actions">
           <button
+            aria-label={selectMode ? "Cancel selection" : "Select work items"}
+            aria-pressed={selectMode}
             className={`sidebar-icon-btn${selectMode ? " sidebar-icon-btn--active" : ""}`}
             onClick={() => {
               if (selectMode) {
@@ -429,7 +431,7 @@ export function WorkItemsPanel() {
           >
             <CheckBoxIcon />
           </button>
-          <button className="sidebar-icon-btn" onClick={() => void loadWorkItems()} title="Refresh work items" type="button">
+          <button aria-label="Refresh work items" className="sidebar-icon-btn" onClick={() => void loadWorkItems()} title="Refresh work items" type="button">
             <RefreshIcon />
           </button>
         </div>
@@ -441,7 +443,7 @@ export function WorkItemsPanel() {
             {allSelected ? "Deselect all" : "Select all"}
           </button>
           <button
-            className="sidebar-bulk-btn sidebar-bulk-btn--danger"
+            className="sidebar-bulk-btn sidebar-bulk-btn--danger ml-auto tabular-nums disabled:cursor-not-allowed disabled:opacity-50"
             disabled={selectedIds.size === 0 || isDeleting}
             onClick={handleDeleteSelected}
             type="button"
@@ -495,6 +497,8 @@ export function WorkItemsPanel() {
                         onClick={() => toggleSelection(item.work_item_id)}
                         type="button"
                         aria-label={isSelected ? "Deselect" : "Select"}
+                        aria-pressed={isSelected}
+                        title={isSelected ? "Deselect" : "Select"}
                       >
                         {isSelected ? <CheckBoxIcon /> : <UncheckedIcon />}
                       </button>
@@ -511,11 +515,11 @@ export function WorkItemsPanel() {
                       </span>
                       <div className="work-item-card-info" style={{ alignSelf: "stretch" }}>
                         <div className="work-item-card-lead">
-                           <span className="work-item-card-title">{primaryText}</span>
-                           <span className="work-item-card-time">{timeLabel}</span>
+                           <span className="work-item-card-title min-w-0 truncate" title={primaryText}>{primaryText}</span>
+                           <span className="work-item-card-time shrink-0 tabular-nums">{timeLabel}</span>
                         </div>
-                        <span className="work-item-card-meta">
-                          <span className="work-item-status-dot" style={{ background: statusDot(item.status) }} />
+                        <span className="work-item-card-meta tabular-nums">
+                          <span aria-hidden="true" className="work-item-status-dot" style={{ background: statusDot(item.status) }} />
                           <span>{statusLabel}</span>
                           {totalRelations > 0 ? <span>· {totalRelations} file{totalRelations === 1 ? "" : "s"}</span> : null}
                           {item.tags.length > 0 ? <span>· {item.tags.length} tag{item.tags.length === 1 ? "" : "s"}</span> : null}
@@ -541,23 +545,23 @@ export function WorkItemsPanel() {
           <div className="grid gap-4 lg:grid-cols-[minmax(0,0.95fr)_minmax(280px,0.75fr)]">
             <section className="space-y-4">
               {selectedWorkItem.query_text ? (
-                <div className="rounded-2xl border border-[var(--app-border)] bg-[var(--app-surface,rgba(255,255,255,0.02))] p-4">
-                  <div className="mb-2 text-xs font-semibold uppercase tracking-[0.22em] text-[var(--app-text-dim)]">Query</div>
+                <div className="rounded-lg border border-[var(--app-border)] bg-[var(--app-surface,rgba(255,255,255,0.02))] p-4">
+                  <div className="mb-2 text-xs font-semibold text-[var(--app-text-dim)]">Query</div>
                   <div className="text-sm leading-6 text-[var(--app-text)]">{sanitizeVisibleText(selectedWorkItem.query_text)}</div>
                 </div>
               ) : null}
 
               {selectedWorkItem.content ? (
-                <div className="rounded-2xl border border-[var(--app-border)] bg-[var(--app-surface,rgba(255,255,255,0.02))] p-4">
-                  <div className="mb-2 text-xs font-semibold uppercase tracking-[0.22em] text-[var(--app-text-dim)]">Content</div>
-                  <pre className="max-h-[340px] overflow-auto whitespace-pre-wrap rounded-xl border border-[var(--app-border-subtle)] bg-black/20 p-3 text-[12px] leading-6 text-[var(--app-text)]">
+                <div className="rounded-lg border border-[var(--app-border)] bg-[var(--app-surface,rgba(255,255,255,0.02))] p-4">
+                  <div className="mb-2 text-xs font-semibold text-[var(--app-text-dim)]">Content</div>
+                  <pre className="max-h-[340px] overflow-auto whitespace-pre-wrap rounded-md border border-[var(--app-border-subtle)] bg-black/20 p-3 text-[12px] leading-6 text-[var(--app-text)]">
                     {sanitizeVisibleText(selectedWorkItem.content)}
                   </pre>
                 </div>
               ) : null}
 
-              <div className="rounded-2xl border border-[var(--app-border)] bg-[var(--app-surface,rgba(255,255,255,0.02))] p-4">
-                <div className="mb-2 text-xs font-semibold uppercase tracking-[0.22em] text-[var(--app-text-dim)]">Summary</div>
+              <div className="rounded-lg border border-[var(--app-border)] bg-[var(--app-surface,rgba(255,255,255,0.02))] p-4">
+                <div className="mb-2 text-xs font-semibold text-[var(--app-text-dim)]">Summary</div>
                 <div className="text-sm leading-6 text-[var(--app-text)]">
                   {sanitizeVisibleText(selectedWorkItem.summary) || "No summary is available for this work item."}
                 </div>
@@ -566,44 +570,44 @@ export function WorkItemsPanel() {
 
             <aside className="space-y-4">
               {selectedWorkItemHelp ? (
-                <div className="rounded-2xl border border-[var(--app-border)] bg-[var(--app-surface,rgba(255,255,255,0.02))] p-4">
-                  <div className="mb-3 text-xs font-semibold uppercase tracking-[0.22em] text-[var(--app-text-dim)]">Help Setup</div>
+                <div className="rounded-lg border border-[var(--app-border)] bg-[var(--app-surface,rgba(255,255,255,0.02))] p-4">
+                  <div className="mb-3 text-xs font-semibold text-[var(--app-text-dim)]">Help Setup</div>
                   <div className="mb-3 text-xs text-[var(--app-text-dim)]">{selectedWorkItemHelp.source}</div>
                   <div className="space-y-3">
                     <div>
-                      <div className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[var(--app-text-dim)]">Model</div>
+                      <div className="text-[11px] font-semibold text-[var(--app-text-dim)]">Model</div>
                       <div className="mt-1 break-words text-sm text-[var(--app-text)]">{selectedWorkItemHelp.model}</div>
                     </div>
                     <div>
-                      <div className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[var(--app-text-dim)]">Thinking</div>
+                      <div className="text-[11px] font-semibold text-[var(--app-text-dim)]">Thinking</div>
                       <div className="mt-1 break-words text-sm text-[var(--app-text)]">{selectedWorkItemHelp.thinking}</div>
                     </div>
                     <div>
-                      <div className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[var(--app-text-dim)]">Decision policy</div>
+                      <div className="text-[11px] font-semibold text-[var(--app-text-dim)]">Decision policy</div>
                       <div className="mt-1 break-words text-sm text-[var(--app-text)]">{selectedWorkItemHelp.queryMode}</div>
                     </div>
                     <div>
-                      <div className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[var(--app-text-dim)]">Permitted capabilities</div>
+                      <div className="text-[11px] font-semibold text-[var(--app-text-dim)]">Permitted capabilities</div>
                       <div className="mt-1 break-words text-sm text-[var(--app-text)]">{selectedWorkItemHelp.executionMode}</div>
                     </div>
                   </div>
                 </div>
               ) : null}
 
-              <div className="rounded-2xl border border-[var(--app-border)] bg-[var(--app-surface,rgba(255,255,255,0.02))] p-4">
-                <div className="mb-3 text-xs font-semibold uppercase tracking-[0.22em] text-[var(--app-text-dim)]">Details</div>
+              <div className="rounded-lg border border-[var(--app-border)] bg-[var(--app-surface,rgba(255,255,255,0.02))] p-4">
+                <div className="mb-3 text-xs font-semibold text-[var(--app-text-dim)]">Details</div>
                 <div className="space-y-3">
                   {selectedWorkItemDetails.map((detail) => (
                     <div key={detail.label}>
-                      <div className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[var(--app-text-dim)]">{detail.label}</div>
+                      <div className="text-[11px] font-semibold text-[var(--app-text-dim)]">{detail.label}</div>
                       <div className="mt-1 break-words text-sm text-[var(--app-text)]">{detail.value}</div>
                     </div>
                   ))}
                 </div>
               </div>
 
-              <div className="rounded-2xl border border-[var(--app-border)] bg-[var(--app-surface,rgba(255,255,255,0.02))] p-4">
-                <div className="mb-3 text-xs font-semibold uppercase tracking-[0.22em] text-[var(--app-text-dim)]">Links</div>
+              <div className="rounded-lg border border-[var(--app-border)] bg-[var(--app-surface,rgba(255,255,255,0.02))] p-4">
+                <div className="mb-3 text-xs font-semibold text-[var(--app-text-dim)]">Links</div>
                 <div className="space-y-2 text-sm text-[var(--app-text)]">
                   <div>{selectedWorkItem.related_context_files.length} context file(s)</div>
                   <div>{selectedWorkItem.related_files.length} related file(s)</div>
@@ -612,8 +616,8 @@ export function WorkItemsPanel() {
                 </div>
               </div>
 
-              <div className="rounded-2xl border border-[var(--app-border)] bg-[var(--app-surface,rgba(255,255,255,0.02))] p-4">
-                <div className="mb-3 text-xs font-semibold uppercase tracking-[0.22em] text-[var(--app-text-dim)]">Tags</div>
+              <div className="rounded-lg border border-[var(--app-border)] bg-[var(--app-surface,rgba(255,255,255,0.02))] p-4">
+                <div className="mb-3 text-xs font-semibold text-[var(--app-text-dim)]">Tags</div>
                 {selectedWorkItem.tags.length > 0 ? (
                   <div className="flex flex-wrap gap-2">
                     {selectedWorkItem.tags.map((tag) => (

@@ -555,7 +555,7 @@ export function DrawModal({
         role="dialog"
         ref={drawModalRef}
         tabIndex={-1}
-        className="bg-[var(--app-surface)] border border-[var(--app-border)] rounded-xl p-4 max-w-[920px] w-[95%] shadow-2xl flex flex-col gap-3"
+        className="bg-[var(--app-surface)] border border-[var(--app-border)] rounded-[10px] p-4 max-w-[920px] w-[95%] shadow-2xl flex flex-col gap-3"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex flex-col gap-2 border-b border-[var(--app-border-subtle)] pb-2.5">
@@ -617,9 +617,11 @@ export function DrawModal({
               ref={drawCloseButtonRef}
               aria-label="Close draw modal"
               onClick={onClose}
-              className="p-1 rounded-lg text-[var(--app-text-muted)] hover:text-[var(--app-text)] hover:bg-white/10 transition-colors border-none bg-transparent cursor-pointer"
+              title="Close"
+              type="button"
+              className="p-1 rounded-[6px] text-[var(--app-text-muted)] hover:text-[var(--app-text)] hover:bg-[var(--app-surface-hover)] transition-colors border-none bg-transparent cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--primary)]"
             >
-              <X className="w-4 h-4" />
+              <X aria-hidden="true" className="w-4 h-4" />
             </button>
           </div>
 
@@ -710,7 +712,7 @@ export function DrawModal({
                         {tab.name}
                       </span>
                     )}
-                    <span className="text-[9px] uppercase tracking-wide text-[var(--app-text-muted)]">
+                    <span className="text-[10px] text-[var(--app-text-muted)]">
                       {tab.scope ?? "workspace"}
                     </span>
 
@@ -820,8 +822,9 @@ export function DrawModal({
                 type="button"
                 aria-label="Pen tool"
                 title="Pen (P)"
+                aria-pressed={activeTool === "pen"}
                 onClick={() => setActiveTool("pen")}
-                className={`p-1.5 rounded-md transition-colors cursor-pointer ${
+                className={`p-1.5 rounded-md transition-colors cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--primary)] ${
                   activeTool === "pen"
                     ? "bg-[var(--app-accent)] text-white shadow-sm"
                     : "text-[var(--app-text-muted)] hover:text-[var(--app-text)] hover:bg-white/5"
@@ -834,8 +837,9 @@ export function DrawModal({
                 type="button"
                 aria-label="Square / Rectangle tool"
                 title="Square / Rectangle (R)"
+                aria-pressed={activeTool === "rectangle"}
                 onClick={() => setActiveTool("rectangle")}
-                className={`p-1.5 rounded-md transition-colors cursor-pointer ${
+                className={`p-1.5 rounded-md transition-colors cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--primary)] ${
                   activeTool === "rectangle"
                     ? "bg-[var(--app-accent)] text-white shadow-sm"
                     : "text-[var(--app-text-muted)] hover:text-[var(--app-text)] hover:bg-white/5"
@@ -848,8 +852,9 @@ export function DrawModal({
                 type="button"
                 aria-label="Circle / Ellipse tool"
                 title="Circle / Ellipse (C)"
+                aria-pressed={activeTool === "circle"}
                 onClick={() => setActiveTool("circle")}
-                className={`p-1.5 rounded-md transition-colors cursor-pointer ${
+                className={`p-1.5 rounded-md transition-colors cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--primary)] ${
                   activeTool === "circle"
                     ? "bg-[var(--app-accent)] text-white shadow-sm"
                     : "text-[var(--app-text-muted)] hover:text-[var(--app-text)] hover:bg-white/5"
@@ -862,8 +867,9 @@ export function DrawModal({
                 type="button"
                 aria-label="Line tool"
                 title="Line (L)"
+                aria-pressed={activeTool === "line"}
                 onClick={() => setActiveTool("line")}
-                className={`p-1.5 rounded-md transition-colors cursor-pointer ${
+                className={`p-1.5 rounded-md transition-colors cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--primary)] ${
                   activeTool === "line"
                     ? "bg-[var(--app-accent)] text-white shadow-sm"
                     : "text-[var(--app-text-muted)] hover:text-[var(--app-text)] hover:bg-white/5"
@@ -876,8 +882,9 @@ export function DrawModal({
                 type="button"
                 aria-label="Arrow tool"
                 title="Arrow (A)"
+                aria-pressed={activeTool === "arrow"}
                 onClick={() => setActiveTool("arrow")}
-                className={`p-1.5 rounded-md transition-colors cursor-pointer ${
+                className={`p-1.5 rounded-md transition-colors cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--primary)] ${
                   activeTool === "arrow"
                     ? "bg-[var(--app-accent)] text-white shadow-sm"
                     : "text-[var(--app-text-muted)] hover:text-[var(--app-text)] hover:bg-white/5"
@@ -890,8 +897,9 @@ export function DrawModal({
                 type="button"
                 aria-label="Eraser tool"
                 title="Eraser (E)"
+                aria-pressed={activeTool === "eraser"}
                 onClick={() => setActiveTool("eraser")}
-                className={`p-1.5 rounded-md transition-colors cursor-pointer ${
+                className={`p-1.5 rounded-md transition-colors cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--primary)] ${
                   activeTool === "eraser"
                     ? "bg-[var(--app-accent)] text-white shadow-sm"
                     : "text-[var(--app-text-muted)] hover:text-[var(--app-text)] hover:bg-white/5"

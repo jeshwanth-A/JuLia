@@ -305,10 +305,10 @@ export function StoreTab() {
 
           <div className="route-inline" style={{ justifyContent: "flex-end", alignItems: "flex-end" }}>
             <Link className="route-btn route-btn--primary route-btn--small" href="/plugins">
-              Open Full Store
+              Open full store
             </Link>
             <Link className="route-btn route-btn--secondary route-btn--small" href="/settings">
-              Settings & Billing
+              Settings & billing
             </Link>
             <Link className="route-btn route-btn--secondary route-btn--small" href="/workspace?panel=projects">
               Projects
@@ -382,7 +382,7 @@ export function StoreTab() {
                       </Link>
                       {requiresCheckout ? (
                         <button
-                          className="route-btn route-btn--primary route-btn--small"
+                          className="route-btn route-btn--primary route-btn--small disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--primary)]"
                           disabled={isCheckingOut}
                           onClick={() => void handleCheckout(plugin)}
                           type="button"

@@ -38,14 +38,14 @@ const triggerStyle: CSSProperties = {
   background: "var(--app-surface-raised)",
   border: "none",
   borderRadius: "var(--app-btn-radius, 6px)",
-  boxShadow: "var(--shadow-soft)",
+  boxShadow: "inset 0 0 0 1px var(--app-border)",
   color: "var(--app-text)",
   cursor: "pointer",
   display: "inline-flex",
   gap: 10,
   justifyContent: "space-between",
-  minHeight: 40,
-  padding: "0.55rem 0.75rem",
+  minHeight: 32,
+  padding: "0.4rem 0.7rem",
   width: "100%",
 };
 
@@ -222,7 +222,7 @@ export function Dropdown({
         aria-controls={listboxId}
         aria-expanded={open}
         aria-haspopup="listbox"
-        className="ui-dropdown__trigger"
+        className="ui-dropdown__trigger focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--primary)]"
         onClick={() => setOpen((current) => !current)}
         onKeyDown={handleTriggerKeyDown}
         style={triggerStyle}

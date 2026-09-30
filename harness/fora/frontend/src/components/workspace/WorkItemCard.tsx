@@ -43,15 +43,18 @@ interface WorkItemCardProps {
 }
 
 export function WorkItemCard({ workItem }: WorkItemCardProps) {
+  const title = sanitizeVisibleText(workItem.title) || "Untitled";
+  const fileCount = workItem.related_context_files.length + workItem.related_files.length;
+  const toolCount = workItem.related_tools.length;
   return (
-    <div className={`wi-result-card ${statusModifier(workItem.status)}`}>
+    <div className={`wi-result-card rounded-lg ${statusModifier(workItem.status)}`}>
       <div className="wi-result-card-header">
         <span className="wi-result-card-kind">{workItem.kind}</span>
-        <span className={`wi-result-card-status`}>
+        <span className="wi-result-card-status">
           {statusLabel(workItem.status)}
         </span>
       </div>
-      <h4 className="wi-result-card-title">{sanitizeVisibleText(workItem.title) || "Untitled"}</h4>
+      <h4 className="wi-result-card-title truncate font-semibold" title={title}>{title}</h4>
       {workItem.summary && (
         <p className="wi-result-card-summary">{sanitizeVisibleText(workItem.summary)}</p>
       )}
@@ -64,18 +67,16 @@ export function WorkItemCard({ workItem }: WorkItemCardProps) {
           ))}
         </div>
       )}
-      {(workItem.related_context_files.length > 0 ||
-        workItem.related_files.length > 0 ||
-        workItem.related_tools.length > 0) && (
-        <div className="wi-result-card-relations">
-          {workItem.related_context_files.length + workItem.related_files.length > 0 && (
+      {(fileCount > 0 || toolCount > 0) && (
+        <div className="wi-result-card-relations text-[var(--app-text-muted)] tabular-nums">
+          {fileCount > 0 && (
             <span className="wi-result-card-rel">
-              📁 {workItem.related_context_files.length + workItem.related_files.length} file{workItem.related_context_files.length + workItem.related_files.length === 1 ? "" : "s"}
+              {fileCount} file{fileCount === 1 ? "" : "s"}
             </span>
           )}
-          {workItem.related_tools.length > 0 && (
+          {toolCount > 0 && (
             <span className="wi-result-card-rel">
-              🔧 {workItem.related_tools.length} tool{workItem.related_tools.length !== 1 ? "s" : ""}
+              {toolCount} tool{toolCount === 1 ? "" : "s"}
             </span>
           )}
         </div>

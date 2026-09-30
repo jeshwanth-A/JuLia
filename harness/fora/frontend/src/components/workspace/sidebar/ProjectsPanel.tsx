@@ -642,7 +642,7 @@ export function ProjectsPanel() {
         >
           <span className="sidebar-project-trigger-title">
             {currentProject && isProjectLocked(currentProject) ? (
-              <span className="sidebar-project-lock" title="Locked">
+              <span className="sidebar-project-lock" title="Locked: protected project, cannot be deleted">
                 <LockIcon />
               </span>
             ) : null}
@@ -697,7 +697,7 @@ export function ProjectsPanel() {
                 {allSelected ? "Deselect all" : "Select all"}
               </button>
               <button
-                className="sidebar-bulk-btn sidebar-bulk-btn--danger"
+                className="sidebar-bulk-btn sidebar-bulk-btn--danger ml-auto tabular-nums disabled:cursor-not-allowed disabled:opacity-50"
                 onClick={() => void handleDeleteSelected()}
                 disabled={selectedIds.size === 0 || isDeleting}
                 type="button"
@@ -713,7 +713,7 @@ export function ProjectsPanel() {
             {loading && projects.length === 0 ? (
               <div className="sidebar-empty">Loading projects...</div>
             ) : error ? (
-              <div className="sidebar-empty sidebar-empty--error">{error}</div>
+              <div className="sidebar-empty sidebar-empty--error" role="alert">{error}</div>
             ) : visibleProjects.length === 0 ? (
               <div className="sidebar-empty">No projects yet</div>
             ) : (
@@ -825,7 +825,7 @@ export function ProjectsPanel() {
                         ) : (
                           <span className="sidebar-list-item-title">
                             {isLocked ? (
-                              <span aria-label="Locked" className="sidebar-list-item-icon sidebar-list-item-icon--locked" title="Locked">
+                              <span aria-label="Locked" className="sidebar-list-item-icon sidebar-list-item-icon--locked" title="Locked: protected project, cannot be deleted">
                                 <LockIcon />
                               </span>
                             ) : (
@@ -981,14 +981,15 @@ export function ProjectsPanel() {
         <div className="overlay-backdrop" onClick={() => !isCreating && setCreateDialogOpen(false)} data-overlay-backdrop="true">
           <aside
             aria-label="Create project"
+            aria-labelledby="project-create-dialog-title"
             aria-modal="true"
-            className="project-create-dialog route-card route-stack"
+            className="project-create-dialog route-card route-stack rounded-[10px]"
             onClick={(event) => event.stopPropagation()}
             role="dialog"
           >
             <div className="route-stack" style={{ gap: 6 }}>
               <span className="route-label">New project</span>
-              <h2 className="route-card-title" style={{ marginBottom: 0 }}>Create project</h2>
+              <h2 className="route-card-title" id="project-create-dialog-title" style={{ marginBottom: 0 }}>Create project</h2>
               <p className="route-copy" style={{ margin: 0 }}>
                 Name the workspace before Forge creates and selects it.
               </p>

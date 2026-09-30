@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useId, type ReactNode } from "react";
 
 type OverlaySize = "options" | "standard" | "wide";
 
@@ -58,6 +58,8 @@ export function CenteredOverlay({
     };
   }, [open]);
 
+  const subtitleId = useId();
+
   if (!open) {
     return null;
   }
@@ -70,6 +72,7 @@ export function CenteredOverlay({
     >
       <aside
         aria-label={ariaLabel || title}
+        aria-describedby={!hideHeader && subtitle ? subtitleId : undefined}
         aria-modal="true"
         className={`overlay-panel overlay-panel--${size}${panelClassName ? ` ${panelClassName}` : ""}`}
         onClick={(event) => event.stopPropagation()}
@@ -79,9 +82,10 @@ export function CenteredOverlay({
           <div className="overlay-panel__header">
             <div>
               <h2>{title}</h2>
-              {subtitle ? <p>{subtitle}</p> : null}
+              {subtitle ? <p id={subtitleId}>{subtitle}</p> : null}
             </div>
             <button
+              className="focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--primary)]"
               aria-label={closeLabel || `Close ${title}`}
               onClick={onClose}
               type="button"

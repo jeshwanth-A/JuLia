@@ -668,6 +668,7 @@ export function ForgeIrb({
           </div>
         </div>
         <button
+          aria-expanded={!compact}
           className="irb2__toggle-btn"
           onClick={(e) => {
             e.stopPropagation();
@@ -792,7 +793,11 @@ function IrbBlockRenderer({
     return (
       <div className="irb2__block irb2__choose-block">
         <IrbBlockHead block={block} />
-        <div className="irb2__choose-grid">
+        <div
+          aria-label={block.label || undefined}
+          className="irb2__choose-grid"
+          role={block.selection === "multiple" ? "group" : "radiogroup"}
+        >
           {(block.options || []).map((option) => {
             const optionValue = String(option.value ?? option.option_id);
             const selected = Array.isArray(value)
@@ -800,12 +805,14 @@ function IrbBlockRenderer({
               : String(value ?? "") === optionValue;
             return (
               <button
+                aria-checked={selected}
                 className={`irb2__choose-option ${selected ? "irb2__choose-option--selected" : ""}`}
                 disabled={Boolean(block.disabled || option.disabled)}
                 key={option.option_id}
                 onClick={() =>
                   onStateChange(applyChoiceValue(state, block, optionValue))
                 }
+                role={block.selection === "multiple" ? "checkbox" : "radio"}
                 type="button"
               >
                 <span className="irb2__choose-check" aria-hidden="true">
@@ -844,8 +851,10 @@ function IrbBlockRenderer({
     const key = leaf;
     return (
       <button
+        aria-checked={enabled}
         className="irb2__block irb2__toggle-block"
         disabled={Boolean(block.disabled)}
+        role="switch"
         onClick={() =>
           onStateChange(
             normalizeIrbState({
@@ -1105,8 +1114,10 @@ function IrbFieldInput({
     const enabled = Boolean(value);
     return (
       <button
+        aria-checked={enabled}
         className="irb2__config-switch"
         onClick={() => onChange(!enabled)}
+        role="switch"
         type="button"
       >
         <span
@@ -1226,7 +1237,7 @@ function IrbApprovalBlock({
                   }
                   type="button"
                 >
-                  <Check size={12} /> Approve
+                  <Check aria-hidden="true" size={12} /> Approve
                 </button>
                 <button
                   aria-pressed={status === "denied"}
@@ -1242,7 +1253,7 @@ function IrbApprovalBlock({
                   }
                   type="button"
                 >
-                  <X size={12} /> Deny
+                  <X aria-hidden="true" size={12} /> Deny
                 </button>
               </div>
             </div>

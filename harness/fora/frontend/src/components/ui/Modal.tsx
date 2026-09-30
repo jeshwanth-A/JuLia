@@ -49,10 +49,11 @@ const closeButtonStyle: CSSProperties = {
   cursor: "pointer",
   display: "inline-flex",
   fontSize: 16,
-  height: 32,
+  flex: "0 0 auto",
+  height: 28,
   justifyContent: "center",
   lineHeight: 1,
-  width: 32,
+  width: 28,
 };
 
 const FOCUSABLE_SELECTOR =
@@ -159,21 +160,24 @@ export function Modal({
             justifyContent: "space-between",
           }}
         >
-          <h2 id={titleId} style={{ margin: 0, fontSize: "1.05rem", fontFamily: "var(--font-display), sans-serif" }}>
+          <h2
+            id={titleId}
+            style={{ margin: 0, fontSize: "1rem", fontWeight: 600, lineHeight: 1.3, fontFamily: "var(--font-display), sans-serif" }}
+          >
             {title}
           </h2>
           <button
             type="button"
             onClick={onClose}
             aria-label="Close modal"
-            className="ui-modal__close"
+            className="ui-modal__close focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--primary)]"
             style={closeButtonStyle}
           >
-            ×
+            <span aria-hidden="true">×</span>
           </button>
         </div>
         {description ? (
-          <p id={descriptionId} style={{ margin: 0, color: "var(--app-text-muted)", fontSize: "0.88rem" }}>
+          <p id={descriptionId} style={{ margin: 0, color: "var(--app-text-muted)", fontSize: "0.85rem", lineHeight: 1.5 }}>
             {description}
           </p>
         ) : null}

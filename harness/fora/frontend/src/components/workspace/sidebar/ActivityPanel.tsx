@@ -148,7 +148,7 @@ export function ActivityPanel() {
       <div className="sidebar-panel-header">
         <h3 className="sidebar-panel-title">Activity</h3>
         <div className="sidebar-header-actions">
-          <button className="sidebar-icon-btn" onClick={() => void loadActions()} title="Refresh activity" type="button">
+          <button aria-label="Refresh activity" className="sidebar-icon-btn" onClick={() => void loadActions()} title="Refresh activity" type="button">
             <RefreshIcon />
           </button>
         </div>
@@ -156,10 +156,11 @@ export function ActivityPanel() {
 
       <div className="sidebar-filter">
         <input
+          aria-label="Search activity"
           className="sidebar-filter-input"
           onChange={(event) => setFilter(event.target.value)}
           placeholder="Search activity…"
-          type="text"
+          type="search"
           value={filter}
         />
       </div>
@@ -168,9 +169,9 @@ export function ActivityPanel() {
         {isLoading && actions.length === 0 ? (
           <div className="sidebar-empty">Loading…</div>
         ) : error ? (
-          <div className="sidebar-empty sidebar-empty--error">{error}</div>
+          <div className="sidebar-empty sidebar-empty--error" role="alert">{error}</div>
         ) : filtered.length === 0 ? (
-          <div className="sidebar-empty">{filter ? "No matching activity" : "No activity yet"}</div>
+          <div className="sidebar-empty">{filter ? "No matching activity. Clear the search to see all." : "No activity yet. Tool runs will appear here."}</div>
         ) : (
           filtered.map((action) => {
             const isExpanded = expandedId === action.action_id;
@@ -178,7 +179,7 @@ export function ActivityPanel() {
 
             return (
               <div key={action.action_id} className="activity-item">
-                <div className="activity-timeline-line" />
+                <div aria-hidden="true" className="activity-timeline-line" />
                 <button
                   aria-expanded={isExpanded}
                   className="activity-item-header"
@@ -189,8 +190,8 @@ export function ActivityPanel() {
                     {statusSymbol(action.status)}
                   </span>
                   <div className="activity-item-info">
-                    <span className="activity-item-tool">{action.tool_name}</span>
-                    <span className="activity-item-meta">
+                    <span className="activity-item-tool truncate" title={action.tool_name}>{action.tool_name}</span>
+                    <span className="activity-item-meta tabular-nums">
                       {action.action_type}
                       {action.output_type ? ` · ${action.output_type}` : ""}
                       {action.duration_ms !== null ? ` · ${formatDuration(action.duration_ms)}` : ""}

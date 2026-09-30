@@ -340,10 +340,11 @@ export function SkillsTab() {
         </div>
 
         <input
-          className="files-panel__search-input w-full rounded-lg border border-[var(--app-border)] px-3 py-2 text-[13px]"
+          aria-label={`Search ${selectedScopeLabel.toLowerCase()} skills`}
+          className="files-panel__search-input w-full rounded-lg border border-[var(--app-border)] px-3 py-2 text-[13px] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--primary)]"
           onChange={(event) => setSearchTerm(event.target.value)}
           placeholder={`Search ${selectedScopeLabel.toLowerCase()} skills...`}
-          type="text"
+          type="search"
           value={searchTerm}
         />
 
@@ -513,9 +514,11 @@ function SkillCard({
                 Edit
               </button>
               <button
-                className="route-btn route-btn--small route-btn--secondary"
+                aria-label={`Delete ${skill.name}`}
+                className="route-btn route-btn--small route-btn--secondary text-[var(--danger)] disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--primary)]"
                 disabled={isPending}
                 onClick={() => onDelete(skill)}
+                title={`Delete ${skill.name}`}
                 type="button"
               >
                 Delete

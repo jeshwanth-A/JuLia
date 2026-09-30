@@ -169,10 +169,11 @@ export function PluginsTab() {
     <section className="files-panel context-pane--tools flex h-full w-full flex-col overflow-hidden">
       <div className="files-panel__header flex flex-col gap-3 border-b border-[var(--app-border)] p-3">
         <input
-          className="files-panel__search-input w-full rounded-lg border border-[var(--app-border)] px-3 py-2 text-[13px]"
+          aria-label="Search plugins"
+          className="files-panel__search-input w-full rounded-lg border border-[var(--app-border)] px-3 py-2 text-[13px] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--primary)]"
           onChange={(event) => setSearchTerm(event.target.value)}
           placeholder="Search plugins..."
-          type="text"
+          type="search"
           value={searchTerm}
         />
         {lastActionStatus ? (
@@ -182,11 +183,13 @@ export function PluginsTab() {
 
       <div className="flex-1 overflow-auto p-3">
         {error ? (
-          <p className="route-error">{error}</p>
+          <p className="route-error" role="alert">{error}</p>
         ) : loading ? (
           <p className="route-empty">Loading plugins…</p>
         ) : visibleGroups.length === 0 ? (
-          <p className="route-empty">No plugins match your search.</p>
+          <p className="route-empty">
+            {searchTerm.trim() ? "No plugins match your search." : "No plugins installed yet. Add one to extend Fora with new tools."}
+          </p>
         ) : (
           <div className="route-stack" style={{ gap: 14 }}>
             {visibleGroups.map((entry) => {
@@ -199,12 +202,13 @@ export function PluginsTab() {
                       <p className="route-empty">{entry.description}</p>
                     </div>
                     <div className="route-inline context-tool-collection-header__count" style={{ gap: 6, justifyContent: "flex-end", flexWrap: "wrap" }}>
-                      {entry.version ? <span className="route-chip">{entry.version}</span> : null}
+                      {entry.version ? <span className="route-chip tabular-nums">{entry.version}</span> : null}
                       <span className="route-chip">{entry.enabled ? "Enabled" : "Disabled"}</span>
                       <span className="route-chip">{entry.loaded ? "Loaded" : "Unloaded"}</span>
                       <button
                         aria-label={entry.enabled ? `Disable ${entry.id}` : `Enable ${entry.id}`}
-                        className={`settings-toggle${entry.enabled ? " settings-toggle--on" : ""}`}
+                        className={`settings-toggle${entry.enabled ? " settings-toggle--on" : ""} disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--primary)]`}
+                        title={entry.enabled ? `Disable ${entry.name}` : `Enable ${entry.name}`}
                         disabled={pending || !entry.plugin}
                         onClick={() => { void handleToggle(entry.id, entry.enabled); }}
                         type="button"

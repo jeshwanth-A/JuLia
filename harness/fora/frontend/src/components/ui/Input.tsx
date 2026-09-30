@@ -11,19 +11,22 @@ const inputStyle: CSSProperties = {
   background: "var(--app-surface-muted)",
   border: "none",
   borderRadius: "var(--app-input-radius, 6px)",
-  boxShadow: "var(--shadow-soft)",
-  minHeight: 40,
-  padding: "0.6rem 0.85rem",
+  boxShadow: "inset 0 0 0 1px var(--app-border)",
+  color: "var(--app-text)",
+  fontSize: "0.875rem",
+  lineHeight: 1.4,
+  minHeight: 32,
+  padding: "0.4rem 0.7rem",
   width: "100%",
 };
 
 const disabledStyle: CSSProperties = {
   cursor: "not-allowed",
-  opacity: 0.7,
+  opacity: 0.5,
 };
 
 const invalidStyle: CSSProperties = {
-  boxShadow: "0 0 0 2px rgba(239, 68, 68, 0.2), var(--shadow-soft)",
+  boxShadow: "inset 0 0 0 1px var(--danger, rgb(239, 68, 68))",
 };
 
 export const Input = forwardRef<HTMLInputElement, InputProps>(function Input(
@@ -41,7 +44,11 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(function Input(
       disabled={disabled}
       aria-disabled={ariaDisabled}
       aria-invalid={ariaInvalid}
-      className={classNames("ui-input", className)}
+      className={classNames(
+        "ui-input",
+        "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--primary)] disabled:cursor-not-allowed",
+        className,
+      )}
       style={{ ...inputStyle, ...(invalid ? invalidStyle : {}), ...(disabled ? disabledStyle : {}), ...style }}
     />
   );

@@ -703,15 +703,15 @@ export function ViewsTab({
                 </label>
                 <label className="route-field">
                   <span className="route-label">UI size</span>
-                  <input className="route-input" max={FONT_SIZE_MAX} min={FONT_SIZE_MIN} onChange={(event) => queuePathPatch("core.font_size", normalizeFontSize(event.target.value || USER_PREFERENCE_DEFAULTS.fontSize, USER_PREFERENCE_DEFAULTS.fontSize))} type="number" value={String(fontSize)} />
+                  <input className="route-input tabular-nums" max={FONT_SIZE_MAX} min={FONT_SIZE_MIN} onChange={(event) => queuePathPatch("core.font_size", normalizeFontSize(event.target.value || USER_PREFERENCE_DEFAULTS.fontSize, USER_PREFERENCE_DEFAULTS.fontSize))} type="number" value={String(fontSize)} />
                 </label>
                 <label className="route-field">
                   <span className="route-label">Query bar</span>
-                  <input className="route-input" max={FONT_SIZE_MAX} min={FONT_SIZE_MIN} onChange={(event) => queuePathPatch("core.font_size_query", normalizeFontSize(event.target.value || USER_PREFERENCE_DEFAULTS.queryFontSize, USER_PREFERENCE_DEFAULTS.queryFontSize))} type="number" value={String(queryFontSize)} />
+                  <input className="route-input tabular-nums" max={FONT_SIZE_MAX} min={FONT_SIZE_MIN} onChange={(event) => queuePathPatch("core.font_size_query", normalizeFontSize(event.target.value || USER_PREFERENCE_DEFAULTS.queryFontSize, USER_PREFERENCE_DEFAULTS.queryFontSize))} type="number" value={String(queryFontSize)} />
                 </label>
                 <label className="route-field">
                   <span className="route-label">Response</span>
-                  <input className="route-input" max={FONT_SIZE_MAX} min={FONT_SIZE_MIN} onChange={(event) => queuePathPatch("core.font_size_response", normalizeFontSize(event.target.value || USER_PREFERENCE_DEFAULTS.responseFontSize, USER_PREFERENCE_DEFAULTS.responseFontSize))} type="number" value={String(responseFontSize)} />
+                  <input className="route-input tabular-nums" max={FONT_SIZE_MAX} min={FONT_SIZE_MIN} onChange={(event) => queuePathPatch("core.font_size_response", normalizeFontSize(event.target.value || USER_PREFERENCE_DEFAULTS.responseFontSize, USER_PREFERENCE_DEFAULTS.responseFontSize))} type="number" value={String(responseFontSize)} />
                 </label>
                 <label className="route-field" style={{ gridColumn: "1 / -1" }}>
                   <span className="route-label">Accent color</span>

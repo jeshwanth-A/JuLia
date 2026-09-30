@@ -18,27 +18,27 @@ const baseStyle: CSSProperties = {
   fontSize: "0.73rem",
   fontWeight: 600,
   lineHeight: 1,
-  minHeight: 24,
-  padding: "0.2rem 0.6rem",
+  minHeight: 20,
+  padding: "0.2rem 0.5rem",
 };
 
 const toneStyles: Record<BadgeTone, CSSProperties> = {
   neutral: {},
   info: {
-    background: "rgba(99, 102, 241, 0.16)",
-    color: "#4338ca",
+    background: "color-mix(in srgb, var(--app-accent, #6366f1) 16%, transparent)",
+    color: "var(--app-accent, #4338ca)",
   },
   success: {
-    background: "rgba(16, 185, 129, 0.16)",
-    color: "#047857",
+    background: "color-mix(in srgb, var(--app-success, #10b981) 16%, transparent)",
+    color: "var(--app-success, #047857)",
   },
   warning: {
-    background: "rgba(245, 158, 11, 0.18)",
-    color: "#b45309",
+    background: "color-mix(in srgb, var(--app-warning, #f59e0b) 18%, transparent)",
+    color: "var(--app-warning, #b45309)",
   },
   danger: {
-    background: "rgba(239, 68, 68, 0.16)",
-    color: "#b91c1c",
+    background: "color-mix(in srgb, var(--app-error, #ef4444) 16%, transparent)",
+    color: "var(--app-error, #b91c1c)",
   },
 };
 

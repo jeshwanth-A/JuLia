@@ -31,10 +31,10 @@ export const Avatar = forwardRef<HTMLDivElement, AvatarProps>(function Avatar(
 
   const avatarStyle: CSSProperties = {
     alignItems: "center",
-    background: "linear-gradient(135deg, rgba(99, 102, 241, 0.22), rgba(70, 67, 239, 0.28))",
+    background: "var(--app-surface-raised, rgba(99, 102, 241, 0.22))",
     border: "none",
     borderRadius: "var(--radius-md, 6px)",
-    boxShadow: "var(--shadow-soft)",
+    boxShadow: "inset 0 0 0 1px var(--app-border)",
     color: "var(--app-text)",
     display: "inline-flex",
     fontSize: Math.max(12, Math.floor(size * 0.36)),

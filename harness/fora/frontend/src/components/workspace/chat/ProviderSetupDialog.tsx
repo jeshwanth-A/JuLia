@@ -283,11 +283,17 @@ export function ProviderSetupDialog({ onDismiss, onOpenSettings }: ProviderSetup
 
   return (
     <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-[9998]">
-      <div className="bg-[var(--app-surface)] rounded-xl border border-[var(--app-border)] w-[min(760px,95vw)] max-h-[85vh] shadow-[0_18px_52px_rgba(0,0,0,0.35)] flex flex-col">
+      <div
+        aria-describedby="provider-setup-dialog-description"
+        aria-labelledby="provider-setup-dialog-title"
+        aria-modal="true"
+        className="bg-[var(--app-surface)] rounded-[10px] border border-[var(--app-border)] w-[min(760px,95vw)] max-h-[85vh] shadow-[0_18px_52px_rgba(0,0,0,0.35)] flex flex-col"
+        role="dialog"
+      >
         <div className="px-5 py-4 border-b border-[var(--app-border)] flex items-start justify-between gap-4">
           <div>
-            <h3 className="m-0 text-[1.1rem] font-semibold">{JULIA_RUNTIME_COPY.providerSetupTitle}</h3>
-            <p className="m-0 mt-1 text-[var(--app-text-muted)] text-sm">
+            <h3 className="m-0 text-[1.1rem] font-semibold" id="provider-setup-dialog-title">{JULIA_RUNTIME_COPY.providerSetupTitle}</h3>
+            <p className="m-0 mt-1 text-[var(--app-text-muted)] text-sm" id="provider-setup-dialog-description">
               {JULIA_RUNTIME_COPY.providerSetupDescription}
             </p>
           </div>
@@ -311,12 +317,13 @@ export function ProviderSetupDialog({ onDismiss, onOpenSettings }: ProviderSetup
                       return (
                         <button
                           type="button"
+                          aria-pressed={active}
                           key={provider.id}
                           onClick={() => {
                             setSelectedProvider(provider);
                             setError(null);
                           }}
-                          className={`text-left rounded-lg border px-3 py-2.5 transition-colors ${
+                          className={`text-left rounded-[6px] border px-3 py-2.5 transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--primary)] ${
                             active
                               ? "border-[var(--app-accent)] bg-[var(--app-accent-soft)]"
                               : "border-[var(--app-border)] bg-[var(--app-surface)] hover:bg-[var(--app-surface-hover)]"
@@ -328,7 +335,7 @@ export function ProviderSetupDialog({ onDismiss, onOpenSettings }: ProviderSetup
                             </span>
                             <span className="font-medium">{provider.name}</span>
                             {isConnected && (
-                              <span className="text-[10px] uppercase tracking-wide px-1.5 py-0.5 rounded bg-emerald-600/20 text-emerald-300 border border-emerald-600/40">
+                              <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-600/20 text-emerald-300 border border-emerald-600/40">
                                 Connected
                               </span>
                             )}
@@ -363,6 +370,7 @@ export function ProviderSetupDialog({ onDismiss, onOpenSettings }: ProviderSetup
                       const active = selectedMethod?.index === index;
                       return (
                         <button
+                          aria-pressed={active}
                           type="button"
                           key={`${method.type}-${index}`}
                           onClick={() => {
@@ -397,8 +405,8 @@ export function ProviderSetupDialog({ onDismiss, onOpenSettings }: ProviderSetup
                         {oauthInstructions || "Complete OAuth in the browser, then paste the code here if prompted."}
                       </p>
                       {oauthMode === "auto" && oauthDisplayCode && (
-                        <div className="rounded-lg border border-[var(--app-border)] bg-[var(--app-bg-subtle)] px-3 py-2">
-                          <div className="text-[11px] uppercase tracking-[0.14em] text-[var(--app-text-muted)]">
+                        <div className="rounded-[6px] border border-[var(--app-border)] bg-[var(--app-bg-subtle)] px-3 py-2">
+                          <div className="text-[11px] font-medium text-[var(--app-text-muted)]">
                             Confirmation code
                           </div>
                           <div className="mt-1 font-mono text-sm text-[var(--app-text)]">{oauthDisplayCode}</div>
@@ -435,7 +443,7 @@ export function ProviderSetupDialog({ onDismiss, onOpenSettings }: ProviderSetup
                         </label>
                       ) : (
                         <div className="flex items-center gap-2 text-sm text-[var(--app-text-muted)]">
-                          <span className="inline-block h-2.5 w-2.5 animate-pulse rounded-full bg-[var(--app-accent)]" />
+                          <span aria-hidden="true" className="inline-block h-2.5 w-2.5 animate-pulse rounded-full bg-[var(--app-accent)]" />
                           Waiting for the provider to finish authorization...
                         </div>
                       )}
@@ -453,14 +461,14 @@ export function ProviderSetupDialog({ onDismiss, onOpenSettings }: ProviderSetup
           <button
             type="button"
             onClick={onDismiss}
-            className="px-3 py-2 rounded-lg border border-[var(--app-border)] bg-transparent cursor-pointer hover:bg-[var(--app-surface-hover)] transition-colors"
+            className="px-3 py-2 rounded-[6px] border border-[var(--app-border)] bg-transparent cursor-pointer hover:bg-[var(--app-surface-hover)] transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--primary)]"
           >
             Later
           </button>
           <button
             type="button"
             onClick={onOpenSettings}
-            className="px-3 py-2 rounded-lg border border-[var(--app-border)] bg-transparent cursor-pointer hover:bg-[var(--app-surface-hover)] transition-colors"
+            className="px-3 py-2 rounded-[6px] border border-[var(--app-border)] bg-transparent cursor-pointer hover:bg-[var(--app-surface-hover)] transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--primary)]"
           >
             Settings
           </button>
@@ -474,7 +482,7 @@ export function ProviderSetupDialog({ onDismiss, onOpenSettings }: ProviderSetup
               void connectSelected();
             }}
             disabled={loading || submitting || (step === "connect" && !selectedMethod)}
-            className="px-3 py-2 rounded-lg border-none bg-[var(--app-accent)] text-white cursor-pointer font-semibold hover:opacity-90 transition-opacity disabled:opacity-60"
+            className="px-3 py-2 rounded-[6px] border-none bg-[var(--app-accent)] text-white cursor-pointer font-semibold hover:opacity-90 transition-opacity disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--primary)]"
           >
             {step === "select"
               ? selectedProvider?.disconnected

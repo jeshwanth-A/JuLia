@@ -8,10 +8,10 @@ export interface PanelProps extends HTMLAttributes<HTMLElement> {
 
 const panelStyle: CSSProperties = {
   background: "var(--app-surface-muted)",
-  border: "none",
+  border: "1px solid var(--app-border)",
   borderRadius: "var(--app-panel-radius, 8px)",
-  boxShadow: "var(--shadow-soft)",
-  padding: "1.15rem",
+  boxShadow: "none",
+  padding: "1rem",
 };
 
 export const Panel = forwardRef<HTMLElement, PanelProps>(function Panel(
