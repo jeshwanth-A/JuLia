@@ -37,6 +37,10 @@ import {
   type MicButtonSettings,
 } from "./queryDefaults";
 
+const FOCUS_RING =
+  "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--primary)]";
+const DISABLED_STATE = "disabled:opacity-50 disabled:cursor-not-allowed";
+
 interface QueryOptionsPanelProps {
   inputId: string;
   controlPolicy?: string;
@@ -220,8 +224,9 @@ function KeyboardShortcutField({
           value={value}
         />
         <button
-          className="route-btn route-btn--secondary route-btn--small query-shortcut-reset"
+          className={`route-btn route-btn--secondary route-btn--small query-shortcut-reset ${FOCUS_RING}`}
           onClick={onResetKeyboardShortcuts}
+          title="Reset shortcuts to defaults"
           type="button"
         >
           Reset
@@ -332,10 +337,10 @@ function VoiceOptionsSection({
   return (
     <section className="route-card route-stack">
       <div>
-        <h3 className="route-title" style={{ margin: 0, fontSize: "1.05rem" }}>
+        <h3 className="route-title" style={{ margin: 0, fontSize: "1.05rem", fontWeight: 600 }}>
           Speech to Text (Voice Input)
         </h3>
-        <p className="route-copy" style={{ margin: "4px 0 0", fontSize: "0.85rem", opacity: 0.8 }}>
+        <p className="route-copy" style={{ margin: "4px 0 0", fontSize: "0.85rem", color: "var(--app-text-muted)" }}>
           Record voice through the query bar mic button or the <code>/mic</code> command. Audio is transcribed and placed directly into your input without auto-submitting.
         </p>
       </div>
@@ -372,16 +377,17 @@ function VoiceOptionsSection({
               type={showGroqKey ? "text" : "password"}
               value={groqKey}
             />
-            <div style={{ display: "flex", gap: 6 }}>
+            <div style={{ display: "flex", gap: 8 }}>
               <button
-                className="route-btn route-btn--secondary route-btn--small"
+                aria-pressed={showGroqKey}
+                className={`route-btn route-btn--secondary route-btn--small ${FOCUS_RING}`}
                 onClick={() => setShowGroqKey((prev) => !prev)}
                 type="button"
               >
                 {showGroqKey ? "Hide" : "Show"}
               </button>
               <button
-                className="route-btn route-btn--primary route-btn--small"
+                className={`route-btn route-btn--primary route-btn--small ${FOCUS_RING} ${DISABLED_STATE}`}
                 disabled={isSavingGroq}
                 onClick={() => void handleSaveGroq()}
                 type="button"
@@ -397,10 +403,10 @@ function VoiceOptionsSection({
       </div>
 
       <div style={{ marginTop: 12 }}>
-        <h3 className="route-title" style={{ margin: 0, fontSize: "1.05rem" }}>
+        <h3 className="route-title" style={{ margin: 0, fontSize: "1.05rem", fontWeight: 600 }}>
           Text to Speech (Voice Reply)
         </h3>
-        <p className="route-copy" style={{ margin: "4px 0 0", fontSize: "0.85rem", opacity: 0.8 }}>
+        <p className="route-copy" style={{ margin: "4px 0 0", fontSize: "0.85rem", color: "var(--app-text-muted)" }}>
           Have assistant replies read out loud using Deepgram Aura-2 (Delia).
         </p>
       </div>
@@ -439,16 +445,17 @@ function VoiceOptionsSection({
               type={showOpenrouterKey ? "text" : "password"}
               value={openrouterKey}
             />
-            <div style={{ display: "flex", gap: 6 }}>
+            <div style={{ display: "flex", gap: 8 }}>
               <button
-                className="route-btn route-btn--secondary route-btn--small"
+                aria-pressed={showOpenrouterKey}
+                className={`route-btn route-btn--secondary route-btn--small ${FOCUS_RING}`}
                 onClick={() => setShowOpenrouterKey((prev) => !prev)}
                 type="button"
               >
                 {showOpenrouterKey ? "Hide" : "Show"}
               </button>
               <button
-                className="route-btn route-btn--primary route-btn--small"
+                className={`route-btn route-btn--primary route-btn--small ${FOCUS_RING} ${DISABLED_STATE}`}
                 disabled={isSavingOpenrouter}
                 onClick={() => void handleSaveOpenrouter()}
                 type="button"
@@ -920,8 +927,10 @@ export function QueryOptionsPanel({
           {OPTIONS_SECTIONS.map((section) => (
             <button
               key={section.id}
+              aria-controls={`${inputId}-options-panel`}
               aria-selected={activeSection === section.id}
-              className={`query-options-tab${activeSection === section.id ? " query-options-tab--active" : ""}`}
+              className={`query-options-tab ${FOCUS_RING}${activeSection === section.id ? " query-options-tab--active" : ""}`}
+              id={`${inputId}-options-tab-${section.id}`}
               onClick={() => setActiveSection(section.id)}
               role="tab"
               type="button"
@@ -934,7 +943,8 @@ export function QueryOptionsPanel({
 
         <div
           aria-label={activeSectionMeta.label}
-          className="query-options-panel__body"
+          className={`query-options-panel__body ${FOCUS_RING}`}
+          id={`${inputId}-options-panel`}
           role="tabpanel"
           tabIndex={0}
         >
@@ -1330,8 +1340,8 @@ export function QueryOptionsPanel({
 
           {activeSection === "permissions" ? (
             <section className="route-stack" aria-label="Permissions">
-              <div className="route-stack" style={{ gap: 6, marginBottom: 4 }}>
-                <h3 className="route-card-title" style={{ marginBottom: 0 }}>
+              <div className="route-stack" style={{ gap: 4, marginBottom: 4 }}>
+                <h3 className="route-card-title" style={{ marginBottom: 0, fontWeight: 600 }}>
                   Permissions
                 </h3>
                 <p className="route-copy" style={{ margin: 0 }}>
@@ -1344,8 +1354,8 @@ export function QueryOptionsPanel({
 
           {activeSection === "modelAvailability" ? (
             <section className="route-card route-stack" aria-label="Model headings">
-              <div className="route-stack" style={{ gap: 6 }}>
-                <h3 className="route-card-title" style={{ marginBottom: 0 }}>
+              <div className="route-stack" style={{ gap: 4 }}>
+                <h3 className="route-card-title" style={{ marginBottom: 0, fontWeight: 600 }}>
                   Model headings
                 </h3>
                 <p className="route-copy" style={{ margin: 0 }}>
@@ -1354,7 +1364,7 @@ export function QueryOptionsPanel({
                   anytime. Live node status shows what each node is on.
                 </p>
               </div>
-              <div className="route-stack" style={{ gap: 10 }}>
+              <div className="route-stack" style={{ gap: 12 }}>
                 {headings.map((row, index) => {
                   const efforts = reasoningEffortsForModelId(row.model) || [];
                   return (
@@ -1394,19 +1404,26 @@ export function QueryOptionsPanel({
                           value={row.model}
                         />
                         <button
-                          className="route-btn route-btn--secondary route-btn--small"
+                          aria-label={`Remove heading ${index + 1}`}
+                          className={`route-btn route-btn--secondary route-btn--small ${FOCUS_RING}`}
                           onClick={() => commitHeadings(headings.filter((_, i) => i !== index))}
+                          title="Remove heading"
                           type="button"
                         >
                           Remove
                         </button>
                       </div>
                       {efforts.length > 0 && !isSelfModelToken(row.model) ? (
-                        <div style={{ display: "inline-flex", gap: 4, alignItems: "center", marginTop: 6 }}>
-                          <span style={{ fontSize: "0.72rem", color: "var(--app-text-muted)" }}>Thinking:</span>
+                        <div
+                          aria-label={`Heading ${index + 1} thinking`}
+                          role="group"
+                          style={{ display: "inline-flex", gap: 4, alignItems: "center", marginTop: 8 }}
+                        >
+                          <span style={{ fontSize: "0.75rem", color: "var(--app-text-muted)" }}>Thinking:</span>
                           {efforts.map((effort) => (
                             <button
-                              className={`route-btn route-btn--small ${row.thinking === effort ? "route-btn--primary" : "route-btn--secondary"}`}
+                              aria-pressed={row.thinking === effort}
+                              className={`route-btn route-btn--small ${FOCUS_RING} ${row.thinking === effort ? "route-btn--primary" : "route-btn--secondary"}`}
                               key={effort}
                               onClick={() => {
                                 const next = headings.map((item, i) =>
@@ -1427,7 +1444,7 @@ export function QueryOptionsPanel({
                   );
                 })}
                 <button
-                  className="route-btn route-btn--secondary"
+                  className={`route-btn route-btn--secondary ${FOCUS_RING}`}
                   onClick={() =>
                     commitHeadings([
                       ...headings,

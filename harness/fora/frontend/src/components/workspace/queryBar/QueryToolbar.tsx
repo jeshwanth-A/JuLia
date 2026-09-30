@@ -59,7 +59,7 @@ export function QueryToolbar({
             <button
               aria-labelledby={`${inputId}-mode-label`}
               aria-pressed={mode === "plan"}
-              className="query-mode-active-btn"
+              className="query-mode-active-btn focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--primary)]"
               onClick={() => onChangeMode?.(mode === "plan" ? "build" : "plan")}
               title={mode === "plan" ? "Planning mode — switch to Build" : "Build mode — switch to Plan"}
               type="button"

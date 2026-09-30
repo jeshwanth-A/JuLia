@@ -20,6 +20,9 @@ import { QueryAttachments } from "./QueryAttachments";
 import { requestDirectVoiceRecordToggle, useDirectVoiceRecord } from "./useDirectVoiceRecord";
 import { requestQueryMicToggle, useQueryMic } from "./useQueryMic";
 
+const CONTROL_A11Y_CLASSES =
+  "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--primary)] disabled:cursor-not-allowed disabled:opacity-50";
+
 interface AttachmentManagerProps {
   attachedReferences: AttachedReference[];
   disabled: boolean;
@@ -165,7 +168,7 @@ export function AttachmentManager({
         <div className="query-bar__left-actions">
           <button
             aria-label="Attach file"
-            className="query-circle-btn"
+            className={`query-circle-btn ${CONTROL_A11Y_CLASSES}`}
             disabled={disabled}
             onClick={() => fileInputRef.current?.click()}
             title="Attach file"
@@ -177,7 +180,7 @@ export function AttachmentManager({
           {onDraw && (
             <button
               aria-label="Open drawing tool"
-              className="query-circle-btn"
+              className={`query-circle-btn ${CONTROL_A11Y_CLASSES}`}
               disabled={disabled}
               onClick={onDraw}
               title="Draw (/draw)"
@@ -239,8 +242,10 @@ export function AttachmentManager({
           <button
             aria-label="Options"
             aria-expanded={optionsOpen}
-            className={`query-options-trigger${optionsOpen ? " query-options-trigger--active" : ""}`}
+            aria-haspopup="dialog"
+            className={`query-options-trigger ${CONTROL_A11Y_CLASSES}${optionsOpen ? " query-options-trigger--active" : ""}`}
             onClick={onOpenOptions}
+            title="Options"
             type="button"
           >
             Options
@@ -255,7 +260,7 @@ export function AttachmentManager({
                   : "Model does not support audio input"
             }
             aria-pressed={voiceRecord.isRecording}
-            className={`query-circle-btn${voiceRecord.isRecording ? " query-circle-btn--active" : ""}`}
+            className={`query-circle-btn ${CONTROL_A11Y_CLASSES}${voiceRecord.isRecording ? " query-circle-btn--active" : ""}`}
             disabled={disabled || !audioSupported || micActive}
             onClick={() => {
               void voiceRecord.toggle();
@@ -285,18 +290,24 @@ export function AttachmentManager({
                   : "Record voice (/mic)"
             }
             aria-pressed={micActive}
-            className={`query-circle-btn${micActive ? " query-circle-btn--active" : ""}`}
+            className={`query-circle-btn ${CONTROL_A11Y_CLASSES}${micActive ? " query-circle-btn--active" : ""}`}
             disabled={disabled || mic.phase === "transcribing"}
             onClick={() => {
               void mic.toggle();
             }}
-            title={mic.phase === "recording" ? "Stop recording (/mic)" : "Record voice (/mic)"}
+            title={
+              mic.phase === "recording"
+                ? "Stop recording (/mic)"
+                : mic.phase === "transcribing"
+                  ? "Transcribing…"
+                  : "Record voice (/mic)"
+            }
             type="button"
           >
             {mic.phase === "recording" ? (
               <Square aria-hidden="true" className="query-action-icon" strokeWidth={2} />
             ) : mic.phase === "transcribing" ? (
-              <Loader2 aria-hidden="true" className="query-action-icon query-action-icon--spin" strokeWidth={2} />
+              <Loader2 aria-hidden="true" className="query-action-icon motion-safe:animate-spin" strokeWidth={2} />
             ) : (
               <Mic aria-hidden="true" className="query-action-icon" strokeWidth={2} />
             )}
@@ -304,7 +315,7 @@ export function AttachmentManager({
 
           <button
             aria-label={submitLabel}
-            className="enter-send-btn query-bar__send"
+            className={`enter-send-btn query-bar__send ${CONTROL_A11Y_CLASSES}`}
             disabled={
               disabled
               || (submitDisabled && !isSlashSubmissionAllowed)

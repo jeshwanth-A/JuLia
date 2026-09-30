@@ -145,7 +145,7 @@ export function QueryBar(props: QueryBarProps) {
       ) : null}
 
       {query.dropNotice && (
-        <p className={`query-drop-notice query-drop-notice--${query.dropNotice.tone}`}>{query.dropNotice.text}</p>
+        <p className={`query-drop-notice query-drop-notice--${query.dropNotice.tone}`} role="status">{query.dropNotice.text}</p>
       )}
     </div>
   );

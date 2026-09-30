@@ -49,7 +49,7 @@ export function QuerySuggestions({
             ) : null}
             <button
               aria-selected={selected}
-              className={`query-cmd-chip${selected ? " query-cmd-chip--active" : ""}`}
+              className={`query-cmd-chip focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--primary)]${selected ? " query-cmd-chip--active" : ""}`}
               onClick={() => onSelect(option)}
               onFocus={() => onHover(index)}
               onMouseEnter={() => onHover(index)}
@@ -61,7 +61,7 @@ export function QuerySuggestions({
             >
               <span className="query-cmd-chip__badge">{option.badge}</span>
               <span>{option.label}</span>
-              {option.detail && <span className="query-cmd-chip__meta">{option.detail}</span>}
+              {option.detail ? <span className="query-cmd-chip__meta">{option.detail}</span> : null}
             </button>
           </Fragment>
         );

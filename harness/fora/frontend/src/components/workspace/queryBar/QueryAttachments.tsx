@@ -46,7 +46,7 @@ export function QueryAttachments({
             </span>
             <button
               type="button"
-              className="query-bar__attachment-remove"
+              className="query-bar__attachment-remove focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--primary)]"
               onClick={() => onRemove(reference)}
               aria-label={`Remove ${reference.label}`}
               title={`Remove ${reference.label}`}
