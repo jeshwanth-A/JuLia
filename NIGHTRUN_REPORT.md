@@ -107,7 +107,7 @@ All commands were run in `harness/fora/frontend` at the final code commit.
 
 ## Unverified / risky
 
-- No visual check was done: no dev server or screenshots in a 17-minute window. Every change is className or ARIA work, plus global CSS added at low specificity (`:where`), but the look has not been confirmed in a browser.
+- No visual check was done: no dev server or screenshots in a 17-minute window. Most changes are className or ARIA work plus global CSS at low specificity (`:where`). A few copy strings changed: sentence case, "…", and empty and error states that tell the user what to do. There are also three small behaviour changes: OAuth dialog Escape, ContextPanel tab reachability, and the toast live region staying mounted. None of it has been checked in a browser.
 - The IRB choice buttons now have `radio`/`checkbox`/`switch` roles instead of `button`, so any external selector using `getByRole('button')` for them would break. The e2e specs don't reference the IRB.
 - `ui/Button`, `Input` and `Dropdown` went from 40px to 32px. That makes auth and admin surfaces that use the primitives denser.
 - `OpenCodeOAuthDialog` now closes on Escape. This is new behaviour and no test covers it.
