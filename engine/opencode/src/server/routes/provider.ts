@@ -7,6 +7,7 @@ import { Provider } from "../../provider/provider"
 import { ModelsDev } from "../../provider/models"
 import { ProviderAuth } from "../../provider/auth"
 import { ProviderTransform } from "../../provider/transform"
+import { variantOptions } from "./chat-variant"
 import { mapValues, mergeDeep } from "remeda"
 import { APICallError, generateText, jsonSchema, tool, wrapLanguageModel, type ModelMessage } from "ai"
 import { errors } from "../error"
@@ -46,6 +47,7 @@ const ProviderChatRequest = z.object({
   timeoutSeconds: z.number().int().positive().max(600).optional(),
   sessionID: z.string().optional(),
   tools: z.array(ChatTool).optional(),
+  variant: z.string().optional(),
 })
 
 function normalizeMessageContent(content: string | z.infer<typeof ChatContentBlock>[]): ModelMessage["content"] {
@@ -387,7 +389,7 @@ export const ProviderRoutes = lazy(() =>
               sessionID,
               providerOptions: provider.options,
             }),
-            model.options,
+            mergeDeep(model.options, variantOptions(model.variants, input.variant)),
           ) as Record<string, any>
           const timeoutMs = Math.max(1, input.timeoutSeconds ?? 300) * 1000
           const messages = normalizeMessages(input)
