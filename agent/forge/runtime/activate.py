@@ -2105,6 +2105,7 @@ def explain_engine_error(msg: str, model: str = "") -> str:
 def reset_turn_budgets(run: Dict[str, Any]) -> None:
     """A new human letter starts a new turn: failure and refusal budgets reset."""
     run["top_engine_retries"] = 0
+    run["top_empty_retries"] = 0
     run["node_failures"] = {}
     run["refusal_repulses"] = {}
     run["turn_limits"] = {}
@@ -2339,10 +2340,14 @@ def run_activations(
 
         explained = explain_engine_error(msg, model)
         if boss == HARNESS_CODE:
-            used = int(run.get("top_engine_retries") or 0)
+            # Empty replies count per human turn (re-asking gets the same empty
+            # reply); other transient errors count only while consecutive, so a
+            # long Don't Stop turn survives rate-limit bursts between successes.
+            key = "top_empty_retries" if is_empty_response_error(msg) else "top_engine_retries"
+            used = int(run.get(key) or 0)
             limit = EMPTY_REPULSE_LIMIT if is_empty_response_error(msg) else TOP_TRANSIENT_RETRY_LIMIT
             if uncapped and is_transient_complete_error(msg) and used < limit:
-                run["top_engine_retries"] = used + 1
+                run[key] = used + 1
                 _set_node(run, actor_id, status="idle", summary=f"engine blip, re-pulse {used + 1}")
                 _log(run, src=actor_id, op="up", to=boss, text=f"{msg} — dont_stop re-pulse {used + 1}")
                 if is_empty_response_error(msg):
@@ -2617,6 +2622,8 @@ def run_activations(
                 fatal = fatal or failed
                 continue
             text = str((result or {}).get("text") or (result or {}).get("content") or "")
+            if str((node or {}).get("boss_id") or HARNESS_CODE) == HARNESS_CODE:
+                run["top_engine_retries"] = 0  # a good pulse ends the error streak
             calls = parse_native_tool_calls(result) or parse_tool_calls(text)
             ops = parse_activation(text, fallback=not bool(calls))
             messages = item.get("messages") or []

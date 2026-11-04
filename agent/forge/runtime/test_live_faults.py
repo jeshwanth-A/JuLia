@@ -687,3 +687,41 @@ def test_prompt_tool_list_names_tools_only_while_native_schemas_keep_description
     assert "Read a file" not in listed
     sent = _tools_for_engine(run)
     assert sent[0]["description"].startswith("Read a file from workspace")
+
+
+RATE = 'engine complete failed HTTP 429: {"message":"rate limit exceeded"}'
+
+
+def test_dont_stop_survives_rate_limit_bursts_between_good_pulses():
+    """Review 2026-11-04: the per-turn budget made a long Don't Stop turn end
+    after a few separate rate-limit bursts. Only a consecutive streak counts."""
+    from agent.forge.runtime.activate import TOP_TRANSIENT_RETRY_LIMIT
+
+    store = RunStore()
+    script = (
+        [RuntimeError(RATE)] * TOP_TRANSIENT_RETRY_LIMIT
+        + [{"toolCalls": [{"id": "a", "name": "read_file", "arguments": {"path": "x.txt"}}]}]
+        + [RuntimeError(RATE)] * TOP_TRANSIENT_RETRY_LIMIT
+        + [_up("all done")]
+    )
+
+    def complete(**_kw):
+        step = script.pop(0)
+        if isinstance(step, Exception):
+            raise step
+        return step
+
+    first = decide_letter(
+        _brief(None, _say("read x"), dont_stop=True), store=store, engine_url=ENGINE, complete_fn=complete
+    )
+    assert [item["kind"] for item in first["asks"]] == ["run_tool"]
+    second = decide_letter(
+        _brief(first["runtime_id"], _results({"call_id": "n0::a", "name": "read_file", "output": "ok"}), dont_stop=True),
+        store=store,
+        engine_url=ENGINE,
+        complete_fn=complete,
+    )
+    text = " ".join(str(a.get("public_text") or a.get("body", {}).get("text") or a) for a in second["asks"])
+    assert "stopped retrying" not in text
+    assert "all done" in text
+    assert script == []
