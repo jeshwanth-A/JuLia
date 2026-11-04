@@ -10,9 +10,12 @@ import base64
 import http.client
 import json
 import os
+import secrets
+import socket
+import time
 import urllib.error
 import urllib.request
-from typing import Any, Dict, Tuple
+from typing import Any, Dict, Iterable, Tuple
 
 GROQ_STT_URL = "https://api.groq.com/openai/v1/audio/transcriptions"
 DEFAULT_GROQ_STT_MODEL = "whisper-large-v3-turbo"
@@ -28,6 +31,9 @@ DEEPGRAM_TTS_SPEED = "1"
 MAX_AUDIO_BYTES = 12 * 1024 * 1024
 MAX_TTS_CHARS = 2000
 MAX_TTS_BYTES = 16 * 1024 * 1024
+# Whole-call budget across every key and model tried, so a dead provider cannot
+# hold a request for keys x models x per-request timeout.
+DEFAULT_TOTAL_TIMEOUT = 90.0
 
 SILENCE_HALLUCINATIONS = {
     "thank you", "thank you.", "thank you very much.", "thank you very much",
@@ -38,6 +44,10 @@ SILENCE_HALLUCINATIONS = {
 
 _MIME_TO_EXT = {
     "audio/webm": "webm",
+    "video/webm": "webm",
+    "video/mp4": "mp4",
+    "video/ogg": "ogg",
+    "application/ogg": "ogg",
     "audio/wav": "wav",
     "audio/x-wav": "wav",
     "audio/mpeg": "mp3",
@@ -47,6 +57,74 @@ _MIME_TO_EXT = {
     "audio/flac": "flac",
     "audio/aac": "aac",
 }
+
+
+class UnsupportedAudioType(ValueError):
+    """The upload is not audio (wrong content-type). Routers answer 415."""
+
+
+class AudioTooLarge(ValueError):
+    """The recording exceeds ``MAX_AUDIO_BYTES``. Routers answer 413."""
+
+
+class VoiceProviderError(RuntimeError):
+    """A Groq/Deepgram call failed. ``kind`` is auth, rate, timeout or error.
+
+    The message is safe to show in the UI: keys are redacted before it is built.
+    """
+
+    def __init__(self, message: str, kind: str = "error") -> None:
+        super().__init__(message)
+        self.kind = kind
+
+
+def _redact(text: Any, secrets_to_hide: Iterable[str] = ()) -> str:
+    """Remove API keys (and bearer/token headers) from a provider message."""
+    out = str(text or "")
+    for secret in secrets_to_hide:
+        if secret and len(secret) >= 4:
+            out = out.replace(secret, "***")
+    return out
+
+
+def _is_timeout(exc: BaseException) -> bool:
+    if isinstance(exc, (socket.timeout, TimeoutError)):
+        return True
+    reason = getattr(exc, "reason", None)
+    return isinstance(reason, (socket.timeout, TimeoutError))
+
+
+def _status_kind(status: int) -> str:
+    if status in (401, 402, 403):
+        return "auth"
+    if status == 429:
+        return "rate"
+    return "error"
+
+
+def _provider_failure(
+    provider: str, exc: BaseException, api_key: str, timeout: float
+) -> VoiceProviderError:
+    """Turn a urllib failure into a clear, secret-free error."""
+    if isinstance(exc, urllib.error.HTTPError):
+        try:
+            detail = exc.read().decode("utf-8", errors="replace")[:200]
+        except Exception:
+            detail = ""
+        message = _redact(f"{provider} returned HTTP {exc.code} {detail}".strip(), [api_key])
+        return VoiceProviderError(message, _status_kind(exc.code))
+    if _is_timeout(exc):
+        return VoiceProviderError(
+            f"{provider} timed out after {timeout:g}s. Try again.", "timeout"
+        )
+    return VoiceProviderError(
+        _redact(f"Could not reach {provider}: {exc}", [api_key]), "error"
+    )
+
+
+def _valid_key(token: str) -> bool:
+    """Real keys are printable ASCII without spaces; anything else breaks the header."""
+    return bool(token) and token.isascii() and token.isprintable() and " " not in token
 
 
 def clean_transcribed_text(text: Any) -> str:
@@ -63,6 +141,13 @@ def ext_for_mime(mime: str) -> str:
     return _MIME_TO_EXT.get(str(mime or "").strip().lower().split(";")[0], "webm")
 
 
+def _is_audio_mime(mime: str) -> bool:
+    # Browsers label audio-only MediaRecorder output as video/webm or video/mp4.
+    return mime.startswith("audio/") or mime in (
+        "video/webm", "video/mp4", "video/ogg", "application/ogg",
+    )
+
+
 def decode_audio_payload(data: Any, mime: Any = "") -> Tuple[bytes, str, str]:
     """Accept a base64 blob or data-URL. Returns (bytes, mime, ext)."""
     raw = str(data or "").strip()
@@ -73,12 +158,17 @@ def decode_audio_payload(data: Any, mime: Any = "") -> Tuple[bytes, str, str]:
         header, _, encoded = raw.partition(",")
         if not encoded:
             raise ValueError("Audio data-URL has no payload.")
-        for token in header[5:].split(";"):
-            if token.startswith("audio/"):
-                resolved_mime = token.lower()
+        declared = header[5:].split(";")[0].strip().lower()
+        if declared:
+            resolved_mime = declared
         raw = encoded
+    if resolved_mime and not _is_audio_mime(resolved_mime):
+        raise UnsupportedAudioType(
+            f"Unsupported content type '{resolved_mime[:60]}'. Send an audio recording."
+        )
+    raw = "".join(raw.split())
     if len(raw) > (MAX_AUDIO_BYTES * 4) // 3 + 8:
-        raise ValueError("Recording is too long — keep it under ~2 minutes.")
+        raise AudioTooLarge("Recording is too long — keep it under ~2 minutes.")
     try:
         audio = base64.b64decode(raw, validate=True)
     except Exception:
@@ -86,7 +176,7 @@ def decode_audio_payload(data: Any, mime: Any = "") -> Tuple[bytes, str, str]:
     if not audio:
         raise ValueError("No audio received.")
     if len(audio) > MAX_AUDIO_BYTES:
-        raise ValueError("Recording is too long — keep it under ~2 minutes.")
+        raise AudioTooLarge("Recording is too long — keep it under ~2 minutes.")
     if not resolved_mime:
         resolved_mime = "audio/webm"
     return audio, resolved_mime, ext_for_mime(resolved_mime)
@@ -95,7 +185,7 @@ def decode_audio_payload(data: Any, mime: Any = "") -> Tuple[bytes, str, str]:
 def build_groq_multipart(
     audio: bytes, filename: str, mime: str, model: str
 ) -> Tuple[bytes, str]:
-    boundary = "----fora-voice"
+    boundary = f"----fora-voice-{secrets.token_hex(12)}"
     if any(ch in f"{model}{mime}{filename}" for ch in "\r\n\0"):
         raise ValueError("Invalid multipart field value.")
     head = (
@@ -128,18 +218,12 @@ def _groq_post(
     try:
         with urllib.request.urlopen(req, timeout=timeout) as response:
             raw_body = response.read()
-    except urllib.error.HTTPError as exc:
-        try:
-            detail = exc.read().decode("utf-8", errors="replace")[:200]
-        except Exception:
-            detail = ""
-        raise RuntimeError(f"HTTP {exc.code} {detail}".strip()) from exc
     except (OSError, http.client.HTTPException) as exc:
-        raise RuntimeError(str(exc)) from exc
+        raise _provider_failure("Groq", exc, api_key, timeout) from None
     try:
         payload = json.loads(raw_body.decode("utf-8"))
-    except (ValueError, UnicodeDecodeError) as exc:
-        raise RuntimeError(f"invalid JSON from Groq: {exc}") from exc
+    except (ValueError, UnicodeDecodeError):
+        raise VoiceProviderError("Groq returned an unreadable response.") from None
     text = payload.get("text", "") if isinstance(payload, dict) else ""
     return clean_transcribed_text(text)
 
@@ -205,7 +289,7 @@ def deepgram_candidate_keys(
                 _add(item)
             return
         token = str(k or "").strip().strip("\"'")
-        if token and token not in candidates and not token.startswith("$"):
+        if _valid_key(token) and token not in candidates and not token.startswith("$"):
             candidates.append(token)
 
     _add(primary_key)
@@ -254,7 +338,7 @@ def groq_candidate_keys(
                 _add(item)
             return
         token = str(k or "").strip().strip("\"'")
-        if token and token not in candidates and not token.startswith("$"):
+        if _valid_key(token) and token not in candidates and not token.startswith("$"):
             candidates.append(token)
 
     _add(primary_key)
@@ -285,8 +369,14 @@ def transcribe_audio(
     requested_model: str = "",
     timeout: float = 60,
     settings: Any = None,
+    total_timeout: float = DEFAULT_TOTAL_TIMEOUT,
 ) -> str:
-    """Groq STT with model selection, candidate key rotation, and fallbacks."""
+    """Groq STT with model selection, candidate key rotation, and fallbacks.
+
+    A rejected key moves on to the next key (other models would fail the same
+    way); a rate limit or error tries the next model; a timeout stops at once.
+    The whole call is bounded by ``total_timeout``.
+    """
     candidates = groq_candidate_keys(settings=settings, primary_key=api_key)
     if not candidates:
         raise ValueError("Groq API key is not set.")
@@ -299,14 +389,35 @@ def transcribe_audio(
         if model not in models_to_try:
             models_to_try.append(model)
 
+    deadline = time.monotonic() + total_timeout
     errors: list[str] = []
+    kinds: list[str] = []
     for key_idx, key in enumerate(candidates):
         for model in models_to_try:
+            remaining = deadline - time.monotonic()
+            if remaining <= 1:
+                errors.append("time budget used up")
+                kinds.append("timeout")
+                raise VoiceProviderError(
+                    _redact("Groq transcription failed — " + " | ".join(errors), candidates),
+                    "timeout",
+                )
             try:
-                return _groq_post(audio, filename, mime, model, key, timeout)
-            except RuntimeError as exc:
+                return _groq_post(audio, filename, mime, model, key, min(timeout, remaining))
+            except VoiceProviderError as exc:
                 errors.append(f"key #{key_idx+1}/{model}: {exc}")
-    raise RuntimeError("Groq transcription failed — " + " | ".join(errors))
+                kinds.append(exc.kind)
+                if exc.kind == "timeout":
+                    raise VoiceProviderError(
+                        _redact("Groq transcription failed — " + " | ".join(errors), candidates),
+                        "timeout",
+                    ) from None
+                if exc.kind == "auth":
+                    break
+    kind = "auth" if kinds and all(k == "auth" for k in kinds) else "error"
+    raise VoiceProviderError(
+        _redact("Groq transcription failed — " + " | ".join(errors), candidates), kind
+    )
 
 
 def truncate_for_tts(text: Any) -> Tuple[str, bool]:
@@ -342,16 +453,12 @@ def _deepgram_post(text: str, api_key: str, timeout: float) -> bytes:
     try:
         with urllib.request.urlopen(req, timeout=timeout) as response:
             body = response.read(MAX_TTS_BYTES + 1)
-    except urllib.error.HTTPError as exc:
-        try:
-            detail = exc.read().decode("utf-8", errors="replace")[:200]
-        except Exception:
-            detail = ""
-        raise RuntimeError(f"HTTP {exc.code} {detail}".strip()) from exc
     except (OSError, http.client.HTTPException) as exc:
-        raise RuntimeError(str(exc)) from exc
+        raise _provider_failure("Deepgram", exc, api_key, timeout) from None
     if len(body) > MAX_TTS_BYTES:
-        raise RuntimeError("Deepgram audio response too large")
+        raise VoiceProviderError("Deepgram audio response too large")
+    if not body:
+        raise VoiceProviderError("Deepgram returned no audio.")
     return body
 
 
@@ -365,6 +472,7 @@ def synthesize_speech(
     api_key: Any = "",
     timeout: float = 60,
     settings: Any = None,
+    total_timeout: float = DEFAULT_TOTAL_TIMEOUT,
 ) -> Tuple[bytes, str, bool]:
     """Deepgram Aura TTS with candidate key rotation. Returns (audio, mime, truncated)."""
     candidates = deepgram_candidate_keys(settings=settings, primary_key=api_key)
@@ -374,15 +482,32 @@ def synthesize_speech(
     if not spoken:
         raise ValueError("No text to speak.")
 
+    deadline = time.monotonic() + total_timeout
     errors: list[str] = []
+    kinds: list[str] = []
     for idx, key in enumerate(candidates):
+        remaining = deadline - time.monotonic()
+        if remaining <= 1:
+            errors.append("time budget used up")
+            kinds.append("timeout")
+            break
         try:
-            audio = _deepgram_post(spoken, key, timeout)
+            audio = _deepgram_post(spoken, key, min(timeout, remaining))
             return audio, "audio/mpeg", truncated
+        except VoiceProviderError as exc:
+            errors.append(f"key #{idx+1}: {exc}")
+            kinds.append(exc.kind)
+            if exc.kind == "timeout":
+                break
         except RuntimeError as exc:
             errors.append(f"key #{idx+1}: {exc}")
+            kinds.append("error")
 
-    raise RuntimeError("Deepgram speech synthesis failed — " + " | ".join(errors))
+    kind = "timeout" if "timeout" in kinds else "error"
+    raise VoiceProviderError(
+        _redact("Deepgram speech synthesis failed — " + " | ".join(errors), candidates),
+        kind,
+    )
 
 
 def voice_settings(settings: Any) -> Tuple[str, str, str]:
