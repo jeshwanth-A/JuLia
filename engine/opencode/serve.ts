@@ -1,30 +1,9 @@
-import fs from "fs"
 import { Server } from "./src/server/server"
+import { loadEngineSecrets } from "./serve-secrets"
 import { healthProbeHost, isLoopbackHost, resolveBindHost } from "./serve-host"
 
-function loadFallbackSecrets() {
-  if (!process.env.TOKENHARBOR_API_KEY?.trim()) {
-    const envFile = "/mnt/data/.cli-proxy-api/tokenharbor.env"
-    try {
-      if (fs.existsSync(envFile)) {
-        const lines = fs.readFileSync(envFile, "utf-8").split("\n")
-        for (const line of lines) {
-          const trimmed = line.trim().replace(/^export\s+/, "")
-          if (trimmed.startsWith("TOKENHARBOR_API_KEY=")) {
-            const val = trimmed.slice("TOKENHARBOR_API_KEY=".length).trim().replace(/^['"]|['"]$/g, "")
-            if (val) {
-              process.env.TOKENHARBOR_API_KEY = val
-              Bun.env.TOKENHARBOR_API_KEY = val
-              break
-            }
-          }
-        }
-      }
-    } catch {}
-  }
-}
-
-loadFallbackSecrets()
+const secretStatus = loadEngineSecrets(process.env)
+console.log(`engine secrets (names only): ${Object.entries(secretStatus).map(([name, state]) => `${name}=${state}`).join(" ")}`)
 
 const DEFAULT_PORT = 4096
 

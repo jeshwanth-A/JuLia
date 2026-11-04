@@ -34,6 +34,8 @@ GROK_BUILD_DEFAULT_MODEL = "grok-4.6"
 GROK_BUILD_DEFAULT_SMALL_MODEL = "grok-composer-2.5-fast"
 GROK_BUILD_DEFAULT_REASONING_EFFORT = "high"
 GROK_BUILD_TOKEN_AUTH = "xai-grok-cli"
+# opencode.json carries {env:GROK_BUILD_SESSION_TOKEN}, never the token; the engine's serve.ts fills it from ~/.grok/auth.json.
+GROK_BUILD_ENV_VAR = "GROK_BUILD_SESSION_TOKEN"
 GROK_BUILD_CLIENT_SURFACE = "grok-build"
 GROK_BUILD_FALLBACK_VERSION = "0.2.101"
 
@@ -398,9 +400,10 @@ def build_opencode_grok_build_provider_block(
     return {
         "npm": "@ai-sdk/openai-compatible",
         "name": GROK_BUILD_DISPLAY_NAME,
+        "env": [GROK_BUILD_ENV_VAR],
         "options": {
             "baseURL": root,
-            "apiKey": session_token,
+            "apiKey": "{" + f"env:{GROK_BUILD_ENV_VAR}" + "}",
             "headers": {
                 "X-XAI-Token-Auth": GROK_BUILD_TOKEN_AUTH,
                 "x-grok-client-version": version,

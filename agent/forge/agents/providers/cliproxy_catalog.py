@@ -20,6 +20,8 @@ CLIPROXY_SHORT_ID = "cp"
 CLIPROXY_DISPLAY_NAME = "CLIProxy (cp)"
 CLIPROXY_DEFAULT_BASE_URL = "http://127.0.0.1:8317/v1"
 CLIPROXY_DEFAULT_API_KEY = "sk-dummy"
+# opencode.json carries {env:CLIPROXYAPI_API_KEY}; the engine's serve.ts fills it (config.yaml api-keys, else the placeholder).
+CLIPROXY_ENV_VAR = "CLIPROXYAPI_API_KEY"
 
 # Fallback catalog when the proxy is offline (matches management panel / live /v1/models).
 CLIPROXY_STATIC_MODELS: List[str] = [
@@ -413,9 +415,10 @@ def build_opencode_provider_block(
     return {
         "npm": "@ai-sdk/openai-compatible",
         "name": CLIPROXY_DISPLAY_NAME,
+        "env": [CLIPROXY_ENV_VAR],
         "options": {
             "baseURL": cliproxy_base_url(),
-            "apiKey": cliproxy_api_key(),
+            "apiKey": "{" + f"env:{CLIPROXY_ENV_VAR}" + "}",
         },
         "models": {model_id: opencode_model_entry(model_id) for model_id in model_ids},
     }

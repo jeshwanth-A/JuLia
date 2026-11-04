@@ -157,14 +157,50 @@ def _extract_json_value(blob: str) -> Any | None:
                 if depth == 0:
                     candidate = text[start : index + 1]
                     try:
-                        return json.loads(candidate)
+                        return _tidy_strings(json.loads(candidate))
                     except json.JSONDecodeError:
                         pass
                     try:
-                        return json.loads(candidate, strict=False)
+                        return _tidy_strings(json.loads(candidate, strict=False))
+                    except json.JSONDecodeError:
+                        pass
+                    try:
+                        return _tidy_strings(json.loads(_repair_escapes(candidate), strict=False))
                     except json.JSONDecodeError:
                         break
     return None
+
+
+_VALID_ESCAPE_OR_BACKSLASH = re.compile(r'\\(["\\/bfnrt]|u[0-9a-fA-F]{4})|\\')
+
+
+def _repair_escapes(candidate: str) -> str:
+    r"""Double every backslash that does not start a valid JSON escape.
+
+    Models leak LaTeX/Windows-style backslashes into `text` (`\$5`, `\(x\)`,
+    `C:\Users`), and one invalid escape makes the whole block unparseable,
+    which used to drop every other op in it.
+    """
+    return _VALID_ESCAPE_OR_BACKSLASH.sub(
+        lambda m: m.group(0) if m.group(1) else "\\\\", candidate
+    )
+
+
+def _tidy_strings(value: Any) -> Any:
+    r"""A stray `\forty-three` is the valid JSON escape \f (a form feed) and
+    `\bar` a backspace: neither belongs in a reply, so they go back to the
+    backslash-letter the model wrote. Lone surrogates (`\ud800`) would crash
+    the UTF-8 encoder later; they become U+FFFD."""
+    if isinstance(value, str):
+        out = value.replace("\x0c", "\\f").replace("\x08", "\\b")
+        if any(0xD800 <= ord(ch) <= 0xDFFF for ch in out):
+            out = "".join("\ufffd" if 0xD800 <= ord(ch) <= 0xDFFF else ch for ch in out)
+        return out
+    if isinstance(value, list):
+        return [_tidy_strings(item) for item in value]
+    if isinstance(value, dict):
+        return {key: _tidy_strings(item) for key, item in value.items()}
+    return value
 
 
 _OP_ALIASES = {
@@ -1682,10 +1718,11 @@ def format_work_tools(run: Mapping[str, Any]) -> str:
         if not name or name in seen:
             continue
         seen.add(name)
+        # Names and argument names only: every tool also goes out as a native
+        # schema (_tools_for_engine) carrying the same description, so repeating
+        # it here only doubled the prompt (about 5,100 of ~10,800 characters).
         args = _tool_arg_names(item)
-        why = str(item.get("description") or item.get("why") or "").strip()
-        suffix = f" — {why}" if why else ""
-        lines.append(f"- {name}({args}){suffix}" if args else f"- {name}{suffix}")
+        lines.append(f"- {name}({args})" if args else f"- {name}")
     return "\n".join(lines) if lines else "- write_file(path, content)"
 
 

@@ -12,6 +12,9 @@ from agent.forge.contract.host_letter_v1 import make_brief
 from agent.forge.runtime.activate import (
     EMPTY_REPULSE_LIMIT,
     NODE_FAILURE_LIMIT,
+    _tools_for_engine,
+    format_work_tools,
+    parse_activation,
     run_activations,
     train_push_tool,
 )
@@ -637,3 +640,50 @@ def test_broken_activation_json_still_yields_the_reply_not_raw_json():
     assert ops[0]["text"] == '### Title\n\nWhy "Living on Their Own" Is Not an Available Choice\n\nEnd.'
     assert ops[0]["speech"] == "Short spoken version."
     assert ops[0].get("done") is True
+
+
+# --- fix sweep 2026-11-04 (F2): stray backslashes in model JSON ---
+
+
+def test_stray_backslash_escapes_do_not_drop_the_reply_or_the_other_ops():
+    # Live: the model wrote `\forty-three` (the valid JSON escape \f = form feed).
+    live = '```activation\n[{"op":"up","text":"The total is \\forty-three units","done":true}]\n```'
+    (op,) = parse_activation(live)
+    assert op["text"] == "The total is \\forty-three units"
+    assert "\x0c" not in op["text"]
+
+    # An invalid escape used to break the whole block: the letter op vanished
+    # and only a salvaged `up` was left.
+    two = (
+        '```activation\n[{"op":"up","text":"cost \\$5 and \\(x\\)","done":true},'
+        '{"op":"letter","to":"n1","text":"go \\q"}]\n```'
+    )
+    ops = parse_activation(two)
+    assert [o["op"] for o in ops] == ["up", "letter"]
+    assert ops[0]["text"] == "cost \\$5 and \\(x\\)"
+    assert ops[1]["to"] == "n1" and ops[1]["text"] == "go \\q"
+
+    # A lone surrogate must not reach the UTF-8 encoder.
+    (lone,) = parse_activation('```activation\n[{"op":"up","text":"x \\ud800 y","done":true}]\n```')
+    lone["text"].encode("utf-8")
+
+    # Valid escapes still decode.
+    (ok,) = parse_activation('```activation\n[{"op":"up","text":"a \\"b\\"\\nc \\\\ d","done":true}]\n```')
+    assert ok["text"] == 'a "b"\nc \\ d'
+
+
+def test_prompt_tool_list_names_tools_only_while_native_schemas_keep_descriptions():
+    rows = [
+        {
+            "name": "read_file",
+            "args": "path, max_chars",
+            "why": "Read a file from workspace. A long description the schema already carries.",
+            "input_schema": {"type": "object", "properties": {"path": {"type": "string"}}},
+        }
+    ]
+    run = {"tool_schemas": rows}
+    listed = format_work_tools(run)
+    assert listed.startswith("- read_file(")
+    assert "Read a file" not in listed
+    sent = _tools_for_engine(run)
+    assert sent[0]["description"].startswith("Read a file from workspace")
