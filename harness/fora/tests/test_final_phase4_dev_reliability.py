@@ -6,6 +6,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from harness.fora.backend.main import app
+from harness.fora.backend.services.auth_service import LOCAL_OWNER_USER
 from harness.fora.backend.services.marketplace_account_service import MarketplaceAccountService
 from system.kernel.sandbox import SandboxManager, local_execution_profile_status
 from tools.runtime.tool_manager import ToolManager
@@ -98,7 +99,9 @@ def test_dev_bypass_project_limit_is_lifted_without_changing_signed_user_quota(
     monkeypatch.setenv("JULIA_DEV_MAX_ACTIVE_PROJECTS", "77")
     service = MarketplaceAccountService()
 
-    dev_policy = service._effective_quota_policy("dev-local-user")
+    # The developer bypass persona is local-owner (auth_service._DEV_USERS);
+    # "dev-local-user" was a stale id that never resolves from the bypass.
+    dev_policy = service._effective_quota_policy(LOCAL_OWNER_USER["id"])
     signed_user_policy = service._effective_quota_policy("phase4-real-user")
 
     assert dev_policy["max_active_projects"] == 77

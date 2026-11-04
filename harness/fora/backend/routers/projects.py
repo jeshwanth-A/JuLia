@@ -288,6 +288,22 @@ def get_conversation(
     current_user: Dict[str, Any] = Depends(get_current_user),
     service: ProjectServicePort = Depends(get_project_service),
 ) -> Dict[str, Any]:
+    """One session's stored transcript; ``null`` while the session has none.
+
+    The query bar opens a new session id before its first exchange is stored,
+    and every new session asked for its history and got a 404 in the browser
+    console. An unknown project is still a 404.
+    """
+    try:
+        get_project_fn = getattr(service, "get_project", None)
+        if callable(get_project_fn):
+            get_project_fn(current_user["id"], project_id)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
     try:
         get_conversation_fn = getattr(service, "get_conversation", None)
         if not callable(get_conversation_fn):
@@ -303,15 +319,14 @@ def get_conversation(
                 ),
                 None,
             )
-            if match is None:
-                raise KeyError(f"Unknown conversation '{conversation_id}'")
             return {"conversation": match}
         conversation = get_conversation_fn(
             current_user["id"], project_id, conversation_id
         )
         return {"conversation": conversation}
-    except KeyError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except KeyError:
+        # The project exists (checked above): the session has no history yet.
+        return {"conversation": None}
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except RuntimeError as exc:

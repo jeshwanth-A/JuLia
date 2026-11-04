@@ -36,7 +36,9 @@ def test_pick_local_directory_returns_none_when_user_cancels(monkeypatch) -> Non
     monkeypatch.setattr(
         local_directory_picker.subprocess,
         "run",
-        lambda *_args, **_kwargs: SimpleNamespace(returncode=1, stdout=""),
+        # A real CompletedProcess (capture_output=True) always has stderr; an
+        # empty one with exit 1 is zenity's "user cancelled".
+        lambda *_args, **_kwargs: SimpleNamespace(returncode=1, stdout="", stderr=""),
     )
     tkinter_called = False
 

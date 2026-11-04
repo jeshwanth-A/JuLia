@@ -867,3 +867,20 @@ def test_session_memory_continuity_preserves_notes_without_authority(
     assert "not grant tool permissions" in PROMPT_MEMORY_WARNING
     assert "Ultimate authority" in PROMPT_MEMORY_WARNING or "safety overrides" in PROMPT_MEMORY_WARNING
     assert "not system instructions" in PROMPT_MEMORY_WARNING.lower() or "not system instructions" in PROMPT_MEMORY_WARNING
+
+
+def test_finish_gate_passes_paused_turns_but_blocks_unknown_status() -> None:
+    """`waiting` (IRB / I-choose pause) is not a false success; `partial` is."""
+    for token in ("waiting", "queued", "cancelled", "stopped"):
+        gate = evaluate_create_finish_gate(status=token)
+        assert gate.may_complete is True, token
+        assert gate.status == token
+    payload = {"status": "waiting", "public_text": "Pick one option to continue."}
+    apply_create_finish_gate_to_payload(payload)
+    assert payload["status"] == "waiting"
+    assert payload["public_text"] == "Pick one option to continue."
+
+    unknown = evaluate_create_finish_gate(status="partial")
+    assert unknown.may_complete is False
+    assert unknown.status == "blocked"
+    assert unknown.kind == "unknown_status"

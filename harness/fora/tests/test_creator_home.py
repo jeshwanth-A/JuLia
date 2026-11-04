@@ -12,9 +12,9 @@ from system.kernel.creator_home import (
 )
 
 
-def test_repo_root_is_julia_not_fora() -> None:
+def test_repo_root_is_julia_not_fora(monkeypatch) -> None:
     from system.kernel.creator_home import repo_root
-    from system.kernel.paths import JULIA_ROOT, USER_ROOT, julia_repo_root
+    from system.kernel.paths import JULIA_ROOT, julia_repo_root, resolve_user_root
 
     root = repo_root()
     assert root == julia_repo_root()
@@ -23,10 +23,12 @@ def test_repo_root_is_julia_not_fora() -> None:
     assert (root / "harness" / "fora").is_dir()
     assert (root / "agent" / "forge").is_dir()
     assert (root / "engine" / "opencode").is_dir()
-    assert USER_ROOT == root / "user"
-    assert USER_ROOT.is_dir()
-    assert (USER_ROOT / "active_profile.json").is_file()
-    assert USER_ROOT != root / "harness" / "fora" / "user"
+    # Tests run on a temp JULIA_USER_ROOT (tests/hermetic_env.py): check the
+    # default rule, not the live user folder.
+    monkeypatch.delenv("JULIA_USER_ROOT", raising=False)
+    assert resolve_user_root() == root / "user"
+    assert resolve_user_root() != root / "harness" / "fora" / "user"
+    assert (root / "user" / "README.md").is_file()
 
 
 def test_repo_root_prefers_edit_root(tmp_path: Path, monkeypatch) -> None:

@@ -432,10 +432,44 @@ class MemoryStore:
             os.fsync(handle.fileno())
         temp_path.replace(path)
 
+    def _load_map_for_write(self, path: Path) -> Dict[str, Dict[str, Any]]:
+        """Like `_load_map`, but a write never erases a file it could not read.
+
+        `_load_map` reads a corrupt file as `{}`; writing that back kept only
+        the new record and silently dropped every other memory in the file.
+        The unreadable file is moved aside (`*.corrupt-<id>`) so it can be
+        recovered, then the write starts a fresh map.
+        """
+        try:
+            raw = path.read_text(encoding="utf-8")
+        except FileNotFoundError:
+            return {}
+        except OSError as exc:
+            raise RuntimeError(f"Memory store file is unreadable: {path}: {exc}") from exc
+        try:
+            payload = json.loads(raw) if raw.strip() else {}
+        except json.JSONDecodeError:
+            payload = None
+        if not isinstance(payload, dict):
+            quarantine = path.with_name(f"{path.name}.corrupt-{uuid.uuid4().hex[:8]}")
+            path.replace(quarantine)
+            log_event(
+                logger,
+                "memory_store_corrupt_file_quarantined",
+                path=str(path),
+                quarantine=str(quarantine),
+            )
+            return {}
+        return {
+            str(key): deepcopy(value)
+            for key, value in payload.items()
+            if isinstance(key, str) and isinstance(value, dict)
+        }
+
     def _upsert(self, path: Path, record: Dict[str, Any]) -> Dict[str, Any]:
         token = _required(record.get("id"), "id")
         with self._lock:
-            payload = self._load_map(path)
+            payload = self._load_map_for_write(path)
             payload[token] = deepcopy(record)
             self._write_map(path, payload)
         return deepcopy(record)

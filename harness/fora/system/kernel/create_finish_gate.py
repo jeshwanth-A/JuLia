@@ -27,6 +27,23 @@ BLOCKED_STATUS_TOKENS = frozenset(
         "needs_input",
     }
 )
+# A turn that is paused for the human (IRB / "I choose"), still queued or
+# running, or stopped claims no success; the gate must not relabel it
+# `blocked` ("Turn status is `waiting`, not a verified success.").
+NOT_FINISHED_STATUS_TOKENS = frozenset(
+    {
+        "waiting",
+        "waiting_user",
+        "pending",
+        "queued",
+        "running",
+        "in_progress",
+        "paused",
+        "cancelled",
+        "canceled",
+        "stopped",
+    }
+)
 
 
 @dataclass(frozen=True)
@@ -295,6 +312,14 @@ def evaluate_create_finish_gate(
             kind="ok",
         )
 
+    if incoming in NOT_FINISHED_STATUS_TOKENS:
+        return CreateFinishGate(
+            may_complete=True,
+            status=incoming,
+            blocker_reason="",
+            kind="not_finished",
+        )
+
     if not incoming:
         return CreateFinishGate(
             may_complete=True,
@@ -439,6 +464,7 @@ def apply_create_finish_gate_to_payload(
 
 __all__ = [
     "CreateFinishGate",
+    "NOT_FINISHED_STATUS_TOKENS",
     "evaluate_create_finish_gate",
     "apply_create_finish_gate_to_payload",
     "sync_public_surfaces_for_envelope",

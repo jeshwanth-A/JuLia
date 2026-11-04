@@ -316,10 +316,19 @@ class _Phase10CrudProtocolService:
                 "thought": "Everything should now exist in its updated form, so I'll verify the reads.",
                 "tool_calls": [
                     {"name": "list_agents_v2", "arguments": {}},
-                    {
-                        "name": "list_tools_v2",
-                        "arguments": {"include_disabled": True},
-                    },
+                    # The catalog holds 150+ tools and pages at <=100, so page
+                    # through it like a real agent would (cursor = offset).
+                    *[
+                        {
+                            "name": "list_tools_v2",
+                            "arguments": {
+                                "include_disabled": True,
+                                "page_size": 100,
+                                **({"cursor": str(offset)} if offset else {}),
+                            },
+                        }
+                        for offset in (0, 100, 200)
+                    ],
                     {"name": "list_saved_views", "arguments": {"limit": 100}},
                     {"name": "list_files_v2", "arguments": {"role": "all"}},
                     {
@@ -339,6 +348,13 @@ class _Phase10CrudProtocolService:
         if self.round_trip == 4:
             self.round_trip = 5
             rows = {row["tool_name"]: row["result"] for row in observations}
+            tool_pages = [
+                row["result"] for row in observations if row["tool_name"] == "list_tools_v2"
+            ]
+            listed_tools = [tool for page in tool_pages for tool in page["page_items"]]
+            assert len(listed_tools) == tool_pages[0]["total_count"], (
+                "tool catalog outgrew the pages this scripted brain reads"
+            )
             assert any(
                 agent["agent_id"] == self.child_agent_id and agent["enabled"] is False
                 for agent in rows["list_agents_v2"]["page_items"]
@@ -347,7 +363,7 @@ class _Phase10CrudProtocolService:
                 tool["id"] == self.tool_name
                 and tool["enabled"] is False
                 and tool["parameters"]["value"] == 11
-                for tool in rows["list_tools_v2"]["page_items"]
+                for tool in listed_tools
             )
             assert any(
                 view["view_id"] == self.view_id

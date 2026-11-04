@@ -222,11 +222,15 @@ def test_release_gate_scopes_ruff_to_touched_runtime_python_files() -> None:
 
 
 def test_release_gate_allows_tracked_env_example_template_changes() -> None:
-    findings = _sensitive_path_findings(["dev/frontend/.env.example"])
+    # `dev/frontend/` left with the tree move; the tracked template is here.
+    template = "harness/fora/frontend/.env.example"
+    findings = _sensitive_path_findings([template])
     result = check_secret_diff()
 
     assert findings == []
-    assert "dev/frontend/.env.example (sensitive path changed)" not in result.detail
+    assert f"{template} (sensitive path changed)" not in result.detail
+    # An untracked .env.example is still flagged.
+    assert _sensitive_path_findings(["dev/frontend/.env.example"]) != []
 
 
 def test_release_gate_health_probe_accepts_html_frontend_200(monkeypatch) -> None:

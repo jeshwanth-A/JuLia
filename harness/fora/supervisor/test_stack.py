@@ -24,7 +24,12 @@ def test_persist_and_load_selection(tmp_path: Path):
     assert loaded == {"agent_id": "forge", "engine_id": "opencode"}
 
 
-def test_start_wraps_engine_url_onto_agent(tmp_path: Path):
+def test_start_wraps_engine_url_onto_agent(tmp_path: Path, monkeypatch):
+    # start_stack points this process at the agent it started (os.environ).
+    # Register the keys so they are restored: the leaked FORA_AGENT_URL sent
+    # every later AgentService.query test to a Forge that is not running.
+    for key in ("FORGE_ENGINE_URL", "FORA_AGENT_URL", "FORA_INLINE_AGENT"):
+        monkeypatch.setenv(key, "")
     root = Path(__file__).resolve().parents[3]
     calls: list[tuple] = []
 

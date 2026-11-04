@@ -39,8 +39,9 @@ def test_ultimate_access_materializes_full_power(tmp_path) -> None:
         "use_store",
     ]
     assert normalized["plugin"]["loop"]["dont_stop"] is True
-    # Structure choices are not owned by Ultimate.
-    assert normalized["plugin"]["loop"]["agent_structure"] == "child"
+    # Structure choices are not owned by Ultimate: the default stays (canonical
+    # modes are single | multi since the rename; "child" is its old alias).
+    assert normalized["plugin"]["loop"]["agent_structure"] == "single"
     assert is_ultimate_access_active(normalized) is True
 
 
