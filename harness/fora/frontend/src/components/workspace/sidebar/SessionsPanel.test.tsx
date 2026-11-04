@@ -115,6 +115,34 @@ describe("SessionsPanel", () => {
     expect(within(otherSessionRow).queryByText("Current")).not.toBeInTheDocument();
   });
 
+  it("shows a loading line, not the empty-project call to action, while sessions load", async () => {
+    workspaceStateMock.currentProjectId = "project-loading";
+    const state = openCodeContextMock.state as Record<string, unknown>;
+    state.connected = false;
+    try {
+      render(<SessionsPanel />);
+      expect(await screen.findByText("Loading sessions…")).toBeInTheDocument();
+      expect(screen.queryByText("No sessions for this project yet")).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Start project session" })).not.toBeInTheDocument();
+    } finally {
+      delete state.connected;
+    }
+  });
+
+  it("keeps the empty-project call to action when loading failed", async () => {
+    workspaceStateMock.currentProjectId = "project-loading";
+    const state = openCodeContextMock.state as Record<string, unknown>;
+    state.connected = false;
+    state.error = "Engine offline";
+    try {
+      render(<SessionsPanel />);
+      expect(await screen.findByText("No sessions for this project yet")).toBeInTheDocument();
+    } finally {
+      delete state.connected;
+      delete state.error;
+    }
+  });
+
   it("does not bind the active unbound runtime session to an empty project on mount", async () => {
     workspaceStateMock.currentProjectId = "project-empty";
 

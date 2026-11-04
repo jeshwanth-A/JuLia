@@ -235,13 +235,17 @@ html body .sidebar-empty--error {
   gap: 8px;
 }
 
-/* List items: aligned rows, 1px subtle border, quiet hover, clear active */
+/* List items: aligned rows, 1px subtle border, quiet hover, clear active.
+   flex-shrink: 0 because rows have overflow: hidden (min-height resolves to
+   0): in the scrolling project dropdown and sessions list a shrinkable row
+   collapsed to ~3px instead of the list scrolling. */
 html body .sidebar-list-item {
   gap: 4px;
   border-radius: 8px;
   border: 1px solid var(--app-border-subtle);
   background: transparent;
   box-shadow: none;
+  flex-shrink: 0;
   transition: background-color 140ms ease, border-color 140ms ease;
 }
 

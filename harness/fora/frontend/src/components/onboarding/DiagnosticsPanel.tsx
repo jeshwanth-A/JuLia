@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 
-import { useFetch } from "@/hooks/useFetch";
+import { fetchApi } from "@/lib/api";
 
 type CheckStatus = "checking" | "ok" | "warning" | "error";
 
@@ -13,14 +13,7 @@ interface DiagnosticCheck {
   detail: string;
 }
 
-const API_BASE_URL = (
-  process.env.NEXT_PUBLIC_API_BASE_URL ??
-  process.env.NEXT_PUBLIC_API_URL ??
-  "http://localhost:8000"
-).replace(/\/$/, "");
-
 export function DiagnosticsPanel() {
-  const fetchWithAbort = useFetch();
   const [checks, setChecks] = useState<DiagnosticCheck[]>([
     { id: "api", label: "API reachability", status: "checking", detail: "Probing /api/health..." },
     { id: "auth", label: "Auth status", status: "checking", detail: "Checking current session..." },
@@ -36,9 +29,12 @@ export function DiagnosticsPanel() {
       );
     };
 
+    // fetchApi sends the same bearer token / dev-bypass header as every other
+    // workspace call; a bare fetch looked logged-out ("No active session")
+    // to a signed-in user.
     const runCheck = async (
       id: string,
-      url: string,
+      path: string,
       onResponse: (response: Response) => void,
       fallbackMessage: string,
     ) => {
@@ -56,11 +52,7 @@ export function DiagnosticsPanel() {
       }, 5000);
 
       try {
-        const response = await fetchWithAbort(url, {
-          cache: "no-store",
-          credentials: "include",
-          signal: probeController.signal,
-        });
+        const response = await fetchApi(path, { signal: probeController.signal });
         if (!cancelled) {
           onResponse(response);
         }
@@ -86,14 +78,14 @@ export function DiagnosticsPanel() {
       await Promise.allSettled([
         runCheck(
           "api",
-          `${API_BASE_URL}/api/health`,
+          "/api/health",
           (health) => update("api", {
             status: health.ok ? "ok" : "error",
             detail: health.ok ? "API is reachable." : `API returned ${health.status}.`,
           }),
           "Unable to reach API.",
         ),
-        runCheck("auth", `${API_BASE_URL}/api/auth/me`, (auth) => {
+        runCheck("auth", "/api/auth/me", (auth) => {
           if (auth.ok) {
             update("auth", { status: "ok", detail: "Authenticated session detected." });
           } else if (auth.status === 401) {
@@ -102,7 +94,7 @@ export function DiagnosticsPanel() {
             update("auth", { status: "error", detail: `Auth endpoint returned ${auth.status}.` });
           }
         }, "Auth check failed."),
-        runCheck("workspace", `${API_BASE_URL}/api/tools`, (workspace) => {
+        runCheck("workspace", "/api/tools", (workspace) => {
           if (workspace.ok) {
             update("workspace", { status: "ok", detail: "Workspace services are responsive." });
           } else if (workspace.status === 401) {
@@ -119,7 +111,7 @@ export function DiagnosticsPanel() {
       cancelled = true;
       controller.abort();
     };
-  }, [fetchWithAbort]);
+  }, []);
 
   const summary = useMemo(() => {
     if (checks.some((item) => item.status === "checking")) return "Running diagnostics...";

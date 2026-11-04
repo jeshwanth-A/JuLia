@@ -441,11 +441,11 @@ html body .query-options-field-help {
 }
 
 /* The tab rail is narrow: nowrap text ran past the tab edge and was cut
-   mid-letter ("Input, reply & moc"). Labels wrap; details end in an ellipsis. */
+   mid-letter ("Input, reply & moc"). Labels wrap between words; details end
+   in an ellipsis. */
 html body .query-options-tab__label {
   max-width: 100%;
   white-space: normal;
-  overflow-wrap: anywhere;
 }
 
 html body .query-options-tab__detail {

@@ -736,6 +736,9 @@ export function SessionsPanel() {
   const hasGroups = groupedSessions.groups.length > 0;
   const filterActive = Boolean(filter.trim());
   const showEmptyState = sortedSessions.length === 0 && (!hasGroups || filterActive);
+  // The provider clears its list while it loads the project's runtime scope and
+  // flips `connected` once sessions are listed; say so instead of "No sessions".
+  const sessionsLoading = showEmptyState && !filterActive && opencode.connected === false && !opencode.error;
 
   const renderSessionRow = (session: (typeof sortedSessions)[number]) => {
     const isActive = session.id === opencode.session?.id;
@@ -952,7 +955,11 @@ export function SessionsPanel() {
       ) : null}
 
       <div className="sidebar-list">
-        {showEmptyState ? (
+        {sessionsLoading ? (
+          <div aria-live="polite" className="sidebar-empty" role="status">
+            <p className="sidebar-empty__copy">Loading sessions…</p>
+          </div>
+        ) : showEmptyState ? (
           <div className="sidebar-empty sidebar-empty--actionable">
             <span className="sidebar-empty__title">
               {filter ? "No matching sessions" : currentProjectId ? "No sessions for this project yet" : "No sessions yet"}

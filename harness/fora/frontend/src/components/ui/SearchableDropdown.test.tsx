@@ -155,4 +155,45 @@ describe("SearchableDropdown", () => {
     fireEvent.click(screen.getByRole("button", { name: "Model" }));
     expect(await screen.findByRole("separator")).toBeInTheDocument();
   });
+
+  function rect(left: number, width: number): DOMRect {
+    return { x: left, y: 600, left, top: 600, width, height: 40, right: left + width, bottom: 640, toJSON: () => ({}) } as DOMRect;
+  }
+
+  function renderInColumn(columnRight: number | null, triggerLeft: number, triggerWidth: number) {
+    const view = render(
+      <div data-testid="column" style={columnRight === null ? undefined : { overflowX: "hidden" }}>
+        <SearchableDropdown label="Model" options={modelOptions} value="model-01" />
+      </div>,
+    );
+    const column = view.getByTestId("column");
+    if (columnRight !== null) {
+      vi.spyOn(column, "getBoundingClientRect").mockReturnValue(rect(0, columnRight));
+    }
+    const dropdown = view.container.querySelector(".ui-searchable-dropdown") as HTMLElement;
+    vi.spyOn(dropdown, "getBoundingClientRect").mockReturnValue(rect(triggerLeft, triggerWidth));
+    fireEvent.click(screen.getByRole("button", { name: "Model" }));
+    return () => view.container.querySelector(".sdd-menu") as HTMLElement;
+  }
+
+  it("keeps the menu inside the clipping column it opens in", async () => {
+    // Column clips at x=400, trigger starts at x=100: 400 - 100 - 8px gap = 292px of room.
+    const menu = renderInColumn(400, 100, 120);
+    await waitFor(() => expect(menu().style.maxWidth).toBe("292px"));
+  });
+
+  it("never makes the menu narrower than its trigger", async () => {
+    const menu = renderInColumn(260, 100, 240);
+    await waitFor(() => expect(menu().style.maxWidth).toBe("240px"));
+  });
+
+  it("caps the menu at 500px when nothing clips it", async () => {
+    const menu = renderInColumn(null, 10, 120);
+    await waitFor(() => expect(menu().style.maxWidth).toBe("500px"));
+  });
+
+  it("lets the trigger shrink so a long label ellipsizes inside its field", () => {
+    render(<SearchableDropdown label="Model" options={modelOptions} value="model-01" />);
+    expect(screen.getByRole("button", { name: "Model" }).style.minWidth).toMatch(/^0(px)?$/);
+  });
 });

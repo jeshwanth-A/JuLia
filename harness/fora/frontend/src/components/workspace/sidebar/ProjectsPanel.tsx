@@ -990,7 +990,7 @@ export function ProjectsPanel() {
               <span className="route-label">New project</span>
               <h2 className="route-card-title" style={{ marginBottom: 0 }}>Create project</h2>
               <p className="route-copy" style={{ margin: 0 }}>
-                Name the workspace before Forge creates and selects it.
+                Name the workspace before Fora creates and selects it.
               </p>
             </div>
             <label className="route-field">
