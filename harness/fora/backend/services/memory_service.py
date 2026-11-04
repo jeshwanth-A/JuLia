@@ -567,25 +567,73 @@ class MemoryStore:
         files.append(self._all_projects_root(user_id) / "durable_memories.json")
         return self._read_from_files(files, memory_id)
 
+    def _update_locked(
+        self,
+        read: Callable[[], Dict[str, Any] | None],
+        write: Callable[[Dict[str, Any]], Dict[str, Any]],
+        mutate: Callable[[Dict[str, Any]], bool],
+    ) -> Dict[str, Any] | None:
+        """Read a record, let `mutate` change it, write it back, all under the
+        store lock.
+
+        A caller that reads, waits, then writes can overwrite a delete or an
+        edit made in between. Here `mutate` sees the current record and
+        returns False to leave it untouched. Returns the stored record, or
+        None when the record is missing or `mutate` declined.
+        """
+        with self._lock:
+            record = read()
+            if record is None or not mutate(record):
+                return None
+            return write(record)
+
     def update_durable_memory(
         self,
         user_id: str,
         memory_id: str,
         mutate: Callable[[Dict[str, Any]], bool],
     ) -> Dict[str, Any] | None:
-        """Read the stored memory, let `mutate` change it, and write it back,
-        all under the store lock.
+        return self._update_locked(
+            lambda: self.read_durable_memory(user_id, memory_id),
+            self.write_durable_memory,
+            mutate,
+        )
 
-        A caller that reads, waits, then writes can overwrite a delete or an
-        edit made in between. Here `mutate` sees the current record and
-        returns False to leave it untouched. Returns the stored record, or
-        None when the memory is missing or `mutate` declined.
-        """
-        with self._lock:
-            memory = self.read_durable_memory(user_id, memory_id)
-            if memory is None or not mutate(memory):
-                return None
-            return self.write_durable_memory(memory)
+    def update_saved_context_note(
+        self,
+        user_id: str,
+        note_id: str,
+        mutate: Callable[[Dict[str, Any]], bool],
+    ) -> Dict[str, Any] | None:
+        return self._update_locked(
+            lambda: self.read_saved_context_note(user_id, note_id),
+            self.write_saved_context_note,
+            mutate,
+        )
+
+    def update_summary(
+        self,
+        user_id: str,
+        summary_id: str,
+        mutate: Callable[[Dict[str, Any]], bool],
+    ) -> Dict[str, Any] | None:
+        return self._update_locked(
+            lambda: self.read_summary(user_id, summary_id),
+            self.write_summary,
+            mutate,
+        )
+
+    def update_candidate(
+        self,
+        user_id: str,
+        candidate_id: str,
+        mutate: Callable[[Dict[str, Any]], bool],
+    ) -> Dict[str, Any] | None:
+        return self._update_locked(
+            lambda: self.read_candidate(user_id, candidate_id),
+            self.write_candidate,
+            mutate,
+        )
 
     def list_durable_memories(
         self, user_id: str, *, project_id: str | None = None
@@ -950,22 +998,31 @@ class MemoryService:
             raise KeyError(f"Unknown saved context note '{note_id}'")
         self._ensure_session(user_id, note["project_id"], note["session_id"])
         data = _json_object(patch)
-        if "content" in data:
-            note["content"] = _required(data.get("content"), "content")
-            note["privacy"] = _normalize_privacy(
-                data.get("privacy") or note.get("privacy"),
-                content=note["content"],
-            )
-        if "order_index" in data:
-            note["order_index"] = max(0, int(data.get("order_index") or 0))
-        note["updated_at"] = _utc_now()
+
+        def apply(current: Dict[str, Any]) -> bool:
+            if current.get("status") == "deleted":
+                return False
+            if "content" in data:
+                current["content"] = _required(data.get("content"), "content")
+                current["privacy"] = _normalize_privacy(
+                    data.get("privacy") or current.get("privacy"),
+                    content=current["content"],
+                )
+            if "order_index" in data:
+                current["order_index"] = max(0, int(data.get("order_index") or 0))
+            current["updated_at"] = _utc_now()
+            return True
+
+        stored = self.store.update_saved_context_note(user_id, note_id, apply)
+        if stored is None:
+            raise KeyError(f"Unknown saved context note '{note_id}'")
         self._log(
             "memory.note.updated",
             user_id=user_id,
-            project_id=note.get("project_id"),
-            note_id=note.get("id"),
+            project_id=stored.get("project_id"),
+            note_id=stored.get("id"),
         )
-        return self.store.write_saved_context_note(note)
+        return stored
 
     def delete_saved_context_note(
         self, user_id: str, note_id: str, *, reason: str = "user_forget"
@@ -975,10 +1032,18 @@ class MemoryService:
             raise KeyError(f"Unknown saved context note '{note_id}'")
         self._ensure_session(user_id, note["project_id"], note["session_id"])
         now = _utc_now()
-        note["status"] = "deleted"
-        note["deleted_at"] = now
-        note["updated_at"] = now
-        self.store.write_saved_context_note(note)
+
+        def mark_deleted(current: Dict[str, Any]) -> bool:
+            if current.get("status") == "deleted":
+                return False
+            current["status"] = "deleted"
+            current["deleted_at"] = now
+            current["updated_at"] = now
+            return True
+
+        note = self.store.update_saved_context_note(user_id, note_id, mark_deleted)
+        if note is None:
+            raise KeyError(f"Unknown saved context note '{note_id}'")
         tombstone = self.create_tombstone(
             user_id,
             {
@@ -1261,48 +1326,57 @@ class MemoryService:
         if memory.get("scope") == "project":
             self._ensure_project(user_id, _required(memory.get("project_id"), "project_id"))
         data = _json_object(patch)
-        content_changed = False
-        if "content" in data:
-            new_content = _required(data.get("content"), "content")
-            content_changed = new_content != memory.get("content")
-            memory["content"] = new_content
-            memory["privacy"] = _normalize_privacy(
-                data.get("privacy") or memory.get("privacy"),
-                content=new_content,
-            )
-        for key in ("normalized_subject", "valid_from", "valid_until"):
-            if key in data:
-                memory[key] = str(data.get(key) or "").strip() or None
-        if "kind" in data:
-            kind = str(data.get("kind") or "").strip()
-            if kind not in DURABLE_KINDS:
-                raise ValueError(f"kind must be one of: {', '.join(sorted(DURABLE_KINDS))}.")
-            memory["kind"] = kind
-        if "tags" in data:
-            memory["tags"] = _string_list(data.get("tags"))
-        if "confidence" in data:
-            memory["confidence"] = _clamped_float(data.get("confidence"), 1.0)
-        if "importance" in data:
-            memory["importance"] = _clamped_float(data.get("importance"), 0.5)
-        if "status" in data:
-            memory["status"] = _normalize_status(data.get("status"), ACTIVE_STATUSES)
-        if "metadata" in data:
-            metadata = _json_object(memory.get("metadata"))
-            metadata.update(_json_object(data.get("metadata")))
-            memory["metadata"] = metadata
-        for key in ("pinned", "deprioritized", "injection_disabled"):
-            if key in data:
-                memory[key] = bool(data.get(key))
-        if content_changed:
-            memory["version"] = int(memory.get("version") or 1) + 1
-        memory["updated_at"] = _utc_now()
+
+        def apply(memory: Dict[str, Any]) -> bool:
+            if memory.get("status") == "deleted":
+                return False
+            content_changed = False
+            if "content" in data:
+                new_content = _required(data.get("content"), "content")
+                content_changed = new_content != memory.get("content")
+                memory["content"] = new_content
+                memory["privacy"] = _normalize_privacy(
+                    data.get("privacy") or memory.get("privacy"),
+                    content=new_content,
+                )
+            for key in ("normalized_subject", "valid_from", "valid_until"):
+                if key in data:
+                    memory[key] = str(data.get(key) or "").strip() or None
+            if "kind" in data:
+                kind = str(data.get("kind") or "").strip()
+                if kind not in DURABLE_KINDS:
+                    raise ValueError(f"kind must be one of: {', '.join(sorted(DURABLE_KINDS))}.")
+                memory["kind"] = kind
+            if "tags" in data:
+                memory["tags"] = _string_list(data.get("tags"))
+            if "confidence" in data:
+                memory["confidence"] = _clamped_float(data.get("confidence"), 1.0)
+            if "importance" in data:
+                memory["importance"] = _clamped_float(data.get("importance"), 0.5)
+            if "status" in data:
+                memory["status"] = _normalize_status(data.get("status"), ACTIVE_STATUSES)
+            if "metadata" in data:
+                metadata = _json_object(memory.get("metadata"))
+                metadata.update(_json_object(data.get("metadata")))
+                memory["metadata"] = metadata
+            for key in ("pinned", "deprioritized", "injection_disabled"):
+                if key in data:
+                    memory[key] = bool(data.get(key))
+            if content_changed:
+                memory["version"] = int(memory.get("version") or 1) + 1
+            memory["updated_at"] = _utc_now()
+            return True
+
+        stored = self.store.update_durable_memory(user_id, memory_id, apply)
+        if stored is None:
+            raise KeyError(f"Unknown durable memory '{memory_id}'")
         self._log(
             "memory.durable.updated",
             user_id=user_id,
-            project_id=memory.get("project_id"),
-            memory_id=memory.get("id"),
+            project_id=stored.get("project_id"),
+            memory_id=stored.get("id"),
         )
-        return self.store.write_durable_memory(memory)
+        return stored
 
     def delete_durable_memory(
         self, user_id: str, memory_id: str, *, reason: str = "user_forget"
@@ -1313,10 +1387,18 @@ class MemoryService:
         if memory.get("scope") == "project":
             self._ensure_project(user_id, _required(memory.get("project_id"), "project_id"))
         now = _utc_now()
-        memory["status"] = "deleted"
-        memory["deleted_at"] = now
-        memory["updated_at"] = now
-        self.store.write_durable_memory(memory)
+
+        def mark_deleted(current: Dict[str, Any]) -> bool:
+            if current.get("status") == "deleted":
+                return False
+            current["status"] = "deleted"
+            current["deleted_at"] = now
+            current["updated_at"] = now
+            return True
+
+        memory = self.store.update_durable_memory(user_id, memory_id, mark_deleted)
+        if memory is None:
+            raise KeyError(f"Unknown durable memory '{memory_id}'")
         tombstone = self.create_tombstone(
             user_id,
             {
@@ -1421,10 +1503,18 @@ class MemoryService:
             raise KeyError(f"Unknown memory summary '{summary_id}'")
         self._ensure_project(user_id, _required(summary.get("project_id"), "project_id"))
         now = _utc_now()
-        summary["status"] = "deleted"
-        summary["deleted_at"] = now
-        summary["updated_at"] = now
-        self.store.write_summary(summary)
+
+        def mark_deleted(current: Dict[str, Any]) -> bool:
+            if current.get("status") == "deleted":
+                return False
+            current["status"] = "deleted"
+            current["deleted_at"] = now
+            current["updated_at"] = now
+            return True
+
+        summary = self.store.update_summary(user_id, summary_id, mark_deleted)
+        if summary is None:
+            raise KeyError(f"Unknown memory summary '{summary_id}'")
         tombstone = self.create_tombstone(
             user_id,
             {
@@ -2259,14 +2349,23 @@ class MemoryService:
         if candidate is None or candidate.get("status") == "deleted":
             raise KeyError(f"Unknown memory candidate '{candidate_id}'")
         self._ensure_project(user_id, _required(candidate.get("project_id"), "project_id"))
-        candidate["status"] = "rejected"
-        candidate["reviewed_at"] = _utc_now()
-        candidate["reviewed_by_user_id"] = user_id
-        metadata = _json_object(candidate.get("metadata"))
-        metadata["rejection_reason"] = str(reason or "").strip()
-        candidate["metadata"] = metadata
-        candidate["updated_at"] = _utc_now()
-        self.store.write_candidate(candidate)
+
+        def mark_rejected(current: Dict[str, Any]) -> bool:
+            if current.get("status") == "deleted":
+                return False
+            current["status"] = "rejected"
+            current["reviewed_at"] = _utc_now()
+            current["reviewed_by_user_id"] = user_id
+            metadata = _json_object(current.get("metadata"))
+            metadata["rejection_reason"] = str(reason or "").strip()
+            current["metadata"] = metadata
+            current["updated_at"] = _utc_now()
+            return True
+
+        rejected = self.store.update_candidate(user_id, candidate_id, mark_rejected)
+        if rejected is None:
+            raise KeyError(f"Unknown memory candidate '{candidate_id}'")
+        candidate = rejected
         self._log(
             "memory.candidate.rejected",
             user_id=user_id,
