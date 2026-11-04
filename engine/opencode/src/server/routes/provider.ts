@@ -1,4 +1,5 @@
 import { Hono } from "hono"
+import type { ContentfulStatusCode } from "hono/utils/http-status"
 import { describeRoute, validator, resolver } from "hono-openapi"
 import z from "zod"
 import { Auth } from "../../auth"
@@ -8,8 +9,9 @@ import { ModelsDev } from "../../provider/models"
 import { ProviderAuth } from "../../provider/auth"
 import { ProviderTransform } from "../../provider/transform"
 import { variantOptions } from "./chat-variant"
+import { chatAbortSignal, chatFailure, invalidRequestHook, rejectMalformedJson } from "./chat-errors"
 import { mapValues, mergeDeep } from "remeda"
-import { APICallError, generateText, jsonSchema, tool, wrapLanguageModel, type ModelMessage } from "ai"
+import { generateText, jsonSchema, tool, wrapLanguageModel, type ModelMessage } from "ai"
 import { errors } from "../error"
 import { lazy } from "../../util/lazy"
 import { Instance } from "../../project/instance"
@@ -368,10 +370,13 @@ export const ProviderRoutes = lazy(() =>
           ...errors(400),
         },
       }),
-      validator("json", ProviderChatRequest),
+      rejectMalformedJson,
+      validator("json", ProviderChatRequest, invalidRequestHook),
       async (c) => {
         const input = c.req.valid("json")
         const sessionID = input.sessionID?.trim() || "forge-provider-bridge"
+        const timeoutSeconds = Math.max(1, input.timeoutSeconds ?? 300)
+        const abort = chatAbortSignal(timeoutSeconds * 1000, c.req.raw.signal)
 
         try {
           const model = await Provider.getModel(input.providerID, input.modelID)
@@ -380,7 +385,7 @@ export const ProviderRoutes = lazy(() =>
             Provider.getProvider(input.providerID),
           ])
           if (!provider) {
-            return c.json({ message: `Provider ${input.providerID} is not available in the runtime.` }, { status: 400 })
+            return c.json({ message: `Provider ${input.providerID} is not available in the runtime.` }, 404)
           }
 
           const options = mergeDeep(
@@ -391,10 +396,9 @@ export const ProviderRoutes = lazy(() =>
             }),
             mergeDeep(model.options, variantOptions(model.variants, input.variant)),
           ) as Record<string, any>
-          const timeoutMs = Math.max(1, input.timeoutSeconds ?? 300) * 1000
           const messages = normalizeMessages(input)
           if (messages.length === 0) {
-            return c.json({ message: "At least one chat message is required." }, { status: 400 })
+            return c.json({ message: "At least one chat message is required." }, 400)
           }
 
           const sdkTools = toSdkTools(input.tools)
@@ -432,7 +436,7 @@ export const ProviderRoutes = lazy(() =>
               ...model.headers,
             },
             maxRetries: 0,
-            abortSignal: AbortSignal.timeout(timeoutMs),
+            abortSignal: abort.signal,
           })
 
           const text = result.text.trim()
@@ -445,7 +449,7 @@ export const ProviderRoutes = lazy(() =>
                 : {},
           })).filter((call) => call.name)
           if (!text && toolCalls.length === 0) {
-            return c.json({ message: `${provider.name} returned an empty response.` }, { status: 400 })
+            return c.json({ message: `${provider.name} returned an empty response.` }, 400)
           }
           return c.json({
             text,
@@ -456,30 +460,14 @@ export const ProviderRoutes = lazy(() =>
             toolCalls,
           })
         } catch (error) {
-          if (APICallError.isInstance(error)) {
-            const base = error.message.trim() || `Failed to run ${input.providerID}/${input.modelID}.`
-            let detail = ""
-            if (error.responseBody?.trim()) {
-              try {
-                const parsed = JSON.parse(error.responseBody)
-                const err = parsed?.error ?? parsed
-                const parts = [err?.metadata?.raw, err?.metadata?.remedy_hint].filter(
-                  (v: unknown) => typeof v === "string" && v.trim(),
-                )
-                detail = parts.length ? parts.join(" ") : String(err?.message ?? "")
-              } catch {
-                detail = error.responseBody.length > 500 ? `${error.responseBody.slice(0, 500)}…` : error.responseBody
-              }
-            }
-            const message = detail && !base.includes(detail) ? `${base}: ${detail}` : base
-            const status =
-              error.statusCode && error.statusCode >= 400 && error.statusCode < 600 ? error.statusCode : 400
-            return c.json({ message }, { status })
-          }
-          const message = error instanceof Error && error.message.trim()
-            ? error.message
-            : `Failed to run ${input.providerID}/${input.modelID}.`
-          return c.json({ message }, { status: 400 })
+          const failure = chatFailure(error, {
+            providerID: input.providerID,
+            modelID: input.modelID,
+            timeoutSeconds,
+            timedOut: abort.timedOut(),
+            clientAborted: abort.clientAborted(),
+          })
+          return c.json({ message: failure.message }, failure.status as ContentfulStatusCode)
         }
       },
     )

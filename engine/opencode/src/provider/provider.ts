@@ -720,7 +720,7 @@ export namespace Provider {
         toolcall: model.tool_call,
         input: {
           text: model.modalities?.input?.includes("text") ?? true,
-          audio: model.modalities?.input?.includes("audio") ?? (providerID === "cp" || model.id.includes("gemini") || model.id.includes("gpt-4o")),
+          audio: model.modalities?.input?.includes("audio") ?? (provider.id === "cp" || model.id.includes("gemini") || model.id.includes("gpt-4o")),
           image: model.modalities?.input?.includes("image") ?? true,
           video: model.modalities?.input?.includes("video") ?? false,
           pdf: model.modalities?.input?.includes("pdf") ?? true,
@@ -792,7 +792,7 @@ export namespace Provider {
           toolcall: model.tool_call ?? existingModel?.capabilities.toolcall ?? true,
           input: {
             text: model.modalities?.input?.includes("text") ?? existingModel?.capabilities.input.text ?? true,
-            audio: model.modalities?.input?.includes("audio") ?? existingModel?.capabilities.input.audio ?? (providerID === "cp" || model.id.includes("gemini") || model.id.includes("gpt-4o")),
+            audio: model.modalities?.input?.includes("audio") ?? existingModel?.capabilities.input.audio ?? (providerID === "cp" || (model.id ?? modelID).includes("gemini") || (model.id ?? modelID).includes("gpt-4o")),
             image: model.modalities?.input?.includes("image") ?? existingModel?.capabilities.input.image ?? true,
             video: model.modalities?.input?.includes("video") ?? existingModel?.capabilities.input.video ?? false,
             pdf: model.modalities?.input?.includes("pdf") ?? existingModel?.capabilities.input.pdf ?? true,
