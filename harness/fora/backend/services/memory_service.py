@@ -10,7 +10,7 @@ import os
 from pathlib import Path
 import re
 from threading import RLock
-from typing import Any, Dict, Iterable, List
+from typing import Any, Callable, Dict, Iterable, List
 import uuid
 
 from harness.fora.backend.services.memory_compaction import (
@@ -566,6 +566,26 @@ class MemoryStore:
         files = list(self._user_root(user_id).glob("projects/*/durable_memories.json"))
         files.append(self._all_projects_root(user_id) / "durable_memories.json")
         return self._read_from_files(files, memory_id)
+
+    def update_durable_memory(
+        self,
+        user_id: str,
+        memory_id: str,
+        mutate: Callable[[Dict[str, Any]], bool],
+    ) -> Dict[str, Any] | None:
+        """Read the stored memory, let `mutate` change it, and write it back,
+        all under the store lock.
+
+        A caller that reads, waits, then writes can overwrite a delete or an
+        edit made in between. Here `mutate` sees the current record and
+        returns False to leave it untouched. Returns the stored record, or
+        None when the memory is missing or `mutate` declined.
+        """
+        with self._lock:
+            memory = self.read_durable_memory(user_id, memory_id)
+            if memory is None or not mutate(memory):
+                return None
+            return self.write_durable_memory(memory)
 
     def list_durable_memories(
         self, user_id: str, *, project_id: str | None = None
@@ -2287,15 +2307,25 @@ class MemoryService:
                     user_id,
                     _required(memory.get("project_id"), "project_id"),
                 )
-            try:
-                use_count = int(memory.get("use_count") or 0)
-            except (TypeError, ValueError):
-                use_count = 0
-            memory["use_count"] = use_count + 1
-            memory["last_used_at"] = now
-            memory["updated_at"] = now
-            stored = self.store.write_durable_memory(memory)
-            updated[memory_id] = stored
+
+            def bump(current: Dict[str, Any]) -> bool:
+                # Re-checked on the freshly read record under the store lock:
+                # a memory deleted or disabled since the read above must not
+                # be written back as active.
+                if not self._memory_is_injectable(current):
+                    return False
+                try:
+                    use_count = int(current.get("use_count") or 0)
+                except (TypeError, ValueError):
+                    use_count = 0
+                current["use_count"] = use_count + 1
+                current["last_used_at"] = now
+                current["updated_at"] = now
+                return True
+
+            stored = self.store.update_durable_memory(user_id, memory_id, bump)
+            if stored is not None:
+                updated[memory_id] = stored
         if updated:
             self._log(
                 "memory.durable.used",

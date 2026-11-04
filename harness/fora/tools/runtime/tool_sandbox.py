@@ -345,11 +345,13 @@ class ToolSandboxMixin:
                 self.apply_runtime_settings(**runtime_updates)
             yield self
         finally:
-            self.apply_runtime_settings(**previous_runtime_settings)
+            # Put the scope back first: if restoring the budget raises, the
+            # project binding must still not leak into the next turn.
             self._bound_access_scope = previous_scope
             self._bound_project_id = previous_project_id
             self._bound_project_settings = previous_project_settings
             self._bound_budget_policy = previous_budget_policy
+            self.apply_runtime_settings(**previous_runtime_settings)
     def _resolve_workspace_path(self, raw_path: str) -> Path:
         token = str(raw_path or "").strip()
         if not token:
