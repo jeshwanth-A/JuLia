@@ -253,6 +253,45 @@ def agent_node_count(nodes: Iterable[Mapping[str, Any]]) -> int:
     return sum(1 for item in nodes or [] if is_agent_node(item))
 
 
+def max_nodes_for(run: Mapping[str, Any] | None) -> int:
+    """The run's node ceiling (every agent node counts, n0 included)."""
+    data = run if isinstance(run, Mapping) else {}
+    try:
+        value = int(data.get("max_nodes") or MAX_NODES)
+    except (TypeError, ValueError, OverflowError):
+        value = MAX_NODES
+    return value if value > 0 else MAX_NODES
+
+
+def why_cannot_create(*, run: Mapping[str, Any] | None, creator_id: str) -> str:
+    """'' when ``creator_id`` may create a child now, else the plain reason."""
+    data = run if isinstance(run, Mapping) else {}
+    mode = normalize_mode(str(data.get("mode") or "single"))
+    if mode == "single":
+        return "this session is single-node, so no node can create children"
+    ident = _text(creator_id)
+    if not ident or ident == HARNESS_CODE:
+        return "only agent nodes can create children"
+    nodes = list(data.get("nodes") or [])
+    creator = get_node(nodes, ident)
+    if creator is None or not is_agent_node(creator):
+        return f"{ident} is not a live node"
+    if data.get("dont_stop"):
+        return ""
+    limit = max_nodes_for(data)
+    count = agent_node_count(nodes)
+    if count >= limit:
+        return (
+            f"node limit reached (max_nodes={limit} counts every node, you included; "
+            f"{count} in use)"
+        )
+    if node_depth(ident) >= MAX_DEPTH:
+        return f"depth limit reached ({ident} is at depth {node_depth(ident)}; max {MAX_DEPTH})"
+    if len(children_of(nodes, ident)) >= MAX_CHILDREN:
+        return f"child limit reached ({MAX_CHILDREN} children per node)"
+    return ""
+
+
 def can_create(
     creator_role: str = "",
     child_role: str = "",
@@ -265,27 +304,7 @@ def can_create(
     ``creator_role`` / ``child_role`` are ignored leftovers so old call sites
     can be updated without a second helper name.
     """
-    data = run if isinstance(run, Mapping) else {}
-    mode = normalize_mode(str(data.get("mode") or "single"))
-    if mode == "single":
-        return False
-    ident = _text(creator_id)
-    if not ident or ident == HARNESS_CODE:
-        return False
-    nodes = list(data.get("nodes") or [])
-    creator = get_node(nodes, ident)
-    if creator is None or not is_agent_node(creator):
-        return False
-    if data.get("dont_stop"):
-        return True
-    max_nodes_limit = int(data.get("max_nodes") or MAX_NODES)
-    if agent_node_count(nodes) >= max_nodes_limit:
-        return False
-    if node_depth(ident) >= MAX_DEPTH:
-        return False
-    if len(children_of(nodes, ident)) >= MAX_CHILDREN:
-        return False
-    return True
+    return not why_cannot_create(run=run, creator_id=creator_id)
 
 
 def delete_subtree(nodes: List[Dict[str, Any]], child_id: str) -> List[str]:

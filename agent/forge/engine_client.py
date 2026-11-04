@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import http.client
 import json
 import time
 from typing import Any, Callable, Dict, List
@@ -33,7 +34,20 @@ _HARD_AUTH_PATTERNS = (
 )
 TRANSIENT_COMPLETE_ATTEMPTS = 5
 TRANSIENT_RETRY_BACKOFF_SECONDS = (2.0, 6.0, 15.0, 30.0)
-EMPTY_RESPONSE_ATTEMPTS = TRANSIENT_COMPLETE_ATTEMPTS
+# An empty reply is the model's own answer (nothing to say, or the budget
+# went to reasoning), not an overloaded pool: re-asking the identical prompt
+# five times over 53 s rarely helps. Fewer, shorter tries; the pulse loop
+# then re-asks with a nudge, and gives up with a clear message.
+EMPTY_RESPONSE_ATTEMPTS = 3
+EMPTY_RETRY_BACKOFF_SECONDS = (2.0, 5.0)
+_EMPTY_RESPONSE_PATTERN = "returned an empty response"
+# Variant keys that mean "no explicit thinking level" (provider default).
+_NO_VARIANT_TOKENS = {"", "default", "auto", "__none__", "__self__"}
+STOP_POLL_SECONDS = 0.25
+
+
+class CompleteStopped(RuntimeError):
+    """The run was stopped (or its harness went away) before a retry."""
 
 
 def is_hard_auth_error(message: str) -> bool:
@@ -46,6 +60,36 @@ def is_transient_complete_error(message: str) -> bool:
     if any(pattern in lowered for pattern in _HARD_AUTH_PATTERNS):
         return False
     return any(pattern in lowered for pattern in _TRANSIENT_COMPLETE_PATTERNS)
+
+
+def is_empty_response_error(message: str) -> bool:
+    return _EMPTY_RESPONSE_PATTERN in str(message or "").lower()
+
+
+def variant_for_thinking(thinking: Any) -> str:
+    """Engine `variant` key for a harness thinking level ('' = provider default)."""
+    token = str(thinking or "").strip()
+    return "" if token.lower() in _NO_VARIANT_TOKENS else token
+
+
+def _stop_aware_sleep(
+    seconds: float,
+    sleep_fn: Callable[[float], None],
+    should_stop: Callable[[], bool] | None,
+) -> None:
+    """Back off, but wake within STOP_POLL_SECONDS of a stop."""
+    if should_stop is None:
+        sleep_fn(seconds)
+        return
+    left = float(seconds)
+    while left > 0:
+        if should_stop():
+            raise CompleteStopped("engine complete stopped: run aborted during retry backoff")
+        step = min(STOP_POLL_SECONDS, left)
+        sleep_fn(step)
+        left -= step
+    if should_stop():
+        raise CompleteStopped("engine complete stopped: run aborted during retry backoff")
 
 
 def default_engine_url() -> str:
@@ -89,10 +133,18 @@ def complete(
     model_token: str = "openai/gpt-5",
     timeout_seconds: int = DEFAULT_COMPLETE_TIMEOUT_SECONDS,
     tools: List[Dict[str, Any]] | None = None,
+    thinking: str = "",
     opener: Callable[..., Any] | None = None,
     sleeper: Callable[[float], None] | None = None,
+    should_stop: Callable[[], bool] | None = None,
 ) -> Dict[str, Any]:
-    """POST {engine}/provider/chat. opener is injectible for tests."""
+    """POST {engine}/provider/chat. opener is injectible for tests.
+
+    ``thinking`` is the harness thinking level; it goes out as the engine's
+    ``variant`` (the model's variants map turns it into provider options).
+    ``should_stop`` is polled before every retry and during backoff so a
+    stopped run never calls the model again.
+    """
     base = (engine_url or "").rstrip("/")
     if not base:
         raise RuntimeError("FORGE_ENGINE_URL is empty")
@@ -108,6 +160,9 @@ def complete(
     }
     if tools:
         payload["tools"] = list(tools)
+    variant = variant_for_thinking(thinking)
+    if variant:
+        payload["variant"] = variant
     body = json.dumps(payload).encode("utf-8")
     request = Request(
         base + "/provider/chat",
@@ -118,10 +173,18 @@ def complete(
     open_fn = opener or urlopen
     sleep_fn = sleeper or time.sleep
     last_error: RuntimeError | None = None
+    empty_failures = 0
     for attempt in range(1, TRANSIENT_COMPLETE_ATTEMPTS + 1):
         if attempt > 1:
-            index = min(attempt - 2, len(TRANSIENT_RETRY_BACKOFF_SECONDS) - 1)
-            sleep_fn(TRANSIENT_RETRY_BACKOFF_SECONDS[index])
+            if empty_failures and last_error is not None and is_empty_response_error(str(last_error)):
+                index = min(empty_failures - 1, len(EMPTY_RETRY_BACKOFF_SECONDS) - 1)
+                delay = EMPTY_RETRY_BACKOFF_SECONDS[index]
+            else:
+                index = min(attempt - 2, len(TRANSIENT_RETRY_BACKOFF_SECONDS) - 1)
+                delay = TRANSIENT_RETRY_BACKOFF_SECONDS[index]
+            _stop_aware_sleep(delay, sleep_fn, should_stop)
+        if should_stop is not None and should_stop():
+            raise CompleteStopped("engine complete stopped: run aborted before the call")
         try:
             with open_fn(request, timeout=seconds + 5) as response:
                 raw = response.read()
@@ -133,8 +196,14 @@ def complete(
                 raise last_error from exc
             if exc.code != 429 and not is_transient_complete_error(str(last_error)):
                 raise last_error from exc
+            if is_empty_response_error(str(last_error)):
+                empty_failures += 1
+                if empty_failures >= EMPTY_RESPONSE_ATTEMPTS:
+                    raise last_error from exc
             continue
-        except (URLError, TimeoutError, OSError, json.JSONDecodeError) as exc:
+        except (URLError, TimeoutError, OSError, ValueError, http.client.HTTPException) as exc:
+            # ValueError covers JSONDecodeError and UnicodeDecodeError;
+            # HTTPException covers a body cut off mid-read (IncompleteRead).
             raise RuntimeError(f"engine complete failed: {exc}") from exc
         if not isinstance(data, dict):
             raise RuntimeError("engine returned a non-object")

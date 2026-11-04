@@ -25,6 +25,8 @@ from agent.forge.runtime.tree import (
     ROOT_CODE,
     can_create,
     children_of,
+    max_nodes_for,
+    why_cannot_create,
     create_node,
     delete_subtree,
     get_node,
@@ -38,8 +40,33 @@ from agent.forge.runtime.tree import (
 
 MAX_PULSES = 24
 MAX_PULSES_PER_NODE = 16
+# Don't Stop re-pulses of a failing top node, per human turn (not per
+# harness hop: every `tool_finished` used to restart the budget).
 TOP_TRANSIENT_RETRY_LIMIT = 3
+# A worker whose pulses fail this many times in one human turn is down
+# until the next turn; letters to it are refused with a note to its boss.
+NODE_FAILURE_LIMIT = 3
+# Forced re-pulses so a node can react to ops Forge refused (node limit,
+# bad target), per node per human turn.
+REFUSAL_REPULSE_LIMIT = 2
 ABORT_POLL_SECONDS = 0.25
+EMPTY_REPLY_NUDGE = (
+    "(Forge) Your last reply was empty: no text and no tool call. Reply now: call a "
+    "tool, letter your parent or U0 with what you have, or say plainly what you are "
+    "waiting for."
+)
+# Marks a tool row Forge wrote in place of a real result ("still running",
+# "never reported back"). A real result arriving later is delivered as a late
+# result instead of being dropped as a duplicate. Stripped before the engine.
+FORGE_NOTE = "forge_note"
+LATE_RESULTS_HEADER = (
+    "[tool results] These finished after your last reply. They replace any "
+    "'still running' or 'no result' note above for the same id."
+)
+LETTER_PREVIEW_CHARS = 280
+TOP_ASK_PREVIEW_CHARS = 600
+WORKER_ASK_PREVIEW_CHARS = 2000
+PROMPT_TOOL_NAME_LIMIT = 48
 
 DEFAULT_WORK_TOOLS = [
     {"name": "read_file", "args": "path", "why": "read a project file"},
@@ -652,19 +679,134 @@ def repair_tool_pairs(
                     "name": str(call.get("name") or "tool"),
                     "tool_call_id": cid,
                     "content": missing_note,
+                    FORGE_NOTE: "missing",
                 }
             )
     return out
 
 
 def _close_open_tool_calls(run: Dict[str, Any], note: str) -> None:
-    """Answer every unanswered call in every node transcript with ``note``."""
+    """Answer every unanswered call in every node transcript with ``note``.
+
+    A ``still running`` stand-in is closed too: after a stop its result will
+    never come, so the next turn must not wait for it.
+    """
     bag = run.get("transcripts")
     if not isinstance(bag, dict):
         return
     for ident, rows in list(bag.items()):
         if isinstance(rows, list) and rows:
-            bag[ident] = repair_tool_pairs(rows, missing_note=note)
+            fixed = repair_tool_pairs(rows, missing_note=note)
+            for row in fixed:
+                if row.get("role") == "tool" and row.get(FORGE_NOTE) == "pending":
+                    row["content"] = note
+                    row[FORGE_NOTE] = "stopped"
+            bag[ident] = fixed
+
+
+def _wire_messages(messages: List[Mapping[str, Any]]) -> List[Dict[str, Any]]:
+    """Copy of a transcript for the engine: Forge-only marks stripped."""
+    return [
+        {key: value for key, value in dict(item).items() if key != FORGE_NOTE}
+        for item in list(messages or [])
+        if isinstance(item, Mapping)
+    ]
+
+
+def _call_detail(name: str, args: Any) -> str:
+    summary = _summarize_tool_args(args)
+    return f"{name}({summary})" if summary else str(name or "tool")
+
+
+_SAFE_CALL_ID = re.compile(r"[^A-Za-z0-9_-]")
+
+
+def _declared_call_ids(messages: List[Mapping[str, Any]]) -> set[str]:
+    ids: set[str] = set()
+    for item in messages or []:
+        if isinstance(item, Mapping) and str(item.get("role") or "") == "assistant":
+            ids.update(_call_ids(item))
+    return ids
+
+
+def _assign_unique_call_ids(messages: List[Mapping[str, Any]], calls: List[Dict[str, Any]]) -> None:
+    """Give this pulse's calls ids no earlier turn of the node already used.
+
+    Text-fallback calls (and some providers) number calls per reply (`c1`,
+    `c2` …), so a later pulse reused `c1`: its result was dropped as a
+    duplicate and pairing broke. Ids are also made provider-safe
+    (``[A-Za-z0-9_-]``, no ``::`` that would break harness tagging).
+    """
+    used = _declared_call_ids(messages)
+    for index, call in enumerate(calls, 1):
+        if not isinstance(call, dict):
+            continue
+        raw = str(call.get("call_id") or call.get("id") or "").strip()
+        cid = _SAFE_CALL_ID.sub("_", raw)[:64] or f"c{index}"
+        if cid in used:
+            base, n = cid[:56], 2
+            while f"{base}_{n}" in used:
+                n += 1
+            cid = f"{base}_{n}"
+        used.add(cid)
+        call["call_id"] = cid
+
+
+def _answer_running_calls(run: Mapping[str, Any], actor_id: str, messages: List[Dict[str, Any]]) -> None:
+    """Pair this node's still-running calls with a ``still running`` stand-in.
+
+    A node may think again while some of its calls are still out (the
+    design: a landed result wakes it; it does not wait for the rest). Those
+    calls used to be pruned from its own turn, so the model lost track of
+    them and their late results came back as orphans. Now the call stays,
+    answered by a stand-in that says its result will follow; the real result
+    arrives later as a tagged late result.
+    """
+    running: Dict[str, Mapping[str, Any]] = {}
+    for item in list(run.get("inflight_tools") or []):
+        if not isinstance(item, Mapping) or str(item.get("node_id") or "") != actor_id:
+            continue
+        _actor, orig = _untag_call_id(str(item.get("call_id") or ""))
+        if orig:
+            running[orig] = item
+    if not running:
+        return
+    answered = {
+        str(item.get("tool_call_id") or "")
+        for item in messages
+        if isinstance(item, Mapping) and item.get("role") == "tool"
+    }
+    for item in list(messages):
+        if not isinstance(item, Mapping) or item.get("role") != "assistant":
+            continue
+        for call in list(item.get("tool_calls") or []):
+            if not isinstance(call, Mapping):
+                continue
+            cid = str(call.get("id") or "").strip()
+            if not cid or cid in answered or cid not in running:
+                continue
+            answered.add(cid)
+            detail = _call_detail(str(call.get("name") or "tool"), call.get("arguments"))
+            messages.append(
+                {
+                    "role": "tool",
+                    "name": str(call.get("name") or "tool"),
+                    "tool_call_id": cid,
+                    "content": (
+                        f"[still running] {detail} has not finished yet. Its result will "
+                        f"come in a later message tagged [{cid}]. Do not call it again."
+                    ),
+                    FORGE_NOTE: "pending",
+                }
+            )
+
+
+def _node_inflight_count(run: Mapping[str, Any], actor_id: str) -> int:
+    return sum(
+        1
+        for item in list(run.get("inflight_tools") or [])
+        if isinstance(item, Mapping) and str(item.get("node_id") or "") == actor_id
+    )
 
 
 def settle_aborted(run: Dict[str, Any]) -> None:
@@ -726,8 +868,17 @@ def apply_ops(
     enqueue: List[str] = []
     public: List[str] = []
     speak: List[str] = []
+    # Ops Forge did not carry out, in words the actor can act on. They used to
+    # vanish silently (a create past max_nodes, a letter to a node that does
+    # not exist), so the top node waited on workers that were never made.
+    refused: List[str] = []
     minted: set[str] = set()
     mode = normalize_mode(str(run.get("mode") or "single"))
+    failures = run.get("node_failures") if isinstance(run.get("node_failures"), dict) else {}
+
+    def _down(target: str) -> int:
+        count = int(failures.get(target) or 0)
+        return count if count >= NODE_FAILURE_LIMIT else 0
 
     def _letter_to(target: str, text: str, *, model: str = "", thinking: str = "", heading: str = "") -> None:
         if target == HARNESS_CODE:
@@ -737,6 +888,12 @@ def apply_ops(
             public.append(body)
             if body.lower() != "ok":
                 run["last_public"] = body
+            return
+        if _down(target):
+            refused.append(
+                f"letter to {target} not delivered: {target} is down for this turn after "
+                f"{_down(target)} failed pulses. Do its task yourself or create a new node."
+            )
             return
         if model or thinking:
             _apply_model_on_node(
@@ -760,7 +917,12 @@ def apply_ops(
     for raw in ops:
         op = str(raw.get("op") or "")
         if op == "create":
-            if mode == "single" or not can_create(run=run, creator_id=actor_id):
+            reason = why_cannot_create(run=run, creator_id=actor_id)
+            if reason:
+                heading = str(raw.get("heading") or "node")
+                lost_task = " Its task was not sent." if str(raw.get("text") or "").strip() else ""
+                refused.append(f"create '{heading}' refused: {reason}.{lost_task}")
+                _note_turn_limit(run, reason)
                 continue
             heading = str(raw.get("heading") or "node")
             chosen_model = pick_created_model(
@@ -794,6 +956,10 @@ def apply_ops(
             target = str(raw.get("to") or "")
             allowed = _allowed_targets(run, actor_id) | minted | {HARNESS_CODE}
             if not target or target not in allowed:
+                refused.append(
+                    f"letter to {target or '(no target)'} not delivered: "
+                    f"{_bad_target_reason(run, actor_id, target)}"
+                )
                 continue
             _letter_to(
                 target,
@@ -806,6 +972,9 @@ def apply_ops(
             target = str(raw.get("to") or "")
             kids = {str(item.get("id") or "") for item in children_of(run.get("nodes") or [], actor_id)}
             if not target or target not in (kids | minted) or target == actor_id or target == ROOT_CODE:
+                refused.append(
+                    f"delete {target or '(no target)'} refused: only your direct children can be deleted."
+                )
                 continue
             removed = delete_subtree(run["nodes"], target)
             _forget_nodes(run, removed)
@@ -819,9 +988,12 @@ def apply_ops(
             boss = str(actor.get("boss_id") or actor.get("parent_id") or HARNESS_CODE)
             _append_mail(run, src=actor_id, dst=boss, text=text)
             _log(run, src=actor_id, op="up", to=boss, text=text)
-            if text.lower() != "ok":
-                run["last_public"] = text
             if boss == HARNESS_CODE:
+                # Only words meant for the human may stand in as the reply;
+                # a worker's report to its boss used to end a turn as if it
+                # were the answer.
+                if text.lower() != "ok":
+                    run["last_public"] = text
                 public.append(text)
                 if is_question_text(text):
                     run["ask_prompt"] = text
@@ -850,7 +1022,42 @@ def apply_ops(
         if op == "done":
             _set_node(run, actor_id, status="idle", summary="done")
             _log(run, src=actor_id, op="done", to="", text="")
-    return {"enqueue": enqueue, "public": public, "speech": speak}
+    return {"enqueue": enqueue, "public": public, "speech": speak, "refused": refused}
+
+
+def _note_turn_limit(run: Dict[str, Any], reason: str) -> None:
+    """Count a ceiling hit this human turn (closing text names it)."""
+    key = str(reason or "").split(" (", 1)[0].strip()
+    if not key:
+        return
+    limits = run.get("turn_limits") if isinstance(run.get("turn_limits"), dict) else {}
+    limits[key] = int(limits.get(key) or 0) + 1
+    run["turn_limits"] = limits
+
+
+def _bad_target_reason(run: Mapping[str, Any], actor_id: str, target: str) -> str:
+    nodes = run.get("nodes") or []
+    kids = [str(item.get("id") or "") for item in children_of(nodes, actor_id)]
+    kids_line = f" Your direct children: {', '.join(kids)}." if kids else " You have no children."
+    if not target:
+        return "the letter named no target." + kids_line
+    if target == actor_id:
+        return "you cannot letter yourself." + kids_line
+    if get_node(nodes, target) is None:
+        gone = target in {str(item) for item in list(run.get("retired_ids") or [])}
+        why = "it was deleted" if gone else "no such node (it was never created)"
+        return f"{why}.{kids_line}"
+    return "you may letter only your parent, your direct children, or U0." + kids_line
+
+
+def refusal_note(refused: List[str]) -> str:
+    lines = "\n".join(f"- {item}" for item in refused if item)
+    return (
+        "(Forge) Some ops in your last reply did not happen:\n"
+        f"{lines}\n"
+        "Adjust: do the remaining work yourself with tools, use the nodes you have, "
+        "or tell U0 what could not be done."
+    )
 
 
 def _format_tree_lines(nodes: List[Mapping[str, Any]]) -> str:
@@ -1160,104 +1367,84 @@ def _pending_tool_call_ids(messages: list[Dict[str, Any]]) -> list[str]:
     return [cid for cid in declared if cid not in have]
 
 
-def _prune_unanswered_tool_calls(messages: list[Dict[str, Any]]) -> None:
-    """Drop still-running calls from the last assistant turn so the engine can continue now."""
-    have = {
-        str(item.get("tool_call_id") or "")
-        for item in messages
-        if isinstance(item, Mapping) and item.get("role") == "tool"
-    }
-    for item in reversed(list(messages or [])):
-        if not isinstance(item, Mapping) or item.get("role") != "assistant":
-            continue
-        calls = item.get("tool_calls")
-        if not isinstance(calls, list) or not calls:
-            break
-        kept = [
-            call
-            for call in calls
-            if isinstance(call, Mapping) and str(call.get("id") or "") in have
-        ]
-        if kept:
-            item["tool_calls"] = kept
-        else:
-            item.pop("tool_calls", None)
-        break
-
-
 def _append_tool_results(messages: list[Dict[str, Any]], results: list[Any]) -> None:
-    declared_calls: Dict[str, str] = {}
+    """Land tool results in a node transcript without losing or faking a call.
+
+    * A result for a declared, unanswered call becomes its tool row
+      (``repair_tool_pairs`` moves it right after the call).
+    * A result whose call already holds a Forge stand-in (``still running``,
+      ``no result``) or that this transcript never declared (compacted away)
+      arrived late: it goes into one tagged user row after the latest turn,
+      so the model sees it land. No made-up assistant call with empty args.
+    * A second real result for the same call is dropped.
+    """
+    declared: Dict[str, Mapping[str, Any]] = {}
+    order: List[str] = []
     for item in messages:
         if isinstance(item, Mapping) and item.get("role") == "assistant":
-            calls = item.get("tool_calls")
-            if isinstance(calls, list):
-                for call in calls:
-                    if isinstance(call, Mapping):
-                        cid = str(call.get("id") or "")
-                        cname = str(call.get("name") or "")
-                        if cid:
-                            declared_calls[cid] = cname
-                        if cname:
-                            declared_calls[cname] = cname
-    if not declared_calls:
-        return
-    seen = {
-        str(item.get("tool_call_id") or "")
-        for item in messages
-        if isinstance(item, Mapping) and item.get("role") == "tool"
-    }
-    for row in results:
+            for call in list(item.get("tool_calls") or []):
+                if isinstance(call, Mapping):
+                    cid = str(call.get("id") or "").strip()
+                    if cid and cid not in declared:
+                        declared[cid] = call
+                        order.append(cid)
+    answered: Dict[str, Dict[str, Any]] = {}
+    for item in messages:
+        if isinstance(item, dict) and item.get("role") == "tool":
+            cid = str(item.get("tool_call_id") or "").strip()
+            if cid and cid not in answered:
+                answered[cid] = item
+    late: List[str] = []
+    for row in results or []:
         if not isinstance(row, Mapping):
             continue
-        raw_cid = str(row.get("call_id") or row.get("name") or "tool")
+        raw_cid = str(row.get("call_id") or "").strip()
         _actor, orig = _untag_call_id(raw_cid)
         # `_split_tool_results` strips the actor tag (`n0::c1` -> `c1`) so
         # transcripts match the ids the model actually emitted. Match either.
         candidates = [c for c in (raw_cid, orig) if c]
-        call_id = next((c for c in candidates if c in declared_calls), None)
-        name = str(row.get("name") or "")
-        if call_id is None:
-            for c in candidates:
-                if declared_calls.get(c):
-                    call_id, name = c, name or str(declared_calls.get(c))
-                    break
-            else:
-                for c in candidates:
-                    if c in declared_calls or c == name or declared_calls.get(c):
-                        call_id = c
-                        break
-                else:
-                    call_id = candidates[0]
-                    name = name or str(declared_calls.get(call_id) or "tool")
-        name = name or str(declared_calls.get(call_id) or "tool")
-        if call_id in seen:
-            continue
-        if call_id not in declared_calls and name not in declared_calls:
-            messages.append(
-                {
-                    "role": "assistant",
-                    "content": "",
-                    "tool_calls": [
-                        {"id": call_id, "name": name, "arguments": {}},
-                    ],
-                }
+        cid = next((c for c in candidates if c in declared), "")
+        name = str(row.get("name") or "").strip()
+        if not cid and name:
+            # Harness sent no usable id: the oldest open call of that name.
+            cid = next(
+                (
+                    c
+                    for c in order
+                    if str(declared[c].get("name") or "") == name
+                    and (c not in answered or answered[c].get(FORGE_NOTE))
+                ),
+                "",
             )
-            declared_calls[call_id] = name
-        seen.add(call_id)
-        messages.append(
-            {
-                "role": "tool",
-                "name": name,
-                "tool_call_id": call_id,
-                "content": _tool_output_text(row.get("output")),
-            }
-        )
+        call = declared.get(cid) or {}
+        name = name or str(call.get("name") or "tool")
+        output = _tool_output_text(row.get("output"))
+        if cid:
+            existing = answered.get(cid)
+            if existing is None:
+                tool_row = {"role": "tool", "name": name, "tool_call_id": cid, "content": output}
+                messages.append(tool_row)
+                answered[cid] = tool_row
+                continue
+            if not existing.get(FORGE_NOTE):
+                continue  # duplicate delivery of a result already in place
+            existing.pop(FORGE_NOTE, None)  # stand-in settled; the result follows
+        tag = cid or orig or raw_cid or name
+        status = "" if row.get("ok", True) else " (failed)"
+        detail = _call_detail(name, call.get("arguments") if call else row.get("args"))
+        late.append(f"[{tag}] {detail}{status}:\n{output}")
+    if late:
+        messages.append({"role": "user", "content": LATE_RESULTS_HEADER + "\n\n" + "\n\n".join(late)})
 
 
-def _append_user_turn(run: Dict[str, Any], actor_id: str, text: str) -> None:
-    """Add a follow-up user row onto an existing node transcript."""
+def _append_user_turn(run: Dict[str, Any], actor_id: str, text: str, *, with_audio: bool = True) -> None:
+    """Add a follow-up user row onto an existing node transcript.
+
+    ``with_audio`` attaches this turn's voice recording; only the human's own
+    words carry it (a worker's letter or a Forge note must not resend it).
+    """
     body = str(text or "").strip()
-    if not body and not run.get("audio_parts") and not run.get("has_audio"):
+    if not body and (not with_audio or (not run.get("audio_parts") and not run.get("has_audio"))):
         return
     if not actor_id:
         return
@@ -1266,7 +1453,7 @@ def _append_user_turn(run: Dict[str, Any], actor_id: str, text: str) -> None:
     if not isinstance(rows, list) or not rows:
         return
     last = rows[-1] if isinstance(rows[-1], Mapping) else {}
-    user_content = _build_user_content(run, body)
+    user_content = _build_user_content(run, body) if with_audio else body
     if str(last.get("role") or "") == "user" and last.get("content") == user_content:
         return
     rows.append({"role": "user", "content": user_content})
@@ -1689,6 +1876,80 @@ def _split_tool_results(results: List[Any], fallback: str) -> Dict[str, List[Dic
     return bags
 
 
+def _node_thinking(run: Mapping[str, Any], node: Mapping[str, Any] | None) -> str:
+    """Thinking level for a node's engine call (sent as the engine ``variant``).
+
+    n0 runs on the query bar, so the chip on this brief (``run.thinking``)
+    wins over whatever was stamped on n0 when the tree was seeded. A worker
+    keeps the level its boss gave it, else the query bar's.
+    """
+    own = str((node or {}).get("thinking") or "").strip()
+    bar = str(run.get("thinking") or "").strip()
+    if str((node or {}).get("id") or "") == ROOT_CODE:
+        return bar or own
+    return own or bar
+
+
+def explain_engine_error(msg: str, model: str = "") -> str:
+    """Plain words for an engine failure the human (or a boss) will read."""
+    from agent.forge.engine_client import EMPTY_RESPONSE_ATTEMPTS, is_empty_response_error
+
+    text = str(msg or "").strip()
+    if is_empty_response_error(text):
+        who = f"The model {model}" if model else "The model"
+        return (
+            f"{who} sent back an empty reply (no text and no tool call), "
+            f"{EMPTY_RESPONSE_ATTEMPTS} times in a row."
+        )
+    return text
+
+
+def reset_turn_budgets(run: Dict[str, Any]) -> None:
+    """A new human letter starts a new turn: failure and refusal budgets reset."""
+    run["top_engine_retries"] = 0
+    run["node_failures"] = {}
+    run["refusal_repulses"] = {}
+    run["turn_limits"] = {}
+
+
+def _turn_mail(run: Mapping[str, Any]) -> List[Dict[str, Any]]:
+    """Mail since the human's latest letter (this turn)."""
+    rows = [dict(item) for item in list(run.get("mail") or []) if isinstance(item, Mapping)]
+    start = 0
+    for index, item in enumerate(rows):
+        if str(item.get("from") or "") == HARNESS_CODE:
+            start = index + 1
+    return rows[start:]
+
+
+def said_to_human_this_turn(run: Mapping[str, Any]) -> List[str]:
+    return [
+        str(item.get("text") or "").strip()
+        for item in _turn_mail(run)
+        if str(item.get("to") or "") == HARNESS_CODE
+        and str(item.get("text") or "").strip()
+        and str(item.get("text") or "").strip().lower() != "ok"
+    ]
+
+
+def worker_reports_this_turn(run: Mapping[str, Any]) -> List[str]:
+    """Workers' letters up to their boss this turn, as `n0.0 reported: …`."""
+    nodes = run.get("nodes") or []
+    out: List[str] = []
+    for item in _turn_mail(run):
+        src = str(item.get("from") or "")
+        dst = str(item.get("to") or "")
+        if not src or src == HARNESS_CODE or dst == HARNESS_CODE:
+            continue
+        node = get_node(nodes, src) or {}
+        if dst != str(node.get("boss_id") or node.get("parent_id") or ""):
+            continue
+        body = str(item.get("text") or "").strip()
+        if body and body.lower() != "ok":
+            out.append(f"{src} reported: {body}")
+    return out
+
+
 def run_activations(
     run: Dict[str, Any],
     *,
@@ -1698,7 +1959,14 @@ def run_activations(
     user_text: str,
     model_token: str = "",
     resume: bool = False,
+    should_stop: Callable[[], bool] | None = None,
 ) -> Dict[str, Any]:
+    """Pulse the tree until it yields (tools to run, idle, or a stop).
+
+    ``should_stop`` is an extra stop signal besides ``run.abort_requested``
+    (the harness HTTP request went away); either one ends the loop within
+    ABORT_POLL_SECONDS and keeps the engine client from retrying.
+    """
     from agent.forge.runtime.decide import parse_native_tool_calls, parse_tool_calls
 
     if model_token:
@@ -1713,6 +1981,7 @@ def run_activations(
         start_id = ROOT_CODE
     _sanitize_inflight(run)
     if not resume:
+        reset_turn_budgets(run)
         _append_mail(run, src=HARNESS_CODE, dst=start_id, text=user_text)
         _log(run, src=HARNESS_CODE, op="letter", to=start_id, text=user_text)
         _append_user_turn(run, start_id, user_text)
@@ -1781,14 +2050,17 @@ def run_activations(
                 continue
             status = str((get_node(run.get("nodes") or [], actor) or {}).get("status") or "")
             if status == "activating":
+                # One think at a time: results ride the train and land in the
+                # transcript on the node's next pulse.
                 for row in rows:
                     train_push_tool(run, actor, row)
                     _clear_inflight(run, str(row.get("call_id") or ""), actor=actor)
                 continue
             prompt = build_prompt(run, actor, user_text)
             messages = _transcript_for(run, actor, prompt, user_text)
+            # Calls still running stay declared; they get a `still running`
+            # stand-in before the engine call (never pruned from the turn).
             _append_tool_results(messages, rows)
-            _prune_unanswered_tool_calls(messages)
             run.setdefault("transcripts", {})[actor] = messages
             for row in rows:
                 _clear_inflight(run, str(row.get("call_id") or ""), actor=actor)
@@ -1803,13 +2075,19 @@ def run_activations(
     pulses: Dict[str, int] = {}
     public: List[str] = []
     speak: List[str] = []
-    last_public_text = str(run.get("last_public") or "").strip()
-    exchange_prior_public = last_public_text
     steps = 0
     uncapped = bool(run.get("dont_stop"))
-    top_transient_retries = 0
-    max_pulses_limit = None if uncapped else int(run.get("max_pulses") or MAX_PULSES)
+    try:
+        max_pulses_limit = None if uncapped else max(1, int(run.get("max_pulses") or MAX_PULSES))
+    except (TypeError, ValueError, OverflowError):
+        max_pulses_limit = MAX_PULSES
     max_pulses_per_node_limit = None if uncapped else MAX_PULSES_PER_NODE
+    pending_tools: List[Dict[str, Any]] = []
+    new_waiting: List[str] = []
+
+    def _is_down(ident: str) -> bool:
+        failures = run.get("node_failures") if isinstance(run.get("node_failures"), dict) else {}
+        return ident != ROOT_CODE and int(failures.get(ident) or 0) >= NODE_FAILURE_LIMIT
 
     def _finish_actor(actor_id: str, ops: List[Dict[str, Any]], applied: Dict[str, Any]) -> None:
         last = ops[-1]["op"] if ops else "up"
@@ -1817,11 +2095,18 @@ def run_activations(
         inbox = run.get("inbox_this_pulse")
         if isinstance(inbox, dict):
             inbox.pop(actor_id, None)
+        running = _node_inflight_count(run, actor_id)
         if train_peek(run, actor_id):
             n = len(train_peek(run, actor_id))
             _set_node(run, actor_id, status="queued", summary=f"train: {n} waiting")
             if actor_id not in queue:
                 queue.append(actor_id)
+        elif running:
+            # Calls from an earlier breath are still out: the node is not
+            # done, it waits for them (their results wake it again).
+            _set_node(run, actor_id, status="waiting", summary=f"waiting on {running} running tool(s)")
+            if actor_id not in new_waiting:
+                new_waiting.append(actor_id)
         else:
             _set_node(run, actor_id, status="idle", summary=summary)
         if last in {"done", "up", "ask"} or applied.get("enqueue"):
@@ -1830,69 +2115,113 @@ def run_activations(
             if ident not in queue and ident != HARNESS_CODE:
                 queue.append(ident)
 
-    def _handle_engine_error(actor_id: str, node: Mapping[str, Any], msg: str) -> Dict[str, Any] | None:
-        nonlocal top_transient_retries
-        boss = str((node or {}).get("boss_id") or HARNESS_CODE)
-        from agent.forge.engine_client import is_transient_complete_error
-        if (
-            boss == HARNESS_CODE
-            and uncapped
-            and is_transient_complete_error(msg)
-            and top_transient_retries < TOP_TRANSIENT_RETRY_LIMIT
-        ):
-            top_transient_retries += 1
-            _set_node(run, actor_id, status="idle", summary=f"engine blip, re-pulse {top_transient_retries}")
-            _log(run, src=actor_id, op="up", to=boss, text=f"{msg} — dont_stop re-pulse {top_transient_retries}")
+    def _handle_refusals(actor_id: str, refused: List[str], *, waiting_on_tools: bool) -> None:
+        """Tell the actor which ops did not happen; let it react once or twice."""
+        if not refused:
+            return
+        _append_user_turn(run, actor_id, refusal_note(refused), with_audio=False)
+        _log(run, src=actor_id, op="refused", to="", text="; ".join(refused)[:500])
+        if waiting_on_tools:
+            return  # it sees the note with its tool results
+        repulses = run.get("refusal_repulses") if isinstance(run.get("refusal_repulses"), dict) else {}
+        used = int(repulses.get(actor_id) or 0)
+        if used >= REFUSAL_REPULSE_LIMIT:
+            return
+        repulses[actor_id] = used + 1
+        run["refusal_repulses"] = repulses
+        if actor_id not in queue:
+            _set_node(run, actor_id, status="queued", summary="ops refused; re-thinking")
             queue.append(actor_id)
-            return None
-        _set_node(run, actor_id, status="error", summary=msg[:160])
-        _append_mail(run, src=actor_id, dst=boss, text=msg)
-        _log(run, src=actor_id, op="up", to=boss, text=msg)
+
+    def _handle_engine_error(
+        actor_id: str, node: Mapping[str, Any], msg: str, model: str
+    ) -> Dict[str, Any] | None:
+        boss = str((node or {}).get("boss_id") or HARNESS_CODE)
+        from agent.forge.engine_client import is_empty_response_error, is_transient_complete_error
+
+        explained = explain_engine_error(msg, model)
         if boss == HARNESS_CODE:
-            public.append(msg)
-            kept = [item for item in public if item and item != msg]
-            prior = str(run.get("last_public") or "").strip()
-            if (
-                prior
-                and prior.lower() != "ok"
-                and "engine complete failed" not in prior.lower()
-                and prior != exchange_prior_public
-            ):
-                kept.append(prior)
+            used = int(run.get("top_engine_retries") or 0)
+            if uncapped and is_transient_complete_error(msg) and used < TOP_TRANSIENT_RETRY_LIMIT:
+                run["top_engine_retries"] = used + 1
+                _set_node(run, actor_id, status="idle", summary=f"engine blip, re-pulse {used + 1}")
+                _log(run, src=actor_id, op="up", to=boss, text=f"{msg} — dont_stop re-pulse {used + 1}")
+                if is_empty_response_error(msg):
+                    # Re-asking the identical prompt gets the identical empty
+                    # reply; say what is missing.
+                    _append_user_turn(run, actor_id, EMPTY_REPLY_NUDGE, with_audio=False)
+                queue.append(actor_id)
+                return None
+            user_msg = explained
+            if is_transient_complete_error(msg):
+                tries = f" after {used} re-tries this turn" if used else ""
+                user_msg = (
+                    f"{explained} I stopped retrying{tries}. Send your message again, "
+                    "or pick another model."
+                )
+            _set_node(run, actor_id, status="error", summary=user_msg[:160])
+            _append_mail(run, src=actor_id, dst=boss, text=user_msg)
+            _log(run, src=actor_id, op="up", to=boss, text=user_msg)
+            said = [item for item in public if item]
+            # What genuinely happened this turn is the reply; a stale answer
+            # from an earlier turn never stands in for it.
+            reports = [] if said else worker_reports_this_turn(run)
+            parts = [*said, *reports, user_msg] if (said or reports) else [user_msg]
             return {
-                "public_text": "\n\n".join(kept).strip() or msg,
+                "public_text": "\n\n".join(parts).strip(),
                 "speech_text": "\n\n".join(speak).strip(),
                 "tool_calls": [],
                 "error": msg,
+                "error_public": user_msg,
             }
+        failures = run.get("node_failures") if isinstance(run.get("node_failures"), dict) else {}
+        count = int(failures.get(actor_id) or 0) + 1
+        failures[actor_id] = count
+        run["node_failures"] = failures
+        if count >= NODE_FAILURE_LIMIT:
+            note = (
+                f"{actor_id} is down for this turn after {count} failed pulses. Last error: "
+                f"{explained} Do not letter it again this turn; do its task yourself, or "
+                "create a new node on another model."
+            )
+            summary = f"down: {explained}"[:160]
+        else:
+            note = f"{actor_id} failed ({count} of {NODE_FAILURE_LIMIT} this turn): {explained}"
+            summary = explained[:160]
+        _set_node(run, actor_id, status="error", summary=summary)
+        _append_mail(run, src=actor_id, dst=boss, text=note)
+        _log(run, src=actor_id, op="up", to=boss, text=note)
         _enqueue_boss_if_settled(run, actor_id, queue)
-        if last_public_text:
-            public.append(last_public_text)
-            run["last_public"] = ""
         return None
 
     from agent.forge.runtime.compact import apply_node_usage, compact_run, usage_tokens
 
-    pending_tools: List[Dict[str, Any]] = []
-    new_waiting: List[str] = []
     # Re-emits of tools still running elsewhere in the tree must not execute
-    # twice: Fora delivers each node's results per hop, and `_prune_*` hides
-    # still-running calls from the transcript, so a re-pulsed node can
-    # re-emit them blind. Track inflight identities (plus this turn's new
-    # ones) and drop re-emits. Finished results (`last_tools`) are NOT in
-    # the set — polling the same tool again after seeing its result (e.g.
-    # get_run_status) is legitimate and must execute.
-    seen_tool_identities: set[str] = set()
+    # twice. Track inflight identities (plus this turn's new ones) and answer
+    # re-emits with an `already running` stand-in. Finished results
+    # (`last_tools`) are NOT in the set — polling the same tool again after
+    # seeing its result (e.g. get_run_status) is legitimate and must execute.
+    seen_tool_identities: Dict[str, str] = {}
     for item in list(run.get("inflight_tools") or []):
         if not isinstance(item, Mapping):
             continue
         stored_ident = str(item.get("identity") or "").strip()
         if stored_ident:
-            seen_tool_identities.add(stored_ident)
-    seen_tool_identities.discard("")
+            seen_tool_identities[stored_ident] = _untag_call_id(str(item.get("call_id") or ""))[1]
 
     def _aborted() -> bool:
-        return bool(run.get("abort_requested"))
+        if run.get("abort_requested"):
+            return True
+        if should_stop is not None:
+            try:
+                gone = bool(should_stop())
+            except Exception:  # noqa: BLE001 — a broken probe must not stop work
+                gone = False
+            if gone:
+                run["abort_requested"] = True
+                run["abort_reason"] = "harness went away"
+                return True
+        return False
 
     def _abort_result() -> Dict[str, Any]:
         settle_aborted(run)
@@ -1902,6 +2231,26 @@ def run_activations(
             "tool_calls": [],
             "aborted": True,
         }
+
+    usage_lock = threading.Lock()
+
+    def _record_usage(item: Dict[str, Any], result: Any) -> None:
+        """Count a complete's tokens once, even if the pulse was abandoned."""
+        with usage_lock:
+            if item.get("_usage_done"):
+                return
+            item["_usage_done"] = True
+        used_in, used_out = usage_tokens(result)
+        with _train_lock(run):
+            if used_in:
+                run["last_prompt_tokens"] = used_in
+            apply_node_usage(
+                run,
+                item["actor_id"],
+                input_tokens=used_in,
+                output_tokens=used_out,
+                model_token=str(item.get("node_model") or ""),
+            )
 
     while queue and (max_pulses_limit is None or steps < max_pulses_limit):
         if _aborted():
@@ -1920,6 +2269,8 @@ def run_activations(
                 continue
             if str(node.get("role") or "") == "harness":
                 continue
+            if _is_down(token):
+                continue
             if max_pulses_per_node_limit is not None and pulses.get(token, 0) >= max_pulses_per_node_limit:
                 continue
             if token in held_waiting or str(node.get("status") or "") == "waiting":
@@ -1931,74 +2282,106 @@ def run_activations(
         if not batch:
             break
         prepared: List[Dict[str, Any]] = []
-        for actor_id in batch:
-            node = get_node(run.get("nodes") or [], actor_id)
-            if node is None:
-                continue
-            pulses[actor_id] = pulses.get(actor_id, 0) + 1
-            steps += 1
-            claimed = train_take(run, actor_id)
-            run.setdefault("inbox_this_pulse", {})[actor_id] = claimed
-            letter_turns: List[str] = []
-            for item in claimed:
-                if str(item.get("kind") or "") != "letter":
+        try:
+            for actor_id in batch:
+                node = get_node(run.get("nodes") or [], actor_id)
+                if node is None:
                     continue
-                body = str(item.get("text") or "")
-                src = str(item.get("from") or "")
-                # The human's letter to n0 is already the user row.
-                if not body or (src == HARNESS_CODE and body == str(user_text or "")):
-                    continue
-                letter_turns.append(f"[{item.get('id')}] from {src}: {body}")
-            has_transcript = bool((run.get("transcripts") or {}).get(actor_id))
-            if has_transcript:
-                for turn in letter_turns:
-                    _append_user_turn(run, actor_id, turn)
-            _set_node(run, actor_id, status="activating", summary="activating")
-            prompt = build_prompt(run, actor_id, user_text)
-            node_model = str(node.get("model_token") or "").strip() or resolve_model(run)
-            timeout_seconds = clamp_complete_timeout(
-                run.get("complete_timeout_seconds"),
-                default=DEFAULT_COMPLETE_TIMEOUT_SECONDS,
-            )
-            first_user = ""
-            if not has_transcript and actor_id != ROOT_CODE and letter_turns:
-                first_user = "\n\n".join(letter_turns)
-            messages = _transcript_for(run, actor_id, prompt, user_text, first_user=first_user)
-            if not has_transcript and actor_id == ROOT_CODE:
-                for turn in letter_turns:
-                    _append_user_turn(run, actor_id, turn)
-            compact_run(run, actor_id=actor_id)
-            messages = run.setdefault("transcripts", {}).get(actor_id) or messages
-            messages = repair_tool_pairs(messages)
-            _ensure_not_model_last(messages)
-            run["transcripts"][actor_id] = messages
-            prepared.append(
-                {
-                    "actor_id": actor_id,
-                    "node": dict(node),
-                    "messages": messages,
-                    "node_model": node_model,
-                    "timeout_seconds": timeout_seconds,
-                }
-            )
+                pulses[actor_id] = pulses.get(actor_id, 0) + 1
+                steps += 1
+                claimed = train_take(run, actor_id)
+                run.setdefault("inbox_this_pulse", {})[actor_id] = claimed
+                letter_turns: List[str] = []
+                train_results: List[Dict[str, Any]] = []
+                for item in claimed:
+                    if str(item.get("kind") or "") == "tool":
+                        train_results.append(
+                            {
+                                "call_id": str(item.get("call_id") or ""),
+                                "name": str(item.get("name") or "tool"),
+                                "output": item.get("output"),
+                                "ok": bool(item.get("ok", True)),
+                            }
+                        )
+                        continue
+                    if str(item.get("kind") or "") != "letter":
+                        continue
+                    body = str(item.get("text") or "")
+                    src = str(item.get("from") or "")
+                    # The human's letter to n0 is already the user row.
+                    if not body or (src == HARNESS_CODE and body == str(user_text or "")):
+                        continue
+                    letter_turns.append(f"[{item.get('id')}] from {src}: {body}")
+                has_transcript = bool((run.get("transcripts") or {}).get(actor_id))
+                if has_transcript:
+                    for turn in letter_turns:
+                        _append_user_turn(run, actor_id, turn, with_audio=False)
+                _set_node(run, actor_id, status="activating", summary="activating")
+                prompt = build_prompt(run, actor_id, user_text)
+                node_model = str(node.get("model_token") or "").strip() or resolve_model(run)
+                timeout_seconds = clamp_complete_timeout(
+                    run.get("complete_timeout_seconds"),
+                    default=DEFAULT_COMPLETE_TIMEOUT_SECONDS,
+                )
+                first_user = ""
+                if not has_transcript and actor_id != ROOT_CODE and letter_turns:
+                    first_user = "\n\n".join(letter_turns)
+                messages = _transcript_for(run, actor_id, prompt, user_text, first_user=first_user)
+                if not has_transcript and actor_id == ROOT_CODE:
+                    for turn in letter_turns:
+                        _append_user_turn(run, actor_id, turn, with_audio=False)
+                if train_results:
+                    # Results that landed while the node was thinking: the
+                    # full output goes in the transcript (the LNS only names it).
+                    _append_tool_results(messages, train_results)
+                compact_run(run, actor_id=actor_id)
+                messages = run.setdefault("transcripts", {}).get(actor_id) or messages
+                _answer_running_calls(run, actor_id, messages)
+                messages = repair_tool_pairs(messages)
+                _ensure_not_model_last(messages)
+                run["transcripts"][actor_id] = messages
+                prepared.append(
+                    {
+                        "actor_id": actor_id,
+                        "node": dict(node),
+                        "messages": messages,
+                        "node_model": node_model,
+                        "thinking": _node_thinking(run, node),
+                        "timeout_seconds": timeout_seconds,
+                    }
+                )
+        except Exception:
+            # Never leave a node `activating` with no think behind it.
+            for actor_id in batch:
+                node = get_node(run.get("nodes") or [], actor_id) or {}
+                if str(node.get("status") or "") == "activating":
+                    _set_node(run, actor_id, status="queued", summary="re-queued after a prepare error")
+                    if actor_id not in queue:
+                        queue.append(actor_id)
+            raise
 
         def _call(item: Dict[str, Any]) -> Tuple[str, Any, str]:
             try:
                 result = complete_fn(
                     engine_url=engine_url,
-                    messages=item["messages"],
+                    messages=_wire_messages(item["messages"]),
                     model_token=item["node_model"],
                     timeout_seconds=item["timeout_seconds"],
                     tools=_tools_for_engine(run, str(item["node"].get("role") or "")),
+                    thinking=item["thinking"],
+                    should_stop=_aborted,
                 )
-                return item["actor_id"], result, ""
             except Exception as exc:  # noqa: BLE001
                 return item["actor_id"], None, str(exc) or exc.__class__.__name__
+            # Recorded here, not after the batch: a pulse abandoned by a stop
+            # still spent these tokens.
+            _record_usage(item, result)
+            return item["actor_id"], result, ""
 
         # Engine calls run off-thread so a stop from the human is honored
         # within ABORT_POLL_SECONDS instead of after the slowest complete
         # (up to the complete timeout). An abandoned call's late reply is
-        # dropped; it never reaches the tree.
+        # dropped; it never reaches the tree (its usage is still counted).
         workers = len(prepared) if uncapped else min(8, len(prepared))
         pool = ThreadPoolExecutor(max_workers=max(1, workers))
         by_id: Dict[str, Tuple[str, Any, str]] = {}
@@ -2023,27 +2406,23 @@ def run_activations(
         prepared_by = {item["actor_id"]: item for item in prepared}
         for actor_id, result, err in completed:
             item = prepared_by.get(actor_id) or {}
+            if get_node(run.get("nodes") or [], actor_id) is None:
+                # Its boss deleted it earlier in this batch: drop the reply
+                # (it must not reach the boss — or the human — as a report).
+                continue
             node = item.get("node") or get_node(run.get("nodes") or [], actor_id) or {}
             if err:
-                fatal = _handle_engine_error(actor_id, node, err)
-                if fatal:
-                    break
+                failed = _handle_engine_error(actor_id, node, err, str(item.get("node_model") or ""))
+                fatal = fatal or failed
                 continue
-            used_in, used_out = usage_tokens(result)
-            if used_in:
-                run["last_prompt_tokens"] = used_in
-            apply_node_usage(
-                run,
-                actor_id,
-                input_tokens=used_in,
-                output_tokens=used_out,
-                model_token=str(item.get("node_model") or ""),
-            )
             text = str((result or {}).get("text") or (result or {}).get("content") or "")
             calls = parse_native_tool_calls(result) or parse_tool_calls(text)
             ops = parse_activation(text, fallback=not bool(calls))
             messages = item.get("messages") or []
+            if calls:
+                _assign_unique_call_ids(messages, calls)
             _append_assistant_turn(messages, text, calls or [])
+            applied: Dict[str, Any] = {"enqueue": [], "public": [], "speech": [], "refused": []}
             if ops:
                 applied = apply_ops(run, actor_id, ops)
                 public.extend(applied["public"])
@@ -2055,9 +2434,9 @@ def run_activations(
                         if ident not in queue and ident != HARNESS_CODE and ident != actor_id:
                             queue.append(ident)
             elif not calls:
-                _finish_actor(actor_id, [], {"enqueue": [], "public": [], "speech": []})
+                _finish_actor(actor_id, [], applied)
+            fresh: List[Dict[str, Any]] = []
             if calls:
-                fresh: List[Dict[str, Any]] = []
                 for call in calls:
                     tagged = _tag_tool_call(actor_id, call)
                     ident = _tool_identity_key(
@@ -2065,22 +2444,57 @@ def run_activations(
                         str(tagged.get("name") or ""),
                         tagged.get("args"),
                     )
+                    cid = str(call.get("call_id") or "")
                     if ident in seen_tool_identities:
+                        # Same call already running: answer it in place so the
+                        # turn stays paired; the original's result will land.
+                        owner = seen_tool_identities.get(ident) or "an earlier call"
+                        messages.append(
+                            {
+                                "role": "tool",
+                                "name": str(call.get("name") or "tool"),
+                                "tool_call_id": cid,
+                                "content": (
+                                    f"[already running] The same "
+                                    f"{_call_detail(str(call.get('name') or 'tool'), call.get('args'))} "
+                                    f"is still running as [{owner}]; its result will come in a "
+                                    "later message. Not started twice."
+                                ),
+                                FORGE_NOTE: "already_running",
+                            }
+                        )
                         continue
-                    seen_tool_identities.add(ident)
+                    seen_tool_identities[ident] = cid
                     fresh.append(tagged)
                 if not fresh:
-                    # Every call this pulse was already requested elsewhere in
-                    # the tree and is still running — the node has nothing new
-                    # to wait on. Idle it (its results arrive via train on the
-                    # next resume) instead of parking it in `waiting` forever.
-                    _finish_actor(actor_id, ops, applied if ops else {"enqueue": [], "public": [], "speech": []})
-                    continue
-                _set_node(run, actor_id, status="waiting", summary="asked for a tool")
-                if actor_id not in new_waiting:
-                    new_waiting.append(actor_id)
-                pending_tools.extend(fresh)
+                    # Every call this pulse is already running elsewhere: the
+                    # node has nothing new to wait on (its results arrive via
+                    # the train / resume).
+                    _finish_actor(actor_id, ops, applied)
+                else:
+                    _set_node(run, actor_id, status="waiting", summary="asked for a tool")
+                    if actor_id not in new_waiting:
+                        new_waiting.append(actor_id)
+                    pending_tools.extend(fresh)
+            _handle_refusals(actor_id, list(applied.get("refused") or []), waiting_on_tools=bool(fresh))
         if fatal:
+            # The top node failed and the turn ends on that error, so calls
+            # asked for in this loop are never handed to the harness. Their
+            # nodes must not sit `waiting` on them (the old early return left
+            # them `waiting`/`activating` with no ledger row, wedging the tree).
+            dropped = {_untag_call_id(str(call.get("call_id") or ""))[0] for call in pending_tools}
+            keep_waiting = []
+            for ident in new_waiting:
+                if ident in dropped and not _node_inflight_count(run, ident):
+                    _set_node(
+                        run,
+                        ident,
+                        status="idle",
+                        summary="tool call not run: the turn ended on an engine error",
+                    )
+                else:
+                    keep_waiting.append(ident)
+            _settle_after_batch(run, queue, held_waiting, keep_waiting, [])
             return fatal
         runnable = [
             ident
@@ -2091,20 +2505,34 @@ def run_activations(
         ]
         if pending_tools and not runnable:
             break
-    waiting_ids = list(dict.fromkeys([*held_waiting, *new_waiting]))
-    run["waiting_id"] = waiting_ids[0] if waiting_ids else ""
-    run["waiting_ids"] = waiting_ids
-    run["queue"] = [
-        ident
+    if max_pulses_limit is not None and steps >= max_pulses_limit and any(
+        ident not in held_waiting
+        and ident not in new_waiting
+        and str((get_node(run.get("nodes") or [], ident) or {}).get("status") or "") != "waiting"
         for ident in queue
-        if ident not in waiting_ids
-    ]
-    if pending_tools:
-        _record_inflight(run, pending_tools)
-    else:
-        _sanitize_inflight(run)
+    ):
+        _note_turn_limit(run, f"pulse limit reached (max_pulses={max_pulses_limit})")
+    _settle_after_batch(run, queue, held_waiting, new_waiting, pending_tools)
     return {
         "public_text": "\n\n".join(public).strip() or "",
         "speech_text": "\n\n".join(speak).strip(),
         "tool_calls": pending_tools,
     }
+
+
+def _settle_after_batch(
+    run: Dict[str, Any],
+    queue: List[str],
+    held_waiting: List[str],
+    new_waiting: List[str],
+    pending_tools: List[Dict[str, Any]],
+) -> None:
+    """Persist queue / waiting / inflight when a pulse loop yields."""
+    waiting_ids = list(dict.fromkeys([*held_waiting, *new_waiting]))
+    run["waiting_id"] = waiting_ids[0] if waiting_ids else ""
+    run["waiting_ids"] = waiting_ids
+    run["queue"] = [ident for ident in queue if ident not in waiting_ids]
+    if pending_tools:
+        _record_inflight(run, pending_tools)
+    else:
+        _sanitize_inflight(run)

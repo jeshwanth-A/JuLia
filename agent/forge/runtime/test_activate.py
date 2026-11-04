@@ -1260,7 +1260,7 @@ def test_audio_parts_forwarded_to_user_turn():
     }
     seen_messages = []
 
-    def complete(engine_url, messages, model_token, timeout_seconds=300, tools=None):
+    def complete(engine_url, messages, model_token, timeout_seconds=300, tools=None, **_kw):
         seen_messages.extend(messages)
         return {
             "text": "```activation\n[{\"op\": \"up\", \"text\": \"Heard your audio!\"}]\n```"
@@ -1302,7 +1302,7 @@ def test_audio_parts_forwarded_to_multiturn_followup():
     }
     seen_messages = []
 
-    def complete(engine_url, messages, model_token, timeout_seconds=300, tools=None):
+    def complete(engine_url, messages, model_token, timeout_seconds=300, tools=None, **_kw):
         seen_messages.extend(messages)
         return {
             "text": '```activation\n[{"op": "up", "text": "Turn 2 voice answered!", "done": true}]\n```'

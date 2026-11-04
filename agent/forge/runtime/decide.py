@@ -16,10 +16,13 @@ from agent.forge.engine_client import (
 )
 from agent.forge.runtime.activate import (
     is_question_text,
+    reset_turn_budgets,
     run_activations,
+    said_to_human_this_turn,
     top_node_is_done,
     tree_work_this_turn,
     unfinished_worker_ids,
+    worker_reports_this_turn,
 )
 from agent.forge.runtime.models import parse_availability
 from agent.forge.runtime.run_store import RunStore
@@ -193,27 +196,54 @@ def _speech_digest(run: Mapping[str, Any] | None, speech: str = "") -> str:
 
 
 def _user_facing_text(run: Mapping[str, Any] | None, text: str = "") -> str:
-    """Never close a real tree with the bare fallback 'ok'."""
+    """Never close a real tree with the bare fallback 'ok'.
+
+    Falls back only to what was said to the human *this turn*: an answer
+    from an earlier turn must never pose as this one's.
+    """
     token = str(text or "").strip()
     if token and token.lower() != "ok":
         return token
     data = run if isinstance(run, Mapping) else {}
-    last = str(data.get("last_public") or "").strip()
-    if last and last.lower() != "ok":
-        return last
-    for item in reversed(list(data.get("mail") or [])):
-        if not isinstance(item, Mapping):
-            continue
-        if str(item.get("to") or "") != HARNESS_CODE:
-            continue
-        body = str(item.get("text") or "").strip()
-        if body and body.lower() != "ok":
-            return body
+    said = [item for item in said_to_human_this_turn(data) if not _is_engine_failure(item)]
+    if said:
+        return said[-1]
     if unfinished_worker_ids(data):
         return "Work is still running in the tree. Open view work — this is not done."
     if any(str(item.get("op") or "") in {"create", "letter"} for item in list(data.get("activations") or [])):
         return "The tree finished without a report. Open view work for what changed."
     return token or "ok"
+
+
+def _is_engine_failure(token: str) -> bool:
+    return "engine complete failed" in str(token or "").lower()
+
+
+def _no_reply_text(run: Mapping[str, Any] | None) -> str:
+    """Honest closing when the top node ended the turn without a word to U0."""
+    data = run if isinstance(run, Mapping) else {}
+    from agent.forge.runtime.tree import max_nodes_for
+
+    lines: List[str] = ["The agent finished this turn without a reply to you."]
+    limits = data.get("turn_limits") if isinstance(data.get("turn_limits"), dict) else {}
+    for key, entry in limits.items():
+        count = int((entry or {}).get("count") or 0) if isinstance(entry, Mapping) else int(entry or 0)
+        detail = str((entry or {}).get("detail") or key) if isinstance(entry, Mapping) else str(key)
+        if key.startswith("node limit"):
+            lines.append(
+                f"- It hit the node limit (max_nodes={max_nodes_for(data)}), so {count} planned "
+                "node(s) were never created."
+            )
+        elif key.startswith("pulse limit"):
+            lines.append(f"- It hit the {detail}, so work stopped before it was done.")
+        else:
+            lines.append(f"- It hit a limit: {detail}.")
+    reports = worker_reports_this_turn(data)
+    if reports:
+        lines.append("Reports that came back:")
+        lines.extend(f"- {item}" for item in reports[-12:])
+    lines.append("Open view work for details, or ask again.")
+    return "\n".join(lines)
 
 
 _TOOL_CALLS_RE = re.compile(
@@ -768,7 +798,8 @@ def _decide_with_engine(
         # error text itself); never let a leftover last_public from an
         # earlier turn pose as this message's answer.
         fresh = text.strip()
-        if fresh and fresh != err:
+        failure_text = str(result.get("error_public") or err).strip()
+        if fresh and fresh not in {err, failure_text}:
             return make_ask(
                 agent_id="forge",
                 harness_id=harness_id,
@@ -783,9 +814,9 @@ def _decide_with_engine(
             agent_id="forge",
             harness_id=harness_id,
             runtime_id=runtime_id,
-            asks=[{"kind": "blocked", "reason": err}],
+            asks=[{"kind": "blocked", "reason": failure_text}],
             runtime=store.snapshot(runtime_id),
-            public_text=err,
+            public_text=failure_text,
             error=err,
         )
 
