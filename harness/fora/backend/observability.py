@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import datetime, timezone
+import math
 import os
 from pathlib import Path
 import shutil
@@ -11,6 +12,7 @@ from typing import Any, Dict, Tuple
 
 from fastapi import Request
 from fastapi.responses import PlainTextResponse
+from starlette.routing import Match
 from prometheus_client import (
     CONTENT_TYPE_LATEST,
     Counter,
@@ -140,9 +142,10 @@ def _truthy_env(name: str, default: bool = False) -> bool:
 def _float_env(name: str, default: float) -> float:
     raw = str(os.getenv(name, str(default))).strip()
     try:
-        return float(raw)
+        value = float(raw)
     except ValueError:
         return default
+    return value if math.isfinite(value) else default
 
 
 def _int_env(name: str, default: int) -> int:
@@ -158,12 +161,24 @@ def _status_class(status_code: int) -> str:
     return f"{bucket}xx"
 
 
+_ALLOWED_METHODS = frozenset({"GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"})
+
+
 def _route_template(request: Request) -> str:
     route = request.scope.get("route")
     path = getattr(route, "path", None)
     if isinstance(path, str) and path.strip():
         return path
-    return request.url.path
+    router = getattr(request.scope.get("app"), "router", None)
+    for candidate in getattr(router, "routes", None) or []:
+        try:
+            match, _ = candidate.matches(request.scope)
+        except Exception:
+            continue
+        candidate_path = getattr(candidate, "path", None)
+        if match == Match.FULL and isinstance(candidate_path, str) and candidate_path.strip():
+            return candidate_path
+    return "<unmatched>"
 
 
 def is_slo_route(route: str) -> bool:
@@ -182,19 +197,24 @@ def record_request_finish(
     duration_seconds: float,
 ) -> None:
     slo_included = "true" if is_slo_route(route) else "false"
-    _REQUESTS_TOTAL.labels(
-        method=method.upper(),
-        route=route,
-        status_code=str(int(status_code)),
-        status_class=_status_class(status_code),
-        slo=slo_included,
-    ).inc()
-    _REQUEST_DURATION.labels(
-        method=method.upper(),
-        route=route,
-        slo=slo_included,
-    ).observe(max(0.0, duration_seconds))
-    _INFLIGHT_REQUESTS.dec()
+    method = method.upper()
+    if method not in _ALLOWED_METHODS:
+        method = "OTHER"
+    try:
+        _REQUESTS_TOTAL.labels(
+            method=method,
+            route=route,
+            status_code=str(int(status_code)),
+            status_class=_status_class(status_code),
+            slo=slo_included,
+        ).inc()
+        _REQUEST_DURATION.labels(
+            method=method,
+            route=route,
+            slo=slo_included,
+        ).observe(max(0.0, duration_seconds))
+    finally:
+        _INFLIGHT_REQUESTS.dec()
 
 
 def record_exception(exc: Exception) -> None:
@@ -511,10 +531,10 @@ def _directory_size_bytes(path: Path, *, max_depth: int = 2, max_entries: int = 
                 for entry in it:
                     if count >= max_entries:
                         return
+                    count += 1
                     try:
                         if entry.is_file(follow_symlinks=False):
                             total += int(entry.stat(follow_symlinks=False).st_size)
-                            count += 1
                         elif entry.is_dir(follow_symlinks=False) and depth < max_depth:
                             walk(Path(entry.path), depth + 1)
                     except OSError:
@@ -628,7 +648,10 @@ def build_monitor_payload() -> Dict[str, Any]:
     try:
         disk = shutil.disk_usage(USER_STATE_ROOT)
     except OSError:
-        disk = shutil.disk_usage(USER_STATE_ROOT.anchor or ".")
+        try:
+            disk = shutil.disk_usage(USER_STATE_ROOT.anchor or ".")
+        except OSError:
+            disk = None
 
     storage_dep = dependencies.get("storage") or {}
     opencode_dep = dependencies.get("opencode") or {}
@@ -654,10 +677,12 @@ def build_monitor_payload() -> Dict[str, Any]:
     )
 
     memory = _system_memory_snapshot()
-    disk_total = int(disk.total)
-    disk_used = int(disk.used)
-    disk_free = int(disk.free)
-    disk_used_pct = round((disk_used / disk_total) * 100, 2) if disk_total else None
+    disk_total = int(disk.total) if disk else None
+    disk_used = int(disk.used) if disk else None
+    disk_free = int(disk.free) if disk else None
+    disk_used_pct = (
+        round((disk_used / disk_total) * 100, 2) if disk_total else None
+    )
 
     return {
         "checked_at": _utc_now(),

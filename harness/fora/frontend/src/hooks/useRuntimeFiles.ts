@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import {
   createRuntimeFile,
@@ -16,6 +16,8 @@ export function useRuntimeFiles(projectId?: string | null) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<Error | null>(null);
 
+  const requestSeqRef = useRef(0);
+
   const refreshFiles = useCallback(async (signal?: AbortSignal) => {
     if (!projectId) {
       setFiles([]);
@@ -23,18 +25,22 @@ export function useRuntimeFiles(projectId?: string | null) {
       setLoading(false);
       return;
     }
+    const seq = ++requestSeqRef.current;
+    const isLatest = () => seq === requestSeqRef.current && !signal?.aborted;
     try {
       setLoading(true);
       const response = await listRuntimeFiles({ limit: 500, projectId }, signal);
+      if (!isLatest()) return;
       setFiles(response.files ?? []);
       setError(null);
     } catch (cause) {
       if (cause instanceof Error && cause.name === "AbortError") {
         return;
       }
+      if (!isLatest()) return;
       setError(cause instanceof Error ? cause : new Error("Failed to fetch files"));
     } finally {
-      if (!signal?.aborted) {
+      if (isLatest()) {
         setLoading(false);
       }
     }

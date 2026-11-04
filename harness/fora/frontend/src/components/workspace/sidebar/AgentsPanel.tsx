@@ -295,12 +295,14 @@ function AgentEditForm({
 
   // Load schema when adapter changes
   useEffect(() => {
-    if (!adapter) { setSchema(null); return; }
+    if (!adapter) { setSchema(null); setSchemaLoading(false); return; }
+    let cancelled = false;
     setSchemaLoading(true);
-    fetchAdapterSettingsSchema(adapter).then(s => {
-      setSchema(s);
-      setSchemaLoading(false);
-    });
+    fetchAdapterSettingsSchema(adapter)
+      .then(s => { if (!cancelled) setSchema(s); })
+      .catch(() => { if (!cancelled) setSchema(null); })
+      .finally(() => { if (!cancelled) setSchemaLoading(false); });
+    return () => { cancelled = true; };
   }, [adapter, fetchAdapterSettingsSchema]);
 
   const handleSave = async () => {

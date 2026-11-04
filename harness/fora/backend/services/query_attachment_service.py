@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import base64
+import codecs
 import io
 import mimetypes
 import re
@@ -10,7 +11,8 @@ import zipfile
 try:
     from defusedxml import ElementTree as ET
 except ImportError:
-    import xml.etree.ElementTree as ET  # type: ignore[no-redef]
+    ET = None  # type: ignore[assignment]
+from itertools import islice
 from pathlib import Path
 from typing import Any, Dict, Tuple
 from urllib.parse import unquote_to_bytes
@@ -19,7 +21,7 @@ from system.storage.context_store import ContextStore
 
 
 _DATA_URL_RE = re.compile(
-    r"^data:(?P<mime>[^;,]+)?(?P<params>(?:;[^,]+)*?),(?P<data>.*)$",
+    r"^data:(?P<mime>[^;,]+)?(?P<params>(?:;[^;,]+)*),(?P<data>.*)$",
     re.IGNORECASE | re.DOTALL,
 )
 _PRINTABLE_RE = re.compile(rb"[\x20-\x7e]{4,}")
@@ -118,6 +120,9 @@ _MAX_ATTACHMENT_PARTS = 32
 _MAX_REFERENCE_ATTACHMENT_BYTES = 8 * 1024 * 1024
 _MAX_TEXT_CHARS_PER_FILE = 12000
 _MAX_TOTAL_TEXT_CHARS = 32000
+_MAX_DATA_URL_CHARS = _MAX_REFERENCE_ATTACHMENT_BYTES * 4 // 3 + 128
+_MAX_DOCX_XML_BYTES = 8 * 1024 * 1024
+_MAX_PDF_PAGES = 200
 
 
 def _normalize_scope_token(value: Any) -> str | None:
@@ -184,7 +189,10 @@ def _attachment_extension(filename: str) -> str:
 
 
 def _decode_data_url(url: str, supplied_mime: str) -> Tuple[str, bytes]:
-    match = _DATA_URL_RE.match(str(url or "").strip())
+    cleaned_url = str(url or "").strip()
+    if len(cleaned_url) > _MAX_DATA_URL_CHARS:
+        return supplied_mime, b""
+    match = _DATA_URL_RE.match(cleaned_url)
     if not match:
         return supplied_mime, b""
     mime = str(supplied_mime or match.group("mime") or "").strip().lower()
@@ -192,7 +200,11 @@ def _decode_data_url(url: str, supplied_mime: str) -> Tuple[str, bytes]:
     payload = str(match.group("data") or "")
     try:
         if ";base64" in params.lower():
+            if len(payload) * 3 // 4 > _MAX_REFERENCE_ATTACHMENT_BYTES:
+                return mime, b""
             return mime, base64.b64decode(payload, validate=False)
+        if len(payload) > _MAX_REFERENCE_ATTACHMENT_BYTES:
+            return mime, b""
         return mime, unquote_to_bytes(payload)
     except (ValueError, TypeError):
         return mime, b""
@@ -232,7 +244,12 @@ def _is_text_attachment(mime: str, extension: str) -> bool:
 
 
 def _extract_text_attachment(raw: bytes) -> str:
-    for encoding in ("utf-8-sig", "utf-16", "utf-16-le", "utf-16-be", "latin-1"):
+    if raw[:2] in (codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE):
+        try:
+            return raw.decode("utf-16")
+        except UnicodeDecodeError:
+            pass
+    for encoding in ("utf-8-sig", "cp1252", "latin-1"):
         try:
             return raw.decode(encoding)
         except UnicodeDecodeError:
@@ -260,7 +277,11 @@ def _extract_pdf_text(raw: bytes) -> str:
 
     if reader is not None:
         pages_text: list[str] = []
-        for index, page in enumerate(reader.pages):
+        try:
+            pages = list(islice(reader.pages, _MAX_PDF_PAGES))
+        except Exception:
+            pages = []
+        for index, page in enumerate(pages):
             try:
                 text = page.extract_text() or ""
             except Exception:
@@ -274,9 +295,11 @@ def _extract_pdf_text(raw: bytes) -> str:
 
 
 def _extract_docx_section_text(raw: bytes) -> str:
+    if ET is None:
+        return ""
     try:
         root = ET.fromstring(raw)
-    except ET.ParseError:
+    except (ET.ParseError, ValueError):
         return ""
 
     paragraphs: list[str] = []
@@ -299,23 +322,27 @@ def _extract_docx_section_text(raw: bytes) -> str:
 def _extract_docx_text(raw: bytes) -> str:
     try:
         archive = zipfile.ZipFile(io.BytesIO(raw))
-    except (OSError, zipfile.BadZipFile):
+        xml_names = [
+            name
+            for name in archive.namelist()
+            if name == "word/document.xml"
+            or name == "word/footnotes.xml"
+            or name == "word/endnotes.xml"
+            or name.startswith("word/header")
+            or name.startswith("word/footer")
+        ]
+    except (OSError, ValueError, zipfile.BadZipFile, RuntimeError, NotImplementedError):
         return ""
-
-    xml_names = [
-        name
-        for name in archive.namelist()
-        if name == "word/document.xml"
-        or name == "word/footnotes.xml"
-        or name == "word/endnotes.xml"
-        or name.startswith("word/header")
-        or name.startswith("word/footer")
-    ]
     sections: list[str] = []
     for name in sorted(xml_names):
         try:
-            raw_xml = archive.read(name)
-        except KeyError:
+            if archive.getinfo(name).file_size > _MAX_DOCX_XML_BYTES:
+                continue
+            with archive.open(name) as handle:
+                raw_xml = handle.read(_MAX_DOCX_XML_BYTES + 1)
+            if len(raw_xml) > _MAX_DOCX_XML_BYTES:
+                continue
+        except (KeyError, OSError, ValueError, zipfile.BadZipFile, RuntimeError, NotImplementedError):
             continue
         section_text = _extract_docx_section_text(raw_xml)
         if not section_text:
@@ -333,6 +360,8 @@ def _get_runtime_for_scope(user_id: str | None, project_id: str | None) -> Any:
     except TypeError as exc:
         detail = str(exc)
         if "unexpected keyword" not in detail and "positional argument" not in detail:
+            raise
+        if user_id is not None or project_id is not None:
             raise
         return get_runtime()
 

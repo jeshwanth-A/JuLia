@@ -247,7 +247,7 @@ class ReactAgent(
         self._configure_memory_from_registry()
         self._configure_router_from_registry()
         self.tool_manager.set_enabled_tools(self.config.enabled_tools)
-        if hasattr(self.memory, "window_size"):
+        if not self._external_memory and hasattr(self.memory, "window_size"):
             if self.config.summarize_memory:
                 self.memory.window_size = max(6, self.config.max_history_messages)
             else:
@@ -270,6 +270,8 @@ class ReactAgent(
         plugins_root = PACKAGES_INSTALLED_ROOT
         self.plugin_manager.discover(plugins_root)
         enabled = self.plugin_manager.get_setting("plugins.enabled", [])
+        if not isinstance(enabled, (list, tuple, set)):
+            enabled = []
         enabled_ids = {str(item).strip() for item in enabled if str(item).strip()}
         for plugin_id in self.plugin_manager.list_loaded():
             if plugin_id not in enabled_ids:
@@ -287,22 +289,47 @@ class ReactAgent(
             ).strip()
             or "summarized"
         )
-        window_size = int(
-            self.plugin_manager.get_setting(
-                "plugin.memory.window_size", self.config.max_history_messages
-            )
-            or self.config.max_history_messages
+        raw_window_size = self.plugin_manager.get_setting(
+            "plugin.memory.window_size", self.config.max_history_messages
         )
+        try:
+            window_size = int(raw_window_size or self.config.max_history_messages)
+        except (TypeError, ValueError):
+            window_size = self.config.max_history_messages
         memory_cls = self.plugin_manager.memory_registry.get(
             strategy
         ) or self.plugin_manager.memory_registry.get("summarized")
+        previous_memory = self.memory
+        previous_context = (
+            previous_memory.get_context()
+            if hasattr(previous_memory, "get_context")
+            else []
+        )
+        if memory_cls is not None:
+            requested_window = max(1, window_size)
+            if memory_cls is SummarizedMemory:
+                requested_window = max(6, requested_window)
+            if type(self.memory) is memory_cls and hasattr(self.memory, "window_size"):
+                self.memory.window_size = requested_window
+                return
         if memory_cls is None:
             self.memory = SummarizedMemory(window_size=max(6, window_size))
+            self._copy_memory_context(previous_context, self.memory)
             return
         try:
             self.memory = memory_cls(window_size=max(1, window_size))
         except TypeError:
             self.memory = memory_cls()
+        self._copy_memory_context(previous_context, self.memory)
+
+    @staticmethod
+    def _copy_memory_context(context: Any, target: Any) -> None:
+        add_turn = getattr(target, "add_turn", None)
+        if not callable(add_turn) or not isinstance(context, list):
+            return
+        for message in context:
+            if isinstance(message, dict) and "content" in message:
+                add_turn(str(message.get("role", "user")), str(message["content"]))
 
     def _configure_router_from_registry(self) -> None:
         if self._external_router:
@@ -332,6 +359,19 @@ class ReactAgent(
         )
         if not isinstance(presets, dict):
             presets = dict(self.config.model_presets)
+        current_presets = getattr(self.model_router, "presets", None)
+        current_presets = (
+            {name: getattr(preset, "model_id", preset) for name, preset in current_presets.items()}
+            if isinstance(current_presets, dict)
+            else None
+        )
+        if (
+            type(self.model_router) is router_cls
+            and getattr(self.model_router, "routing_mode", None) == routing_mode
+            and getattr(self.model_router, "active_model", None) == active_model
+            and current_presets == presets
+        ):
+            return
         try:
             self.model_router = router_cls(
                 presets=presets,

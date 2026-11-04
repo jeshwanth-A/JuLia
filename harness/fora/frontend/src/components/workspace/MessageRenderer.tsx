@@ -169,14 +169,15 @@ function normalizeMathInMarkdown(text: string): string {
   );
 
   // 2. Normalize display math \[ ... \] -> $$ ... $$
-  processed = processed.replace(/\\\[([\s\S]*?)\\\]/g, (_, inner) => `\n$$\n${inner.trim()}\n$$\n`);
+  processed = processed.replace(/\\\[([\s\S]*?)\\\]/g, (_, inner) => `\n\n$$\n${inner.trim()}\n$$\n\n`);
 
   // 3. Normalize inline math \( ... \) -> $ ... $
   processed = processed.replace(/\\\(([\s\S]*?)\\\)/g, (_, inner) => `$${inner.trim()}$`);
 
   // 4. Sanitize unescaped characters inside \text{...} in display math $$...$$
+  // Format with block delimiters so remark-math and rehype-katex render .katex-display
   processed = processed.replace(/\$\$([\s\S]*?)\$\$/g, (_, inner) => {
-    return `$$${sanitizeInsideTextCommands(inner)}$$`;
+    return `\n\n$$\n${sanitizeInsideTextCommands(inner.trim())}\n$$\n\n`;
   });
 
   // 5. Sanitize unescaped characters inside \text{...} in inline math $...$
@@ -190,7 +191,7 @@ function normalizeMathInMarkdown(text: string): string {
 function MarkdownText({ content }: { content: string }) {
   const normalizedContent = normalizeMathInMarkdown(content);
   return (
-    <div className="chat-msg__text chat-msg__markdown my-1">
+    <div className="chat-msg__text chat-msg__markdown my-1 w-full min-w-0 max-w-full">
       <ReactMarkdown
         remarkPlugins={[remarkGfm, remarkBreaks, remarkMath]}
         rehypePlugins={[rehypeKatex]}
@@ -231,7 +232,10 @@ function MarkdownText({ content }: { content: string }) {
           },
           table({ children }) {
             return (
-              <div className="overflow-x-auto my-3 rounded-lg border border-app-border-subtle bg-app-surface/50">
+              <div
+                className="overflow-x-auto w-full max-w-full min-w-0 my-3 rounded-lg border border-app-border-subtle bg-app-surface/50"
+                style={{ scrollbarWidth: "thin" }}
+              >
                 <table className="min-w-full divide-y divide-app-border-subtle text-[13px] text-left">
                   {children}
                 </table>
@@ -258,7 +262,7 @@ function MarkdownText({ content }: { content: string }) {
             if (isInline) {
               return (
                 <code
-                  className="px-1.5 py-0.5 rounded bg-app-surface-muted border border-app-border-subtle text-app-accent font-mono text-[13px]"
+                  className="px-1.5 py-0.5 rounded bg-app-surface-muted border border-app-border-subtle text-app-accent font-mono text-[13px] break-words [overflow-wrap:anywhere]"
                   {...props}
                 >
                   {children}
@@ -268,7 +272,7 @@ function MarkdownText({ content }: { content: string }) {
             const match = /language-(\w+)/.exec(className || "");
             const lang = match ? match[1] : "text";
             return (
-              <div className="chat-msg__code my-3 rounded-lg overflow-hidden border border-app-border-subtle">
+              <div className="chat-msg__code my-3 rounded-lg overflow-hidden border border-app-border-subtle w-full max-w-full min-w-0">
                 <div className="flex items-center justify-between px-4 py-1.5 bg-black/80 text-white/70 text-[12px] font-mono tracking-wide">
                   <span>{lang}</span>
                 </div>
@@ -339,7 +343,7 @@ function renderTextWithCodeBlocks(text: string, options?: { collapseLegacyToolJs
     segment.kind === "text" ? (
       <MarkdownText key={`text-${index}`} content={segment.value} />
     ) : (
-      <div className="chat-msg__code my-3 rounded-lg overflow-hidden border border-app-border-subtle" key={`code-${index}`}>
+      <div className="chat-msg__code my-3 rounded-lg overflow-hidden border border-app-border-subtle w-full max-w-full min-w-0" key={`code-${index}`}>
         <div className="flex items-center justify-between px-4 py-1.5 bg-black/80 text-white/70 text-[12px] font-mono tracking-wide">
           <span>{segment.language}</span>
         </div>
@@ -403,9 +407,9 @@ export function MessageRenderer({
   };
 
   return (
-    <div className="flex flex-col gap-2 relative z-10">
+    <div className="flex flex-col gap-2 relative z-10 w-full min-w-0 max-w-full">
       {visibleAnnotations && visibleAnnotations.length > 0 && (
-        <div className={cn("flex flex-col gap-2", parts.length > 0 ? "mb-2" : "mb-0")}>
+        <div className={cn("flex flex-col gap-2 w-full min-w-0 max-w-full", parts.length > 0 ? "mb-2" : "mb-0")}>
           {visibleAnnotations.map((anno, idx) => {
             /* ─ Proposal / scope card ─ */
             if (
@@ -504,7 +508,7 @@ export function MessageRenderer({
         switch (part.type) {
           case "text":
             return (
-              <div key={part.id} className="part-text text-app-text">
+              <div key={part.id} className="part-text text-app-text w-full min-w-0 max-w-full">
                 {renderTextWithCodeBlocks(part.text, { collapseLegacyToolJson: message.role === "assistant" })}
               </div>
             );

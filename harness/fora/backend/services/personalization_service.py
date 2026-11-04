@@ -1243,7 +1243,7 @@ class PersonalizationService:
                     entry.get("proposed_profile_value")
                     != learning_target["proposed_profile_value"]
                 ):
-                    break
+                    continue
                 matching_corrections += 1
                 correction_token = str(entry.get("correction_id", "")).strip()
                 if correction_token:

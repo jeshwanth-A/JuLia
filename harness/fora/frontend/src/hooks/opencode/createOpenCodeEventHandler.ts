@@ -50,6 +50,9 @@ export function createOpenCodeEventHandler({
     if (event.type === "server.instance.disposed") {
       setConnected(false);
       setStreaming(false);
+      setSessionStatuses({});
+      setPermissions([]);
+      setTodos([]);
       return;
     }
     if (event.type === "message.updated") {
@@ -119,7 +122,11 @@ export function createOpenCodeEventHandler({
     }
     if (event.type === "session.status") {
       const sessionID = event.properties.sessionID;
-      const status = event.properties.status as SessionStatusInfo;
+      const rawStatus = event.properties.status;
+      if (!rawStatus || typeof rawStatus !== "object" || Array.isArray(rawStatus) || typeof (rawStatus as { type?: unknown }).type !== "string") {
+        return;
+      }
+      const status = rawStatus as SessionStatusInfo;
       setSessionStatuses((current) => {
         const next = { ...current };
         if (status.type === "idle") {

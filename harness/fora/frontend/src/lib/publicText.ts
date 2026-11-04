@@ -1,8 +1,3 @@
-const HIDDEN_BLOCK_PATTERNS = [
-  /<system-reminder>[\s\S]*?<\/system-reminder>/gi,
-  /<internal-planner>[\s\S]*?<\/internal-planner>/gi,
-];
-
 const FORBIDDEN_INLINE_PATTERNS = [
   /<system-reminder>/gi,
   /<\/system-reminder>/gi,
@@ -20,12 +15,37 @@ const INTERNAL_TRACE_LINE_PATTERNS = [
 const WHITESPACE_RE = /[ \t]+/g;
 const BLANK_LINE_RE = /\n{3,}/g;
 
-export function sanitizeVisibleText(value: unknown): string {
-  let cleaned = String(value ?? "");
+function stripHiddenBlocks(value: string): string {
+  const tagPattern = /<(\/)?(system-reminder|internal-planner)>/gi;
+  const stack: string[] = [];
+  let cleaned = "";
+  let cursor = 0;
+  let match: RegExpExecArray | null;
 
-  for (const pattern of HIDDEN_BLOCK_PATTERNS) {
-    cleaned = cleaned.replace(pattern, "");
+  while ((match = tagPattern.exec(value)) !== null) {
+    if (stack.length === 0) {
+      cleaned += value.slice(cursor, match.index);
+    }
+    const tag = match[2].toLowerCase();
+    if (match[1]) {
+      const openIndex = stack.lastIndexOf(tag);
+      if (openIndex >= 0) {
+        stack.length = openIndex;
+      }
+    } else {
+      stack.push(tag);
+    }
+    cursor = tagPattern.lastIndex;
   }
+
+  if (stack.length === 0) {
+    cleaned += value.slice(cursor);
+  }
+  return cleaned;
+}
+
+export function sanitizeVisibleText(value: unknown): string {
+  let cleaned = stripHiddenBlocks(String(value ?? ""));
   for (const pattern of FORBIDDEN_INLINE_PATTERNS) {
     cleaned = cleaned.replace(pattern, "");
   }
@@ -42,19 +62,31 @@ export function sanitizeVisibleText(value: unknown): string {
   return cleaned.trim();
 }
 
-export function sanitizeVisibleValue(value: unknown): unknown {
+function sanitizeValue(value: unknown, ancestors: WeakSet<object>): unknown {
   if (typeof value === "string") {
     return sanitizeVisibleText(value);
   }
-  if (Array.isArray(value)) {
-    return value.map((item) => sanitizeVisibleValue(item));
-  }
   if (value && typeof value === "object") {
-    return Object.fromEntries(
-      Object.entries(value).map(([key, entry]) => [key, sanitizeVisibleValue(entry)]),
-    );
+    if (ancestors.has(value)) {
+      return "[Circular]";
+    }
+    ancestors.add(value);
+    try {
+      if (Array.isArray(value)) {
+        return value.map((item) => sanitizeValue(item, ancestors));
+      }
+      return Object.fromEntries(
+        Object.entries(value).map(([key, entry]) => [key, sanitizeValue(entry, ancestors)]),
+      );
+    } finally {
+      ancestors.delete(value);
+    }
   }
   return value;
+}
+
+export function sanitizeVisibleValue(value: unknown): unknown {
+  return sanitizeValue(value, new WeakSet());
 }
 
 export function isHiddenSyntheticTextPart(part: {
@@ -151,7 +183,8 @@ export function stripForSpeech(value: unknown): string {
     .replace(/\*\*([^*]+)\*\*/g, "$1")
     .replace(/__([^_]+)__/g, "$1")
     .replace(/\*([^*]+)\*/g, "$1")
-    .replace(/[_~]{1,2}([^_~]+)[_~]{1,2}/g, "$1")
+    .replace(/(^|\s)_([^_\s][^_]*?)_(?=\s|$)/gm, "$1$2")
+    .replace(/(^|\s)~~([^~\n]+)~~(?=\s|$)/gm, "$1$2")
     .replace(/https?:\/\/\S+/g, " ")
     .replace(/[ \t]+/g, " ")
     .replace(/\n{2,}/g, " ")
@@ -168,12 +201,15 @@ export function resolveSpokenText(
   fallbackText: unknown,
   limit: number = SPOKEN_TEXT_MAX_CHARS,
 ): string {
-  const digest = String(speech ?? "").replace(/\s+/g, " ").trim();
+  const digest = sanitizeVisibleText(speech).replace(/\s+/g, " ").trim();
   const source = digest || stripForSpeech(fallbackText);
   if (source.length <= limit) {
     return source;
   }
-  const window = source.slice(0, limit);
+  let window = source.slice(0, limit);
+  if (/[\uD800-\uDBFF]$/.test(window)) {
+    window = window.slice(0, -1);
+  }
   const cut = Math.max(
     window.lastIndexOf(". "),
     window.lastIndexOf("! "),

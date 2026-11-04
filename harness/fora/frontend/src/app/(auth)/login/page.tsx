@@ -90,9 +90,7 @@ export default function LoginPage() {
     } catch (cause) {
       setError(getErrorMessage(cause, "Unable to sign in."));
     } finally {
-      if (typeof document !== "undefined" && document.visibilityState !== "hidden") {
-        setBusyAction(null);
-      }
+      setBusyAction(null);
     }
   };
 
@@ -115,11 +113,11 @@ export default function LoginPage() {
         </p>
       </header>
 
-      {error && <p className="route-error">{error}</p>}
+      {error && <p className="route-error" role="alert">{error}</p>}
 
       {FORGE_GOOGLE_OAUTH_ENABLED ? (
         <button
-          className="route-btn route-btn--primary auth-social-btn"
+          className="route-btn route-btn--secondary auth-social-btn"
           disabled={Boolean(busyAction)}
           onClick={() => void handleGoogle()}
           type="button"
@@ -129,7 +127,7 @@ export default function LoginPage() {
       ) : null}
 
       <form className="auth-stack" onSubmit={(event) => void handleEmailOtp(event)} suppressHydrationWarning>
-        <p className="route-empty" style={{ margin: 0 }}>
+        <p className="route-empty auth-divider">
           Email + OTP
         </p>
         <div className="auth-floating-field" suppressHydrationWarning>
@@ -160,7 +158,7 @@ export default function LoginPage() {
           <label htmlFor="login-password">Password</label>
         </div>
         <button
-          className="route-btn route-btn--secondary auth-submit-btn"
+          className="route-btn route-btn--primary auth-submit-btn"
           disabled={Boolean(busyAction)}
           type="submit"
         >
@@ -168,7 +166,7 @@ export default function LoginPage() {
         </button>
       </form>
 
-      <p className="route-empty">
+      <p className="route-empty auth-footer">
         Need an account?{" "}
         <Link className="route-text-link" href="/signup">
           Create one

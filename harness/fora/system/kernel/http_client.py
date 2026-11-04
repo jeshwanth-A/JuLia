@@ -10,6 +10,7 @@ from urllib.parse import ParseResult, urljoin, urlparse
 
 _ALLOWED_HTTP_SCHEMES = {"http", "https"}
 _REDIRECT_STATUSES = {301, 302, 303, 307, 308}
+_SENSITIVE_REDIRECT_HEADERS = {"authorization", "cookie", "proxy-authorization"}
 
 
 @dataclass(frozen=True)
@@ -99,7 +100,22 @@ def fetch_url_bytes(
             location = response.getheader("Location")
             if location and status in _REDIRECT_STATUSES:
                 response.read()
-                current_url = urljoin(current_url, location)
+                next_url = urljoin(current_url, location)
+                next_parsed = validate_http_url(next_url)
+                if parsed.scheme.lower() == "https" and next_parsed.scheme.lower() != "https":
+                    raise ValueError("Refusing HTTPS to HTTP redirect.")
+                if (next_parsed.scheme.lower(), next_parsed.hostname, next_parsed.port) != (
+                    parsed.scheme.lower(),
+                    parsed.hostname,
+                    parsed.port,
+                ):
+                    normalized_headers = {
+                        key: value
+                        for key, value in normalized_headers.items()
+                        if key.lower() not in _SENSITIVE_REDIRECT_HEADERS
+                    }
+                    current_data = None
+                current_url = next_url
                 if status == 303 or (status in {301, 302} and current_method == "POST"):
                     current_method = "GET"
                     current_data = None

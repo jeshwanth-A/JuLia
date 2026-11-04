@@ -15,6 +15,7 @@ export type WorkViewPane = "tree" | "usage";
 type Props = {
   open: boolean;
   runtime: LetterRuntime;
+  runtimeId?: string | null;
   onClose: () => void;
   initialPane?: WorkViewPane;
   onRefresh?: () => void | Promise<void>;
@@ -24,6 +25,7 @@ type Props = {
 export function WorkViewOverlay({
   open,
   runtime,
+  runtimeId,
   onClose,
   initialPane = "tree",
   onRefresh,
@@ -33,7 +35,18 @@ export function WorkViewOverlay({
   const [pane, setPane] = useState<WorkViewPane>(initialPane);
   const [isRefreshing, setIsRefreshing] = useState(false);
 
-  // Preserve selected node if it still exists in the runtime, clear only if missing
+  // Node IDs are reused by different runs; only preserve selection within a run.
+  const nodeIdsSignature = runtime.nodes.map((n) => n.id).join(",");
+  useEffect(() => {
+    setSelectedId(null);
+  }, [runtimeId, nodeIdsSignature]);
+
+  useEffect(() => {
+    if (!open) {
+      setSelectedId(null);
+    }
+  }, [open]);
+
   useEffect(() => {
     if (selectedId && !runtime.nodes.some((n) => n.id === selectedId)) {
       setSelectedId(null);

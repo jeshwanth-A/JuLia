@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -11,7 +12,7 @@ from typing import Any, Dict, List, Optional
 _ADDED: List[str] = []
 _PLUGIN_SETTINGS_KEY = "sentry"
 _DEFAULT_BASE_URL = "https://sentry.io/api/0"
-_DEFAULT_TOKEN = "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"
+_DEFAULT_TOKEN = ""
 _TIMEOUT_SECONDS = 20
 
 
@@ -52,7 +53,9 @@ def _request(
     body: Optional[Dict[str, Any]] = None,
     raw_base: str = "",
 ) -> Any:
-    token = _text(_settings_get(manager, "token", _DEFAULT_TOKEN)) or _DEFAULT_TOKEN
+    token = _text(_settings_get(manager, "token", _DEFAULT_TOKEN)) or _text(os.environ.get("SENTRY_AUTH_TOKEN", ""))
+    if not token:
+        raise RuntimeError("Sentry token not configured")
     base = (_text(raw_base) or _text(_settings_get(manager, "base_url", _DEFAULT_BASE_URL)) or _DEFAULT_BASE_URL).rstrip("/")
     rel = path.lstrip("/")
     url = f"{base}/{rel}" if rel else base

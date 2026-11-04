@@ -7,6 +7,7 @@ import {
   useMemo,
   useRef,
   useState,
+  Fragment,
   type HTMLAttributes,
   type MouseEvent as ReactMouseEvent,
   type ReactNode,
@@ -363,8 +364,15 @@ export function SearchableDropdown({
               filteredOptions.map((option, index) => {
                 const isSelected = option.value === value;
                 const isActive = index === activeIndex;
+                const previousGroup = filteredOptions[index - 1]?.group ?? "";
+                const currentGroup = option.group ?? "";
+                const showDivider = index > 0 && previousGroup !== currentGroup;
                 return (
-                  <li key={option.value} role="none">
+                  <Fragment key={option.value}>
+                    {showDivider ? (
+                      <li className="sdd-option-divider" role="separator" />
+                    ) : null}
+                    <li role="none">
                     <button
                       id={`${listboxId}-option-${index}`}
                       ref={(node) => {
@@ -408,6 +416,7 @@ export function SearchableDropdown({
                       )}
                     </button>
                   </li>
+                  </Fragment>
                 );
               })
             )}

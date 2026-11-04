@@ -47,14 +47,26 @@ from harness.fora.backend.services.visions_service import VisionsService
 
 _LOCK = RLock()
 _INSTANCES: Dict[str, Any] = {}
+_NAME_LOCKS: Dict[str, RLock] = {}
+_GENERATION = 0
 
 
 def _resolve(name: str, factory: Callable[[], Any]) -> Any:
     with _LOCK:
-        instance = _INSTANCES.get(name)
-        if instance is None:
-            instance = factory()
-            _INSTANCES[name] = instance
+        if name in _INSTANCES:
+            return _INSTANCES[name]
+        name_lock = _NAME_LOCKS.setdefault(name, RLock())
+        generation = _GENERATION
+
+    with name_lock:
+        with _LOCK:
+            if name in _INSTANCES:
+                return _INSTANCES[name]
+
+        instance = factory()
+        with _LOCK:
+            if generation == _GENERATION:
+                _INSTANCES[name] = instance
         return instance
 
 
@@ -154,6 +166,7 @@ def get_package_service() -> PackageServicePort:
 
 
 def clear_service_container() -> None:
+    global _GENERATION
     with _LOCK:
         _INSTANCES.clear()
-
+        _GENERATION += 1

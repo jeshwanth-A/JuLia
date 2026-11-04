@@ -207,6 +207,8 @@ def ensure_opencode_running(*, logger) -> bool:
                     pass
             _MANAGED_PROCESS = None
             return False
+        if log_handle is not subprocess.DEVNULL:
+            log_handle.close()
 
     started_at = time.perf_counter()
     while time.perf_counter() - started_at < 20:
@@ -217,9 +219,10 @@ def ensure_opencode_running(*, logger) -> bool:
             if _MANAGED_PROCESS is not None and _MANAGED_PROCESS.poll() is not None:
                 tail = ""
                 try:
-                    log_path = Path.home() / ".forge" / "logs" / "opencode-engine.log"
-                    if log_path.is_file():
-                        raw = log_path.read_bytes()[-2000:]
+                    if engine_log.is_file():
+                        with engine_log.open("rb") as log_file:
+                            log_file.seek(max(0, engine_log.stat().st_size - 2000))
+                            raw = log_file.read(2000)
                         tail = raw.decode("utf-8", errors="replace").strip()
                 except Exception:
                     tail = ""

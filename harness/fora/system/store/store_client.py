@@ -270,6 +270,17 @@ class StoreClient:
                 installed_new=False,
             )
 
+        if package.package_type not in self.PACKAGE_TYPES or not re.match(
+            r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$", package.package_id
+        ) or ".." in package.package_id:
+            return InstallResult(
+                success=False,
+                package_id=package.package_id,
+                path="",
+                message="Package type or id is invalid",
+                installed_new=False,
+            )
+
         destination = self.install_root / package.package_type / package.package_id
         destination.parent.mkdir(parents=True, exist_ok=True)
         installed_new = not destination.exists()

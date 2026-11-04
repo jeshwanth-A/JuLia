@@ -126,7 +126,7 @@ class AdapterContractMixin:
     def validate_settings(self, settings: Dict[str, Any]) -> Dict[str, Any]:
         payload = dict(settings or {})
         validated: Dict[str, Any] = {}
-        for key in ("profile", "settings_ref", "base_url", "api_key", "tool_mode"):
+        for key in ("profile", "settings_ref", "base_url", "tool_mode"):
             if key in payload:
                 validated[key] = str(payload.get(key) or "").strip()
         if "model" in payload:
@@ -136,7 +136,13 @@ class AdapterContractMixin:
                 validated[key] = bool(payload.get(key))
         for key in ("max_iterations", "timeout_seconds"):
             if key in payload:
-                value = int(payload.get(key) or 0)
+                raw = payload.get(key)
+                if isinstance(raw, bool):
+                    raise ValueError(f"{key} must be an integer")
+                try:
+                    value = int(raw or 0)
+                except (TypeError, ValueError) as exc:
+                    raise ValueError(f"{key} must be an integer") from exc
                 if value < 1:
                     raise ValueError(f"{key} must be >= 1")
                 validated[key] = value

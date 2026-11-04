@@ -21,7 +21,7 @@ router = APIRouter(
 
 class ToolPatchRequest(BaseModel):
     enabled: bool | None = None
-    parameters: Dict[str, Any] = Field(default_factory=dict)
+    parameters: Dict[str, Any] | None = None
     metadata: Dict[str, Any] | None = None
 
 

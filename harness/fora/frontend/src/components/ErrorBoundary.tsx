@@ -32,6 +32,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
       return (
         <div
           role="alert"
+          className="misc3-error-fallback"
           style={{
             display: "grid",
             gap: 8,

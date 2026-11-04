@@ -53,6 +53,7 @@ interface AttachmentManagerProps {
   modelOptions: string[];
   defaultModelValue?: string | null;
   defaultThinkingValue?: string | null;
+  favoriteModels?: string[];
   thinkingValue: string;
   visibleThinkingOptions: string[];
   thinkingDisabled?: boolean;
@@ -60,6 +61,7 @@ interface AttachmentManagerProps {
   thinkingOpenRequestKey?: number;
   onChangeModel?: (model: string) => void;
   onSetDefaultModel?: (model: string) => void;
+  onToggleFavoriteModel?: (model: string) => void;
   onChangeThinking?: (thinking: string) => void;
   onSetDefaultThinking?: (thinking: string) => void;
 }
@@ -97,6 +99,7 @@ export function AttachmentManager({
   modelOptions,
   defaultModelValue,
   defaultThinkingValue,
+  favoriteModels,
   thinkingValue,
   visibleThinkingOptions,
   thinkingDisabled,
@@ -104,16 +107,12 @@ export function AttachmentManager({
   thinkingOpenRequestKey,
   onChangeModel,
   onSetDefaultModel,
+  onToggleFavoriteModel,
   onChangeThinking,
   onSetDefaultThinking,
 }: AttachmentManagerProps) {
   const shortcutPlaceholder = "Tab mode - / commands - @ files/folders - # tools/skills/plugins";
   const audioSupported = isAudioCapableModel(model);
-  const voiceRecord = useDirectVoiceRecord({
-    inputId,
-    disabled: disabled || !audioSupported || micRequestKey > 0,
-    onAttachAudio: (file, options) => onAttachAudio?.(file, options),
-  });
   const mic = useQueryMic({
     inputId,
     disabled,
@@ -121,6 +120,11 @@ export function AttachmentManager({
     onTranscript: (text) => onTranscript?.(text),
   });
   const micActive = mic.phase !== "idle";
+  const voiceRecord = useDirectVoiceRecord({
+    inputId,
+    disabled: disabled || !audioSupported || micActive,
+    onAttachAudio: (file, options) => onAttachAudio?.(file, options),
+  });
 
   useEffect(() => {
     if (micRequestKey > 0) {
@@ -190,8 +194,10 @@ export function AttachmentManager({
             model={model}
             modelOptions={modelOptions}
             defaultModelValue={defaultModelValue}
+            favoriteModels={favoriteModels}
             onChangeModel={onChangeModel}
             onSetDefaultModel={onSetDefaultModel}
+            onToggleFavoriteModel={onToggleFavoriteModel}
             openRequestKey={modelOpenRequestKey}
           />
 

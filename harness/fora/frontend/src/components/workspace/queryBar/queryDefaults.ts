@@ -2,6 +2,8 @@
 
 export const QUERY_DEFAULT_MODEL_STORAGE_KEY = "forge.workspace.defaultModelToken";
 export const QUERY_DEFAULT_THINKING_STORAGE_KEY = "forge.workspace.defaultThinkingLevel";
+export const QUERY_MODEL_THINKING_DEFAULTS_STORAGE_KEY = "fora.workspace.modelThinkingDefaults";
+export const QUERY_FAVORITE_MODELS_STORAGE_KEY = "fora.workspace.favoriteModels";
 export const QUERY_LAST_USED_MODEL_STORAGE_KEY = "fora.workspace.lastUsedModelToken";
 export const QUERY_LAST_USED_THINKING_STORAGE_KEY = "fora.workspace.lastUsedThinkingLevel";
 export const FORA_MICBUTTON_SETTINGS_STORAGE_KEY = "fora.workspace.micbuttonSettings";
@@ -74,6 +76,155 @@ export function readQueryDefaultThinking(): string | null {
 
 export function writeQueryDefaultThinking(thinking: string): void {
   writeStorageValue(QUERY_DEFAULT_THINKING_STORAGE_KEY, thinking);
+}
+
+function readJsonStorage(key: string): unknown {
+  if (typeof window === "undefined") {
+    return null;
+  }
+  try {
+    const raw = window.localStorage.getItem(key);
+    if (!raw) {
+      return null;
+    }
+    return JSON.parse(raw);
+  } catch {
+    return null;
+  }
+}
+
+function writeJsonStorage(key: string, value: unknown): void {
+  if (typeof window === "undefined") {
+    return;
+  }
+  try {
+    window.localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    // Ignore storage failures; the in-memory selection still updates.
+  }
+}
+
+export function readModelThinkingDefaults(): Record<string, string> {
+  const parsed = readJsonStorage(QUERY_MODEL_THINKING_DEFAULTS_STORAGE_KEY);
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    return {};
+  }
+  const next: Record<string, string> = {};
+  for (const [model, thinking] of Object.entries(parsed as Record<string, unknown>)) {
+    const token = model.trim();
+    const level = normalizeStoredValue(thinking);
+    if (token && level) {
+      next[token] = level;
+    }
+  }
+  return next;
+}
+
+export function writeQueryDefaultThinkingForModel(model: string, thinking: string): Record<string, string> {
+  const token = model.trim();
+  const level = thinking.trim();
+  const current = readModelThinkingDefaults();
+  if (!token || !level) {
+    return current;
+  }
+  const next = { ...current, [token]: level };
+  writeJsonStorage(QUERY_MODEL_THINKING_DEFAULTS_STORAGE_KEY, next);
+  writeQueryDefaultThinking(level);
+  return next;
+}
+
+export function thinkingDefaultForModel(
+  model: string,
+  map: Record<string, string> = readModelThinkingDefaults(),
+  globalFallback: string | null | undefined = readQueryDefaultThinking(),
+): string | null {
+  const token = normalizeStoredValue(model);
+  if (!token) {
+    return null;
+  }
+  const perModel = normalizeStoredValue(map[token]);
+  if (perModel) {
+    return perModel;
+  }
+  if (Object.keys(map).length === 0) {
+    return normalizeStoredValue(globalFallback);
+  }
+  return null;
+}
+
+export function readQueryDefaultThinkingForModel(model: string): string | null {
+  return thinkingDefaultForModel(model);
+}
+
+export function readFavoriteModels(): string[] {
+  const parsed = readJsonStorage(QUERY_FAVORITE_MODELS_STORAGE_KEY);
+  if (!Array.isArray(parsed)) {
+    return [];
+  }
+  const seen = new Set<string>();
+  const next: string[] = [];
+  for (const item of parsed) {
+    const token = String(item ?? "").trim();
+    if (!token || seen.has(token)) {
+      continue;
+    }
+    seen.add(token);
+    next.push(token);
+  }
+  return next;
+}
+
+export function writeFavoriteModels(models: string[]): string[] {
+  const seen = new Set<string>();
+  const sanitized: string[] = [];
+  for (const item of models) {
+    const token = String(item ?? "").trim();
+    if (!token || seen.has(token)) {
+      continue;
+    }
+    seen.add(token);
+    sanitized.push(token);
+  }
+  writeJsonStorage(QUERY_FAVORITE_MODELS_STORAGE_KEY, sanitized);
+  return sanitized;
+}
+
+export function toggleFavoriteModel(model: string, current: string[] = readFavoriteModels()): string[] {
+  const token = model.trim();
+  if (!token) {
+    return writeFavoriteModels(current);
+  }
+  const next = current.includes(token)
+    ? current.filter((item) => item !== token)
+    : [...current, token];
+  return writeFavoriteModels(next);
+}
+
+export function orderModelsWithFavorites(models: string[], favorites: string[]): string[] {
+  const available = models.map((item) => item.trim()).filter(Boolean);
+  const availableSet = new Set(available);
+  const favoriteOrder = favorites.map((item) => item.trim()).filter((item) => availableSet.has(item));
+  const favoriteSet = new Set(favoriteOrder);
+  return [...favoriteOrder, ...available.filter((item) => !favoriteSet.has(item))];
+}
+
+export function nextFavoriteModel(
+  current: string,
+  favorites: string[],
+  available: string[],
+): string | null {
+  const availableSet = new Set(available.map((item) => item.trim()).filter(Boolean));
+  const cycle = favorites.map((item) => item.trim()).filter((item) => availableSet.has(item));
+  if (cycle.length === 0) {
+    return null;
+  }
+  const token = current.trim();
+  const currentIndex = cycle.indexOf(token);
+  const next = currentIndex >= 0 ? cycle[(currentIndex + 1) % cycle.length] : cycle[0];
+  if (!next || next === token) {
+    return null;
+  }
+  return next;
 }
 
 export function readQueryLastUsedModel(): string | null {

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { request } from "@/lib/api";
 import {
@@ -58,19 +58,24 @@ export function useAgents() {
   const [adapterManifests, setAdapterManifests] = useState<AdapterManifest[]>([]);
   const [loading, setLoading] = useState(true);
   const [manifestsLoading, setManifestsLoading] = useState(true);
-  const [error, setError] = useState<Error | null>(null);
+  const [agentsError, setAgentsError] = useState<Error | null>(null);
+  const [manifestsError, setManifestsError] = useState<Error | null>(null);
+  const agentsRequestId = useRef(0);
 
   const fetchAgents = useCallback(async () => {
+    const requestId = ++agentsRequestId.current;
     try {
       setLoading(true);
       const data = await request<AgentLifecycleResponse>("/api/agent/lifecycle");
+      if (requestId !== agentsRequestId.current) return;
       setAgents(data.agents || []);
       setActiveAgentId(data.active_agent_id || null);
-      setError(null);
+      setAgentsError(null);
     } catch (err) {
-      setError(err instanceof Error ? err : new Error("Failed to fetch agents"));
+      if (requestId !== agentsRequestId.current) return;
+      setAgentsError(err instanceof Error ? err : new Error("Failed to fetch agents"));
     } finally {
-      setLoading(false);
+      if (requestId === agentsRequestId.current) setLoading(false);
     }
   }, []);
 
@@ -78,14 +83,17 @@ export function useAgents() {
     try {
       setManifestsLoading(true);
       const data = await request<AdapterManifestListResponse>("/api/agent/adapters", { signal });
-      setAdapterManifests(Array.isArray(data.adapters) ? data.adapters : Array.isArray(data.manifests) ? data.manifests : []);
+      const adapters = Array.isArray(data?.adapters) ? data.adapters : [];
+      const manifests = Array.isArray(data?.manifests) ? data.manifests : [];
+      setAdapterManifests(adapters.length > 0 ? adapters : manifests);
+      setManifestsError(null);
     } catch (err) {
       if (err instanceof Error && err.name === "AbortError") {
         return;
       }
-      setError(err instanceof Error ? err : new Error("Failed to load adapter manifests"));
+      setManifestsError(err instanceof Error ? err : new Error("Failed to load adapter manifests"));
     } finally {
-      setManifestsLoading(false);
+      if (!signal?.aborted) setManifestsLoading(false);
     }
   }, []);
 
@@ -131,10 +139,10 @@ export function useAgents() {
     async (agentId: string, updates: Partial<AgentDefinition> & { settings?: Record<string, unknown> }) => {
       await request<Record<string, unknown>>(`/api/agent/${encodeURIComponent(agentId)}`, {
         method: "PATCH",
-        body: JSON.stringify({
-          ...updates,
-          adapter_settings: updates.settings,
-        }),
+        body: JSON.stringify((({ settings, ...fields }) => ({
+          ...fields,
+          ...(settings !== undefined ? { adapter_settings: settings } : {}),
+        }))(updates)),
       });
       await refresh();
     },
@@ -195,7 +203,7 @@ export function useAgents() {
     agents,
     activeAgentId,
     loading,
-    error,
+    error: agentsError ?? manifestsError,
     fetchAgents,
     spawnAgent,
     updateAgent,

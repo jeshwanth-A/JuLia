@@ -10,6 +10,7 @@ literal key into tracked opencode.json files — use ``{env:TOKENHARBOR_API_KEY}
 
 from __future__ import annotations
 
+import copy
 from typing import Any, Dict, List, Tuple
 
 TOKENHARBOR_PROVIDER_ID = "tokenharbor"
@@ -69,6 +70,13 @@ def tokenharbor_model_entry(
 
 
 TOKENHARBOR_PAID_MODELS: Dict[str, Dict[str, Any]] = {
+    "th-orchestra": tokenharbor_model_entry(
+        "th-orchestra",
+        "Token Harbor Orchestra",
+        1_048_576,
+        65_536,
+        reasoning=True,
+    ),
     "deepseek-v4.1-flash": tokenharbor_model_entry(
         "deepseek-v4.1-flash",
         "DeepSeek V4.1 Flash",
@@ -79,6 +87,24 @@ TOKENHARBOR_PAID_MODELS: Dict[str, Dict[str, Any]] = {
     "gpt-5.6-luna": tokenharbor_model_entry(
         "gpt-5.6-luna",
         "GPT-5.6 Luna",
+        1_050_000,
+        128_000,
+        reasoning=True,
+        default_variant="medium",
+        variants_func=_luna_variants,
+    ),
+    "gpt-6-luna": tokenharbor_model_entry(
+        "gpt-6-luna",
+        "GPT-6 Luna",
+        1_050_000,
+        128_000,
+        reasoning=True,
+        default_variant="medium",
+        variants_func=_luna_variants,
+    ),
+    "gpt-6-luna-fast": tokenharbor_model_entry(
+        "gpt-6-luna-fast",
+        "GPT-6 Luna Fast",
         1_050_000,
         128_000,
         reasoning=True,
@@ -117,11 +143,10 @@ def build_tokenharbor_provider_block(
     *, api_key: str | None = None
 ) -> Dict[str, Any]:
     """OpenCode provider block for Token Harbor."""
-    options: Dict[str, Any] = {"baseURL": TOKENHARBOR_BASE_URL}
-    if api_key and api_key.strip():
-        options["apiKey"] = api_key.strip()
-    else:
-        options["apiKey"] = "{" + f"env:{TOKENHARBOR_ENV_VAR}" + "}"
+    options: Dict[str, Any] = {
+        "baseURL": TOKENHARBOR_BASE_URL,
+        "apiKey": "{" + f"env:{TOKENHARBOR_ENV_VAR}" + "}",
+    }
     # NOTE: do NOT add a "compat" block here. OpenCode's config schema is
     # strict (z.strict()) and rejects unknown provider keys, which makes
     # Config.get() throw ConfigInvalidError and 500s every /provider call.
@@ -133,9 +158,12 @@ def build_tokenharbor_provider_block(
         "name": TOKENHARBOR_DISPLAY_NAME,
         "env": [TOKENHARBOR_ENV_VAR],
         "options": options,
-        "models": {**dict(TOKENHARBOR_PAID_MODELS), **dict(TOKENHARBOR_FREE_MODELS)},
+        "models": copy.deepcopy({**TOKENHARBOR_PAID_MODELS, **TOKENHARBOR_FREE_MODELS}),
     }
 
 
 def tokenharbor_model_ids() -> List[str]:
-    return list({*TOKENHARBOR_PAID_MODELS, *TOKENHARBOR_FREE_MODELS}.keys())
+    return list(TOKENHARBOR_PAID_MODELS) + [
+        model_id for model_id in TOKENHARBOR_FREE_MODELS
+        if model_id not in TOKENHARBOR_PAID_MODELS
+    ]

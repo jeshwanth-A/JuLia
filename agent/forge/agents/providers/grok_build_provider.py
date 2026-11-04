@@ -304,6 +304,7 @@ class GrokBuildProvider(ProviderAdapter):
 
         if response.status_code >= 400:
             detail = " ".join((response.text or "").split())
+            detail = detail.replace(creds.access_token, "[redacted]")[:500]
             if response.status_code in {401, 403}:
                 raise RuntimeError(
                     f"{self.display_name} auth failed ({response.status_code}). "

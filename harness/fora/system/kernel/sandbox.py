@@ -460,11 +460,10 @@ def _guarded_open(file, *args, **kwargs):
     mode = str(mode or "r")
 
     target = _resolve_path(file)
-    if any(flag in mode for flag in ("w", "a", "x", "+")):
-        target.parent.mkdir(parents=True, exist_ok=True)
-
     if not _is_allowed(target):
         raise PermissionError(f"Sandbox filesystem restriction: {{target}}")
+    if any(flag in mode for flag in ("w", "a", "x", "+")):
+        target.parent.mkdir(parents=True, exist_ok=True)
     return _real_open(target, *args, **kwargs)
 
 

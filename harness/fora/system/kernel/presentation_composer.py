@@ -37,13 +37,19 @@ class PresentationComposer:
             work_item_ref=str(work_item_ref or "").strip() or None,
             observations_summary=self.firewall.build_observations_summary(raw_steps),
             response_interaction=(
-                dict(response_interaction)
+                self.firewall.sanitize_mapping(response_interaction)
                 if isinstance(response_interaction, Mapping)
                 else None
             ),
-            irb=dict(irb) if isinstance(irb, Mapping) else None,
+            irb=(
+                self.firewall.sanitize_mapping(irb)
+                if isinstance(irb, Mapping)
+                else None
+            ),
             action_truth=(
-                dict(action_truth) if isinstance(action_truth, Mapping) else None
+                self.firewall.sanitize_mapping(action_truth)
+                if isinstance(action_truth, Mapping)
+                else None
             ),
         )
         self.firewall.validate_public_payload(envelope.to_dict())
@@ -59,7 +65,7 @@ class PresentationComposer:
         payload = self._coerce_mapping(output)
         return self.compose_response_envelope(
             turn_id=turn_id,
-            response_text=payload.get("response", payload.get("public_text", "")),
+            response_text=payload.get("response") or payload.get("public_text") or "",
             raw_steps=payload.get("steps"),
             status=str(payload.get("status", "complete") or "complete"),
             work_item_id=str(payload.get("work_item_id", "") or "") or None,
@@ -75,6 +81,11 @@ class PresentationComposer:
             irb=(
                 payload.get("irb")
                 if isinstance(payload.get("irb"), Mapping)
+                else None
+            ),
+            action_truth=(
+                payload.get("action_truth")
+                if isinstance(payload.get("action_truth"), Mapping)
                 else None
             ),
         )

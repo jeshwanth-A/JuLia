@@ -193,7 +193,9 @@ export function parseSlashCommandText(text: string): { command: string; args: st
 
 export function normalizeQueryBarSlashCommand(command: string): string {
   const token = command.trim().toLowerCase();
-  return QUERY_BAR_SLASH_ALIASES[token] ?? token;
+  return Object.prototype.hasOwnProperty.call(QUERY_BAR_SLASH_ALIASES, token)
+    ? QUERY_BAR_SLASH_ALIASES[token]
+    : token;
 }
 
 export function isEditableTarget(target: EventTarget | null): boolean {
@@ -243,7 +245,7 @@ export function normalizeCommandList(value: unknown): CommandOption[] {
 export function withTriggerPrefix(trigger: Trigger, value: string): string {
   const cleaned = String(value ?? "")
     .trim()
-    .replace(/^[@#/]+/, "")
+    .replace(trigger === "/" ? /^\/+/ : trigger === "@" ? /^@/ : /^#/, "")
     .replace(/^\"|\"$/g, "")
     .trim();
   if (!cleaned) return trigger;
@@ -264,7 +266,7 @@ export function createAttachedReference(
 ): AttachedReference | null {
   const token = String(rawToken ?? "")
     .trim()
-    .replace(/^[@#/]+/, "")
+    .replace(/^[@#]/, "")
     .replace(/^\"|\"$/g, "")
     .trim();
   if (!token) return null;

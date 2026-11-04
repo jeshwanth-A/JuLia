@@ -77,7 +77,12 @@ class ProjectState:
 
     def to_prompt_json(self) -> str:
         """Return compact JSON for prompt injection."""
-        return json.dumps(self.to_dict(), separators=(",", ":"), ensure_ascii=True)
+        return json.dumps(
+            self.to_dict(),
+            separators=(",", ":"),
+            ensure_ascii=True,
+            default=str,
+        )
 
     def update_context_counts(
         self, attached_visions: int, unresolved_questions: int
@@ -158,7 +163,7 @@ class ProjectState:
             or result.get("test_id")
             or "test"
         )
-        test_id = str(result.get("test_id", ""))
+        test_id = str(result.get("test_id") or "")
         raw_metrics = result.get("metrics")
         metrics: Dict[str, Any] = raw_metrics if isinstance(raw_metrics, dict) else {}
         self.test_history.append(
@@ -169,7 +174,7 @@ class ProjectState:
         self.test_history = self.test_history[-24:]
 
     def record_decision(self, text: str) -> None:
-        note = " ".join(str(text).split())
+        note = " ".join(str(text).split())[:500]
         if not note:
             return
         if not self.decisions or self.decisions[-1] != note:

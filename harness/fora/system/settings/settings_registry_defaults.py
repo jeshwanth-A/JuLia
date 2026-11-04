@@ -32,6 +32,8 @@ class SettingsRegistryDefaultsMixin:
         return {
             "core": {
                 "font_family": cls.CORE_DEFAULTS["font_family"],
+                "font_family_content": cls.CORE_DEFAULTS["font_family_content"],
+                "font_family_code": cls.CORE_DEFAULTS["font_family_code"],
                 "font_size": cls.CORE_DEFAULTS["font_size"],
                 "font_size_query": cls.CORE_DEFAULTS["font_size_query"],
                 "font_size_response": cls.CORE_DEFAULTS["font_size_response"],

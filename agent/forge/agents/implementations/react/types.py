@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional
+import math
 import os
 import re
 
@@ -99,6 +100,13 @@ def truthy_flag(value: Any) -> bool:
     if isinstance(value, str):
         return value.strip().lower() in {"1", "true", "yes", "on"}
     return bool(value)
+
+
+def _safe_int(value: Any, default: int = 0) -> int:
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return default
 
 
 @dataclass
@@ -198,7 +206,7 @@ class AgentContext:
                 if isinstance(blob, (bytes, bytearray)):
                     image_bytes.append(bytes(blob))
 
-        has_images = bool(kwargs.get("has_images", False)) or bool(image_bytes)
+        has_images = truthy_flag(kwargs.get("has_images", False)) or bool(image_bytes)
         raw_session_overrides = kwargs.get("session_overrides")
         session_overrides = (
             dict(raw_session_overrides)
@@ -284,17 +292,17 @@ class AgentContext:
             taskation_mode=taskation_mode,
             session_overrides=session_overrides,
             captured_turn_context=captured_turn_context,
-            attached_context_items=int(
+            attached_context_items=_safe_int(
                 kwargs.get(
                     "attached_context_items", kwargs.get("attached_visions_count", 0)
                 )
                 or 0
             ),
-            unresolved_vagueness_count=int(
+            unresolved_vagueness_count=_safe_int(
                 kwargs.get("unresolved_vagueness_count", 0) or 0
             ),
             test_catalog=str(kwargs.get("test_catalog", "") or ""),
-            allow_custom_tests=bool(kwargs.get("allow_custom_tests", False)),
+            allow_custom_tests=truthy_flag(kwargs.get("allow_custom_tests", False)),
             attachment_paths=[str(item) for item in attachment_paths],
             attachment_documents=[
                 dict(item) for item in attachment_documents if isinstance(item, dict)
@@ -386,7 +394,7 @@ class AgentContext:
                 or captured_turn_context.get("hierarchy_instructions")
                 or ""
             ),
-            hierarchy_internal_turn=bool(
+            hierarchy_internal_turn=truthy_flag(
                 kwargs.get("hierarchy_internal_turn")
                 or session_overrides.get("hierarchy_internal_turn")
                 or captured_turn_context.get("hierarchy_internal_turn")
@@ -399,7 +407,7 @@ class AgentContext:
             ),
             multi_agent_child_role=str(kwargs.get("multi_agent_child_role", "") or ""),
             multi_agent_spawn_depth=max(
-                0, int(kwargs.get("multi_agent_spawn_depth", 0) or 0)
+                0, _safe_int(kwargs.get("multi_agent_spawn_depth", 0) or 0)
             ),
             super_multi_agent_parent_run_id=str(
                 kwargs.get("super_multi_agent_parent_run_id", "") or ""
@@ -417,7 +425,7 @@ class AgentContext:
                 kwargs.get("super_multi_agent_child_role", "") or ""
             ),
             super_multi_agent_spawn_depth=max(
-                0, int(kwargs.get("super_multi_agent_spawn_depth", 0) or 0)
+                0, _safe_int(kwargs.get("super_multi_agent_spawn_depth", 0) or 0)
             ),
         )
 
@@ -428,7 +436,7 @@ class AgentConfig:
 
     base_url: str = DEFAULT_PROXY_URL
     active_model: str = DEFAULT_PROXY_MODEL
-    api_key: str = DEFAULT_PROXY_API_KEY
+    api_key: str = field(default=DEFAULT_PROXY_API_KEY, repr=False)
     nvidia_api_key: str = DEFAULT_NVIDIA_API_KEY
     timeout_seconds: int = 60
     max_history_messages: int = 30
@@ -468,7 +476,10 @@ class AgentConfig:
             kwargs.get("model", kwargs.get("active_model", config.active_model))
             or config.active_model
         )
-        config.api_key = str(kwargs.get("api_key", config.api_key) or config.api_key)
+        api_key = kwargs.get("api_key")
+        if api_key is None or not str(api_key).strip():
+            api_key = config.api_key if "base_url" not in kwargs else ""
+        config.api_key = str(api_key).strip()
         config.nvidia_api_key = str(
             kwargs.get("nvidia_api_key", config.nvidia_api_key) or config.nvidia_api_key
         )
@@ -493,21 +504,21 @@ class AgentConfig:
                 ),
             ),
         )
-        config.auto_test = bool(
+        config.auto_test = truthy_flag(
             kwargs.get("auto_test", kwargs.get("agent_auto_test", config.auto_test))
         )
-        config.self_correct = bool(
+        config.self_correct = truthy_flag(
             kwargs.get(
                 "self_correct", kwargs.get("agent_self_correct", config.self_correct)
             )
         )
-        config.include_viewport = bool(
+        config.include_viewport = truthy_flag(
             kwargs.get(
                 "include_viewport",
                 kwargs.get("agent_include_viewport", config.include_viewport),
             )
         )
-        config.summarize_memory = bool(
+        config.summarize_memory = truthy_flag(
             kwargs.get(
                 "summarize_memory",
                 kwargs.get("agent_summarize_memory", config.summarize_memory),
@@ -517,9 +528,10 @@ class AgentConfig:
         def _float_value(primary: str, fallback: str, current: float) -> float:
             value = kwargs.get(primary, kwargs.get(fallback, current))
             try:
-                return float(value)
+                result = float(value)
             except Exception:
                 return float(current)
+            return result if math.isfinite(result) else float(current)
 
         config.session_budget_usd = max(
             0.0,
@@ -566,7 +578,7 @@ class AgentConfig:
                 or config.sandbox_memory_mb
             ),
         )
-        config.sandbox_allow_network = bool(
+        config.sandbox_allow_network = truthy_flag(
             kwargs.get(
                 "sandbox_allow_network",
                 kwargs.get(

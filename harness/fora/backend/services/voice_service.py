@@ -7,6 +7,7 @@ with env fallback. STT cleaning mirrors ``workspace/tools/voicetype``.
 from __future__ import annotations
 
 import base64
+import http.client
 import json
 import os
 import urllib.error
@@ -26,6 +27,7 @@ DEEPGRAM_TTS_MODEL = "aura-2-delia-en"
 DEEPGRAM_TTS_SPEED = "1"
 MAX_AUDIO_BYTES = 12 * 1024 * 1024
 MAX_TTS_CHARS = 2000
+MAX_TTS_BYTES = 16 * 1024 * 1024
 
 SILENCE_HALLUCINATIONS = {
     "thank you", "thank you.", "thank you very much.", "thank you very much",
@@ -75,6 +77,8 @@ def decode_audio_payload(data: Any, mime: Any = "") -> Tuple[bytes, str, str]:
             if token.startswith("audio/"):
                 resolved_mime = token.lower()
         raw = encoded
+    if len(raw) > (MAX_AUDIO_BYTES * 4) // 3 + 8:
+        raise ValueError("Recording is too long — keep it under ~2 minutes.")
     try:
         audio = base64.b64decode(raw, validate=True)
     except Exception:
@@ -92,6 +96,8 @@ def build_groq_multipart(
     audio: bytes, filename: str, mime: str, model: str
 ) -> Tuple[bytes, str]:
     boundary = "----fora-voice"
+    if any(ch in f"{model}{mime}{filename}" for ch in "\r\n\0"):
+        raise ValueError("Invalid multipart field value.")
     head = (
         f"--{boundary}\r\n"
         'Content-Disposition: form-data; name="model"\r\n\r\n'
@@ -121,15 +127,19 @@ def _groq_post(
     )
     try:
         with urllib.request.urlopen(req, timeout=timeout) as response:
-            payload = json.loads(response.read().decode("utf-8"))
+            raw_body = response.read()
     except urllib.error.HTTPError as exc:
         try:
             detail = exc.read().decode("utf-8", errors="replace")[:200]
         except Exception:
             detail = ""
         raise RuntimeError(f"HTTP {exc.code} {detail}".strip()) from exc
-    except OSError as exc:
+    except (OSError, http.client.HTTPException) as exc:
         raise RuntimeError(str(exc)) from exc
+    try:
+        payload = json.loads(raw_body.decode("utf-8"))
+    except (ValueError, UnicodeDecodeError) as exc:
+        raise RuntimeError(f"invalid JSON from Groq: {exc}") from exc
     text = payload.get("text", "") if isinstance(payload, dict) else ""
     return clean_transcribed_text(text)
 
@@ -283,7 +293,7 @@ def transcribe_audio(
     filename = f"rec.{ext_for_mime(mime)}"
     models_to_try: list[str] = []
     cleaned_requested = str(requested_model or "").strip()
-    if cleaned_requested:
+    if cleaned_requested in SUPPORTED_GROQ_STT_MODELS:
         models_to_try.append(cleaned_requested)
     for model in GROQ_STT_MODELS:
         if model not in models_to_try:
@@ -295,8 +305,7 @@ def transcribe_audio(
             try:
                 return _groq_post(audio, filename, mime, model, key, timeout)
             except RuntimeError as exc:
-                masked = key[:8] + "..." if len(key) > 8 else "***"
-                errors.append(f"key #{key_idx+1} ({masked})/{model}: {exc}")
+                errors.append(f"key #{key_idx+1}/{model}: {exc}")
     raise RuntimeError("Groq transcription failed — " + " | ".join(errors))
 
 
@@ -332,15 +341,18 @@ def _deepgram_post(text: str, api_key: str, timeout: float) -> bytes:
     )
     try:
         with urllib.request.urlopen(req, timeout=timeout) as response:
-            return response.read()
+            body = response.read(MAX_TTS_BYTES + 1)
     except urllib.error.HTTPError as exc:
         try:
             detail = exc.read().decode("utf-8", errors="replace")[:200]
         except Exception:
             detail = ""
         raise RuntimeError(f"HTTP {exc.code} {detail}".strip()) from exc
-    except OSError as exc:
+    except (OSError, http.client.HTTPException) as exc:
         raise RuntimeError(str(exc)) from exc
+    if len(body) > MAX_TTS_BYTES:
+        raise RuntimeError("Deepgram audio response too large")
+    return body
 
 
 def _openrouter_post(text: str, api_key: str, timeout: float) -> bytes:
@@ -368,8 +380,7 @@ def synthesize_speech(
             audio = _deepgram_post(spoken, key, timeout)
             return audio, "audio/mpeg", truncated
         except RuntimeError as exc:
-            masked = key[:8] + "..." if len(key) > 8 else "***"
-            errors.append(f"key #{idx+1} ({masked}): {exc}")
+            errors.append(f"key #{idx+1}: {exc}")
 
     raise RuntimeError("Deepgram speech synthesis failed — " + " | ".join(errors))
 

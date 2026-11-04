@@ -56,6 +56,8 @@ class HarnessHandler(SimpleHTTPRequestHandler):
 
     def _read_json(self) -> Dict[str, Any]:
         length = int(self.headers.get("Content-Length") or 0)
+        if length < 0 or length > 1_000_000:
+            raise ValueError("bad content length")
         raw = self.rfile.read(length) if length else b"{}"
         data = json.loads(raw.decode("utf-8") or "{}")
         if not isinstance(data, dict):

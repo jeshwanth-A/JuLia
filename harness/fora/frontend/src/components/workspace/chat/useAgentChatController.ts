@@ -488,7 +488,7 @@ export function useAgentChatController({
   const [accessScope, setAccessScope] = useState<AccessScope>("project");
   const [memoryScope, setMemoryScope] = useState<MemoryScope>(() => readPersistedMemoryScope());
   const [defaultControlPolicy, setDefaultControlPolicy] = useState<ControlPolicy>("forge_chooses");
-  const [taskationMode, setTaskationMode] = useState<TaskationMode>("child");
+  const [taskationMode, setTaskationMode] = useState<TaskationMode>("single");
   const [completeTimeoutSeconds, setCompleteTimeoutSeconds] = useState(
     DEFAULT_COMPLETE_TIMEOUT_SECONDS,
   );
@@ -504,6 +504,7 @@ export function useAgentChatController({
   const [maxNodes, setMaxNodes] = useState(DEFAULT_MAX_NODES);
   const [workMode, setWorkMode] = useState<WorkMode>("build");
   const [modelAvailability, setModelAvailability] = useState<ModelAvailability>({
+    headings: [{ heading: "Self", model: "__self__" }],
     parent: [],
     child: [],
     parent_specializations: {},
@@ -979,6 +980,8 @@ export function useAgentChatController({
     setActiveIrb(null);
     setControlPolicyOverride(null);
     setNonstopError(null);
+    setNonstopRun(null);
+    setNonstopControls([]);
     lastIrbRef.current = null;
 
     if (nextScope.sessionId) {
@@ -1422,12 +1425,13 @@ export function useAgentChatController({
 
     if (alias === "new") {
       try {
-        let sessionId: string | null = null;
+        let sessionId: string;
         try {
           const created = await createSession();
           sessionId = created.id;
-        } catch {
-          sessionId = `ses_${Date.now()}_${Math.random().toString(36).slice(2, 9)}`;
+        } catch (cause) {
+          toast.error(getErrorMessage(cause, "Could not start a new session."));
+          return true;
         }
         if (currentProjectId && sessionId) {
           bindSessionToProject(currentProjectId, sessionId);
@@ -2022,9 +2026,6 @@ export function useAgentChatController({
           }
         }
 
-        if (juliaAgent.isStreaming) {
-          juliaAgent.cancelQuery();
-        }
         if (opencode.streaming) {
           void abortSession();
         }
@@ -2211,7 +2212,7 @@ export function useAgentChatController({
               session_id: ensuredSessionId,
               objective: text,
               selected_model_token: String(capturedTurnContext.selected_model_token ?? effectiveModelToken).trim(),
-              agent_structure: String(capturedTurnContext.taskation_mode ?? taskationMode).trim() || "child",
+              agent_structure: String(capturedTurnContext.taskation_mode ?? taskationMode).trim() || "single",
               capability_selection: stringArray(capturedTurnContext.capability_selection),
               control_policy: String(capturedTurnContext.control_policy ?? activeControlPolicy).trim() || "forge_chooses",
               memory_scope: String(capturedTurnContext.memory_scope ?? memoryScope).trim() || "conversation",
@@ -2784,6 +2785,7 @@ export function useAgentChatController({
           plugin: {
             loop: {
               model_availability: {
+                headings: next.headings ?? [],
                 parent: next.parent,
                 child: next.child,
                 parent_specializations: next.parent_specializations ?? {},
@@ -2942,6 +2944,7 @@ export function useAgentChatController({
     hasConversation,
     isFocusedMode,
     isGenerating,
+    runtimeId: juliaAgent.runtimeId,
     letterRuntime: juliaAgent.letterRuntime ?? normalizeLetterRuntime(null),
     refreshLetterRuntime: juliaAgent.refreshLetterRuntime,
     updateSessionTitle,

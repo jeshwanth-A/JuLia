@@ -7,6 +7,7 @@ from datetime import datetime, timezone
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
@@ -128,27 +129,57 @@ def _load_manual_transcripts(path: Path) -> dict[str, Any]:
     return _load_json(path)
 
 
+def _command_output(value: str | bytes | None) -> str:
+    if isinstance(value, bytes):
+        return value.decode("utf-8", errors="replace")
+    return str(value or "")
+
+
 def _run_command(
     *,
     label: str,
     command: tuple[str, ...],
     cwd: Path,
     extra_env: dict[str, str] | None = None,
+    timeout_s: float = 900,
 ) -> CommandResult:
     env = dict(os.environ)
     env.setdefault("PYTEST_DISABLE_PLUGIN_AUTOLOAD", "1")
     for key, value in dict(extra_env or {}).items():
         env[key] = value
-    completed = subprocess.run(
-        command,
-        cwd=str(cwd),
-        check=False,
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
-        env=env,
-    )
+    try:
+        completed = subprocess.run(
+            command,
+            cwd=str(cwd),
+            check=False,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            env=env,
+            timeout=timeout_s,
+        )
+    except subprocess.TimeoutExpired as exc:
+        return CommandResult(
+            label=label,
+            command=command,
+            cwd=cwd,
+            returncode=124,
+            stdout=_command_output(exc.stdout),
+            stderr=(
+                _command_output(exc.stderr)
+                + f"\nTimed out after {timeout_s:g}s"
+            ).strip(),
+        )
+    except OSError as exc:
+        return CommandResult(
+            label=label,
+            command=command,
+            cwd=cwd,
+            returncode=127,
+            stdout="",
+            stderr=str(exc),
+        )
     return CommandResult(
         label=label,
         command=command,
@@ -163,7 +194,13 @@ def _render_output_block(label: str, content: str) -> str:
     cleaned = str(content or "").strip()
     if not cleaned:
         cleaned = "(empty)"
-    return f"### {label}\n\n```text\n{cleaned}\n```\n"
+    longest = max((len(match) for match in re.findall(r"`+", cleaned)), default=0)
+    fence = "`" * max(3, longest + 1)
+    return f"### {label}\n\n{fence}text\n{cleaned}\n{fence}\n"
+
+
+def _cell(value: Any) -> str:
+    return " ".join(str(value).split()).replace("|", "\\|")
 
 
 def _build_report(
@@ -171,6 +208,7 @@ def _build_report(
     manual_transcripts: dict[str, Any],
     rollout_notes_path: Path,
     command_results: list[CommandResult],
+    transcript_source: str = "provided inventory",
 ) -> str:
     overall_passed = all(result.returncode == 0 for result in command_results)
     lines: list[str] = [
@@ -180,6 +218,8 @@ def _build_report(
         f"- Status: `{'passed' if overall_passed else 'failed'}`",
         f"- Phase 5 report: `{_relative_path(PHASE5_REPORT_PATH)}`",
         f"- Rollout notes: `{_relative_path(rollout_notes_path)}`",
+        f"- Rollout notes status: `{'available' if rollout_notes_path.is_file() and os.access(rollout_notes_path, os.R_OK) else 'missing or unreadable'}`",
+        f"- Transcript source: {transcript_source}",
         "",
         "## Commands",
         "",
@@ -190,11 +230,11 @@ def _build_report(
     for result in command_results:
         lines.append(
             "| "
-            + result.label.replace("|", "\\|")
+            + _cell(result.label)
             + " | "
             + ("passed" if result.returncode == 0 else "failed")
             + " | `"
-            + " ".join(result.command).replace("`", "\\`")
+            + _cell(" ".join(result.command)).replace("`", "\\`")
             + "` |"
         )
 
@@ -211,9 +251,9 @@ def _build_report(
     for transcript in list(manual_transcripts.get("transcripts") or []):
         if not isinstance(transcript, dict):
             continue
-        checks = (
+        checks = _cell(
             "<br>".join(
-                str(item).strip()
+                " ".join(str(item).split())
                 for item in list(transcript.get("checks") or [])
                 if str(item).strip()
             )
@@ -221,15 +261,15 @@ def _build_report(
         )
         lines.append(
             "| "
-            + str(transcript.get("transcript_id", "")).strip().replace("|", "\\|")
+            + _cell(transcript.get("transcript_id", ""))
             + " | "
-            + str(transcript.get("category", "")).strip().replace("|", "\\|")
+            + _cell(transcript.get("category", ""))
             + " | "
-            + str(transcript.get("prompt", "")).strip().replace("|", "\\|")
+            + _cell(transcript.get("prompt", ""))
             + " | "
-            + str(transcript.get("expected_shape", "")).strip().replace("|", "\\|")
+            + _cell(transcript.get("expected_shape", ""))
             + " | "
-            + checks.replace("|", "\\|")
+            + checks
             + " |"
         )
 
@@ -284,8 +324,18 @@ def main(argv: list[str] | None = None) -> int:
     )
     args = parser.parse_args(argv)
 
-    manual_transcripts = _load_manual_transcripts(Path(args.manual_transcripts).resolve())
+    manual_transcripts_path = Path(args.manual_transcripts).resolve()
+    try:
+        manual_transcripts = _load_manual_transcripts(manual_transcripts_path)
+    except (OSError, ValueError) as exc:
+        parser.error(f"Could not load transcripts from {manual_transcripts_path}: {exc}")
     rollout_notes_path = Path(args.rollout_notes).resolve()
+    transcript_source = (
+        "built-in defaults"
+        if manual_transcripts_path == DEFAULT_MANUAL_TRANSCRIPTS_PATH
+        and not manual_transcripts_path.exists()
+        else _relative_path(manual_transcripts_path)
+    )
 
     npm_bin = _resolve_npm_executable()
     command_results = [
@@ -317,6 +367,7 @@ def main(argv: list[str] | None = None) -> int:
         manual_transcripts=manual_transcripts,
         rollout_notes_path=rollout_notes_path,
         command_results=command_results,
+        transcript_source=transcript_source,
     )
     stdout_encoding = getattr(sys.stdout, "encoding", None) or "utf-8"
     printable_report = report.encode(stdout_encoding, errors="replace").decode(

@@ -294,11 +294,17 @@ function asString(value: unknown, fallback = ""): string {
 }
 
 function asNumber(value: unknown, fallback = 0): number {
+  if (value === null || value === undefined || (typeof value === "string" && value.trim() === "")) {
+    return fallback;
+  }
   const number = Number(value);
   return Number.isFinite(number) ? number : fallback;
 }
 
 function asOptionalNumber(value: unknown): number | null {
+  if (value === null || value === undefined || (typeof value === "string" && value.trim() === "")) {
+    return null;
+  }
   const number = Number(value);
   return Number.isFinite(number) ? number : null;
 }
@@ -310,7 +316,8 @@ function asStringList(value: unknown): string[] {
   const seen = new Set<string>();
   const rows: string[] = [];
   for (const item of value) {
-    const token = asString(item);
+    if (typeof item !== "string" && typeof item !== "number") continue;
+    const token = String(item).trim();
     if (!token || seen.has(token)) {
       continue;
     }
@@ -459,8 +466,8 @@ function normalizeRejection(value: unknown): SuperCommandRejection | null {
   return {
     code: asString(value.code, "policy_blocked"),
     message: asString(value.message),
-    safe_to_show: value.safe_to_show !== false,
-    recoverable: Boolean(value.recoverable),
+    safe_to_show: value.safe_to_show === true || value.safe_to_show === "true" || value.safe_to_show === 1,
+    recoverable: value.recoverable === true || value.recoverable === "true",
     required_user_action: asString(value.required_user_action) || null,
     created_at: asString(value.created_at) || null,
   };
@@ -580,7 +587,7 @@ function normalizeAuthorityScope(value: unknown): SuperAuthorityScope {
     resource_write_refs: normalizeResourceRefs(source.resource_write_refs),
     package_refs: normalizeResourceRefs(source.package_refs),
     budget_slice: normalizeBudgetSlice(source.budget_slice),
-    confirmation_required: Boolean(source.confirmation_required),
+    confirmation_required: source.confirmation_required === true || source.confirmation_required === "true",
     expires_at: asString(source.expires_at) || null,
     created_at: asString(source.created_at) || null,
   };
@@ -636,7 +643,7 @@ function normalizeSynthesis(value: unknown): SuperSynthesis | null {
     expired_paths: asStringList(value.expired_paths),
     unverified_claims: asStringList(value.unverified_claims),
     next_recommendation: asString(value.next_recommendation) || null,
-    requires_user_choice: Boolean(value.requires_user_choice),
+    requires_user_choice: value.requires_user_choice === true || value.requires_user_choice === "true",
   };
 }
 

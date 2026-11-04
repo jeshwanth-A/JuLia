@@ -66,7 +66,7 @@
     }
     for (i = 0; i < items.length; i += 1) {
       var parent = parentIdOf(items[i]);
-      if (parent && ids[parent]) children[parent].push(items[i].id);
+      if (parent && ids[parent] && parent !== items[i].id) children[parent].push(items[i].id);
     }
     return children;
   }
@@ -78,6 +78,7 @@
       memo[id] = CARD_W;
       return CARD_W;
     }
+    memo[id] = CARD_W;
     var total = 0;
     var k;
     for (k = 0; k < kids.length; k += 1) {
@@ -88,7 +89,7 @@
     return memo[id];
   }
 
-  function placeNode(id, left, top, byId, children, widths, placed) {
+  function placeNode(id, left, top, byId, children, widths, placed, seen) {
     var node = byId[id];
     var span = widths[id];
     var leftover = {};
@@ -97,6 +98,7 @@
     });
     var title = String(node.heading || "");
     if (title === id) title = "";
+    seen[id] = true;
     placed.push({
       id: id,
       x: left + Math.max(0, Math.floor((span - CARD_W) / 2)),
@@ -118,8 +120,9 @@
     var kids = children[id] || [];
     var i;
     for (i = 0; i < kids.length; i += 1) {
+      if (seen[kids[i]]) continue;
       var kidW = widths[kids[i]];
-      placeNode(kids[i], cursor, top + CARD_H + GAP_Y, byId, children, widths, placed);
+      placeNode(kids[i], cursor, top + CARD_H + GAP_Y, byId, children, widths, placed, seen);
       cursor += kidW + GAP_X;
     }
   }
@@ -148,6 +151,20 @@
       var boss = parentIdOf(items[i]);
       if (!boss || !ids[boss]) roots.push(items[i].id);
     }
+    var reached = {};
+    function markReached(id) {
+      if (reached[id]) return;
+      reached[id] = true;
+      var kids = children[id] || [];
+      for (var k = 0; k < kids.length; k += 1) markReached(kids[k]);
+    }
+    for (i = 0; i < roots.length; i += 1) markReached(roots[i]);
+    for (i = 0; i < items.length; i += 1) {
+      if (!reached[items[i].id]) {
+        roots.push(items[i].id);
+        markReached(items[i].id);
+      }
+    }
     var widths = {};
     for (i = 0; i < items.length; i += 1) subtreeWidth(items[i].id, children, widths);
     var contentW = padding * 2;
@@ -170,8 +187,10 @@
     var originY = padding + Math.max(0, Math.floor((boardH - contentH) / 2));
     var placed = [];
     var cursor = originX;
+    var seen = {};
     for (i = 0; i < roots.length; i += 1) {
-      placeNode(roots[i], cursor, originY, byId, children, widths, placed);
+      if (seen[roots[i]]) continue;
+      placeNode(roots[i], cursor, originY, byId, children, widths, placed, seen);
       cursor += widths[roots[i]] + GAP_X;
     }
     return { nodes: placed, edges: edges, width: boardW, height: boardH };

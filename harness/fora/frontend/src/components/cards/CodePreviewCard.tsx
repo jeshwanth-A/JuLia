@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { HighlightedCode } from "@/components/common/HighlightedCode";
 
@@ -18,11 +18,39 @@ function formatLanguage(value: string | undefined): string {
 
 export function CodePreviewCard({ code, language, pending = false, onRun }: CodePreviewCardProps) {
   const [copyLabel, setCopyLabel] = useState("Copy");
+  const timerRef = useRef<number | null>(null);
+  const mountedRef = useRef(false);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      if (timerRef.current !== null) {
+        window.clearTimeout(timerRef.current);
+      }
+    };
+  }, []);
 
   const handleCopy = async () => {
-    await navigator.clipboard.writeText(code);
-    setCopyLabel("Copied");
-    window.setTimeout(() => setCopyLabel("Copy"), 1200);
+    if (timerRef.current !== null) {
+      window.clearTimeout(timerRef.current);
+      timerRef.current = null;
+    }
+    setCopyLabel("Copy");
+    try {
+      await navigator.clipboard.writeText(code);
+      if (!mountedRef.current) return;
+      setCopyLabel("Copied");
+      if (timerRef.current !== null) {
+        window.clearTimeout(timerRef.current);
+      }
+      timerRef.current = window.setTimeout(() => {
+        timerRef.current = null;
+        setCopyLabel("Copy");
+      }, 1200);
+    } catch {
+      if (mountedRef.current) setCopyLabel("Copy");
+    }
   };
 
   return (
@@ -42,6 +70,9 @@ export function CodePreviewCard({ code, language, pending = false, onRun }: Code
         >
           {copyLabel}
         </button>
+        <span className="sr-only" role="status" aria-live="polite">
+          {copyLabel === "Copied" ? "Copied code to clipboard" : ""}
+        </span>
         {onRun && (
           <button
             className="route-btn route-btn--small route-btn--primary"

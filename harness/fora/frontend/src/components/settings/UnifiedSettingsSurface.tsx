@@ -184,7 +184,7 @@ export function UnifiedSettingsSurface({
 
       <div className="settings-main route-stack">
         {isLoading ? (
-          <section className="route-card">
+          <section className="route-card settings-loading">
             <p className="route-empty" style={{ margin: 0 }}>
               Loading…
             </p>
@@ -205,7 +205,7 @@ export function UnifiedSettingsSurface({
         {activeSection === "about" ? <AboutSection /> : null}
 
         {activeMeta ? (
-          <p className="route-empty" style={{ margin: 0 }}>
+          <p className="route-empty settings-stray-label" style={{ margin: 0 }}>
             {activeMeta.label}
           </p>
         ) : null}

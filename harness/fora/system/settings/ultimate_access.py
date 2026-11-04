@@ -57,14 +57,17 @@ def _runtime_mode_blocks_ultimate() -> bool:
             IS_PRODUCTION_DEPLOYMENT,
             active_runtime_mode,
         )
+    except ImportError:
+        return True
 
-        if IS_PRODUCTION_DEPLOYMENT:
-            return True
+    if IS_PRODUCTION_DEPLOYMENT:
+        return True
+    try:
         mode = active_runtime_mode.get()
-        if mode == "publish":
-            return True
-    except Exception:
-        pass
+    except LookupError:
+        mode = None
+    if mode == "publish":
+        return True
 
     env = str(os.getenv("JULIA_ENV", "")).strip().lower()
     return env in {"prod", "production"}
@@ -98,9 +101,9 @@ def apply_ultimate_access_profile(
     requested = _is_truthy(tools.get("ultimate_access", False))
     tools["ultimate_access"] = bool(requested)
 
-    active = bool(requested) if force_active is None else bool(force_active)
-    if force_active is None:
-        active = is_ultimate_access_active(payload)
+    active = is_ultimate_access_active(payload)
+    if force_active is not None:
+        active = active and bool(force_active)
 
     if not active:
         return False
@@ -118,14 +121,16 @@ def apply_ultimate_access_profile(
     except Exception:
         current_budget = 0.0
     tools["session_budget_usd"] = max(current_budget, float(ULTIMATE_SESSION_BUDGET_USD))
-    tools["sandbox_timeout_seconds"] = max(
-        int(tools.get("sandbox_timeout_seconds") or 0),
-        int(ULTIMATE_SANDBOX_TIMEOUT_SECONDS),
-    )
-    tools["sandbox_memory_mb"] = max(
-        int(tools.get("sandbox_memory_mb") or 0),
-        int(ULTIMATE_SANDBOX_MEMORY_MB),
-    )
+    try:
+        current_timeout = int(tools.get("sandbox_timeout_seconds") or 0)
+    except (TypeError, ValueError):
+        current_timeout = 0
+    tools["sandbox_timeout_seconds"] = max(current_timeout, int(ULTIMATE_SANDBOX_TIMEOUT_SECONDS))
+    try:
+        current_memory = int(tools.get("sandbox_memory_mb") or 0)
+    except (TypeError, ValueError):
+        current_memory = 0
+    tools["sandbox_memory_mb"] = max(current_memory, int(ULTIMATE_SANDBOX_MEMORY_MB))
     loop = plugin.get("loop")
     if not isinstance(loop, dict):
         loop = {}
@@ -145,5 +150,17 @@ def clamp_ultimate_for_publish(payload: MutableMapping[str, Any]) -> None:
     tools = plugin.get("tools")
     if not isinstance(tools, dict):
         return
-    if "ultimate_access" in tools:
-        tools["ultimate_access"] = False
+    tools["ultimate_access"] = False
+    if tools.get("permissions") == {"*": "allow"}:
+        tools.pop("permissions", None)
+    tools["sandbox_allow_network"] = False
+    if tools.get("enabled_tools") == ["all"]:
+        tools["enabled_tools"] = []
+    if tools.get("tool_confirmation") == "auto":
+        tools["tool_confirmation"] = "ask"
+    tools.pop("capability_selection", None)
+    tools.pop("auto_approve_under_usd", None)
+    tools.pop("ask_user_over_usd", None)
+    loop = plugin.get("loop")
+    if isinstance(loop, dict):
+        loop["dont_stop"] = False

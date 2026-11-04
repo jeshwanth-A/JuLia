@@ -29,7 +29,7 @@ from system.contracts.forge_irb_v2 import (
 
 
 def _optional_text(value: Any) -> str:
-    return str(value or "").strip()
+    return "" if value is None else str(value).strip()
 
 
 def _mapping_to_dict(value: Any) -> Dict[str, Any]:
@@ -328,7 +328,8 @@ class ActionTruthService:
         if not bool(payload.get("is_serious")):
             return []
         status = _optional_text(payload.get("status"))
-        controls = set(_dedupe_strings(list(payload.get("suggested_controls") or [])))
+        raw_controls = payload.get("suggested_controls")
+        controls = set(_dedupe_strings([raw_controls] if isinstance(raw_controls, str) else list(raw_controls or [])))
         actions: List[Dict[str, Any]] = []
         if status == "needs_user_choice" or "choose_first_safe_step" in controls:
             actions.append(normalize_forge_irb_action({
@@ -413,6 +414,12 @@ class ActionTruthService:
                 next_status = _optional_text(resource.get("status")).lower()
                 if next_status and next_status not in {"available", "used"} and current_status in {"", "available", "used", "untested"}:
                     resources[index] = resource
+                elif resource.get("open") and not resources[index].get("open"):
+                    resources[index] = {
+                        **resources[index],
+                        **resource,
+                        "status": resources[index].get("status") or resource.get("status"),
+                    }
                 return
             resource_ids_seen.add(rid)
             resource_index_by_id[rid] = len(resources)
@@ -676,7 +683,7 @@ class ActionTruthService:
 
         if status == "found":
             label = "Capability available"
-            matched = ", ".join(list(payload.get("matched_tool_ids") or []))
+            matched = ", ".join(_dedupe_strings(list(payload.get("matched_tool_ids") or [])))
             description = (
                 f"Located tool(s) for '{capability}': {matched}."
                 if matched

@@ -16,16 +16,16 @@ export function PermissionDialog() {
     const handleKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         event.preventDefault();
-        setSubmitting((current) => {
-          if (current) return current;
-          void replyPermission(permission.id, "reject");
-          return current;
-        });
+        if (submitting) return;
+        setSubmitting(permission.id);
+        void replyPermission(permission.id, "reject")
+          .catch(() => undefined)
+          .finally(() => setSubmitting(null));
       }
     };
     window.addEventListener("keydown", handleKey);
     return () => window.removeEventListener("keydown", handleKey);
-  }, [permission, replyPermission]);
+  }, [permission, replyPermission, submitting]);
 
   if (!permission) {
     return null;
@@ -35,94 +35,52 @@ export function PermissionDialog() {
     setSubmitting(permission.id);
     try {
       await replyPermission(permission.id, response);
+    } catch {
+      return;
     } finally {
       setSubmitting(null);
     }
   };
 
   return (
-    <div className="permission-dialog-overlay" role="dialog" aria-modal="true" aria-labelledby="permission-dialog-title" onClick={() => {
-      if (!submitting) void handleReply("reject");
-    }} style={{
-      position: "fixed",
-      inset: 0,
-      background: "rgba(2, 6, 23, 0.66)",
-      display: "flex",
-      alignItems: "center",
-      justifyContent: "center",
-      zIndex: 1400
-    }}>
-      <div className="permission-dialog-card" onClick={(event) => event.stopPropagation()} style={{
-        background: "var(--app-surface-overlay)",
-        borderRadius: 12,
-        padding: "24px",
-        maxWidth: "480px",
-        width: "min(480px, calc(100vw - 40px))",
-        boxShadow: "var(--app-shadow-overlay)",
-        border: "1px solid var(--app-border-strong, var(--app-border))"
-      }}>
-        <div style={{ display: "flex", gap: "12px", alignItems: "center", marginBottom: "16px" }}>
-          <div aria-hidden="true" style={{
-            background: "var(--app-accent-subtle)",
-            color: "var(--app-accent)",
-            width: "40px", height: "40px",
-            borderRadius: 8,
-            display: "flex", alignItems: "center", justifyContent: "center",
-            fontSize: "20px"
-          }}>
+    <div className="permission-dialog-overlay" role="dialog" aria-modal="true" aria-labelledby="permission-dialog-title">
+      <div className="permission-dialog-card" onClick={(event) => event.stopPropagation()}>
+        <div className="permission-dialog-head">
+          <div className="permission-dialog-icon" aria-hidden="true">
             !
           </div>
-          <div>
-            <h3 id="permission-dialog-title" style={{ margin: 0, fontSize: "1.1rem" }}>Permission Requested</h3>
-            <p style={{ margin: 0, color: "var(--app-foreground-muted)", fontSize: "0.9rem" }}>
+          <div className="permission-dialog-heading">
+            <h3 id="permission-dialog-title" className="permission-dialog-title">Permission Requested</h3>
+            <p className="permission-dialog-subtitle">
               Agent wants to use <strong>{permission.title || permission.type}</strong>
             </p>
           </div>
         </div>
 
-        <div className="permission-dialog-input" style={{
-          background: "var(--app-surface-raised)",
-          padding: "12px",
-          borderRadius: 8,
-          fontFamily: "monospace",
-          fontSize: "0.85rem",
-          maxHeight: "200px",
-          overflowY: "auto",
-          marginBottom: "24px",
-          border: "1px solid var(--app-border)"
-        }}>
+        <div className="permission-dialog-input">
           {JSON.stringify(permission.metadata, null, 2)}
         </div>
 
-        <div style={{ display: "flex", gap: "12px", justifyContent: "flex-end" }}>
+        <div className="permission-dialog-actions">
           <button
+            className="permission-dialog-btn permission-dialog-btn--deny"
             onClick={() => handleReply("reject")}
             disabled={submitting === permission.id}
-            style={{
-              padding: "8px 16px", borderRadius: 6, border: "1px solid var(--app-border)",
-              background: "var(--app-surface-raised)", color: "var(--app-error)", cursor: "pointer", fontWeight: 500
-            }}
           >
             Deny
           </button>
           <button
+            className="permission-dialog-btn"
             onClick={() => handleReply("always")}
             disabled={submitting === permission.id}
-            style={{
-              padding: "8px 16px", borderRadius: 6, border: "1px solid var(--app-border)",
-              background: "var(--app-surface-raised)", cursor: "pointer", fontWeight: 500
-            }}
           >
             Always Allow
           </button>
           <button
+            className="permission-dialog-btn permission-dialog-btn--primary"
             autoFocus
             onClick={() => handleReply("once")}
             disabled={submitting === permission.id}
-            style={{
-              padding: "8px 16px", borderRadius: 6, border: "none",
-              background: "var(--app-accent)", color: "#fff", cursor: "pointer", fontWeight: 500
-            }}
           >
             Allow Once
           </button>

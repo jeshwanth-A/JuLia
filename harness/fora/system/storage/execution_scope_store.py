@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import os
+import tempfile
 from pathlib import Path
 from typing import List, Optional
 
@@ -26,10 +28,20 @@ class ExecutionScopeStore:
     def save(self, record: ExecutionScope, *, session_id: str) -> ExecutionScope:
         path = self._scope_path(session_id, record.scope_id)
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(
-            json.dumps(record.to_dict(), indent=2, default=str),
-            encoding="utf-8",
-        )
+        payload = json.dumps(record.to_dict(), indent=2, default=str)
+        fd, tmp = tempfile.mkstemp(dir=str(path.parent), prefix=path.name, suffix=".tmp")
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as handle:
+                handle.write(payload)
+                handle.flush()
+                os.fsync(handle.fileno())
+            os.replace(tmp, path)
+        except BaseException:
+            try:
+                os.unlink(tmp)
+            except OSError:
+                pass
+            raise
         return record
 
     def get(self, session_id: str, scope_id: str) -> Optional[ExecutionScope]:

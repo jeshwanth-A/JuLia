@@ -87,7 +87,7 @@ export type ContinuationMode = "reply_once" | "checkpoint" | "until_blocked" | "
 export type AccessScope = "project" | "workspace";
 export type MemoryScope = "conversation" | "focus" | "project" | "workspace";
 /** Product agent structure: Child / Parent / God (legacy single/multi/super aliases accepted). */
-export type TaskationMode = "child" | "parent" | "god";
+export type TaskationMode = "single" | "multi";
 export type WorkMode = "build" | "plan";
 
 const CONTINUATION_QUERY_PATTERN = /^(?:continue|go on|keep going|apply|approve|rerun|run it|do it|use (?:that|this|option|route)|option\s+\d+|choice\s+\d+|pick\s+\d+|select\s+\d+|same(?:\s+but)?|make it|change it|update it|try that|that|this|it|them|those|these)\b/i;
@@ -173,9 +173,8 @@ export const CONTINUATION_MODE_OPTIONS: Array<{ value: ContinuationMode; label: 
 ];
 
 export const TASKATION_MODE_OPTIONS: Array<{ value: TaskationMode; label: string; description: string; disabled?: boolean }> = [
-  { value: "child", label: "Child", description: "One LLM executes. No tree." },
-  { value: "parent", label: "Parent", description: "Parent LLM may create children. One hop down/up. CRUD blueprints optional." },
-  { value: "god", label: "God", description: "God LLM may create parents (and act lower). Full hierarchy, thin physics only." },
+  { value: "single", label: "Single", description: "One node. Tools and letters to you. Cannot spawn children." },
+  { value: "multi", label: "Multi", description: "n0 may spawn children. Same tools, letters, and live node status." },
 ];
 
 const TASKATION_MODE_VALUES = new Set<TaskationMode>(
@@ -731,21 +730,23 @@ function recordValue(value: unknown): Record<string, unknown> | null {
 export function normalizeTaskationMode(value: unknown): TaskationMode {
   const raw = String(value ?? "").trim().toLowerCase();
   const aliases: Record<string, TaskationMode> = {
-    agent: "child",
-    single_agent: "child",
-    child_agent: "child",
-    child: "child",
-    multi_agent: "parent",
-    advanced_multi_agent: "parent",
-    parent_agent: "parent",
-    parent: "parent",
-    super_multi_agent: "god",
-    super_agent: "god",
-    god_agent: "god",
-    god: "god",
+    agent: "single",
+    single_agent: "single",
+    child_agent: "single",
+    child: "single",
+    single: "single",
+    multi_agent: "multi",
+    advanced_multi_agent: "multi",
+    parent_agent: "multi",
+    parent: "multi",
+    super_multi_agent: "multi",
+    super_agent: "multi",
+    god_agent: "multi",
+    god: "multi",
+    multi: "multi",
   };
   const token = aliases[raw] ?? (raw as TaskationMode);
-  return TASKATION_MODE_VALUES.has(token) ? token : "child";
+  return TASKATION_MODE_VALUES.has(token) ? token : "single";
 }
 
 export function normalizeControlPolicy(value: unknown): ControlPolicy {
@@ -1234,7 +1235,15 @@ export function isSelfModelToken(token: string): boolean {
   return value === SELF_MODEL_TOKEN || value === "self";
 }
 
+export type ModelHeading = {
+  heading: string;
+  model: string;
+  thinking?: string;
+  when?: string;
+};
+
 export type ModelAvailability = {
+  headings: ModelHeading[];
   parent: string[];
   child: string[];
   parent_specializations: Record<string, string>;
@@ -1313,17 +1322,53 @@ export function normalizeModelAvailability(value: unknown): ModelAvailability {
   };
   const parentList = normalizeList(source.parent);
   const childList = normalizeList(source.child);
+  const parent_specializations = {
+    ...specsFromList(source.parent),
+    ...normalizeSpecializationMap(source.parent_specializations),
+  };
+  const child_specializations = {
+    ...specsFromList(source.child),
+    ...normalizeSpecializationMap(source.child_specializations),
+  };
+  const headings: ModelHeading[] = [];
+  const seenHeadings = new Set<string>();
+  if (Array.isArray(source.headings)) {
+    for (const item of source.headings) {
+      if (!isRecord(item)) {
+        continue;
+      }
+      const heading = String(item.heading ?? item.name ?? item.label ?? item.when ?? "").trim();
+      const model = canonicalAvailabilityToken(String(item.model ?? item.model_token ?? item.token ?? "")) || SELF_MODEL_TOKEN;
+      const thinking = String(item.thinking ?? item.effort ?? "").trim();
+      const when = String(item.when ?? item.note ?? item.guidance ?? "").trim();
+      const name = heading || when || "node";
+      const key = name.toLowerCase();
+      if (seenHeadings.has(key)) {
+        continue;
+      }
+      seenHeadings.add(key);
+      headings.push({ heading: name, model, ...(thinking ? { thinking } : {}), ...(when ? { when } : {}) });
+    }
+  }
+  if (headings.length === 0) {
+    for (const token of parentList) {
+      const when = parent_specializations[token] ?? "";
+      headings.push({ heading: when || "node", model: token, ...(when ? { when } : {}) });
+    }
+    for (const token of childList) {
+      if (headings.some((row) => row.model === token)) {
+        continue;
+      }
+      const when = child_specializations[token] ?? "";
+      headings.push({ heading: when || "node", model: token, ...(when ? { when } : {}) });
+    }
+  }
   return {
+    headings,
     parent: parentList,
     child: childList,
-    parent_specializations: {
-      ...specsFromList(source.parent),
-      ...normalizeSpecializationMap(source.parent_specializations),
-    },
-    child_specializations: {
-      ...specsFromList(source.child),
-      ...normalizeSpecializationMap(source.child_specializations),
-    },
+    parent_specializations,
+    child_specializations,
   };
 }
 

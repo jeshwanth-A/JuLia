@@ -176,5 +176,5 @@ export function shouldShowCloudSurfacesFromDifference(
     return true;
   }
   const selection = getPublishSurfaceSelection();
-  return PUBLISH_SURFACE_CATALOG.some((surface) => selection[surface.id]);
+  return PUBLISH_SURFACE_CATALOG.some((surface) => !REMOVED_SURFACES.has(surface.id) && selection[surface.id]);
 }

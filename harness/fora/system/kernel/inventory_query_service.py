@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+import logging
 from typing import Any, Dict, Mapping, Optional
 
 from system.contracts.observation_record_v1 import Completeness
@@ -21,6 +22,11 @@ from tools.runtime.inventory_tools_v2 import (
     page_to_v2_payload,
     snapshot_from_result,
 )
+
+
+logger = logging.getLogger(__name__)
+
+_UNSET: Any = object()
 
 
 @dataclass(frozen=True)
@@ -65,11 +71,11 @@ class InventoryQueryService:
         self,
         *,
         tool_manager: Any | None = None,
-        turn_kernel: Any | None = None,
+        turn_kernel: Any = _UNSET,
     ) -> None:
         if tool_manager is not None:
             self.tool_manager = tool_manager
-        if turn_kernel is not None or self.turn_kernel is not turn_kernel:
+        if turn_kernel is not _UNSET:
             self.turn_kernel = turn_kernel
             self.discourse_resolver = (
                 DiscourseResolver(turn_kernel) if turn_kernel is not None else None
@@ -422,7 +428,7 @@ class InventoryQueryService:
                 resource_type=resource_type,
                 items=[],
                 total_count=0,
-                completeness=Completeness.COMPLETE,
+                completeness=Completeness.PARTIAL,
             ),
             "fresh",
             None,
@@ -468,7 +474,8 @@ class InventoryQueryService:
                     project_id=project_id,
                 ),
             )
-        except Exception:
+        except Exception as exc:
+            logger.warning("exact inventory load failed resource=%s: %s", resource_type, exc)
             return None
         rows = [dict(item) for item in list(items or []) if isinstance(item, Mapping)]
         return InventorySnapshot(
@@ -489,12 +496,15 @@ class InventoryQueryService:
         executor = getattr(self.tool_manager, "execute", None)
         if not callable(executor):
             return None
+        if not isinstance(args, dict) and resource_type == "projects":
+            return None
         try:
             payload = executor(
                 spec.legacy_tool_name,
                 dict(args) if isinstance(args, dict) else self._legacy_fallback_args(resource_type),
             )
-        except Exception:
+        except Exception as exc:
+            logger.warning("legacy inventory load failed resource=%s: %s", resource_type, exc)
             return None
         if not isinstance(payload, Mapping):
             return None
@@ -711,15 +721,22 @@ class InventoryQueryService:
     def _item_names(self, items: list[Mapping[str, Any]]) -> list[str]:
         names: list[str] = []
         for item in items:
-            token = (
-                item.get("name")
-                or item.get("id")
-                or item.get("title")
-                or item.get("vision_id")
-                or item.get("file_id")
-                or item.get("view_id")
-                or item.get("agent_id")
-                or item.get("item_id")
+            token = next(
+                (
+                    item.get(key)
+                    for key in (
+                        "name",
+                        "id",
+                        "title",
+                        "vision_id",
+                        "file_id",
+                        "view_id",
+                        "agent_id",
+                        "item_id",
+                    )
+                    if item.get(key) not in (None, "")
+                ),
+                None,
             )
             if token is not None:
                 names.append(str(token))

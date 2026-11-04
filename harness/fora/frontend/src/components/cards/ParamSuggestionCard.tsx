@@ -25,7 +25,7 @@ export function ParamSuggestionCard({
   onAdjust,
 }: ParamSuggestionCardProps) {
   return (
-    <article className="ui-block-card" style={{ background: "rgba(99, 102, 241, 0.08)" }}>
+    <article className="ui-block-card ui-block-card--suggestion">
       <h4 className="ui-block-title">Parameter Suggestion</h4>
       <p className="mt-1 text-xs app-muted">
         {parameterName}: {formatValue(previousValue)} → {formatValue(proposedValue)}

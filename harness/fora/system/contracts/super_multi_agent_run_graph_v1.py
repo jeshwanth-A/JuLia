@@ -10,8 +10,10 @@ frontend graph implementation.
 from __future__ import annotations
 
 from collections.abc import Mapping
+from copy import deepcopy
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
+import math
 from typing import Any, Dict, List, Optional
 
 from system.contracts.action_truth_v1 import normalize_action_truth_record
@@ -168,7 +170,9 @@ def _dict(value: Any) -> Dict[str, Any]:
 
 
 def _list(value: Any) -> List[Any]:
-    return list(value) if isinstance(value, (list, tuple, set)) else []
+    if isinstance(value, set):
+        return sorted(value, key=str)
+    return list(value) if isinstance(value, (list, tuple)) else []
 
 
 def _strings(value: Any) -> List[str]:
@@ -193,17 +197,26 @@ def _int_or_none(value: Any) -> int | None:
         return None
     try:
         return int(value)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return None
+
+
+def _int_default(source: Dict[str, Any], key: str, default: int) -> int:
+    value = source.get(key)
+    if value is None or value == "":
+        return default
+    parsed = _int_or_none(value)
+    return default if parsed is None else parsed
 
 
 def _float_or_none(value: Any) -> float | None:
     if value is None or value == "":
         return None
     try:
-        return float(value)
+        result = float(value)
     except (TypeError, ValueError):
         return None
+    return result if math.isfinite(result) else None
 
 
 @dataclass(frozen=True)
@@ -217,7 +230,7 @@ class SuperBudgetSlice:
         return {
             "max_model_calls": max(0, int(self.max_model_calls)),
             "max_tool_calls": self.max_tool_calls,
-            "max_cost_usd": self.max_cost_usd,
+            "max_cost_usd": _float_or_none(self.max_cost_usd),
             "max_wall_time_seconds": self.max_wall_time_seconds,
         }
 
@@ -225,7 +238,7 @@ class SuperBudgetSlice:
     def from_dict(cls, value: Any) -> "SuperBudgetSlice":
         source = _dict(value)
         return cls(
-            max_model_calls=max(0, int(source.get("max_model_calls", 1) or 1)),
+            max_model_calls=max(0, _int_default(source, "max_model_calls", 1)),
             max_tool_calls=_int_or_none(source.get("max_tool_calls")),
             max_cost_usd=_float_or_none(source.get("max_cost_usd")),
             max_wall_time_seconds=_int_or_none(source.get("max_wall_time_seconds")),
@@ -248,8 +261,8 @@ class SuperBudget:
             "model_calls_used": max(0, int(self.model_calls_used)),
             "tool_calls_reserved": max(0, int(self.tool_calls_reserved)),
             "tool_calls_used": max(0, int(self.tool_calls_used)),
-            "cost_reserved_usd": max(0.0, float(self.cost_reserved_usd)),
-            "cost_used_usd": max(0.0, float(self.cost_used_usd)),
+            "cost_reserved_usd": max(0.0, _float_or_none(self.cost_reserved_usd) or 0.0),
+            "cost_used_usd": max(0.0, _float_or_none(self.cost_used_usd) or 0.0),
             "blocked_reason": self.blocked_reason,
         }
 
@@ -257,19 +270,15 @@ class SuperBudget:
     def from_dict(cls, value: Any) -> "SuperBudget":
         source = _dict(value)
         return cls(
-            model_calls_reserved=max(
-                0, int(source.get("model_calls_reserved", 0) or 0)
-            ),
-            model_calls_used=max(0, int(source.get("model_calls_used", 0) or 0)),
-            tool_calls_reserved=max(
-                0, int(source.get("tool_calls_reserved", 0) or 0)
-            ),
-            tool_calls_used=max(0, int(source.get("tool_calls_used", 0) or 0)),
+            model_calls_reserved=max(0, _int_or_none(source.get("model_calls_reserved")) or 0),
+            model_calls_used=max(0, _int_or_none(source.get("model_calls_used")) or 0),
+            tool_calls_reserved=max(0, _int_or_none(source.get("tool_calls_reserved")) or 0),
+            tool_calls_used=max(0, _int_or_none(source.get("tool_calls_used")) or 0),
             cost_reserved_usd=max(
-                0.0, float(source.get("cost_reserved_usd", 0.0) or 0.0)
+                0.0, _float_or_none(source.get("cost_reserved_usd")) or 0.0
             ),
             cost_used_usd=max(
-                0.0, float(source.get("cost_used_usd", 0.0) or 0.0)
+                0.0, _float_or_none(source.get("cost_used_usd")) or 0.0
             ),
             blocked_reason=_text(source.get("blocked_reason")) or None,
         )
@@ -306,7 +315,7 @@ class SuperRuntimeLimits:
             "max_wall_time_seconds": self.max_wall_time_seconds,
             "max_model_calls": self.max_model_calls,
             "max_tool_calls": self.max_tool_calls,
-            "max_cost_usd": self.max_cost_usd,
+            "max_cost_usd": _float_or_none(self.max_cost_usd),
             "max_consecutive_failures": max(0, int(self.max_consecutive_failures)),
             "max_no_progress_commands": max(0, int(self.max_no_progress_commands)),
         }
@@ -315,33 +324,31 @@ class SuperRuntimeLimits:
     def from_dict(cls, value: Any) -> "SuperRuntimeLimits":
         source = _dict(value)
         return cls(
-            max_owner_depth=max(0, int(source.get("max_owner_depth", 2) or 2)),
+            max_owner_depth=max(0, _int_default(source, "max_owner_depth", 2)),
             max_owner_nodes_total=max(
-                1, int(source.get("max_owner_nodes_total", 4) or 4)
+                1, _int_default(source, "max_owner_nodes_total", 4)
             ),
             max_owner_nodes_active=max(
-                1, int(source.get("max_owner_nodes_active", 3) or 3)
+                1, _int_default(source, "max_owner_nodes_active", 3)
             ),
             max_worker_nodes_total=max(
-                0, int(source.get("max_worker_nodes_total", 8) or 8)
+                0, _int_default(source, "max_worker_nodes_total", 8)
             ),
-            max_worker_nodes_active=max(
-                1, int(source.get("max_worker_nodes_active", 4) or 4)
-            ),
-            max_commands_total=max(1, int(source.get("max_commands_total", 24) or 24)),
-            max_active_leases=max(1, int(source.get("max_active_leases", 6) or 6)),
+            max_worker_nodes_active=max(1, _int_or_none(source.get("max_worker_nodes_active")) or 4),
+            max_commands_total=max(1, _int_or_none(source.get("max_commands_total")) or 24),
+            max_active_leases=max(1, _int_or_none(source.get("max_active_leases")) or 6),
             max_graph_iterations=max(
-                1, int(source.get("max_graph_iterations", 1) or 1)
+                1, _int_or_none(source.get("max_graph_iterations")) or 1
             ),
             max_wall_time_seconds=_int_or_none(source.get("max_wall_time_seconds")),
             max_model_calls=_int_or_none(source.get("max_model_calls")),
             max_tool_calls=_int_or_none(source.get("max_tool_calls")),
             max_cost_usd=_float_or_none(source.get("max_cost_usd")),
             max_consecutive_failures=max(
-                0, int(source.get("max_consecutive_failures", 2) or 2)
+                0, _int_default(source, "max_consecutive_failures", 2)
             ),
             max_no_progress_commands=max(
-                0, int(source.get("max_no_progress_commands", 3) or 3)
+                0, _int_default(source, "max_no_progress_commands", 3)
             ),
         )
 
@@ -510,7 +517,7 @@ class SuperCommandLease:
             run_id=_text(source.get("run_id")),
             agent_id=_text(source.get("agent_id")),
             scope_id=_text(source.get("scope_id")),
-            status=_status(source.get("status"), {"active", "released", "expired", "revoked"}, "active"),
+            status=_status(source.get("status"), {"active", "released", "expired", "revoked"}, "active" if source.get("status") in (None, "") else "expired"),
             resource_locks=[
                 SuperResourceLock.from_dict(item)
                 for item in _list(source.get("resource_locks"))
@@ -520,7 +527,7 @@ class SuperCommandLease:
                 source.get("budget_reserved")
             ),
             heartbeat_at=_text(source.get("heartbeat_at")) or None,
-            expires_at=_text(source.get("expires_at")) or _utc_now(),
+            expires_at=_text(source.get("expires_at")),
             created_at=_text(source.get("created_at")) or _utc_now(),
             released_at=_text(source.get("released_at")) or None,
         )
@@ -547,7 +554,7 @@ class SuperCommandConflict:
             "run_id": self.run_id,
             "kind": _status(self.kind, SUPER_CONFLICT_KINDS, "scope_mismatch"),
             "command_ids": _strings(self.command_ids),
-            "resource_refs": [dict(item) for item in self.resource_refs],
+            "resource_refs": [deepcopy(item) for item in self.resource_refs],
             "severity": _status(self.severity, {"info", "warning", "blocking"}, "blocking"),
             "resolution": _status(
                 self.resolution,
@@ -569,7 +576,7 @@ class SuperCommandConflict:
             kind=_text(source.get("kind"), "scope_mismatch"),
             command_ids=_strings(source.get("command_ids")),
             resource_refs=[
-                dict(item)
+                deepcopy(item)
                 for item in _list(source.get("resource_refs"))
                 if isinstance(item, Mapping)
             ],
@@ -629,9 +636,9 @@ class SuperAuthorityScope:
             "memory_scope": normalize_memory_scope(self.memory_scope),
             "access_scope": normalize_access_scope(self.access_scope),
             "control_policy": normalize_control_policy(self.control_policy),
-            "resource_read_refs": [dict(item) for item in self.resource_read_refs],
-            "resource_write_refs": [dict(item) for item in self.resource_write_refs],
-            "package_refs": [dict(item) for item in self.package_refs],
+            "resource_read_refs": [deepcopy(item) for item in self.resource_read_refs],
+            "resource_write_refs": [deepcopy(item) for item in self.resource_write_refs],
+            "package_refs": [deepcopy(item) for item in self.package_refs],
             "budget_slice": self.budget_slice.to_dict(),
             "confirmation_required": bool(self.confirmation_required),
             "expires_at": self.expires_at,
@@ -652,7 +659,7 @@ class SuperAuthorityScope:
             turn_id=_text(source.get("turn_id")) or None,
             nonstop_run_id=_text(source.get("nonstop_run_id")) or None,
             owner_path=_strings(source.get("owner_path")),
-            spawn_depth=max(0, int(source.get("spawn_depth", 0) or 0)),
+            spawn_depth=max(0, _int_or_none(source.get("spawn_depth")) or 0),
             capability_selection=normalize_capability_selection(
                 source.get("capability_selection")
             ),
@@ -661,17 +668,17 @@ class SuperAuthorityScope:
             access_scope=normalize_access_scope(source.get("access_scope")),
             control_policy=normalize_control_policy(source.get("control_policy")),
             resource_read_refs=[
-                dict(item)
+                deepcopy(item)
                 for item in _list(source.get("resource_read_refs"))
                 if isinstance(item, Mapping)
             ],
             resource_write_refs=[
-                dict(item)
+                deepcopy(item)
                 for item in _list(source.get("resource_write_refs"))
                 if isinstance(item, Mapping)
             ],
             package_refs=[
-                dict(item)
+                deepcopy(item)
                 for item in _list(source.get("package_refs"))
                 if isinstance(item, Mapping)
             ],
@@ -738,7 +745,7 @@ class SuperOwnerNode:
             run_id=_text(source.get("run_id")),
             parent_agent_id=_text(source.get("parent_agent_id")) or None,
             owner_path=_strings(source.get("owner_path")),
-            spawn_depth=max(0, int(source.get("spawn_depth", 0) or 0)),
+            spawn_depth=max(0, _int_or_none(source.get("spawn_depth")) or 0),
             heading=_text(source.get("heading")),
             objective=_text(source.get("objective")),
             assignment_reason=_text(source.get("assignment_reason")),
@@ -788,7 +795,7 @@ class SuperWorkerNode:
             "command_id": self.command_id,
             "status": _status(self.status, SUPER_NODE_STATUSES, "pending"),
             "model_token": self.model_token,
-            "output": dict(self.output or {}) if self.output else None,
+            "output": deepcopy(self.output) if self.output else None,
             "action_truth": normalize_action_truth_record(self.action_truth),
             "started_at": self.started_at,
             "finished_at": self.finished_at,
@@ -809,7 +816,7 @@ class SuperWorkerNode:
             command_id=_text(source.get("command_id")),
             status=_status(source.get("status"), SUPER_NODE_STATUSES, "pending"),
             model_token=_text(source.get("model_token")),
-            output=dict(output) if isinstance(output, Mapping) else None,
+            output=deepcopy(output) if isinstance(output, Mapping) else None,
             action_truth=normalize_action_truth_record(source.get("action_truth")),
             started_at=_text(source.get("started_at")) or None,
             finished_at=_text(source.get("finished_at")) or None,
@@ -862,13 +869,13 @@ class SuperCommand:
             "priority": max(0, min(int(self.priority), 100)),
             "objective": self.objective,
             "rationale": self.rationale,
-            "expected_output": dict(self.expected_output),
+            "expected_output": deepcopy(self.expected_output),
             "required_capabilities": normalize_capability_selection(
                 self.required_capabilities
             ),
             "required_tool_ids": _strings(self.required_tool_ids),
-            "resource_read_refs": [dict(item) for item in self.resource_read_refs],
-            "resource_write_refs": [dict(item) for item in self.resource_write_refs],
+            "resource_read_refs": [deepcopy(item) for item in self.resource_read_refs],
+            "resource_write_refs": [deepcopy(item) for item in self.resource_write_refs],
             "budget_reservation": self.budget_reservation.to_dict(),
             "lease_id": self.lease_id,
             "idempotency_key": self.idempotency_key,
@@ -897,21 +904,21 @@ class SuperCommand:
             target_scope_id=_text(source.get("target_scope_id")) or None,
             kind=_status(source.get("kind"), SUPER_COMMAND_KINDS, "delegate_task"),
             status=_status(source.get("status"), SUPER_COMMAND_STATUSES, "proposed"),
-            priority=max(0, min(int(source.get("priority", 50) or 50), 100)),
+            priority=max(0, min(_int_or_none(source.get("priority")) if _int_or_none(source.get("priority")) is not None else 50, 100)),
             objective=_text(source.get("objective")),
             rationale=_text(source.get("rationale")),
-            expected_output=_dict(source.get("expected_output")),
+            expected_output=deepcopy(_dict(source.get("expected_output"))),
             required_capabilities=normalize_capability_selection(
                 source.get("required_capabilities")
             ),
             required_tool_ids=_strings(source.get("required_tool_ids")),
             resource_read_refs=[
-                dict(item)
+                deepcopy(item)
                 for item in _list(source.get("resource_read_refs"))
                 if isinstance(item, Mapping)
             ],
             resource_write_refs=[
-                dict(item)
+                deepcopy(item)
                 for item in _list(source.get("resource_write_refs"))
                 if isinstance(item, Mapping)
             ],
@@ -1017,10 +1024,10 @@ class SuperVerificationSummary:
     def from_dict(cls, value: Any) -> "SuperVerificationSummary":
         source = _dict(value)
         return cls(
-            passed_count=max(0, int(source.get("passed_count", 0) or 0)),
-            failed_count=max(0, int(source.get("failed_count", 0) or 0)),
-            blocked_count=max(0, int(source.get("blocked_count", 0) or 0)),
-            unverified_count=max(0, int(source.get("unverified_count", 0) or 0)),
+            passed_count=max(0, _int_or_none(source.get("passed_count")) or 0),
+            failed_count=max(0, _int_or_none(source.get("failed_count")) or 0),
+            blocked_count=max(0, _int_or_none(source.get("blocked_count")) or 0),
+            unverified_count=max(0, _int_or_none(source.get("unverified_count")) or 0),
             evidence_refs=_strings(source.get("evidence_refs")),
             notes=_text(source.get("notes")),
         )
@@ -1067,7 +1074,7 @@ class SuperMultiAgentRunGraph:
             "session_id": self.session_id,
             "turn_id": self.turn_id,
             "nonstop_run_id": self.nonstop_run_id,
-            "taskation_mode": "super_multi_agent",
+            "taskation_mode": self.taskation_mode,
             "status": _status(self.status, SUPER_RUN_STATUSES, "pending"),
             "root_owner_id": self.root_owner_id,
             "owner_nodes": [node.to_dict() for node in self.owner_nodes],
@@ -1089,7 +1096,7 @@ class SuperMultiAgentRunGraph:
             "synthesis": self.synthesis.to_dict() if self.synthesis else None,
             "verification": self.verification.to_dict() if self.verification else None,
             "action_truth": normalize_action_truth_record(self.action_truth),
-            "response_resources": [dict(item) for item in self.response_resources],
+            "response_resources": [deepcopy(item) for item in self.response_resources],
             "created_at": self.created_at,
             "updated_at": self.updated_at,
         }
@@ -1168,7 +1175,7 @@ class SuperMultiAgentRunGraph:
             ),
             action_truth=normalize_action_truth_record(source.get("action_truth")),
             response_resources=[
-                dict(item)
+                deepcopy(item)
                 for item in _list(source.get("response_resources"))
                 if isinstance(item, Mapping)
             ],

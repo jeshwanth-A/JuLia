@@ -7,6 +7,18 @@ from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional
 
 
+def _sniff_media_type(image_bytes: bytes) -> str:
+    if image_bytes.startswith(b"\x89PNG\r\n\x1a\n"):
+        return "image/png"
+    if image_bytes.startswith(b"\xff\xd8\xff"):
+        return "image/jpeg"
+    if image_bytes.startswith((b"GIF87a", b"GIF89a")):
+        return "image/gif"
+    if image_bytes[:4] == b"RIFF" and image_bytes[8:12] == b"WEBP":
+        return "image/webp"
+    return "image/png"
+
+
 class VisionContext:
     """Manages viewport capture and image payload construction."""
 
@@ -54,7 +66,7 @@ class VisionContext:
             "type": "image",
             "source": {
                 "type": "base64",
-                "media_type": "image/png",
+                "media_type": _sniff_media_type(image_bytes),
                 "data": encoded,
             },
         }

@@ -45,22 +45,32 @@ function kidsOf(nodes: LetterNode[]): Record<string, string[]> {
   return children;
 }
 
-function subtreeWidth(id: string, children: Record<string, string[]>, memo: Record<string, number>): number {
+function subtreeWidth(
+  id: string,
+  children: Record<string, string[]>,
+  memo: Record<string, number>,
+  visiting: Set<string> = new Set(),
+): number {
   if (memo[id] != null) {
     return memo[id];
+  }
+  if (visiting.has(id)) {
+    return LETTER_CARD_W;
   }
   const kids = children[id] || [];
   if (kids.length === 0) {
     memo[id] = LETTER_CARD_W;
     return LETTER_CARD_W;
   }
+  visiting.add(id);
   let total = 0;
   kids.forEach((kid, index) => {
-    total += subtreeWidth(kid, children, memo);
+    total += subtreeWidth(kid, children, memo, visiting);
     if (index) {
       total += LETTER_GAP_X;
     }
   });
+  visiting.delete(id);
   memo[id] = Math.max(LETTER_CARD_W, total);
   return memo[id];
 }

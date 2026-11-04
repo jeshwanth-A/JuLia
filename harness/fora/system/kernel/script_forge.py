@@ -33,6 +33,8 @@ class ScriptForge:
         lower = request.lower()
 
         if "csv" in lower and "json" in lower:
+            if lower.index("json") < lower.index("csv"):
+                return self._template_json_to_csv(payload)
             return self._template_csv_to_json(payload)
         if "json" in lower and "csv" in lower:
             return self._template_json_to_csv(payload)
@@ -70,7 +72,30 @@ class ScriptForge:
         network_enabled: Optional[bool] = None,
     ) -> ExecutionResult:
         """Generate + validate + execute script in sandbox."""
-        code = self.forge(goal=goal, context=context)
+        language_token = str(language or "python").strip().lower()
+        if language_token not in {"python", "python3", "py"}:
+            return ExecutionResult(
+                stdout="",
+                stderr=f"Unsupported language for ScriptForge: {language}",
+                exit_code=2,
+                timed_out=False,
+                duration_seconds=0.0,
+                language=language,
+                result=None,
+            )
+
+        try:
+            code = self.forge(goal=goal, context=context)
+        except (TypeError, ValueError) as exc:
+            return ExecutionResult(
+                stdout="",
+                stderr=str(exc),
+                exit_code=2,
+                timed_out=False,
+                duration_seconds=0.0,
+                language=language,
+                result=None,
+            )
         ok, errors = self.validate(code, language=language)
         if not ok:
             return ExecutionResult(
@@ -91,18 +116,23 @@ class ScriptForge:
                 continue
 
         for key, value in dict(context or {}).items():
-            if "path" not in str(key).lower() or not isinstance(value, str):
+            key_token = str(key).strip().lower()
+            if key_token not in {"source_path", "target_path"} or not isinstance(
+                value, str
+            ):
                 continue
             token = value.strip()
             if not token:
                 continue
-            candidate = Path(token).expanduser()
-            if not candidate.exists():
-                continue
-            target = candidate if candidate.is_dir() else candidate.parent
             try:
+                candidate = Path(token).expanduser()
+                target = (
+                    candidate
+                    if key_token == "source_path" or candidate.is_dir()
+                    else candidate.parent
+                )
                 resolved = target.resolve()
-            except Exception:
+            except (OSError, RuntimeError, ValueError):
                 continue
             if resolved not in allowed:
                 allowed.append(resolved)
@@ -120,33 +150,41 @@ class ScriptForge:
     def _template_csv_to_json(self, context: Dict[str, Any]) -> str:
         source_path = str(context.get("source_path", "")).strip()
         target_path = str(context.get("target_path", "")).strip()
+        if not source_path:
+            raise ValueError("source_path required")
         return (
             "import csv\n"
             "import json\n"
             "from pathlib import Path\n\n"
-            f"source_path = Path({source_path!r})\n"
-            f"target_path = Path({target_path!r})\n"
+            f"source_path = Path({source_path!r}) if {bool(source_path)!r} else None\n"
+            f"target_path = Path({target_path!r}) if {bool(target_path)!r} else None\n"
+            "if source_path is None:\n"
+            "    raise ValueError('source_path required')\n"
             "if not source_path.exists():\n"
             "    raise FileNotFoundError(f'CSV source not found: {source_path}')\n"
-            "with source_path.open('r', encoding='utf-8', errors='ignore', newline='') as handle:\n"
+            "with source_path.open('r', encoding='utf-8', newline='') as handle:\n"
             "    reader = csv.DictReader(handle)\n"
             "    rows = list(reader)\n"
-            "if target_path:\n"
+            "if target_path is not None:\n"
             "    target_path.parent.mkdir(parents=True, exist_ok=True)\n"
             "    target_path.write_text(json.dumps(rows, indent=2), encoding='utf-8')\n"
-            "result = {'success': True, 'rows': len(rows), 'target_path': str(target_path)}\n"
+            "result = {'success': True, 'rows': len(rows), 'target_path': str(target_path) if target_path is not None else None}\n"
             "print('JULIA_RESULT:' + json.dumps(result))\n"
         )
 
     def _template_json_to_csv(self, context: Dict[str, Any]) -> str:
         source_path = str(context.get("source_path", "")).strip()
         target_path = str(context.get("target_path", "")).strip()
+        if not source_path:
+            raise ValueError("source_path required")
         return (
             "import csv\n"
             "import json\n"
             "from pathlib import Path\n\n"
-            f"source_path = Path({source_path!r})\n"
-            f"target_path = Path({target_path!r})\n"
+            f"source_path = Path({source_path!r}) if {bool(source_path)!r} else None\n"
+            f"target_path = Path({target_path!r}) if {bool(target_path)!r} else None\n"
+            "if source_path is None:\n"
+            "    raise ValueError('source_path required')\n"
             "if not source_path.exists():\n"
             "    raise FileNotFoundError(f'JSON source not found: {source_path}')\n"
             "rows = json.loads(source_path.read_text(encoding='utf-8'))\n"
@@ -158,23 +196,28 @@ class ScriptForge:
             "        for key in row.keys():\n"
             "            if key not in fieldnames:\n"
             "                fieldnames.append(str(key))\n"
-            "target_path.parent.mkdir(parents=True, exist_ok=True)\n"
-            "with target_path.open('w', encoding='utf-8', newline='') as handle:\n"
-            "    writer = csv.DictWriter(handle, fieldnames=fieldnames)\n"
-            "    writer.writeheader()\n"
-            "    for row in rows:\n"
-            "        writer.writerow(row if isinstance(row, dict) else {})\n"
-            "result = {'success': True, 'rows': len(rows), 'target_path': str(target_path)}\n"
+            "if target_path is not None:\n"
+            "    target_path.parent.mkdir(parents=True, exist_ok=True)\n"
+            "    with target_path.open('w', encoding='utf-8', newline='') as handle:\n"
+            "        writer = csv.DictWriter(handle, fieldnames=fieldnames)\n"
+            "        writer.writeheader()\n"
+            "        for row in rows:\n"
+            "            writer.writerow(row if isinstance(row, dict) else {})\n"
+            "result = {'success': True, 'rows': len(rows), 'target_path': str(target_path) if target_path is not None else None}\n"
             "print('JULIA_RESULT:' + json.dumps(result))\n"
         )
 
     def _template_image_to_base64(self, context: Dict[str, Any]) -> str:
         source_path = str(context.get("source_path", "")).strip()
+        if not source_path:
+            raise ValueError("source_path required")
         return (
             "import base64\n"
             "import json\n"
             "from pathlib import Path\n\n"
-            f"source_path = Path({source_path!r})\n"
+            f"source_path = Path({source_path!r}) if {bool(source_path)!r} else None\n"
+            "if source_path is None:\n"
+            "    raise ValueError('source_path required')\n"
             "if not source_path.exists():\n"
             "    raise FileNotFoundError(f'Image source not found: {source_path}')\n"
             "payload = base64.b64encode(source_path.read_bytes()).decode('ascii')\n"
@@ -184,7 +227,7 @@ class ScriptForge:
 
     def _template_generic(self, goal: str, context: Dict[str, Any]) -> str:
         compact_goal = str(goal or "unspecified goal")
-        context_json = json.dumps(context, ensure_ascii=True)
+        context_json = json.dumps(context, ensure_ascii=True, default=str)
         return (
             "import json\n\n"
             f"goal = {compact_goal!r}\n"

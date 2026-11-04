@@ -26,7 +26,11 @@ def _sync_agent_settings(runtime: Any) -> None:
 
 LEGACY_SETTING_KEYS: Set[str] = {
     "font_family",
+    "font_family_content",
+    "font_family_code",
     "font_size",
+    "font_size_query",
+    "font_size_response",
     "accent_color",
     "theme",
     "model",

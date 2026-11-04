@@ -14,16 +14,17 @@ def _runtime_path(project_id: str, session_id: str) -> Path | None:
     session = str(session_id or "").strip()
     if not project or not session:
         return None
-    return (
-        Path(USER_ROOT)
-        / "profiles"
-        / "local"
-        / "projects"
+    projects_root = (Path(USER_ROOT) / "profiles" / "local" / "projects").resolve()
+    path = (
+        projects_root
         / project
         / "sessions"
         / session
         / "letter_runtime.json"
-    )
+    ).resolve()
+    if projects_root not in path.parents:
+        return None
+    return path
 
 
 def load_session_runtime(project_id: str, session_id: str) -> Dict[str, Any]:

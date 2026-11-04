@@ -4,7 +4,11 @@ from __future__ import annotations
 
 # ruff: noqa: F405 - split mixin intentionally imports shared helper surface.
 
+import re
+
 from .context_store_models import *  # noqa: F401,F403
+
+_SAFE_RECORD_ID_RE = re.compile(r"[A-Za-z0-9_\-]{1,128}")
 
 
 class ContextStoreRecordsMixin:
@@ -178,9 +182,11 @@ class ContextStoreRecordsMixin:
             target = self.media_dir / f"{item.item_id}{extension}"
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_text(item.content, encoding="utf-8")
+            created_media_path = target
             location = self._to_stored_location(target)
 
         merged_tags = sorted({*item.tags, *_normalize_tags(tags)})
+        created_media_path = None
         asset = self.create_vision(
             kind=str(kind or item.kind).strip() or "item",
             title=str(title or item.title).strip() or item.item_id,
@@ -193,13 +199,22 @@ class ContextStoreRecordsMixin:
             audit_actor=audit_actor,
             audit_actor_id=audit_actor_id,
         )
-        updated = self.update_item(
-            item_id,
-            promoted_to_vision_id=asset.id,
-            audit_actor=audit_actor,
-            audit_actor_id=audit_actor_id,
-        )
+        try:
+            updated = self.update_item(
+                item_id,
+                promoted_to_vision_id=asset.id,
+                audit_actor=audit_actor,
+                audit_actor_id=audit_actor_id,
+            )
+        except Exception:
+            self.delete_vision(asset.id, delete_file=False)
+            if created_media_path is not None:
+                created_media_path.unlink(missing_ok=True)
+            raise
         if updated is None:
+            self.delete_vision(asset.id, delete_file=False)
+            if created_media_path is not None:
+                created_media_path.unlink(missing_ok=True)
             raise RuntimeError(f"Failed to persist promoted item: {item_id}")
         record = self.get_vision_record(asset.id)
         if record is None:
@@ -316,7 +331,18 @@ class ContextStoreRecordsMixin:
                 setattr(record, field_name, str(value) if field_name != "status" else str(value))
 
         if "status" in updates and "completed_at" not in updates:
-            record.completed_at = _utc_now()
+            new_status = updates.get("status")
+            if new_status is not None and str(new_status).strip().lower() in {
+                "completed",
+                "succeeded",
+                "complete",
+                "blocked",
+                "failed",
+                "cancelled",
+                "canceled",
+                "approved",
+            }:
+                record.completed_at = _utc_now()
         self.action_logs = [
             item if item.action_id != action_id else record for item in self.action_logs
         ]
@@ -679,6 +705,8 @@ class ContextStoreRecordsMixin:
         if not job_token:
             raise ValueError("job_id is required.")
         token = str(checkpoint_id or _new_id("checkpoint")).strip() or _new_id("checkpoint")
+        if not _SAFE_RECORD_ID_RE.fullmatch(token):
+            raise ValueError("Invalid checkpoint_id.")
         record_path = self._checkpoint_record_path(token)
         payload = {
             "checkpoint_id": token,
@@ -721,6 +749,8 @@ class ContextStoreRecordsMixin:
         audit_actor_id: Optional[str] = None,
     ) -> SavedViewRecord:
         token = str(view_id or _new_id("view")).strip() or _new_id("view")
+        if not _SAFE_RECORD_ID_RE.fullmatch(token):
+            raise ValueError("Invalid view_id.")
         existing = self.get_saved_view(token)
         before_payload = existing.to_dict() if existing is not None else None
         created_at = existing.created_at if existing is not None else _utc_now()
@@ -770,6 +800,8 @@ class ContextStoreRecordsMixin:
         token = str(view_id).strip()
         if not token:
             raise ValueError("view_id is required.")
+        if not _SAFE_RECORD_ID_RE.fullmatch(token):
+            raise ValueError("Invalid view_id.")
         existing = self.get_saved_view(token)
         if existing is None:
             return False
@@ -794,6 +826,7 @@ class ContextStoreRecordsMixin:
         answer: str = "",
         linked_vision_ids: Optional[List[str]] = None,
     ) -> VaguenessItem:
+        answer = str(answer or "")
         item = VaguenessItem(
             id=_new_id("vague"),
             query_id=query_id,
@@ -812,6 +845,7 @@ class ContextStoreRecordsMixin:
         if item is None:
             return
 
+        answer = str(answer or "")
         item.answer = answer
         item.resolved = bool(answer.strip())
         item.resolved_at = _utc_now() if item.resolved else ""

@@ -52,6 +52,7 @@ import {
 import {
   readQueryDefaultModel,
   readQueryDefaultThinking,
+  readQueryDefaultThinkingForModel,
   readQueryLastUsedModel,
   readQueryLastUsedThinking,
   readSessionModel,
@@ -603,7 +604,8 @@ export function OpenCodeProvider({
         setCurrentVariant("");
       }
     } else {
-      const nextVariant = pickPreferredVariant(variantKeys, currentVariant);
+      const preferredThinking = readQueryDefaultThinkingForModel(selectedModelToken) || currentVariant;
+      const nextVariant = pickPreferredVariant(variantKeys, preferredThinking);
       if (nextVariant !== currentVariant) {
         setCurrentVariant(nextVariant);
       }
@@ -848,7 +850,8 @@ export function OpenCodeProvider({
       }
       return;
     }
-    const nextVariant = pickPreferredVariant(variantKeys, currentVariant);
+    const preferredThinking = readQueryDefaultThinkingForModel(token) || currentVariant;
+    const nextVariant = pickPreferredVariant(variantKeys, preferredThinking);
     if (nextVariant !== currentVariant) {
       setCurrentVariant(nextVariant);
       if (nextVariant) {

@@ -14,6 +14,7 @@ interface QueryToolbarProps {
   modelOptions: string[];
   defaultModelValue?: string | null;
   defaultThinkingValue?: string | null;
+  favoriteModels?: string[];
   thinkingDisabled: boolean;
   modelOpenRequestKey?: number;
   thinkingOpenRequestKey?: number;
@@ -21,6 +22,7 @@ interface QueryToolbarProps {
   onChangeThinking?: (thinking: string) => void;
   onChangeModel?: (model: string) => void;
   onSetDefaultModel?: (model: string) => void;
+  onToggleFavoriteModel?: (model: string) => void;
   onSetDefaultThinking?: (thinking: string) => void;
 }
 
@@ -35,6 +37,7 @@ export function QueryToolbar({
   modelOptions,
   defaultModelValue,
   defaultThinkingValue,
+  favoriteModels,
   thinkingDisabled,
   modelOpenRequestKey,
   thinkingOpenRequestKey,
@@ -42,6 +45,7 @@ export function QueryToolbar({
   onChangeThinking,
   onChangeModel,
   onSetDefaultModel,
+  onToggleFavoriteModel,
   onSetDefaultThinking,
 }: QueryToolbarProps) {
   const activeModeLabel = mode === "plan" ? "Plan" : "Build";
@@ -70,8 +74,10 @@ export function QueryToolbar({
           model={model}
           modelOptions={modelOptions}
           defaultModelValue={defaultModelValue}
+          favoriteModels={favoriteModels}
           onChangeModel={onChangeModel}
           onSetDefaultModel={onSetDefaultModel}
+          onToggleFavoriteModel={onToggleFavoriteModel}
           openRequestKey={modelOpenRequestKey}
         />
 

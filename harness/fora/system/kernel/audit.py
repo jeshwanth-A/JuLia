@@ -77,11 +77,18 @@ def sanitize_sensitive_data(
         for raw_key, raw_value in value.items():
             key = str(raw_key)
             if key in preserved:
-                sanitized[key] = sanitize_sensitive_data(
-                    raw_value,
-                    secret_fields=secret_fields,
-                    preserve_keys=preserve_keys,
-                )
+                if isinstance(raw_value, (Mapping, list, tuple)):
+                    sanitized[key] = sanitize_sensitive_data(
+                        raw_value,
+                        secret_fields=secret_fields,
+                        preserve_keys=preserve_keys,
+                    )
+                else:
+                    sanitized[key] = (
+                        "<redacted>"
+                        if is_sensitive_field(key, secret_fields=secret_fields)
+                        else raw_value
+                    )
                 continue
             if is_sensitive_field(key, secret_fields=secret_fields):
                 sanitized[key] = "<redacted>"
@@ -211,19 +218,19 @@ def normalize_adapter_health(
 ) -> Dict[str, Any]:
     raw = dict(payload or {})
     normalized_status = (_optional_text(raw.get("status")) or "unknown").lower()
-    ok = bool(
-        raw.get(
-            "ok",
-            normalized_status
-            not in {
-                "disconnected",
-                "disabled",
-                "misconfigured",
-                "unauthorized",
-                "unavailable",
-            },
-        )
-    )
+    default_ok = normalized_status not in {
+        "disconnected",
+        "disabled",
+        "misconfigured",
+        "unauthorized",
+        "unavailable",
+    }
+    raw_ok = raw.get("ok", default_ok)
+    if isinstance(raw_ok, str):
+        token_ok = raw_ok.strip().lower()
+        ok = token_ok == "true" if token_ok in {"true", "false"} else default_ok
+    else:
+        ok = bool(raw_ok)
     connection_state = resolve_adapter_connection_state(normalized_status, ok=ok)
     details = sanitize_sensitive_data(
         raw.get("details", {}),
@@ -240,7 +247,7 @@ def normalize_adapter_health(
     }
     for raw_key, raw_value in raw.items():
         key = str(raw_key).strip()
-        if not key or key in {"ok", "status", "details"}:
+        if not key or key in {"ok", "status", "details", "connection_state"}:
             continue
         if is_sensitive_field(key, secret_fields=secret_fields):
             result[key] = "<redacted>"

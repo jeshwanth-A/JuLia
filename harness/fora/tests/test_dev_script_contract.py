@@ -111,3 +111,65 @@ def test_dev_wrapper_fora_for_fora_uses_workshop_db(monkeypatch) -> None:
     assert desktop_api.extra_env["JULIA_PERSISTENCE_MODE"] == "sqlite"
     assert desktop_web.extra_env["NEXT_PUBLIC_FORGE_RUNTIME_MODE"] == "publish"
     assert desktop_web.extra_env["NEXT_PUBLIC_JULIA_DESKTOP_MODE"] == "true"
+
+
+def test_api_and_web_specs_have_listener_preflight() -> None:
+    dev_wrapper = _load_dev_wrapper()
+    api_spec = dev_wrapper._api_command_spec()
+    web_spec = dev_wrapper._web_command_spec()
+    assert callable(api_spec.preflight)
+    assert callable(web_spec.preflight)
+    assert api_spec.preflight == dev_wrapper._prepare_api_dev
+    assert web_spec.preflight == dev_wrapper._prepare_web_dev
+
+
+def test_clean_api_task_dry_run_and_execution(monkeypatch, capsys) -> None:
+    dev_wrapper = _load_dev_wrapper()
+    code = dev_wrapper.main(["clean-api", "--dry-run"])
+    assert code == 0
+    captured = capsys.readouterr()
+    assert "Would stop backend listeners on port" in captured.out
+
+    stopped: list[tuple[int, str]] = []
+    monkeypatch.setattr(
+        dev_wrapper,
+        "_stop_port_listeners",
+        lambda port, label: stopped.append((port, label)),
+    )
+    code = dev_wrapper.main(["clean-api"])
+    assert code == 0
+    assert stopped == [(dev_wrapper.BACKEND_PORT, "backend")]
+
+
+def test_port_listener_pids_ss_parsing(monkeypatch) -> None:
+    dev_wrapper = _load_dev_wrapper()
+    monkeypatch.setattr(dev_wrapper.os, "name", "posix")
+    monkeypatch.setattr(dev_wrapper.shutil, "which", lambda cmd: "/usr/bin/ss" if cmd == "ss" else None)
+
+    class DummyCompleted:
+        stdout = 'LISTEN 0 2048 0.0.0.0:8000 0.0.0.0:* users:(("python",pid=12345,fd=13))\n'
+
+    monkeypatch.setattr(dev_wrapper.subprocess, "run", lambda *args, **kwargs: DummyCompleted())
+    pids = dev_wrapper._port_listener_pids(8000)
+    assert pids == [12345]
+
+
+def test_port_listener_pids_fuser_fallback_ignores_port_token(monkeypatch) -> None:
+    dev_wrapper = _load_dev_wrapper()
+    monkeypatch.setattr(dev_wrapper.os, "name", "posix")
+
+    def mock_which(cmd: str):
+        if cmd == "fuser":
+            return "/usr/bin/fuser"
+        return None
+
+    monkeypatch.setattr(dev_wrapper.shutil, "which", mock_which)
+
+    class DummyCompleted:
+        stdout = " 99881\n"
+        stderr = "8000/tcp:\n"
+
+    monkeypatch.setattr(dev_wrapper.subprocess, "run", lambda *args, **kwargs: DummyCompleted())
+    pids = dev_wrapper._port_listener_pids(8000)
+    assert pids == [99881]
+

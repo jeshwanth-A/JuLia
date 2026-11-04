@@ -98,17 +98,20 @@ class ProposalManager:
         agent_ids = _dedupe_strings(list(proposed_agent_ids or []))
         if not tool_ids and not agent_ids:
             return None
+        turn_token = str(turn_id or "").strip()
+        if not turn_token:
+            raise ValueError("turn_id required")
         session_token = _normalize_session_id(session_id)
         record = ProposalSelection(
             proposal_id=str(proposal_id or "").strip() or f"proposal.{uuid4().hex[:12]}",
-            turn_id=str(turn_id or "").strip(),
+            turn_id=turn_token,
             state=ProposalState.PROPOSE,
             proposed_tool_ids=tool_ids,
             proposed_agent_ids=agent_ids,
         )
         self.proposal_store.save(record, session_id=session_token)
         self.turn_kernel.update_turn(
-            turn_id,
+            turn_token,
             session_token,
             proposal_ref=record.proposal_id,
         )
@@ -128,19 +131,32 @@ class ProposalManager:
         agent_ids = _dedupe_strings(list(approved_agent_ids or []))
         if not tool_ids and not agent_ids:
             return None, None
+        turn_token = str(turn_id or "").strip()
+        if not turn_token:
+            raise ValueError("turn_id required")
 
         session_token = _normalize_session_id(session_id)
         current = None
         proposal_token = str(proposal_id or "").strip()
         if proposal_token:
             current = self.proposal_store.get(session_token, proposal_token)
+        if current is not None:
+            if current.turn_id != turn_token:
+                raise ValueError("proposal belongs to another turn")
+            if current.state in (ProposalState.EXECUTING, ProposalState.COMPLETE):
+                raise ValueError("proposal can no longer be locked")
         if current is None:
-            current_turn = self.turn_kernel.get_turn(session_token, turn_id)
+            current_turn = self.turn_kernel.get_turn(session_token, turn_token)
             existing_ref = str(
                 getattr(current_turn, "proposal_ref", "") or ""
             ).strip()
             if existing_ref:
                 current = self.proposal_store.get(session_token, existing_ref)
+                if current is not None:
+                    if current.turn_id != turn_token:
+                        raise ValueError("proposal belongs to another turn")
+                    if current.state in (ProposalState.EXECUTING, ProposalState.COMPLETE):
+                        raise ValueError("proposal can no longer be locked")
 
         proposed_tool_ids = tool_ids
         proposed_agent_ids = agent_ids
@@ -157,7 +173,7 @@ class ProposalManager:
                 str(getattr(current, "proposal_id", "") or "").strip()
                 or f"proposal.{uuid4().hex[:12]}"
             ),
-            turn_id=str(turn_id or "").strip(),
+            turn_id=turn_token,
             state=ProposalState.USER_LOCKED,
             proposed_tool_ids=proposed_tool_ids,
             proposed_agent_ids=proposed_agent_ids,
@@ -168,7 +184,7 @@ class ProposalManager:
         )
         scope = ExecutionScope(
             scope_id=f"scope.{uuid4().hex[:12]}",
-            turn_id=str(turn_id or "").strip(),
+            turn_id=turn_token,
             allowed_tool_ids=tool_ids,
             allowed_agent_ids=agent_ids,
             source_proposal_id=proposal.proposal_id,
@@ -177,7 +193,7 @@ class ProposalManager:
         self.proposal_store.save(proposal, session_id=session_token)
         self.execution_scope_store.save(scope, session_id=session_token)
         self.turn_kernel.update_turn(
-            turn_id,
+            turn_token,
             session_token,
             proposal_ref=proposal.proposal_id,
             execution_scope_ref=scope.scope_id,
@@ -264,17 +280,21 @@ class ProposalManager:
 
         out_of_scope_tool_ids: list[str] = []
         out_of_scope_agent_ids: list[str] = []
-        if isinstance(current_scope, ExecutionScope) and current_scope.enforced:
-            out_of_scope_tool_ids = [
-                tool_id
-                for tool_id in candidate_tool_ids
-                if not current_scope.is_tool_allowed(tool_id)
-            ]
-            out_of_scope_agent_ids = [
-                agent_id
-                for agent_id in candidate_agent_ids
-                if not current_scope.is_agent_allowed(agent_id)
-            ]
+        if isinstance(current_scope, ExecutionScope):
+            if current_scope.enforced:
+                out_of_scope_tool_ids = [
+                    tool_id
+                    for tool_id in candidate_tool_ids
+                    if not current_scope.is_tool_allowed(tool_id)
+                ]
+                out_of_scope_agent_ids = [
+                    agent_id
+                    for agent_id in candidate_agent_ids
+                    if not current_scope.is_agent_allowed(agent_id)
+                ]
+            else:
+                out_of_scope_tool_ids = list(candidate_tool_ids)
+                out_of_scope_agent_ids = list(candidate_agent_ids)
 
         governed = any(
             (
@@ -298,6 +318,7 @@ class ProposalManager:
         scope_satisfied = bool(
             requires_proposal
             and isinstance(current_scope, ExecutionScope)
+            and current_scope.enforced
             and not out_of_scope_tool_ids
             and not out_of_scope_agent_ids
         )
@@ -346,7 +367,7 @@ class ProposalManager:
         current_proposed_agent_ids = (
             list(current.proposed_agent_ids) if current is not None else []
         )
-        if current is not None and (
+        if current is not None and current.state == ProposalState.PROPOSE and (
             _dedupe_strings(
                 [*current_proposed_tool_ids, *requirement.proposed_tool_ids]
             )

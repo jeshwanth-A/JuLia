@@ -546,7 +546,7 @@ export function RunsPanel({ projectId }: { projectId?: string | null }) {
       {loading ? (
         <div className="px-3 py-4 text-sm text-app-text-muted">Loading runs...</div>
       ) : error ? (
-        <div className="px-3 py-4 text-sm text-[var(--app-error)]">{error}</div>
+        <div className="runs-panel__error">{error}</div>
       ) : filteredRuns.length === 0 ? (
         <div className="runs-panel__empty">
           <p>

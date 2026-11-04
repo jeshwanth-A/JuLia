@@ -127,6 +127,7 @@ export function ProjectHubTab() {
   const [settingsLatestProjectState, setSettingsLatestProjectState] = useState<Record<string, unknown>>({});
   const [settingsAutoUpdateInstructions, setSettingsAutoUpdateInstructions] = useState(true);
   const [settingsInstructionsLoading, setSettingsInstructionsLoading] = useState(false);
+  const [settingsLoadFailed, setSettingsLoadFailed] = useState(false);
   const [settingsSaving, setSettingsSaving] = useState(false);
   const [settingsToolCount, setSettingsToolCount] = useState(0);
 
@@ -234,6 +235,7 @@ export function ProjectHubTab() {
     const controller = new AbortController();
     let mounted = true;
     setSettingsInstructionsLoading(true);
+    setSettingsLoadFailed(false);
     void Promise.all([
       getProjectProfile(settingsProjectId, controller.signal),
       getProject(settingsProjectId, controller.signal),
@@ -271,6 +273,7 @@ export function ProjectHubTab() {
         }
         const message = getErrorMessage(cause, "Unable to load project instructions.");
         setError(message);
+        setSettingsLoadFailed(true);
         setSettingsInstructions("");
         setSettingsLivingInstructions("");
         setSettingsProjectGoals("");
@@ -533,7 +536,7 @@ export function ProjectHubTab() {
   }, [populateProjectSettings]);
 
   const handleSaveProjectSettings = useCallback(async (closeOnSave = true) => {
-    if (!settingsProjectId || settingsInstructionsLoading) {
+    if (!settingsProjectId || settingsInstructionsLoading || settingsLoadFailed) {
       return;
     }
     const project = projects.find((item) => item.id === settingsProjectId);
@@ -581,7 +584,7 @@ export function ProjectHubTab() {
     } finally {
       setSettingsSaving(false);
     }
-  }, [projects, settingsAutoUpdateInstructions, settingsBudgetThreshold, settingsInstructions, settingsInstructionsLoading, settingsPackages, settingsColor, settingsLatestProjectState, settingsProjectId]);
+  }, [projects, settingsAutoUpdateInstructions, settingsBudgetThreshold, settingsInstructions, settingsInstructionsLoading, settingsLoadFailed, settingsPackages, settingsColor, settingsLatestProjectState, settingsProjectId]);
 
   const settingsProject = settingsProjectId
     ? projects.find((project) => project.id === settingsProjectId) ?? null
@@ -594,7 +597,7 @@ export function ProjectHubTab() {
 
   return (
     <>
-      <div className="route-stack" style={{ padding: 12 }}>
+      <div className="route-stack tabs-polish" style={{ padding: 12 }}>
         {error ? <p className="route-error">{error}</p> : null}
 
         <section className="route-card">
@@ -739,7 +742,7 @@ export function ProjectHubTab() {
             })
           )}
         </section>
-        {!isLoading && visibleProjects.length === 0 ? <p className="route-empty">No projects matched your filters.</p> : null}
+        {!isLoading && visibleProjects.length === 0 ? <p className="route-empty tabs-empty">No projects matched your filters.</p> : null}
       </div>
 
       <ConfirmDialog
@@ -850,7 +853,7 @@ export function ProjectHubTab() {
                       value={settingsColor}
                       style={{ flex: 1 }}
                     />
-                    <button className="route-btn route-btn--primary" disabled={settingsSaving || settingsInstructionsLoading} onClick={() => void handleSaveProjectSettings(false)} type="button">
+                    <button className="route-btn route-btn--primary" disabled={settingsSaving || settingsInstructionsLoading || settingsLoadFailed} onClick={() => void handleSaveProjectSettings(false)} type="button">
                       {settingsSaving ? "..." : "Save Color"}
                     </button>
                   </div>
@@ -1022,7 +1025,7 @@ export function ProjectHubTab() {
                 <p className="route-copy" style={{ margin: 0 }}>
                   Changes stay scoped to this project. They do not overwrite global account or workspace defaults.
                 </p>
-                <button className="route-btn route-btn--primary" disabled={settingsSaving || settingsInstructionsLoading} onClick={() => void handleSaveProjectSettings()} type="button">
+                <button className="route-btn route-btn--primary" disabled={settingsSaving || settingsInstructionsLoading || settingsLoadFailed} onClick={() => void handleSaveProjectSettings()} type="button">
                   {settingsSaving ? "Saving..." : "Save project setup"}
                 </button>
               </section>

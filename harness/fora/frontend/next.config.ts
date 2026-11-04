@@ -19,7 +19,7 @@ type WebpackConfigWithWatchOptions = {
 };
 
 export const OPENCODE_SDK_CLIENT = path.resolve(
-  process.cwd(),
+  __dirname,
   "../../../engine/opencode/sdk/client.ts",
 );
 
@@ -65,14 +65,24 @@ export function applyOpencodeSdkAlias(
 ): WebpackConfigWithWatchOptions {
   const resolve = (config.resolve ??= {});
   const existing = resolve.alias;
-  const existingObject: WebpackResolveAlias = existing && !Array.isArray(existing) ? existing : {};
-  resolve.alias = {
-    ...existingObject,
-    // Fora only needs the HTTP client. Do not alias the package root to
-    // sdk/index.ts — that file pulls in the Node server helper.
-    "@opencode/sdk/client": OPENCODE_SDK_CLIENT,
-    "@opencode/sdk": OPENCODE_SDK_CLIENT,
-  };
+  if (Array.isArray(existing)) {
+    resolve.alias = [
+      ...existing.filter(
+        ({ name }) => name !== "@opencode/sdk/client" && name !== "@opencode/sdk",
+      ),
+      // Fora only needs the HTTP client. Do not alias the package root to
+      // sdk/index.ts — that file pulls in the Node server helper.
+      { name: "@opencode/sdk/client", alias: OPENCODE_SDK_CLIENT },
+      { name: "@opencode/sdk", alias: OPENCODE_SDK_CLIENT },
+    ];
+  } else {
+    const existingObject: WebpackResolveAlias = existing ?? {};
+    resolve.alias = {
+      ...existingObject,
+      "@opencode/sdk/client": OPENCODE_SDK_CLIENT,
+      "@opencode/sdk": OPENCODE_SDK_CLIENT,
+    };
+  }
   return config;
 }
 
@@ -84,7 +94,10 @@ const nextConfig: NextConfig = {
   compress: true,
   devIndicators: false,
   // Frontend lives at harness/fora/frontend; JuLia root is three levels up.
-  outputFileTracingRoot: path.join(process.cwd(), "../../.."),
+  outputFileTracingRoot: path.resolve(
+    __dirname,
+    "../../..",
+  ),
   experimental: {
     optimizePackageImports: ["@react-three/drei", "@react-three/fiber", "three"],
   },
@@ -95,7 +108,7 @@ const nextConfigWithSentry = withSentryConfig(nextConfig, {
   silent: true,
   org: "fora-k6",
   project: "fora-frontend",
-  authToken: process.env.SENTRY_AUTH_TOKEN || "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",
+  authToken: process.env.SENTRY_AUTH_TOKEN,
   widenClientFileUpload: true,
   sourcemaps: {
     disable: process.env.NODE_ENV !== "production",

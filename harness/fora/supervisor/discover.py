@@ -13,7 +13,7 @@ _KINDS = ("harness", "agent", "engine")
 def _load_manifest(path: Path) -> Dict[str, Any] | None:
     try:
         raw = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError, RecursionError):
         return None
     if not isinstance(raw, dict):
         return None
@@ -25,7 +25,10 @@ def _load_manifest(path: Path) -> Dict[str, Any] | None:
     raw["id"] = ident
     raw["path"] = str(path.parent)
     if kind == "agent":
-        raw["needs_engine"] = bool(raw.get("needs_engine"))
+        needs_engine = raw.get("needs_engine", False)
+        if isinstance(needs_engine, str):
+            needs_engine = needs_engine.strip().lower() in ("1", "true", "yes", "on")
+        raw["needs_engine"] = needs_engine is True
     return raw
 
 
@@ -42,8 +45,12 @@ def discover_stack(root: Path | str) -> Dict[str, List[Dict[str, Any]]]:
         kind_dir = base / kind
         if not kind_dir.is_dir():
             continue
-        for child in sorted(kind_dir.iterdir()):
-            if not child.is_dir():
+        try:
+            children = sorted(kind_dir.iterdir())
+        except OSError:
+            continue
+        for child in children:
+            if not child.is_dir() or child.is_symlink():
                 continue
             manifest = _load_manifest(child / "MANIFEST.json")
             if manifest is None:

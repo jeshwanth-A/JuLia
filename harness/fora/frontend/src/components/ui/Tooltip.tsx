@@ -1,12 +1,16 @@
 "use client";
 
 import {
+  cloneElement,
+  isValidElement,
   useId,
   useState,
   type CSSProperties,
   type FocusEvent,
   type HTMLAttributes,
+  type KeyboardEvent,
   type MouseEvent,
+  type ReactElement,
   type ReactNode,
 } from "react";
 
@@ -65,6 +69,17 @@ function verticalPosition(side: TooltipSide): CSSProperties {
   return { bottom: "calc(100% + 8px)" };
 }
 
+function isFocusableChild(node: ReactNode): node is ReactElement<Record<string, unknown>> {
+  if (!isValidElement<Record<string, unknown>>(node) || typeof node.type !== "string") return false;
+  const { disabled, href, tabIndex } = node.props;
+  if (disabled) return false;
+  return (
+    ["button", "input", "select", "textarea"].includes(node.type)
+    || (node.type === "a" && typeof href === "string")
+    || (typeof tabIndex === "number" && tabIndex >= 0)
+  );
+}
+
 export function Tooltip({
   className,
   contentClassName,
@@ -77,30 +92,50 @@ export function Tooltip({
   onMouseLeave,
   onFocus,
   onBlur,
+  onKeyDown,
   ...props
 }: TooltipProps) {
   const tooltipId = useId();
-  const [open, setOpen] = useState(false);
+  const [hovered, setHovered] = useState(false);
+  const [focused, setFocused] = useState(false);
+  const [dismissed, setDismissed] = useState(false);
+  const open = !dismissed && (hovered || focused);
 
   const handleMouseEnter = (event: MouseEvent<HTMLSpanElement>) => {
     onMouseEnter?.(event);
-    setOpen(true);
+    setHovered(true);
+    setDismissed(false);
   };
 
   const handleMouseLeave = (event: MouseEvent<HTMLSpanElement>) => {
     onMouseLeave?.(event);
-    setOpen(false);
+    setHovered(false);
   };
 
   const handleFocus = (event: FocusEvent<HTMLSpanElement>) => {
     onFocus?.(event);
-    setOpen(true);
+    setFocused(true);
+    setDismissed(false);
   };
 
   const handleBlur = (event: FocusEvent<HTMLSpanElement>) => {
     onBlur?.(event);
-    setOpen(false);
+    setFocused(false);
   };
+
+  const handleKeyDown = (event: KeyboardEvent<HTMLSpanElement>) => {
+    onKeyDown?.(event);
+    if (event.key === "Escape") {
+      setDismissed(true);
+    }
+  };
+
+  const focusableChild = isFocusableChild(children);
+  const triggerChildren = focusableChild
+    ? cloneElement(children, {
+        "aria-describedby": [children.props["aria-describedby"], open ? tooltipId : undefined].filter(Boolean).join(" ") || undefined,
+      })
+    : children;
 
   return (
     <span
@@ -111,9 +146,10 @@ export function Tooltip({
       onMouseLeave={handleMouseLeave}
       onFocus={handleFocus}
       onBlur={handleBlur}
+      onKeyDown={handleKeyDown}
     >
-      <span aria-describedby={open ? tooltipId : undefined} style={triggerStyle} tabIndex={0}>
-        {children}
+      <span aria-describedby={!focusableChild && open ? tooltipId : undefined} style={triggerStyle} tabIndex={focusableChild ? undefined : 0}>
+        {triggerChildren}
       </span>
       {open ? (
         <span

@@ -283,7 +283,7 @@ export function ProviderSetupDialog({ onDismiss, onOpenSettings }: ProviderSetup
 
   return (
     <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-[9998]">
-      <div className="bg-[var(--app-surface)] rounded-xl border border-[var(--app-border)] w-[min(760px,95vw)] max-h-[85vh] shadow-[0_18px_52px_rgba(0,0,0,0.35)] flex flex-col">
+      <div className="provider-setup-dialog bg-[var(--app-surface)] rounded-xl border border-[var(--app-border)] w-[min(760px,95vw)] max-h-[85vh] shadow-[0_18px_52px_rgba(0,0,0,0.35)] flex flex-col">
         <div className="px-5 py-4 border-b border-[var(--app-border)] flex items-start justify-between gap-4">
           <div>
             <h3 className="m-0 text-[1.1rem] font-semibold">{JULIA_RUNTIME_COPY.providerSetupTitle}</h3>
@@ -294,7 +294,7 @@ export function ProviderSetupDialog({ onDismiss, onOpenSettings }: ProviderSetup
           <div className="text-xs text-[var(--app-text-muted)] pt-1">Connected: {connectedCount}</div>
         </div>
 
-        <div className="px-5 py-4 overflow-y-auto flex flex-col gap-4">
+        <div className="provider-setup-dialog__body px-5 py-4 pb-6 min-h-0 overflow-y-auto flex flex-col gap-4">
           {loading ? (
             <p className="m-0 text-sm text-[var(--app-text-muted)]">{JULIA_RUNTIME_COPY.providerSetupLoading}</p>
           ) : (

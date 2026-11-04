@@ -126,12 +126,13 @@ export function ToolPartCard({ part }: ToolPartCardProps) {
     <div
       aria-label={expanded ? `Collapse ${part.tool} details` : `Expand ${part.tool} details`}
       className={cn(
-        "flex flex-col gap-2 rounded-lg border bg-app-surface-muted/30 p-3 mb-2 font-mono text-[13px] transition-all duration-300",
+        "tool-part-card flex flex-col gap-2 rounded-lg border bg-app-surface-muted/30 p-3 mb-2 font-mono text-[13px] transition-all duration-300",
         expanded ? "border-app-accent bg-app-surface shadow-float" : "border-app-border-subtle",
         hasOutput ? "cursor-pointer" : "cursor-default"
       )}
       onClick={() => hasOutput && setExpanded(!expanded)}
       onKeyDown={hasOutput ? (event) => {
+        if (event.target !== event.currentTarget) return;
         if (event.key === "Enter" || event.key === " ") {
           event.preventDefault();
           setExpanded((current) => !current);

@@ -99,7 +99,9 @@ def mode_ceiling_role(mode: str) -> str:
 
 def can_act_as(actor_role: str, target_role: str) -> bool:
     """Self or lower only."""
-    return ROLE_RANK.get(target_role, -1) <= ROLE_RANK.get(actor_role, -1)
+    if target_role not in ROLE_RANK or actor_role not in ROLE_RANK:
+        return False
+    return ROLE_RANK[target_role] <= ROLE_RANK[actor_role]
 
 
 def can_create_role(creator_role: str, child_role: str) -> bool:

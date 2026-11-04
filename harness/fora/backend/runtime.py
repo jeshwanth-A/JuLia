@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import logging
 import os
 from pathlib import Path
 from threading import RLock
@@ -10,8 +11,10 @@ import sys
 from typing import Any, Dict, List
 
 API_ROOT = Path(__file__).resolve().parent
-PROJECT_ROOT = API_ROOT.parents[1]  # harness/fora
-REPO_ROOT = API_ROOT.parents[3]  # JuLia
+PROJECT_ROOT = API_ROOT.parent  # harness/fora
+REPO_ROOT = API_ROOT.parents[2]  # JuLia
+
+logger = logging.getLogger(__name__)
 
 for _root in (REPO_ROOT, PROJECT_ROOT):
     token = str(_root)
@@ -152,11 +155,17 @@ class APIRuntime:
         merged = dict(existing) if isinstance(existing, dict) else {}
 
         plugin_manager = self.react_agent.plugin_manager
+        environment_api_key = str(os.getenv("OPENAI_API_KEY") or "").strip()
+        plugin_api_key = str(
+            plugin_manager.get_setting("plugin.providers.openai.api_key", "")
+        ).strip()
+        if environment_api_key and merged.get("api_key") == environment_api_key:
+            merged.pop("api_key")
+            changed = True
+        if plugin_api_key == environment_api_key:
+            plugin_api_key = ""
         defaults = {
-            "api_key": str(
-                os.getenv("OPENAI_API_KEY")
-                or plugin_manager.get_setting("plugin.providers.openai.api_key", "")
-            ).strip(),
+            "api_key": plugin_api_key,
             "base_url": str(
                 os.getenv("OPENAI_BASE_URL")
                 or plugin_manager.get_setting("plugin.providers.openai.base_url", "")
@@ -322,7 +331,7 @@ class APIRuntime:
         try:
             self.ensure_enabled_plugins_loaded()
         except Exception:
-            pass
+            logger.exception("Failed to load enabled plugins during runtime startup")
         self.view_manager = ViewManager(settings_registry=self.settings_registry)
         if hasattr(self.tool_manager, "bind_view_manager"):
             self.tool_manager.bind_view_manager(self.view_manager)
@@ -342,23 +351,24 @@ class APIRuntime:
         token = str(model_id).strip().lower()
         if token not in SUPPORTED_MODELS:
             raise KeyError(f"Unknown model '{model_id}'")
-        model_changed = token != self.active_model_id
-        self.active_model_id = token
-        builder = self.model_builders[token]
-        self.tool_manager.set_builder(builder)
-        self.agent_manager.bind_runtime(
-            builder=builder,
-            test_store=self.tool_manager.test_store,
-            compute_bridge=self.tool_manager.compute_bridge,
-            tool_manager=self.tool_manager,
-            view_manager=self.view_manager,
-            tool_executor=self.tool_manager.execute,
-            personalization_resolver=self.personalization_service.get_turn_injection_payload,
-            memory_context_resolver=self.memory_service.resolve,
-        )
-        if model_changed:
-            self.mark_model_dirty()
-        return builder
+        with self.lock:
+            model_changed = token != self.active_model_id
+            builder = self.model_builders[token]
+            self.tool_manager.set_builder(builder)
+            self.agent_manager.bind_runtime(
+                builder=builder,
+                test_store=self.tool_manager.test_store,
+                compute_bridge=self.tool_manager.compute_bridge,
+                tool_manager=self.tool_manager,
+                view_manager=self.view_manager,
+                tool_executor=self.tool_manager.execute,
+                personalization_resolver=self.personalization_service.get_turn_injection_payload,
+                memory_context_resolver=self.memory_service.resolve,
+            )
+            self.active_model_id = token
+            if model_changed:
+                self.mark_model_dirty()
+            return builder
 
     def current_builder(self) -> Any:
         return self.model_builders[self.active_model_id]
@@ -377,8 +387,9 @@ class APIRuntime:
         ]
 
     def record_test_result(self, payload: Dict[str, Any]) -> None:
-        self.test_results.append(dict(payload))
-        self.test_results = self.test_results[-100:]
+        with self.lock:
+            self.test_results.append(dict(payload))
+            self.test_results = self.test_results[-100:]
 
     def mark_model_dirty(self) -> int:
         with self.lock:
@@ -423,7 +434,7 @@ class APIRuntime:
             for plugin_id in list(currently):
                 if plugin_id in enabled_set:
                     continue
-                if plugin_id.startswith("base-") or plugin_id.startswith("preset-"):
+                if plugin_id in getattr(self.settings_registry, "BASE_PLUGIN_IDS", ()):
                     continue
                 try:
                     manager.unload(plugin_id)
@@ -473,7 +484,7 @@ def _apply_project_workspace(
 
             project = PersistenceService().get_project(user_id, project_id)
             path = get_project_file_root(project)
-        except Exception:
+        except KeyError:
             path = None
     try:
         tool_manager = getattr(runtime, "tool_manager", None)

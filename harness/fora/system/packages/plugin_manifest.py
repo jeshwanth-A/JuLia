@@ -87,7 +87,11 @@ class PluginManifest:
 
     @property
     def entry_path(self) -> Path:
-        return self.plugin_dir / self.entry
+        base = self.plugin_dir.resolve()
+        target = (base / self.entry).resolve()
+        if not target.is_relative_to(base):
+            raise ValueError("entry escapes plugin directory")
+        return target
 
     @classmethod
     def from_file(cls, path: Path) -> "PluginManifest":
@@ -116,7 +120,12 @@ class PluginManifest:
         plugin_version = str(payload.get("version", "")).strip()
         plugin_description = str(payload.get("description", "")).strip()
         plugin_type = str(payload.get("type", "")).strip().lower()
-        raw_plugin_entry = str(payload.get("entry", "main.py")).strip() or "main.py"
+        raw_plugin_entry = payload.get("entry", "main.py")
+        if raw_plugin_entry is None:
+            raw_plugin_entry = "main.py"
+        if not isinstance(raw_plugin_entry, str):
+            raise ValueError(f"Manifest '{plugin_id}' entry must be a string")
+        raw_plugin_entry = raw_plugin_entry.strip() or "main.py"
 
         if not plugin_id:
             raise ValueError("Manifest requires 'id'")
@@ -179,7 +188,7 @@ class PluginManifest:
         schema_items = settings.get("schema", [])
         if schema_items is None:
             schema_items = []
-        if schema_items and not isinstance(schema_items, list):
+        if not isinstance(schema_items, list):
             raise ValueError(f"Manifest '{plugin_id}' settings.schema must be an array")
         for item in schema_items:
             if not isinstance(item, dict):
@@ -203,6 +212,12 @@ class PluginManifest:
                 f"Manifest '{plugin_id}' has settings.schema but missing settings.namespace"
             )
 
+        hooks_out: Dict[str, bool] = {}
+        for k, v in hooks.items():
+            if not isinstance(v, bool):
+                raise ValueError(f"Manifest '{plugin_id}' hook '{k}' must be a boolean")
+            hooks_out[str(k)] = v
+
         return cls(
             id=plugin_id,
             name=plugin_name,
@@ -220,7 +235,7 @@ class PluginManifest:
             ],
             settings=settings,
             marketplace=marketplace,
-            hooks={str(k): bool(v) for k, v in hooks.items()},
+            hooks=hooks_out,
             overrides=overrides,
             icon=str(payload.get("icon", "")).strip(),
             path=Path(path) if path is not None else None,

@@ -36,38 +36,64 @@ export function DiagnosticsPanel() {
       );
     };
 
-    const run = async () => {
-      try {
-        const health = await fetchWithAbort(`${API_BASE_URL}/api/health`, {
-          cache: "no-store",
-          credentials: "include",
-          signal: controller.signal,
-        });
-        if (!cancelled) {
-          update("api", {
-            status: health.ok ? "ok" : "error",
-            detail: health.ok ? "API is reachable." : `API returned ${health.status}.`,
-          });
-        }
-      } catch (error) {
-        if (controller.signal.aborted) {
-          return;
-        }
-        if (!cancelled) {
-          update("api", {
-            status: "error",
-            detail: error instanceof Error ? error.message : "Unable to reach API.",
-          });
-        }
+    const runCheck = async (
+      id: string,
+      url: string,
+      onResponse: (response: Response) => void,
+      fallbackMessage: string,
+    ) => {
+      const probeController = new AbortController();
+      let timedOut = false;
+      const abortProbe = () => probeController.abort();
+      if (controller.signal.aborted) {
+        probeController.abort();
+      } else {
+        controller.signal.addEventListener("abort", abortProbe, { once: true });
       }
+      const timeout = window.setTimeout(() => {
+        timedOut = true;
+        probeController.abort();
+      }, 5000);
 
       try {
-        const auth = await fetchWithAbort(`${API_BASE_URL}/api/auth/me`, {
+        const response = await fetchWithAbort(url, {
           cache: "no-store",
           credentials: "include",
-          signal: controller.signal,
+          signal: probeController.signal,
         });
         if (!cancelled) {
+          onResponse(response);
+        }
+      } catch (error) {
+        if (!cancelled) {
+          if (controller.signal.aborted) return;
+          update(id, {
+            status: "error",
+            detail: timedOut
+              ? "Diagnostic request timed out."
+              : error instanceof Error
+                ? error.message
+                : fallbackMessage,
+          });
+        }
+      } finally {
+        window.clearTimeout(timeout);
+        controller.signal.removeEventListener("abort", abortProbe);
+      }
+    };
+
+    const run = async () => {
+      await Promise.allSettled([
+        runCheck(
+          "api",
+          `${API_BASE_URL}/api/health`,
+          (health) => update("api", {
+            status: health.ok ? "ok" : "error",
+            detail: health.ok ? "API is reachable." : `API returned ${health.status}.`,
+          }),
+          "Unable to reach API.",
+        ),
+        runCheck("auth", `${API_BASE_URL}/api/auth/me`, (auth) => {
           if (auth.ok) {
             update("auth", { status: "ok", detail: "Authenticated session detected." });
           } else if (auth.status === 401) {
@@ -75,26 +101,8 @@ export function DiagnosticsPanel() {
           } else {
             update("auth", { status: "error", detail: `Auth endpoint returned ${auth.status}.` });
           }
-        }
-      } catch (error) {
-        if (controller.signal.aborted) {
-          return;
-        }
-        if (!cancelled) {
-          update("auth", {
-            status: "error",
-            detail: error instanceof Error ? error.message : "Auth check failed.",
-          });
-        }
-      }
-
-      try {
-        const workspace = await fetchWithAbort(`${API_BASE_URL}/api/tools`, {
-          cache: "no-store",
-          credentials: "include",
-          signal: controller.signal,
-        });
-        if (!cancelled) {
+        }, "Auth check failed."),
+        runCheck("workspace", `${API_BASE_URL}/api/tools`, (workspace) => {
           if (workspace.ok) {
             update("workspace", { status: "ok", detail: "Workspace services are responsive." });
           } else if (workspace.status === 401) {
@@ -102,18 +110,8 @@ export function DiagnosticsPanel() {
           } else {
             update("workspace", { status: "error", detail: `Workspace tools endpoint returned ${workspace.status}.` });
           }
-        }
-      } catch (error) {
-        if (controller.signal.aborted) {
-          return;
-        }
-        if (!cancelled) {
-          update("workspace", {
-            status: "error",
-            detail: error instanceof Error ? error.message : "Workspace readiness check failed.",
-          });
-        }
-      }
+        }, "Workspace readiness check failed."),
+      ]);
     };
 
     void run();
@@ -124,6 +122,7 @@ export function DiagnosticsPanel() {
   }, [fetchWithAbort]);
 
   const summary = useMemo(() => {
+    if (checks.some((item) => item.status === "checking")) return "Running diagnostics...";
     const hasError = checks.some((item) => item.status === "error");
     const hasWarning = checks.some((item) => item.status === "warning");
     if (hasError) return "Some diagnostics failed. Fix configuration before production use.";
@@ -135,8 +134,8 @@ export function DiagnosticsPanel() {
   return (
     <section className="diagnostics-panel">
       <h2 className="diagnostics-title">First-run diagnostics</h2>
-      <p className="diagnostics-summary">{summary}</p>
-      <div className="diagnostics-list">
+      <p className="diagnostics-summary" role="status" aria-live="polite">{summary}</p>
+      <div className="diagnostics-list" aria-busy={checks.some((item) => item.status === "checking")}>
         {checks.map((check) => (
           <article className="diagnostics-item" key={check.id}>
             <div className="diagnostics-item__header">

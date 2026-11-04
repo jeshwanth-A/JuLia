@@ -93,8 +93,9 @@ export interface QueryBarProps {
   maxToolHopsOptions?: Array<{ label: string; value: string; description?: string }>;
   maxPulsesOptions?: Array<{ label: string; value: string; description?: string }>;
   maxNodesOptions?: Array<{ label: string; value: string; description?: string }>;
-  /** Empty parent/child arrays mean all models allowed. Specializations guide allocation. */
+  /** Named headings (model + thinking) n0 can allocate on a down-letter. */
   modelAvailability?: {
+    headings?: Array<{ heading: string; model: string; thinking?: string; when?: string }>;
     parent: string[];
     child: string[];
     parent_specializations?: Record<string, string>;
@@ -121,6 +122,7 @@ export interface QueryBarProps {
   onChangeAccessScope?: (scope: string) => void;
   onChangeMemoryScope?: (scope: string) => void;
   onChangeModelAvailability?: (next: {
+    headings?: Array<{ heading: string; model: string; thinking?: string; when?: string }>;
     parent: string[];
     child: string[];
     parent_specializations?: Record<string, string>;

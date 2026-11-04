@@ -138,11 +138,19 @@ function applyStroke(ctx: CanvasRenderingContext2D, color: string, width: number
   ctx.lineJoin = cap === "square" ? "miter" : "round";
 }
 
+function validPoints(points: unknown): Array<[number, number]> {
+  if (!Array.isArray(points)) return [];
+  return points.filter(
+    (point): point is [number, number] => Array.isArray(point) && Number.isFinite(point[0]) && Number.isFinite(point[1]),
+  );
+}
+
 export function paintShape(ctx: CanvasRenderingContext2D, shape: DrawShape, background = DRAW_BACKGROUND) {
+  if (!shape || typeof shape !== "object") return;
   const width = Math.max(1, shape.stroke_width || 3);
   if (shape.type === "eraser") {
     applyStroke(ctx, background, Math.max(width * 4, 16));
-    const points = shape.points ?? [];
+    const points = validPoints(shape.points);
     if (points.length === 0) return;
     ctx.beginPath();
     ctx.moveTo(points[0][0], points[0][1]);
@@ -189,7 +197,7 @@ export function paintShape(ctx: CanvasRenderingContext2D, shape: DrawShape, back
     ctx.fill();
     return;
   }
-  const points = shape.points ?? [];
+  const points = validPoints(shape.points);
   if (points.length === 0) return;
   ctx.beginPath();
   ctx.moveTo(points[0][0], points[0][1]);
@@ -230,7 +238,16 @@ export function drawingToTab(record: DrawingRecord) {
     project_id: record.project_id,
     focus_id: record.focus_id,
     session_id: record.session_id,
-    shapes: Array.isArray(record.shapes) ? record.shapes : [],
+    shapes: Array.isArray(record.shapes)
+      ? record.shapes.map((shape) => shape && typeof shape === "object"
+          ? {
+              ...shape,
+              points: Array.isArray(shape.points)
+                ? shape.points.map((point) => Array.isArray(point) ? [point[0], point[1]] as [number, number] : point)
+                : shape.points,
+            }
+          : shape)
+      : [],
     selected: false,
     persisted: true,
   };

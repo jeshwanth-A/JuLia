@@ -534,6 +534,12 @@ class ComputeService:
                         payload["request"] = deepcopy(dict(restored_state["request"]))
                     if "result" in restored_state:
                         payload["result"] = deepcopy(restored_state.get("result"))
+            request_payload = payload.get("request")
+            job_type_token = str(payload.get("type", "")).strip().lower()
+            if not isinstance(request_payload, dict):
+                raise ValueError("Unable to resume job without a request payload.")
+            if job_type_token not in {"stored_test", "custom_test", "simulation"}:
+                raise ValueError(f"Unsupported job type '{job_type_token}'")
             payload["status"] = "queued"
             payload["pause_requested"] = False
             payload["cancel_requested"] = False
@@ -893,6 +899,25 @@ class ComputeService:
                 return True
             return bool(payload.get("cancel_requested"))
 
+    def _claim_job_for_run(self, job_id: str) -> bool:
+        with _JOB_LOCK:
+            payload = _JOBS.get(job_id)
+            if payload is None:
+                return False
+            status = str(payload.get("status", "")).strip().lower()
+            if payload.get("cancel_requested"):
+                self._update_job(
+                    job_id,
+                    status="cancelled",
+                    error="Cancelled by user.",
+                    finished_at=_utc_now(),
+                )
+                return False
+            if payload.get("pause_requested") or status != "queued":
+                return False
+            self._update_job(job_id, status="running", started_at=_utc_now(), attempt=1)
+            return True
+
     def _execute_test_job(
         self,
         job_id: str,
@@ -905,7 +930,8 @@ class ComputeService:
         backoff = _job_backoff_seconds()
         with _JOB_LOCK:
             owner_user_id = _job_owner_user_id(_JOBS.get(job_id, {}))
-        self._update_job(job_id, status="running", started_at=_utc_now(), attempt=1)
+        if not self._claim_job_for_run(job_id):
+            return
 
         for attempt in range(1, max_attempts + 1):
             if self._job_should_pause(job_id):
@@ -993,7 +1019,8 @@ class ComputeService:
         backoff = _job_backoff_seconds()
         with _JOB_LOCK:
             owner_user_id = _job_owner_user_id(_JOBS.get(job_id, {}))
-        self._update_job(job_id, status="running", started_at=_utc_now(), attempt=1)
+        if not self._claim_job_for_run(job_id):
+            return
 
         for attempt in range(1, max_attempts + 1):
             if self._job_should_pause(job_id):
@@ -1083,7 +1110,8 @@ class ComputeService:
             )
             return
 
-        self._update_job(job_id, status="running", started_at=_utc_now(), attempt=1)
+        if not self._claim_job_for_run(job_id):
+            return
         if self._job_should_pause(job_id):
             with _JOB_LOCK:
                 self._create_checkpoint_locked(

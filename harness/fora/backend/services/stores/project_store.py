@@ -332,11 +332,7 @@ class ProjectStore(StoreBase):
                 return deepcopy(_normalize_conversation(row))
 
         try:
-            response = (
-                self._client.table("conversations")
-                .upsert(row, on_conflict="id")
-                .execute()
-            )
+            response = self._client.table("conversations").insert(row).execute()
         except Exception as exc:
             raise RuntimeError(f"Failed to ensure conversation: {exc}") from exc
         rows = response.data or []
@@ -448,7 +444,16 @@ class ProjectStore(StoreBase):
             raise RuntimeError(f"Failed to fetch project settings: {exc}") from exc
         rows = response.data or []
         if not rows:
-            return self.upsert_marketplace_project_settings(user_id, token, {})
+            try:
+                saved = (
+                    self._client.table("marketplace_project_settings")
+                    .upsert(default_payload, on_conflict="project_id")
+                    .execute()
+                )
+            except Exception as exc:
+                raise RuntimeError(f"Failed to save project settings: {exc}") from exc
+            saved_rows = saved.data or []
+            return _json_object(saved_rows[0]) if saved_rows else default_payload
         payload = _json_object(rows[0])
         payload["package_activation"] = _string_list(payload.get("package_activation"))
         return payload
@@ -524,7 +529,16 @@ class ProjectStore(StoreBase):
             raise RuntimeError(f"Failed to fetch project budget policy: {exc}") from exc
         rows = response.data or []
         if not rows:
-            return self.upsert_project_budget_policy(user_id, token, {})
+            try:
+                saved = (
+                    self._client.table("project_budget_policy")
+                    .upsert(default_payload, on_conflict="project_id")
+                    .execute()
+                )
+            except Exception as exc:
+                raise RuntimeError(f"Failed to save project budget policy: {exc}") from exc
+            saved_rows = saved.data or []
+            return _json_object(saved_rows[0]) if saved_rows else default_payload
         return _json_object(rows[0])
 
     def upsert_project_budget_policy(

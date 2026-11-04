@@ -400,6 +400,8 @@ export function ViewsTab({
   const appearance = extractWorkspaceAppearance(settings);
   const theme = appearance.coreTheme;
   const fontFamily = appearance.fontFamily;
+  const fontFamilyContent = appearance.fontFamilyContent;
+  const fontFamilyCode = appearance.fontFamilyCode;
   const fontSize = appearance.fontSize;
   const queryFontSize = appearance.queryFontSize;
   const responseFontSize = appearance.responseFontSize;
@@ -439,6 +441,8 @@ export function ViewsTab({
       appearance: {
         core_theme: theme,
         font_family: fontFamily,
+        font_family_content: fontFamilyContent,
+        font_family_code: fontFamilyCode,
         font_size: Number.isFinite(fontSize) ? fontSize : USER_PREFERENCE_DEFAULTS.fontSize,
         font_size_query: Number.isFinite(queryFontSize) ? queryFontSize : USER_PREFERENCE_DEFAULTS.queryFontSize,
         font_size_response: Number.isFinite(responseFontSize) ? responseFontSize : USER_PREFERENCE_DEFAULTS.responseFontSize,
@@ -460,7 +464,7 @@ export function ViewsTab({
     }
     setSavedView(snapshot);
     toast.success("Current view saved.");
-  }, [accentColor, chatOpen, contextOpen, currentProjectId, fontFamily, fontSize, preference, queryFontSize, resourceSubTab, responseFontSize, sidebarOpen, sidebarTab, sidebarWidth, splitRatio, theme]);
+  }, [accentColor, chatOpen, contextOpen, currentProjectId, fontFamily, fontFamilyCode, fontFamilyContent, fontSize, preference, queryFontSize, resourceSubTab, responseFontSize, sidebarOpen, sidebarTab, sidebarWidth, splitRatio, theme]);
 
   const applySavedView = useCallback(async () => {
     const snapshot = savedView ?? readSavedWorkspaceView();
@@ -475,6 +479,8 @@ export function ViewsTab({
         core: {
           theme: snapshot.appearance.core_theme,
           font_family: snapshot.appearance.font_family,
+          font_family_content: snapshot.appearance.font_family_content ?? USER_PREFERENCE_DEFAULTS.fontFamilyContent,
+          font_family_code: snapshot.appearance.font_family_code ?? USER_PREFERENCE_DEFAULTS.fontFamilyCode,
           font_size: snapshot.appearance.font_size,
           font_size_query: snapshot.appearance.font_size_query ?? snapshot.appearance.font_size,
           font_size_response: snapshot.appearance.font_size_response ?? snapshot.appearance.font_size,
@@ -496,6 +502,8 @@ export function ViewsTab({
         core: {
           theme: USER_PREFERENCE_DEFAULTS.theme,
           font_family: USER_PREFERENCE_DEFAULTS.fontFamily,
+          font_family_content: USER_PREFERENCE_DEFAULTS.fontFamilyContent,
+          font_family_code: USER_PREFERENCE_DEFAULTS.fontFamilyCode,
           font_size: USER_PREFERENCE_DEFAULTS.fontSize,
           font_size_query: USER_PREFERENCE_DEFAULTS.queryFontSize,
           font_size_response: USER_PREFERENCE_DEFAULTS.responseFontSize,
@@ -516,7 +524,7 @@ export function ViewsTab({
   }, [persistAppearancePatch, setChatOpen, setContextOpen, setPreference, setResourceSubTab, setSidebarOpen, setSidebarTab, setSidebarWidth, setSplitRatio]);
 
   return (
-    <div className="route-stack">
+    <div className="route-stack tabs-polish">
       {/* ── 1. Chat View ── */}
       {showView ? (
       <>
@@ -662,10 +670,30 @@ export function ViewsTab({
             {settingsLoading ? (
               <p className="route-empty">Loading workspace appearance...</p>
             ) : (
-              <div className="route-grid-2">
+              <div className="route-grid-3">
                 <label className="route-field">
-                  <span className="route-label">Font family</span>
-                  <select className="route-select" onChange={(event) => queuePathPatch("core.font_family", normalizeFontFamily(event.target.value))} value={fontFamily}>
+                  <span className="route-label">UI font</span>
+                  <select className="route-select" onChange={(event) => queuePathPatch("core.font_family", normalizeFontFamily(event.target.value, USER_PREFERENCE_DEFAULTS.fontFamily))} value={fontFamily}>
+                    {FONT_FAMILY_OPTIONS.map((option) => (
+                      <option key={option.value} value={option.value}>
+                        {option.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="route-field">
+                  <span className="route-label">Content font</span>
+                  <select className="route-select" onChange={(event) => queuePathPatch("core.font_family_content", normalizeFontFamily(event.target.value, USER_PREFERENCE_DEFAULTS.fontFamilyContent))} value={fontFamilyContent}>
+                    {FONT_FAMILY_OPTIONS.map((option) => (
+                      <option key={option.value} value={option.value}>
+                        {option.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="route-field">
+                  <span className="route-label">Code font</span>
+                  <select className="route-select" onChange={(event) => queuePathPatch("core.font_family_code", normalizeFontFamily(event.target.value, USER_PREFERENCE_DEFAULTS.fontFamilyCode))} value={fontFamilyCode}>
                     {FONT_FAMILY_OPTIONS.map((option) => (
                       <option key={option.value} value={option.value}>
                         {option.label}
@@ -675,7 +703,7 @@ export function ViewsTab({
                 </label>
                 <label className="route-field">
                   <span className="route-label">UI size</span>
-                  <input className="route-input" max={FONT_SIZE_MAX} min={FONT_SIZE_MIN} onChange={(event) => queuePathPatch("core.font_size", normalizeFontSize(event.target.value || USER_PREFERENCE_DEFAULTS.fontSize))} type="number" value={String(fontSize)} />
+                  <input className="route-input" max={FONT_SIZE_MAX} min={FONT_SIZE_MIN} onChange={(event) => queuePathPatch("core.font_size", normalizeFontSize(event.target.value || USER_PREFERENCE_DEFAULTS.fontSize, USER_PREFERENCE_DEFAULTS.fontSize))} type="number" value={String(fontSize)} />
                 </label>
                 <label className="route-field">
                   <span className="route-label">Query bar</span>

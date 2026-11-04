@@ -228,7 +228,7 @@ export function ForaConceptSwitcher() {
   const ActiveIcon = active.icon;
 
   return (
-    <main className={styles.shell}>
+    <main className={`misc3-fora ${styles.shell}`}>
       <section className={styles.topBar} aria-labelledby="fora-lab-title">
         <div>
           <p className={styles.origin}>Fora / Cultivate decision bench</p>

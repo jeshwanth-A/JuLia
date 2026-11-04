@@ -229,14 +229,9 @@ class TurnIntentResolver:
             context=context,
             missing_user_facts=missing_user_facts,
         )
-        is_reversible = primary_class not in {
-            TurnClass.DESTRUCTIVE,
-            TurnClass.EXTERNAL,
-        }
-        needs_confirmation = primary_class in {
-            TurnClass.DESTRUCTIVE,
-            TurnClass.EXTERNAL,
-        }
+        risky_classes = {TurnClass.DESTRUCTIVE, TurnClass.EXTERNAL}
+        is_reversible = not (risky_classes & set(matched_classes))
+        needs_confirmation = bool(risky_classes & set(matched_classes))
         wants_artifact = primary_class in {
             TurnClass.CREATIVE,
             TurnClass.OPERATIONAL,

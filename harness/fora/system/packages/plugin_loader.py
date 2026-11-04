@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import hashlib
 from importlib.util import module_from_spec, spec_from_file_location
-from types import ModuleType
 from pathlib import Path
+import sys
+from types import ModuleType
 from typing import Any, Dict, List, Optional, Type
 
 
@@ -27,7 +29,12 @@ class PluginLoader:
     def load_tool_plugins(self, tool_manager, directory: Path) -> List[str]:
         """Load tool plugins exposing register(tool_manager)."""
         root = Path(directory)
-        root.mkdir(parents=True, exist_ok=True)
+        self._clear_errors_for_root(root)
+        try:
+            root.mkdir(parents=True, exist_ok=True)
+        except OSError as exc:
+            self.last_errors[str(root)] = str(exc)
+            return []
         loaded: List[str] = []
 
         for path in sorted(root.glob("*.py")):
@@ -43,7 +50,7 @@ class PluginLoader:
             try:
                 register(tool_manager)
                 loaded.append(path.stem)
-            except Exception as exc:
+            except (Exception, SystemExit) as exc:
                 self.last_errors[str(path)] = str(exc)
 
         return loaded
@@ -51,7 +58,12 @@ class PluginLoader:
     def load_model_plugins(self, directory: Path) -> Dict[str, Type[Any]]:
         """Load model plugins and return discovered Part subclasses."""
         root = Path(directory)
-        root.mkdir(parents=True, exist_ok=True)
+        self._clear_errors_for_root(root)
+        try:
+            root.mkdir(parents=True, exist_ok=True)
+        except OSError as exc:
+            self.last_errors[str(root)] = str(exc)
+            return {}
         discovered: Dict[str, Type[Any]] = {}
 
         for path in sorted(root.glob("*.py")):
@@ -63,7 +75,10 @@ class PluginLoader:
 
             for name in dir(module):
                 candidate = getattr(module, name)
-                if self._looks_like_model_part(candidate):
+                if (
+                    self._looks_like_model_part(candidate)
+                    and getattr(candidate, "__module__", None) == module.__name__
+                ):
                     discovered[name] = candidate
 
         return discovered
@@ -76,16 +91,29 @@ class PluginLoader:
                 return False
         return True
 
+    def _clear_errors_for_root(self, root: Path) -> None:
+        for key in list(self.last_errors):
+            if key == str(root) or Path(key).parent == root:
+                self.last_errors.pop(key, None)
+
     def _load_module(self, path: Path) -> Optional[ModuleType]:
-        module_name = f"julia_plugin_{path.stem}_{abs(hash(path))}"
+        path = Path(path)
+        digest = hashlib.sha256(str(path.resolve()).encode("utf-8")).hexdigest()[:12]
+        module_name = f"julia_plugin_{path.stem}_{digest}"
         try:
             spec = spec_from_file_location(module_name, str(path))
             if spec is None or spec.loader is None:
                 self.last_errors[str(path)] = "Could not build import spec"
                 return None
             module = module_from_spec(spec)
-            spec.loader.exec_module(module)
+            sys.modules[module_name] = module
+            try:
+                spec.loader.exec_module(module)
+            except BaseException:
+                if sys.modules.get(module_name) is module:
+                    sys.modules.pop(module_name, None)
+                raise
             return module
-        except Exception as exc:
+        except (Exception, SystemExit) as exc:
             self.last_errors[str(path)] = str(exc)
             return None

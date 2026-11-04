@@ -16,6 +16,9 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 import json
 import math
+import os
+import re
+import shutil
 import struct
 import uuid
 import zlib
@@ -66,9 +69,23 @@ def _optional_text(value: Any) -> str | None:
 def _clamp_int(value: Any, default: int, *, minimum: int = 1, maximum: int = 4096) -> int:
     try:
         parsed = int(value)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return default
     return max(minimum, min(maximum, parsed))
+
+
+def _num(value: Any, default: float = 0.0) -> float:
+    try:
+        parsed = float(value)
+    except (TypeError, ValueError):
+        return default
+    return parsed if math.isfinite(parsed) else default
+
+
+def _atomic_write_bytes(path: Path, data: bytes) -> None:
+    tmp = path.with_name(f"{path.name}.{uuid.uuid4().hex}.tmp")
+    tmp.write_bytes(data)
+    os.replace(tmp, path)
 
 
 def _new_id(prefix: str, size: int = 12) -> str:
@@ -118,18 +135,10 @@ def _parse_color(value: Any, default: str = DEFAULT_COLOR) -> str:
         return default
     if token in _HEX_COLOR:
         return _HEX_COLOR[token]
-    if token.startswith("#") and len(token) == 7:
-        try:
-            int(token[1:], 16)
-            return token
-        except ValueError:
-            return default
-    if token.startswith("#") and len(token) == 4:
-        try:
-            int(token[1:], 16)
-            return "#" + "".join(ch * 2 for ch in token[1:])
-        except ValueError:
-            return default
+    if re.fullmatch(r"#[0-9a-f]{6}", token):
+        return token
+    if re.fullmatch(r"#[0-9a-f]{3}", token):
+        return "#" + "".join(ch * 2 for ch in token[1:])
     return default
 
 
@@ -140,16 +149,15 @@ def _hex_to_rgba(value: str) -> tuple[int, int, int, int]:
 
 def _point_pair(value: Any) -> tuple[float, float] | None:
     if isinstance(value, Mapping):
-        try:
-            return float(value.get("x")), float(value.get("y"))
-        except (TypeError, ValueError):
-            return None
-    if isinstance(value, (list, tuple)) and len(value) >= 2:
-        try:
-            return float(value[0]), float(value[1])
-        except (TypeError, ValueError):
-            return None
-    return None
+        raw_x, raw_y = value.get("x"), value.get("y")
+    elif isinstance(value, (list, tuple)) and len(value) >= 2:
+        raw_x, raw_y = value[0], value[1]
+    else:
+        return None
+    x, y = _num(raw_x, math.nan), _num(raw_y, math.nan)
+    if math.isnan(x) or math.isnan(y):
+        return None
+    return x, y
 
 
 def normalize_shape(raw: Any) -> dict[str, Any] | None:
@@ -174,10 +182,10 @@ def normalize_shape(raw: Any) -> dict[str, Any] | None:
         ),
     }
     if kind == "rectangle":
-        x = float(raw.get("x", 0) or 0)
-        y = float(raw.get("y", 0) or 0)
-        w = float(raw.get("w", raw.get("width", 0)) or 0)
-        h = float(raw.get("h", raw.get("height", 0)) or 0)
+        x = _num(raw.get("x", 0) or 0)
+        y = _num(raw.get("y", 0) or 0)
+        w = _num(raw.get("w", raw.get("width", 0)) or 0)
+        h = _num(raw.get("h", raw.get("height", 0)) or 0)
         if w < 0:
             x += w
             w = abs(w)
@@ -188,15 +196,15 @@ def normalize_shape(raw: Any) -> dict[str, Any] | None:
         return shape
     if kind == "circle":
         if raw.get("cx") is not None or raw.get("cy") is not None:
-            cx = float(raw.get("cx", 0) or 0)
-            cy = float(raw.get("cy", 0) or 0)
-            rx = float(raw.get("rx", raw.get("r", raw.get("radius", 0))) or 0)
-            ry = float(raw.get("ry", raw.get("r", raw.get("radius", rx))) or 0)
+            cx = _num(raw.get("cx", 0) or 0)
+            cy = _num(raw.get("cy", 0) or 0)
+            rx = _num(raw.get("rx", raw.get("r", raw.get("radius", 0))) or 0)
+            ry = _num(raw.get("ry", raw.get("r", raw.get("radius", rx))) or 0)
         else:
-            x = float(raw.get("x", 0) or 0)
-            y = float(raw.get("y", 0) or 0)
-            w = float(raw.get("w", raw.get("width", 0)) or 0)
-            h = float(raw.get("h", raw.get("height", 0)) or 0)
+            x = _num(raw.get("x", 0) or 0)
+            y = _num(raw.get("y", 0) or 0)
+            w = _num(raw.get("w", raw.get("width", 0)) or 0)
+            h = _num(raw.get("h", raw.get("height", 0)) or 0)
             cx = x + w / 2
             cy = y + h / 2
             rx = abs(w) / 2
@@ -206,10 +214,10 @@ def normalize_shape(raw: Any) -> dict[str, Any] | None:
     if kind in {"line", "arrow"}:
         shape.update(
             {
-                "x1": float(raw.get("x1", 0) or 0),
-                "y1": float(raw.get("y1", 0) or 0),
-                "x2": float(raw.get("x2", 0) or 0),
-                "y2": float(raw.get("y2", 0) or 0),
+                "x1": _num(raw.get("x1", 0) or 0),
+                "y1": _num(raw.get("y1", 0) or 0),
+                "x2": _num(raw.get("x2", 0) or 0),
+                "y2": _num(raw.get("y2", 0) or 0),
             }
         )
         return shape
@@ -634,7 +642,12 @@ class DrawingsService:
         self.root.mkdir(parents=True, exist_ok=True)
 
     def _dir(self, drawing_id: str) -> Path:
-        return self.root / drawing_id
+        if not drawing_id or drawing_id in {".", ".."} or "/" in drawing_id or "\\" in drawing_id:
+            raise DrawingNotFoundError(drawing_id)
+        folder = self.root / drawing_id
+        if folder.resolve().parent != self.root.resolve():
+            raise DrawingNotFoundError(drawing_id)
+        return folder
 
     def _json_path(self, drawing_id: str) -> Path:
         return self._dir(drawing_id) / "drawing.json"
@@ -649,18 +662,17 @@ class DrawingsService:
         if not record.created_at:
             record.created_at = record.updated_at
         payload = record.to_dict()
-        self._json_path(record.id).write_text(
-            json.dumps(payload, indent=2),
-            encoding="utf-8",
+        png = render_drawing_png(
+            width=record.width,
+            height=record.height,
+            background=record.background,
+            shapes=record.shapes,
         )
-        self._preview_path(record.id).write_bytes(
-            render_drawing_png(
-                width=record.width,
-                height=record.height,
-                background=record.background,
-                shapes=record.shapes,
-            )
+        _atomic_write_bytes(
+            self._json_path(record.id),
+            json.dumps(payload, indent=2).encode("utf-8"),
         )
+        _atomic_write_bytes(self._preview_path(record.id), png)
         return record
 
     def _load(self, drawing_id: str) -> DrawingRecord:
@@ -791,6 +803,12 @@ class DrawingsService:
                 data.get("scope") if "scope" in data else record.scope,
                 fallback=infer_scope(project_id=project_id, focus_id=focus_id, session_id=session_id),
             )
+            if scope == "session" and not session_id:
+                raise ValueError("session drawings require session_id")
+            if scope == "focus" and not focus_id:
+                raise ValueError("focus drawings require focus_id")
+            if scope == "project" and not project_id:
+                raise ValueError("project drawings require project_id")
             record.scope = scope
             record.project_id = None if scope == "workspace" else project_id
             record.focus_id = None if scope in {"workspace", "project"} else focus_id
@@ -801,10 +819,7 @@ class DrawingsService:
         record = self.get_drawing(drawing_id)
         folder = self._dir(record.id)
         if folder.is_dir():
-            for child in folder.iterdir():
-                if child.is_file():
-                    child.unlink()
-            folder.rmdir()
+            shutil.rmtree(folder)
         return {"id": record.id, "deleted": True}
 
     def draw_on_drawing(

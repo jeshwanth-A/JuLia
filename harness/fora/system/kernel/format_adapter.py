@@ -6,6 +6,7 @@ import base64
 import csv
 from collections import deque
 import json
+import shutil
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
@@ -14,6 +15,14 @@ from .script_forge import ScriptForge
 
 
 AdapterHandler = Callable[[Any], Any]
+
+
+def _is_number(text: str) -> bool:
+    try:
+        float(text)
+    except ValueError:
+        return False
+    return True
 
 
 class FormatAdapter:
@@ -80,6 +89,11 @@ class FormatAdapter:
 
         destination = Path(target_path).expanduser().resolve()
         destination.parent.mkdir(parents=True, exist_ok=True)
+
+        if isinstance(converted, Path):
+            if converted != destination:
+                shutil.copyfile(converted, destination)
+            return destination
 
         if isinstance(converted, bytes):
             destination.write_bytes(converted)
@@ -296,12 +310,12 @@ class FormatAdapter:
             "height": zmax - zmin,
         }
 
-    def _mesh_to_json(self, data: Any) -> str:
+    def _mesh_to_json(self, data: Any) -> Any:
         if isinstance(data, Path):
             payload = json.loads(data.read_text(encoding="utf-8"))
         else:
             payload = data
-        return json.dumps(payload)
+        return payload
 
     def _json_to_mesh(self, data: Any) -> Dict[str, Any]:
         if isinstance(data, Path):
@@ -313,6 +327,7 @@ class FormatAdapter:
 
         if not isinstance(payload, dict):
             raise ValueError("json -> mesh expects a mesh dictionary")
+        payload = dict(payload)
         payload.setdefault("vertices", [])
         payload.setdefault("faces", [])
         payload.setdefault("vertex_count", len(payload["vertices"]))
@@ -345,19 +360,25 @@ class FormatAdapter:
             raise RuntimeError("STEP object does not support tessellation")
 
         vertices_raw, faces_raw = tessellate(0.5)
+        if len(vertices_raw) > 5000 or len(faces_raw) > 5000:
+            raise ValueError("STEP mesh exceeds the 5000 vertex/face limit")
         vertices: List[List[float]] = []
-        for item in vertices_raw[:5000]:
+        remap: Dict[int, int] = {}
+        for index, item in enumerate(vertices_raw):
             coords = self._point_to_xyz(item)
             if coords is not None:
+                remap[index] = len(vertices)
                 vertices.append(coords)
 
         faces: List[List[int]] = []
-        for item in faces_raw[:5000]:
+        for item in faces_raw:
             if isinstance(item, (list, tuple)) and len(item) >= 3:
                 try:
-                    faces.append([int(item[0]), int(item[1]), int(item[2])])
+                    corners = [int(item[0]), int(item[1]), int(item[2])]
                 except Exception:
                     continue
+                if all(corner in remap for corner in corners):
+                    faces.append([remap[corner] for corner in corners])
 
         return {
             "source_path": str(source_path),
@@ -407,6 +428,8 @@ class FormatAdapter:
 
     def _escape_csv_value(self, value: Any) -> str:
         text = "" if value is None else str(value)
+        if text[:1] in ("=", "+", "@", "\t", "\r") or (text[:1] == "-" and not _is_number(text)):
+            text = "'" + text
         if any(token in text for token in [",", "\n", "\r", '"']):
             return '"' + text.replace('"', '""') + '"'
         return text

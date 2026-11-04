@@ -1535,7 +1535,7 @@ describe("AgentChatPanel", () => {
         session_id: "session-test",
         objective: "Build this",
         selected_model_token: "openai/gpt-5",
-        agent_structure: "child",
+        agent_structure: "single",
         capability_selection: ["use_existing_tools", "create_tools"],
         control_policy: "forge_chooses",
         memory_scope: "project",
@@ -2338,7 +2338,7 @@ describe("AgentChatPanel", () => {
       expect(juliaAgentMock.sendQuery).toHaveBeenCalledWith(
         "Build this",
         expect.objectContaining({
-          taskation_mode: "parent",
+          taskation_mode: "multi",
           model_availability: expect.objectContaining({
             parent: ["openai/gpt-5", "openai/gpt-5-mini"],
             child: ["openai/gpt-5-mini"],
@@ -2351,7 +2351,7 @@ describe("AgentChatPanel", () => {
           }),
           session_overrides: expect.objectContaining({
             selected_model_token: "openai/gpt-5",
-            taskation_mode: "parent",
+            taskation_mode: "multi",
             model_availability: expect.objectContaining({
               parent_specializations: expect.objectContaining({
                 "openai/gpt-5": "coordination",
@@ -2359,7 +2359,7 @@ describe("AgentChatPanel", () => {
             }),
           }),
           captured_turn_context: expect.objectContaining({
-            taskation_mode: "parent",
+            taskation_mode: "multi",
             model_availability: expect.objectContaining({
               child_specializations: expect.objectContaining({
                 "openai/gpt-5-mini": "implementation",
@@ -2389,12 +2389,12 @@ describe("AgentChatPanel", () => {
         "Build this",
         expect.objectContaining({
           // Canonical product mode (legacy super_multi_agent → god)
-          taskation_mode: "god",
+          taskation_mode: "multi",
           session_overrides: expect.objectContaining({
-            taskation_mode: "god",
+            taskation_mode: "multi",
           }),
           captured_turn_context: expect.objectContaining({
-            taskation_mode: "god",
+            taskation_mode: "multi",
           }),
         }),
       );
@@ -2774,10 +2774,10 @@ describe("AgentChatPanel", () => {
           access_scope: "workspace",
           memory_scope: "project",
           capability_selection: ["use_existing_tools"],
-          taskation_mode: "child",
+          taskation_mode: "single",
           captured_turn_context: expect.objectContaining({
             schema: "forge_captured_turn_context_v1",
-            taskation_mode: "child",
+            taskation_mode: "single",
             access_scope: "workspace",
             memory_scope: "project",
             capability_selection: ["use_existing_tools"],
@@ -2789,7 +2789,7 @@ describe("AgentChatPanel", () => {
             access_scope: "workspace",
             memory_scope: "project",
             capability_selection: ["use_existing_tools"],
-            taskation_mode: "child",
+            taskation_mode: "single",
           }),
         }),
       );

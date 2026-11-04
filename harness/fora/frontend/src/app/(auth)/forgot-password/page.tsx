@@ -81,7 +81,7 @@ export default function ForgotPasswordPage() {
         </p>
       )}
 
-      <p className="route-empty">
+      <p className="route-empty auth-footer">
         Back to{" "}
         <Link className="route-text-link" href="/login">
           Sign in

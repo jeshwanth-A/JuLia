@@ -129,7 +129,7 @@ def run_grok_build_loop(
     max_turns: Optional[int] = None,
     yolo: bool = True,
 ) -> Dict[str, Any]:
-    cleaned = " ".join(str(prompt or "").split())
+    cleaned = str(prompt or "").strip()
     if not cleaned:
         raise GrokBuildLoopError("Prompt is required for the Grok Build loop.")
 
@@ -173,7 +173,7 @@ def run_grok_build_loop(
         if model_token:
             command.extend(["-m", model_token])
 
-    started = time.time()
+    started = time.monotonic()
     try:
         completed = subprocess.run(
             command,
@@ -194,7 +194,7 @@ def run_grok_build_loop(
     except OSError as exc:
         raise GrokBuildLoopError(f"Failed to start Grok Build CLI: {exc}") from exc
 
-    elapsed_ms = int((time.time() - started) * 1000)
+    elapsed_ms = int((time.monotonic() - started) * 1000)
     stdout = str(completed.stdout or "").strip()
     stderr = str(completed.stderr or "").strip()
     response = stdout or stderr

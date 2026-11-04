@@ -44,6 +44,10 @@ class TurnState:
     execution_scope_ref: Optional[str] = None
     visibility: VisibilityTier = VisibilityTier.BRAIN_VISIBLE
 
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "intent_frame", dict(self.intent_frame))
+        object.__setattr__(self, "observation_refs", list(self.observation_refs))
+
     def to_dict(self) -> Dict[str, Any]:
         return {
             "schema": SCHEMA_NAME,

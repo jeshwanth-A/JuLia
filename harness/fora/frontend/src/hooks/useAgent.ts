@@ -90,6 +90,13 @@ interface ActiveAgentRequest {
   requestScopeKey: string;
 }
 
+interface ScopeRuntimeState {
+  runtimeId: string | null;
+  letterRuntime: LetterRuntime | null;
+  statusText: string;
+  generatingDetail: string;
+}
+
 interface RuntimeFilesChangedNotification {
   projectId?: string | null;
 }
@@ -788,25 +795,56 @@ export function useAgent(options: UseAgentOptions = {}): UseAgentResult {
   const [isReconnecting, setIsReconnecting] = useState(false);
   const [messages, setMessages] = useState<AgentMessage[]>([]);
   const [steps, setSteps] = useState<AgentStepRecord[]>([]);
-  const [statusText, setStatusText] = useState("Connecting to agent...");
+  const runtimeByScopeRef = useRef<Map<string, ScopeRuntimeState>>(new Map());
+  const [transcriptScopeKey, setTranscriptScopeKey] = useState(currentScopeKey);
+  const [statusText, setVisibleStatusText] = useState("Connecting to agent...");
   const [isStreaming, setIsStreaming] = useState(false);
   /** Live detail for the Generating dock line, e.g. which node is mid-pulse. */
-  const [generatingDetail, setGeneratingDetail] = useState("");
+  const [generatingDetail, setVisibleGeneratingDetail] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [budget, setBudget] = useState<AgentBudget | null>(null);
   const [activeStepCount, setActiveStepCount] = useState(0);
-  const [runtimeId, setRuntimeId] = useState<string | null>(null);
-  const [letterRuntime, setLetterRuntime] = useState<LetterRuntime | null>(null);
+  const [runtimeId, setVisibleRuntimeId] = useState<string | null>(null);
+  const [letterRuntime, setVisibleLetterRuntime] = useState<LetterRuntime | null>(null);
+
+  // Write through even for hidden sessions; React state is only the visible projection.
+  const updateScopeRuntime = useCallback((scopeKey: string, patch: Partial<ScopeRuntimeState>) => {
+    const next = {
+      runtimeId: null,
+      letterRuntime: null,
+      statusText: "Agent connected.",
+      generatingDetail: "",
+      ...runtimeByScopeRef.current.get(scopeKey),
+      ...patch,
+    };
+    runtimeByScopeRef.current.set(scopeKey, next);
+    if (visibleScopeKeyRef.current !== scopeKey) return;
+    setVisibleRuntimeId(next.runtimeId);
+    setVisibleLetterRuntime(next.letterRuntime);
+    setVisibleStatusText(next.statusText);
+    setVisibleGeneratingDetail(next.generatingDetail);
+  }, []);
+  const setStatusText = useCallback((value: string) => {
+    updateScopeRuntime(visibleScopeKeyRef.current, { statusText: value });
+  }, [updateScopeRuntime]);
+  const setGeneratingDetail = useCallback((value: string) => {
+    updateScopeRuntime(visibleScopeKeyRef.current, { generatingDetail: value });
+  }, [updateScopeRuntime]);
+  const setRuntimeId = useCallback((value: string | null) => {
+    updateScopeRuntime(visibleScopeKeyRef.current, { runtimeId: value });
+  }, [updateScopeRuntime]);
+  const setLetterRuntime = useCallback((value: LetterRuntime | null) => {
+    updateScopeRuntime(visibleScopeKeyRef.current, { letterRuntime: value });
+  }, [updateScopeRuntime]);
   const messagesRef = useRef<AgentMessage[]>([]);
   const stepsRef = useRef<AgentStepRecord[]>([]);
 
-  useEffect(() => {
+  // Flush the committed transcript before the scope-switch layout effects below.
+  // Passive effects from the old render must not overwrite the newly loaded refs.
+  useLayoutEffect(() => {
     messagesRef.current = messages;
-  }, [messages]);
-
-  useEffect(() => {
     stepsRef.current = steps;
-  }, [steps]);
+  }, [messages, steps]);
 
   useEffect(() => {
     runtimeFilesChangedRef.current = onRuntimeFilesChanged;
@@ -852,8 +890,8 @@ export function useAgent(options: UseAgentOptions = {}): UseAgentResult {
     });
   }, []);
 
-  /** Live hierarchy event-loop attachment while a parent/god run is in progress. */
-  const upsertHierarchyProgress = useCallback((queryId: number, hierarchyRun: Record<string, unknown>) => {
+  /** Live tree event-loop attachment while an n0 run is in progress. */
+  const upsertHierarchyProgress = useCallback((scopeKey: string, queryId: number, hierarchyRun: Record<string, unknown>) => {
     const streamId = `hierarchy-stream-${queryId}`;
     const createdAt = new Date().toISOString();
     // Live "generating…" detail: name the node currently mid-pulse.
@@ -864,14 +902,18 @@ export function useAgent(options: UseAgentOptions = {}): UseAgentResult {
         item !== null &&
         String((item as Record<string, unknown>).status ?? "") === "activating",
     ) as Record<string, unknown> | undefined;
-    if (activeNode) {
-      const heading = String(activeNode.heading ?? "").trim();
-      const label = String(activeNode.id ?? "").trim();
-      const role = String(activeNode.role ?? "").trim();
-      setGeneratingDetail([label, role, heading && `“${heading}”`].filter(Boolean).join(" · "));
-    } else {
-      setGeneratingDetail("");
-    }
+    const heading = String(activeNode?.heading ?? "").trim();
+    const label = String(activeNode?.id ?? "").trim();
+    const role = String(activeNode?.role ?? "").trim();
+    const liveRuntime = normalizeLetterRuntime(hierarchyRun.runtime || hierarchyRun);
+    const nextRunId = String(hierarchyRun.runtime_id || hierarchyRun.run_id || "").trim();
+    updateScopeRuntime(scopeKey, {
+      generatingDetail: [label, role, heading && `“${heading}”`].filter(Boolean).join(" · "),
+      statusText: `Hierarchy · ${String(hierarchyRun.status || "running")} · ${nodes.length} nodes`,
+      ...(liveRuntime.nodes.length ? { letterRuntime: liveRuntime } : {}),
+      ...(nextRunId ? { runtimeId: nextRunId } : {}),
+    });
+    if (scopeKey !== visibleScopeKeyRef.current) return;
     setMessages((current) => {
       const idx = current.findIndex((message) => message.id === streamId);
       const annotations = [hierarchyRun];
@@ -896,7 +938,7 @@ export function useAgent(options: UseAgentOptions = {}): UseAgentResult {
         },
       ];
     });
-  }, []);
+  }, [updateScopeRuntime]);
 
   const refreshBudget = useCallback(async () => {
     try {
@@ -1093,6 +1135,7 @@ export function useAgent(options: UseAgentOptions = {}): UseAgentResult {
         requestScopeKey,
       };
       registerActiveRequest(request);
+      updateScopeRuntime(requestScopeKey, { statusText: "Sending query...", generatingDetail: "" });
       const isVisible = requestScopeKey === visibleScopeKeyRef.current;
       if (isVisible) {
         activeQueryIdRef.current = queryId;
@@ -1159,6 +1202,7 @@ export function useAgent(options: UseAgentOptions = {}): UseAgentResult {
     lastResponseQueryIdRef.current = queryId || lastResponseQueryIdRef.current;
     setIsStreaming(false);
     setStatusText("Generation stopped.");
+    setGeneratingDetail("");
     setError(null);
     if (streamId) {
       setMessages((current) => current.filter((message) => message.id !== streamId));
@@ -1340,22 +1384,20 @@ export function useAgent(options: UseAgentOptions = {}): UseAgentResult {
       }
     }
     const resumed = getActiveRequestForScope(currentScopeKey);
-    if (resumed) {
-      activeQueryIdRef.current = resumed.queryId;
-      setIsStreaming(true);
-      setStatusText("Background run still in progress…");
-      setError(null);
-    } else {
-      activeQueryIdRef.current = 0;
-      lastResponseQueryIdRef.current = -1;
-      setIsStreaming(false);
-      setError(null);
-      setActiveStepCount(0);
-      setRuntimeId(null);
-      setLetterRuntime(null);
-      setStatusText("Agent connected.");
-    }
-  }, [currentScopeKey, getActiveRequestForScope]);
+    activeQueryIdRef.current = resumed?.queryId ?? 0;
+    lastResponseQueryIdRef.current = -1;
+    setIsStreaming(Boolean(resumed));
+    setError(null);
+    setActiveStepCount(0);
+    updateScopeRuntime(currentScopeKey, {
+      runtimeId: null,
+      letterRuntime: null,
+      statusText: resumed ? "Background run still in progress…" : "Agent connected.",
+      generatingDetail: "",
+      ...runtimeByScopeRef.current.get(currentScopeKey),
+      ...(!resumed ? { generatingDetail: "" } : {}),
+    });
+  }, [currentScopeKey, getActiveRequestForScope, updateScopeRuntime]);
 
   const refreshLetterRuntime = useCallback(async () => {
     if (!projectId || !sessionId) {
@@ -1365,20 +1407,22 @@ export function useAgent(options: UseAgentOptions = {}): UseAgentResult {
       project_id: projectId,
       session_id: sessionId,
     });
+    const scopeKey = agentScopeKey(projectId, sessionId);
+    const snapshot = runtimeByScopeRef.current.get(scopeKey);
     try {
       const payload = await request<Record<string, unknown>>(`/api/agent/letter-runtime?${params.toString()}`);
+      if (visibleScopeKeyRef.current !== scopeKey || (runtimeByScopeRef.current.get(scopeKey)?.letterRuntime ?? null) !== (snapshot?.letterRuntime ?? null)) return;
       const nextRuntimeId = typeof payload.runtime_id === "string" ? payload.runtime_id.trim() : "";
-      if (nextRuntimeId) {
-        setRuntimeId(nextRuntimeId);
-      }
       const nextRuntime = normalizeLetterRuntime(payload.runtime);
-      if (nextRuntime.nodes.length > 0) {
-        setLetterRuntime(nextRuntime);
-      }
+      const hasNodes = nextRuntime.nodes.length > 0;
+      updateScopeRuntime(scopeKey, {
+        runtimeId: hasNodes ? (nextRuntimeId || null) : null,
+        letterRuntime: hasNodes ? nextRuntime : null,
+      });
     } catch {
       // ignore
     }
-  }, [projectId, sessionId]);
+  }, [projectId, sessionId, updateScopeRuntime]);
 
   useEffect(() => {
     if (!projectId || !sessionId) {
@@ -1389,20 +1433,21 @@ export function useAgent(options: UseAgentOptions = {}): UseAgentResult {
       project_id: projectId,
       session_id: sessionId,
     });
+    const scopeKey = agentScopeKey(projectId, sessionId);
     const load = () => {
+      const snapshot = runtimeByScopeRef.current.get(scopeKey);
       void request<Record<string, unknown>>(`/api/agent/letter-runtime?${params.toString()}`)
         .then((payload) => {
-          if (cancelled) {
+          if (cancelled || visibleScopeKeyRef.current !== scopeKey || (runtimeByScopeRef.current.get(scopeKey)?.letterRuntime ?? null) !== (snapshot?.letterRuntime ?? null)) {
             return;
           }
           const nextRuntimeId = typeof payload.runtime_id === "string" ? payload.runtime_id.trim() : "";
-          if (nextRuntimeId) {
-            setRuntimeId(nextRuntimeId);
-          }
           const nextRuntime = normalizeLetterRuntime(payload.runtime);
-          if (nextRuntime.nodes.length > 0) {
-            setLetterRuntime(nextRuntime);
-          }
+          const hasNodes = nextRuntime.nodes.length > 0;
+          updateScopeRuntime(scopeKey, {
+            runtimeId: hasNodes ? (nextRuntimeId || null) : null,
+            letterRuntime: hasNodes ? nextRuntime : null,
+          });
         })
         .catch(() => undefined);
     };
@@ -1414,7 +1459,7 @@ export function useAgent(options: UseAgentOptions = {}): UseAgentResult {
         window.clearInterval(timer);
       }
     };
-  }, [isStreaming, projectId, sessionId]);
+  }, [isStreaming, projectId, sessionId, updateScopeRuntime]);
 
   useEffect(() => {
     let disposed = false;
@@ -1620,10 +1665,9 @@ export function useAgent(options: UseAgentOptions = {}): UseAgentResult {
           const queryId = activeRequest.queryId;
 
           if (type === "status") {
-            if (isVisible) {
-              const text = String(envelope.text ?? "").trim();
-              setStatusText(text || "Running...");
-            }
+            updateScopeRuntime(activeRequest.requestScopeKey, {
+              statusText: String(envelope.text ?? "").trim() || "Running...",
+            });
             return;
           }
 
@@ -1635,20 +1679,8 @@ export function useAgent(options: UseAgentOptions = {}): UseAgentResult {
             if (!hierarchyRun) {
               return;
             }
-            if (isVisible) {
-              upsertHierarchyProgress(queryId, hierarchyRun);
-              const nodeCount = Array.isArray(hierarchyRun.nodes) ? hierarchyRun.nodes.length : 0;
-              const status = String(hierarchyRun.status ?? "running").trim() || "running";
-              setStatusText(`Hierarchy · ${status} · ${nodeCount} nodes`);
-              const liveRuntime = normalizeLetterRuntime(hierarchyRun.runtime || hierarchyRun);
-              if (liveRuntime.nodes.length > 0) {
-                setLetterRuntime(liveRuntime);
-              }
-              const nextRunId = typeof hierarchyRun.runtime_id === "string" ? hierarchyRun.runtime_id.trim() : typeof hierarchyRun.run_id === "string" ? hierarchyRun.run_id.trim() : "";
-              if (nextRunId) {
-                setRuntimeId(nextRunId);
-              }
-            } else {
+            upsertHierarchyProgress(activeRequest.requestScopeKey, queryId, hierarchyRun);
+            if (!isVisible) {
               const streamId = `hierarchy-stream-${queryId}`;
               const createdAt = new Date().toISOString();
               patchBackgroundSessionHistory(activeRequest, (current) => {
@@ -1739,6 +1771,7 @@ export function useAgent(options: UseAgentOptions = {}): UseAgentResult {
               String(output.status ?? "").trim().toLowerCase() === "canceled";
             const streamId = `hierarchy-stream-${queryId}`;
             if (cancelled) {
+              updateScopeRuntime(activeRequest.requestScopeKey, { statusText: "Generation stopped.", generatingDetail: "" });
               clearActiveRequest(activeRequest);
               if (isVisible) {
                 setMessages((current) => current.filter((message) => message.id !== streamId));
@@ -1768,16 +1801,14 @@ export function useAgent(options: UseAgentOptions = {}): UseAgentResult {
               stepAnnotations,
             );
             const tokens = extractOutputTokenUsage(output);
-            if (isVisible) {
-              const nextRuntimeId = typeof output.runtime_id === "string" ? output.runtime_id.trim() : "";
-              if (nextRuntimeId) {
-                setRuntimeId(nextRuntimeId);
-              }
-              const nextRuntime = normalizeLetterRuntime(output.runtime);
-              if (nextRuntime.nodes.length > 0) {
-                setLetterRuntime(nextRuntime);
-              }
-            }
+            const nextRuntimeId = typeof output.runtime_id === "string" ? output.runtime_id.trim() : "";
+            const nextRuntime = normalizeLetterRuntime(output.runtime);
+            updateScopeRuntime(activeRequest.requestScopeKey, {
+              statusText: "Response complete.",
+              generatingDetail: "",
+              ...(nextRuntimeId ? { runtimeId: nextRuntimeId } : {}),
+              ...(nextRuntime.nodes.length ? { letterRuntime: nextRuntime } : {}),
+            });
             const outputStepRecords = normalizeEnvelopeSteps(output).map((record) => ({
               ...record,
               queryId,
@@ -1839,6 +1870,7 @@ export function useAgent(options: UseAgentOptions = {}): UseAgentResult {
           }
 
           if (type === "error") {
+            updateScopeRuntime(activeRequest.requestScopeKey, { statusText: "Agent error.", generatingDetail: "" });
             const message = formatAgentErrorMessage(envelope.message);
             clearActiveRequest(activeRequest);
             if (isVisible) {
@@ -1905,6 +1937,11 @@ export function useAgent(options: UseAgentOptions = {}): UseAgentResult {
 
   useLayoutEffect(() => {
     initialLoadDoneRef.current = false;
+    setTranscriptScopeKey(currentScopeKey);
+    messagesRef.current = [];
+    stepsRef.current = [];
+    setMessages([]);
+    setSteps([]);
     if (typeof window === "undefined" || !projectId) {
       setMessages([]);
       setSteps([]);
@@ -1935,10 +1972,12 @@ export function useAgent(options: UseAgentOptions = {}): UseAgentResult {
       persistedSteps: AgentStepRecord[],
       status?: string,
     ) => {
-      if (cancelled) {
+      if (cancelled || visibleScopeKeyRef.current !== currentScopeKey) {
         return;
       }
       const resumed = getActiveRequestForScope(currentScopeKey);
+      messagesRef.current = persistedMessages;
+      stepsRef.current = persistedSteps;
       setMessages(persistedMessages);
       setSteps(persistedSteps);
       setError(null);
@@ -1952,7 +1991,7 @@ export function useAgent(options: UseAgentOptions = {}): UseAgentResult {
       if (resumed) {
         activeQueryIdRef.current = resumed.queryId;
         setIsStreaming(true);
-        setStatusText("Background run still in progress…");
+        setStatusText(runtimeByScopeRef.current.get(currentScopeKey)?.statusText || "Background run still in progress…");
       } else {
         activeQueryIdRef.current = 0;
         lastResponseQueryIdRef.current = -1;
@@ -1964,10 +2003,14 @@ export function useAgent(options: UseAgentOptions = {}): UseAgentResult {
       initialLoadDoneRef.current = true;
     };
 
+    // Restore locally before any network wait, including annotation backfills.
+    const local = readSessionHistorySnapshot(projectId, sessionId);
+    applyHistory(local.messages, local.steps);
     const loadFromServer = async () => {
       try {
         const response = await getProjectConversation(projectId, sessionId);
-        if (cancelled) {
+        if (cancelled || visibleScopeKeyRef.current !== currentScopeKey ||
+          messagesRef.current !== local.messages || stepsRef.current !== local.steps) {
           return;
         }
         const serverMessages = conversationMessagesToAgentMessages(
@@ -1981,15 +2024,7 @@ export function useAgent(options: UseAgentOptions = {}): UseAgentResult {
             : undefined,
         );
       } catch {
-        if (cancelled) {
-          return;
-        }
-        const resumed = getActiveRequestForScope(currentScopeKey);
-        if (resumed) {
-          initialLoadDoneRef.current = true;
-          return;
-        }
-        applyHistory([], []);
+        // Local history is already visible; a failed fetch must not erase new turns.
       }
     };
 
@@ -2033,22 +2068,15 @@ export function useAgent(options: UseAgentOptions = {}): UseAgentResult {
         void (async () => {
           try {
             const response = await getProjectConversation(projectId, sessionId);
-            if (cancelled) {
+            if (cancelled || visibleScopeKeyRef.current !== currentScopeKey) {
               return;
             }
             const serverMessages = conversationMessagesToAgentMessages(
               response.conversation?.messages,
             );
-            if (!serverMessages.length) {
-              applyHistory(
-                persistedMessages,
-                persistedSteps,
-                "Loaded project conversation history.",
-              );
-              return;
-            }
             const byId = new Map(serverMessages.map((message) => [message.id, message]));
-            const merged = persistedMessages.map((message) => {
+            // Merge into the live transcript, not the snapshot from before the fetch.
+            setMessages((current) => current.map((message) => {
               const server = byId.get(message.id);
               if (!server?.annotations?.length) {
                 return message;
@@ -2057,18 +2085,9 @@ export function useAgent(options: UseAgentOptions = {}): UseAgentResult {
                 return message;
               }
               return { ...message, annotations: server.annotations };
-            });
-            applyHistory(
-              merged,
-              persistedSteps,
-              "Loaded project conversation history.",
-            );
+            }));
           } catch {
-            applyHistory(
-              persistedMessages,
-              persistedSteps,
-              "Loaded project conversation history.",
-            );
+            // Annotation backfill is best effort; keep the live transcript.
           }
         })();
         return () => {
@@ -2092,7 +2111,8 @@ export function useAgent(options: UseAgentOptions = {}): UseAgentResult {
   }, [currentScopeKey, getActiveRequestForScope, projectId, sessionId]);
 
   useEffect(() => {
-    if (typeof window === "undefined" || !projectId || !sessionId || !initialLoadDoneRef.current) {
+    if (typeof window === "undefined" || !projectId || !sessionId ||
+      transcriptScopeKey !== currentScopeKey || !initialLoadDoneRef.current) {
       return;
     }
     if (messages.length === 0 && steps.length === 0) {
@@ -2106,7 +2126,7 @@ export function useAgent(options: UseAgentOptions = {}): UseAgentResult {
     } catch {
       // Ignore storage failures to keep chat responsive.
     }
-  }, [messages, projectId, sessionId, steps]);
+  }, [currentScopeKey, messages, projectId, sessionId, steps, transcriptScopeKey]);
 
   return {
     addSystemMessage,

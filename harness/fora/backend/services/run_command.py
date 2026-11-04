@@ -97,9 +97,11 @@ def normalize_on_setup(value: Any) -> str:
         return "ask"
     if token in ON_SETUP_NEVER_ALIASES:
         return "never"
-    if token in ON_SETUP_AUTO_ALIASES or not token:
+    if token in ON_SETUP_AUTO_ALIASES:
         return "auto"
-    return "auto"
+    if not token:
+        return "auto"
+    return "ask"
 
 
 def rewrite_python_module_clis(command: str) -> str:
@@ -245,10 +247,9 @@ def next_free_port(start: int, *, limit: int = 40) -> int:
         if port_is_listening(port):
             continue
         try:
-            sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-            sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-            sock.bind(("127.0.0.1", port))
-            sock.close()
+            with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+                sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+                sock.bind(("127.0.0.1", port))
             return port
         except OSError:
             continue
@@ -297,18 +298,17 @@ def listener_belongs_to_run(port: int, cwd: Path | str, command: str) -> bool:
         cmdline = ""
     scripts = command_script_paths(command, root)
     names = [path.name for path in scripts]
-    if names and any(name in cmdline for name in names):
-        return True
-    if proc_cwd == root and names:
+    argv = {Path(arg).name for arg in cmdline.split() if arg}
+    if names and any(name in argv for name in names):
         return True
     return False
 
 
 def apply_port_to_command(command: str, port: int) -> str:
     source = str(command or "")
-    if re.search(r"--port(?:\s+|=)\d{2,5}", source, re.IGNORECASE):
+    if re.search(r"--port(?:\s+|=)\d{2,5}\b", source, re.IGNORECASE):
         return re.sub(
-            r"--port(?:\s+|=)\d{2,5}",
+            r"--port(?:\s+|=)\d{2,5}\b",
             f"--port {int(port)}",
             source,
             count=1,
@@ -358,7 +358,7 @@ def missing_module_name(output: str) -> str | None:
     match = _NOT_FOUND_RE.search(text)
     if match:
         name = Path(match.group(1)).name
-        if name in PYTHON_MODULE_CLIS or _SAFE_PKG_RE.match(name):
+        if name in PYTHON_MODULE_CLIS:
             return name
     return None
 

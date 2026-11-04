@@ -11,7 +11,14 @@ export const RESPONSE_SURFACE_MODE_STORAGE_KEY = "julia-response-surface-mode";
 export const RESPONSE_SURFACE_MODE_CHANGED_EVENT = "julia:response-surface-mode-changed";
 
 function isBrowser(): boolean {
-  return typeof window !== "undefined" && typeof window.localStorage !== "undefined";
+  if (typeof window === "undefined") {
+    return false;
+  }
+  try {
+    return typeof window.localStorage !== "undefined";
+  } catch {
+    return false;
+  }
 }
 
 export function normalizeResponseSurfaceMode(value: unknown): ResponseSurfaceMode {
@@ -39,14 +46,16 @@ export function setResponseSurfaceMode(mode: ResponseSurfaceMode): ResponseSurfa
   if (!isBrowser()) {
     return next;
   }
+  let persisted = false;
   try {
     window.localStorage.setItem(RESPONSE_SURFACE_MODE_STORAGE_KEY, next);
+    persisted = true;
   } catch {
     // ignore
   }
   window.dispatchEvent(
     new CustomEvent(RESPONSE_SURFACE_MODE_CHANGED_EVENT, {
-      detail: { mode: next },
+      detail: { mode: next, persisted },
     }),
   );
   return next;

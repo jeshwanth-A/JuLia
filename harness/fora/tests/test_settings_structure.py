@@ -10,6 +10,17 @@ def test_get_set_with_defaults(tmp_path) -> None:
     assert (
         defaults["core"]["font_family"] == SettingsRegistry.CORE_DEFAULTS["font_family"]
     )
+    assert (
+        defaults["core"]["font_family_content"]
+        == SettingsRegistry.CORE_DEFAULTS["font_family_content"]
+    )
+    assert (
+        defaults["core"]["font_family_code"]
+        == SettingsRegistry.CORE_DEFAULTS["font_family_code"]
+    )
+    assert defaults["core"]["font_size"] == 18
+    assert defaults["core"]["font_size_query"] == 18
+    assert defaults["core"]["font_size_response"] == 18
     assert defaults["security"]["email_otp_on_login"] is False
     assert defaults["security"]["signup_email_otp_required"] is True
     assert defaults["plugin"]["tools"]["max_iterations"] == 5

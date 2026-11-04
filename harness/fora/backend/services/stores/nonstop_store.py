@@ -155,6 +155,16 @@ class NonstopStore(StoreBase):
                 return deepcopy(record)
 
         try:
+            existing = (
+                self._client.table("nonstop_runs")
+                .select("user_id")
+                .eq("run_id", record["run_id"])
+                .limit(1)
+                .execute()
+            )
+            existing_rows = existing.data or []
+            if existing_rows and str(existing_rows[0].get("user_id") or "") != user_token:
+                raise PermissionError(f"Nonstop run '{record['run_id']}' belongs to another user.")
             response = (
                 self._client.table("nonstop_runs")
                 .upsert(record, on_conflict="run_id")

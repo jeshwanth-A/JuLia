@@ -235,7 +235,7 @@ function editorStateFromTool(tool: ScopedToolRecord): ToolFormState {
     secretValuesJson: "{}",
     networkAccess: Boolean(tool.network_access ?? metadata.network_access),
     networkAllowlist: Array.isArray(tool.network_allowlist ?? metadata.network_allowlist)
-      ? (tool.network_allowlist ?? (metadata.network_allowlist as string[])).join("\\n")
+      ? (tool.network_allowlist ?? (metadata.network_allowlist as string[])).join("\n")
       : "",
   };
 }
@@ -243,11 +243,21 @@ function editorStateFromTool(tool: ScopedToolRecord): ToolFormState {
 function parseJsonField<T>(value: string, fallback: T, label: string): T {
   const text = value.trim();
   if (!text) return fallback;
+  let parsed: unknown;
   try {
-    return JSON.parse(text) as T;
+    parsed = JSON.parse(text);
   } catch {
     throw new Error(`${label} must be valid JSON.`);
   }
+  const expectsArray = Array.isArray(fallback);
+  if (
+    parsed === null ||
+    typeof parsed !== "object" ||
+    Array.isArray(parsed) !== expectsArray
+  ) {
+    throw new Error(`${label} must be a JSON ${expectsArray ? "array" : "object"}.`);
+  }
+  return parsed as T;
 }
 
 function authoritySummary(tools: ScopedToolRecord[]) {
@@ -360,8 +370,10 @@ function ToolInspector({
   const copyToolTag = () => {
     const tag = `#tool:${tool.id}`;
     if (typeof navigator !== "undefined" && navigator.clipboard) {
-      navigator.clipboard.writeText(tag);
-      toast.success(`Copied ${tag} to clipboard.`);
+      void navigator.clipboard.writeText(tag).then(
+        () => toast.success(`Copied ${tag} to clipboard.`),
+        () => toast.error("Could not copy to clipboard."),
+      );
     }
   };
 
@@ -576,9 +588,14 @@ export function ToolsTab() {
   const [searchTerm, setSearchTerm] = useState("");
   const [viewMode, setViewMode] = useState<ToolsViewMode>("tree");
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
   const [pendingToolIds, setPendingToolIds] = useState<Set<string>>(new Set());
   const [lastActionStatus, setLastActionStatus] = useState<string | null>(null);
+  const pendingToggleIdsRef = useRef(new Set<string>());
+  const refreshRequestIdRef = useRef(0);
+  const savingRef = useRef(false);
+  const [saving, setSaving] = useState(false);
 
   const [collapsedCategories, setCollapsedCategories] = useState<Set<string>>(new Set());
   const [selectedTool, setSelectedTool] = useState<ScopedToolRecord | null>(null);
@@ -587,8 +604,29 @@ export function ToolsTab() {
   const [editor, setEditor] = useState<ToolEditorState | null>(null);
   const [toolForm, setToolForm] = useState<ToolFormState>(EMPTY_TOOL_FORM);
   const draggedToolRef = useRef<ScopedToolRecord | null>(null);
+  const editorDialogRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!editor) return;
+    const previousFocus = document.activeElement instanceof HTMLElement
+      ? document.activeElement
+      : null;
+    editorDialogRef.current
+      ?.querySelector<HTMLElement>("input, textarea, button")
+      ?.focus();
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setEditor(null);
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => {
+      window.removeEventListener("keydown", handleKeyDown);
+      if (previousFocus?.isConnected) previousFocus.focus();
+    };
+  }, [editor]);
 
   const refreshTools = useCallback(async (signal?: AbortSignal) => {
+    const requestId = ++refreshRequestIdRef.current;
+    const isCurrentRequest = () => requestId === refreshRequestIdRef.current && !signal?.aborted;
     if (!isHydrated) {
       setLoading(true);
       return;
@@ -599,7 +637,7 @@ export function ToolsTab() {
         if (signal?.aborted) throw cause;
         return { projects: [] };
       });
-      if (signal?.aborted) return;
+      if (!isCurrentRequest()) return;
       const projectRows = [...(projectPayload.projects ?? [])].sort(compareProjects);
       setProjects(projectRows);
 
@@ -632,18 +670,28 @@ export function ToolsTab() {
         }
       }
 
-      if (signal?.aborted) return;
-      setSystemTools(Array.from(systemById.values()).sort((left, right) => left.name.localeCompare(right.name)));
-      setProjectTools(Array.from(projectByKey.values()).sort((left, right) => left.name.localeCompare(right.name)));
-      setError(null);
+      if (!isCurrentRequest()) return;
+      const nextSystemTools = Array.from(systemById.values()).sort((left, right) => left.name.localeCompare(right.name));
+      const nextProjectTools = Array.from(projectByKey.values()).sort((left, right) => left.name.localeCompare(right.name));
+      setSystemTools(nextSystemTools);
+      setProjectTools(nextProjectTools);
+      setSelectedTool((current) => {
+        if (!current) return current;
+        const refreshed = isSystemTool(current)
+          ? nextSystemTools.find((tool) => tool.id === current.id)
+          : nextProjectTools.find((tool) => tool.id === current.id && toolProjectId(tool) === toolProjectId(current));
+        return refreshed ?? null;
+      });
+      setLoadError(null);
+      setActionError(null);
     } catch (cause) {
-      if (signal?.aborted) return;
+      if (!isCurrentRequest()) return;
       setSystemTools([]);
       setProjectTools([]);
       setProjects([]);
-      setError(cause instanceof Error ? cause.message : "Failed to load tools.");
+      setLoadError(cause instanceof Error ? cause.message : "Failed to load tools.");
     } finally {
-      if (!signal?.aborted) setLoading(false);
+      if (isCurrentRequest()) setLoading(false);
     }
   }, [currentProjectId, isHydrated]);
 
@@ -729,6 +777,8 @@ export function ToolsTab() {
   }, [visibleTools]);
 
   const handleToggle = useCallback(async (tool: ScopedToolRecord) => {
+    if (pendingToggleIdsRef.current.has(tool.id)) return;
+    pendingToggleIdsRef.current.add(tool.id);
     setPendingToolIds((current) => new Set(current).add(tool.id));
     try {
       const response = await updateTool(tool.id, { enabled: !tool.enabled }, { projectId: toolProjectId(tool) });
@@ -750,12 +800,13 @@ export function ToolsTab() {
       setSelectedTool((current) => current?.id === tool.id ? { ...current, ...updated } : current);
       setLastActionStatus(`${updated.name || updated.id} ${updated.enabled ? "enabled" : "disabled"}.`);
       window.dispatchEvent(new CustomEvent(TOOLS_STATE_CHANGE_EVENT, { detail: { toolId: tool.id, enabled: updated.enabled } }));
-      setError(null);
+      setActionError(null);
     } catch (cause) {
       const message = cause instanceof Error ? cause.message : "Failed to update tool.";
-      setError(message);
+      setActionError(message);
       setLastActionStatus(message);
     } finally {
+      pendingToggleIdsRef.current.delete(tool.id);
       setPendingToolIds((current) => {
         const next = new Set(current);
         next.delete(tool.id);
@@ -783,15 +834,18 @@ export function ToolsTab() {
   const handleSaveTool = useCallback(async () => {
     const projectId = editor?.mode === "edit" && editor.tool ? toolProjectId(editor.tool) : selectedProjectIdForCreate;
     if (!projectId) {
-      setError("Choose a project scope before creating a tool.");
+      setActionError("Choose a project scope before creating a tool.");
       return;
     }
     const name = toolForm.name.trim();
     const description = toolForm.description.trim();
     if (!name || !description) {
-      setError("Tool name and description are required.");
+      setActionError("Tool name and description are required.");
       return;
     }
+    if (savingRef.current) return;
+    savingRef.current = true;
+    setSaving(true);
     setPendingToolIds((current) => new Set(current).add(name));
     try {
       const parameters = parseJsonField<Record<string, unknown>>(toolForm.parametersJson, {}, "Parameters");
@@ -799,13 +853,24 @@ export function ToolsTab() {
       const blueprint = parseJsonField<Record<string, unknown>>(toolForm.blueprintJson, {}, "Blueprint");
       const secretRequirements = parseJsonField<unknown[]>(toolForm.secretRequirementsJson, [], "Secret requirements");
       const secretValues = parseJsonField<Record<string, unknown>>(toolForm.secretValuesJson, {}, "Secret values");
+      const required = Object.entries(parameters).flatMap(([key, value]) =>
+        value && typeof value === "object" && !Array.isArray(value) && (value as Record<string, unknown>).required === true
+          ? [key]
+          : [],
+      );
+      const properties = Object.fromEntries(Object.entries(parameters).map(([key, value]) => {
+        if (!value || typeof value !== "object" || Array.isArray(value)) return [key, value];
+        const property = { ...(value as Record<string, unknown>) };
+        delete property.required;
+        return [key, property];
+      }));
       const payload: ToolCreatePayload = {
         name,
         description,
         interaction_type: "configure",
         category: "project",
         tool_type: "dynamic",
-        parameters,
+        parameters: { type: "object", properties, ...(required.length ? { required } : {}) },
         defaults,
         blueprint,
         planning_status: Object.keys(blueprint).length > 0 ? "reviewed" : "implicit",
@@ -813,7 +878,7 @@ export function ToolsTab() {
         test_status: "untested",
         secret_requirements: secretRequirements,
         network_access: toolForm.networkAccess,
-        network_allowlist: toolForm.networkAllowlist.split(/\\r?\\n|,/).map((item) => item.trim()).filter(Boolean),
+        network_allowlist: toolForm.networkAllowlist.split(/\r?\n|,/).map((item) => item.trim()).filter(Boolean),
         enabled: true,
         source: "dynamic",
       };
@@ -825,12 +890,14 @@ export function ToolsTab() {
       setToolForm(EMPTY_TOOL_FORM);
       await refreshTools();
       setSelectedScopeId(projectId);
-      setError(null);
+      setActionError(null);
     } catch (cause) {
       const message = cause instanceof Error ? cause.message : "Failed to save tool.";
-      setError(message);
+      setActionError(message);
       setLastActionStatus(message);
     } finally {
+      savingRef.current = false;
+      setSaving(false);
       setPendingToolIds((current) => {
         const next = new Set(current);
         next.delete(name);
@@ -853,11 +920,11 @@ export function ToolsTab() {
       const response = await testTool(tool.id, { arguments: args }, { projectId });
       setLastActionStatus(`${tool.id} test ${response.passed ? "passed" : "failed"}.`);
       await refreshTools();
-      setError(response.passed ? null : response.error || "Tool test failed.");
+      setActionError(response.passed ? null : response.error || "Tool test failed.");
       return response;
     } catch (cause) {
       const message = cause instanceof Error ? cause.message : "Failed to test tool.";
-      setError(message);
+      setActionError(message);
       setLastActionStatus(message);
       throw cause;
     } finally {
@@ -878,10 +945,10 @@ export function ToolsTab() {
       await deleteTool(tool.id, { projectId });
       setLastActionStatus(`${tool.id} deleted.`);
       await refreshTools();
-      setError(null);
+      setActionError(null);
     } catch (cause) {
       const message = cause instanceof Error ? cause.message : "Failed to delete tool.";
-      setError(message);
+      setActionError(message);
       setLastActionStatus(message);
     } finally {
       setPendingToolIds((current) => {
@@ -968,7 +1035,9 @@ export function ToolsTab() {
                 disabled={pending}
                 onClick={(e) => {
                   e.stopPropagation();
-                  void handleTestDynamicTool(tool);
+                  void handleTestDynamicTool(tool).catch((cause) => {
+                    toast.error(cause instanceof Error ? cause.message : "Test failed.");
+                  });
                 }}
                 type="button"
               >
@@ -1052,7 +1121,7 @@ export function ToolsTab() {
   };
 
   return (
-    <section className="files-panel context-pane--tools flex h-full w-full flex-col overflow-hidden">
+    <section className="files-panel context-pane--tools tabs-polish flex h-full w-full flex-col overflow-hidden">
       <div className="files-panel__header flex flex-col gap-3 border-b border-[var(--app-border)] p-3">
         <div className="route-inline files-panel__project-switcher" style={{ gap: 8, flexWrap: "wrap", alignItems: "center" }}>
           {scopeButtons.map((entry, index) => (
@@ -1075,6 +1144,7 @@ export function ToolsTab() {
           <div className="relative flex-1">
             <SearchIcon className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--app-text-muted)]" />
             <input
+              aria-label="Search tools"
               className="files-panel__search-input w-full rounded-lg border border-[var(--app-border)] py-2 pl-9 pr-3 text-[13px]"
               onChange={(event) => setSearchTerm(event.target.value)}
               placeholder="Search tools..."
@@ -1142,12 +1212,12 @@ export function ToolsTab() {
       </div>
 
       <div className="flex-1 overflow-auto p-3">
-        {error ? (
-          <p className="route-error">{error}</p>
+        {loadError ? (
+          <p className="route-error">{loadError}</p>
         ) : loading ? (
           <p className="route-empty">Loading tools...</p>
         ) : visibleTools.length === 0 ? (
-          <p className="route-empty">
+          <p className="route-empty tabs-empty">
             {searchTerm.trim()
               ? `No tools match "${searchTerm.trim()}".`
               : selectedScopeId === FORGE_SCOPE_ID
@@ -1209,6 +1279,7 @@ export function ToolsTab() {
             })}
           </div>
         )}
+        {actionError ? <p className="route-error" role="alert">{actionError}</p> : null}
       </div>
 
       {toolActionMenu ? (
@@ -1234,8 +1305,11 @@ export function ToolsTab() {
           <button
             onClick={() => {
               if (typeof navigator !== "undefined" && navigator.clipboard) {
-                navigator.clipboard.writeText(`#tool:${toolActionMenu.tool.id}`);
-                toast.success(`Copied #tool:${toolActionMenu.tool.id}`);
+                const tag = `#tool:${toolActionMenu.tool.id}`;
+                void navigator.clipboard.writeText(tag).then(
+                  () => toast.success(`Copied ${tag}`),
+                  () => toast.error("Could not copy to clipboard."),
+                );
               }
               setToolActionMenu(null);
             }}
@@ -1316,7 +1390,7 @@ export function ToolsTab() {
             }
           }}
         >
-          <div aria-label="Tool editor" aria-modal="true" className="files-panel__overview-dialog" role="dialog">
+          <div aria-label="Tool editor" aria-modal="true" className="files-panel__overview-dialog" ref={editorDialogRef} role="dialog" tabIndex={-1}>
             <div className="files-panel__inspector">
               <div className="files-panel__editor-head">
                 <strong className="text-base font-bold">
@@ -1328,6 +1402,7 @@ export function ToolsTab() {
                   </button>
                   <button
                     className="route-btn route-btn--primary route-btn--small"
+                    disabled={saving}
                     onClick={() => { void handleSaveTool(); }}
                     type="button"
                   >

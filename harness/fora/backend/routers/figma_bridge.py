@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import asyncio
+import concurrent.futures
 import json
+import threading
 import uuid
 from typing import Any, Dict, Optional, Set
 
@@ -18,6 +20,7 @@ router = APIRouter(
 
 class FigmaBridgeManager:
     _instance: Optional["FigmaBridgeManager"] = None
+    _instance_lock = threading.Lock()
 
     def __init__(self) -> None:
         self._active_connections: Set[WebSocket] = set()
@@ -26,15 +29,17 @@ class FigmaBridgeManager:
         self._latest_file_key: str = ""
         self._latest_file_info: Dict[str, Any] = {}
         self._lock = asyncio.Lock()
+        self._send_lock = asyncio.Lock()
         # Event loop that owns the plugin WebSockets (FastAPI/uvicorn loop).
         # Tool handlers run in a thread pool and must hop back onto this loop.
         self._loop: Optional[asyncio.AbstractEventLoop] = None
 
     @classmethod
     def get_instance(cls) -> "FigmaBridgeManager":
-        if cls._instance is None:
-            cls._instance = FigmaBridgeManager()
-        return cls._instance
+        with cls._instance_lock:
+            if cls._instance is None:
+                cls._instance = FigmaBridgeManager()
+            return cls._instance
 
     @property
     def is_connected(self) -> bool:
@@ -86,11 +91,18 @@ class FigmaBridgeManager:
             if not future.done():
                 future.cancel()
             self._pending_requests.pop(req_id, None)
+        self._latest_selection = {}
+        self._latest_file_key = ""
+        self._latest_file_info = {}
 
     async def handle_message(self, data: str) -> None:
+        if len(data.encode("utf-8")) > 1_000_000:
+            return
         try:
             payload = json.loads(data)
         except Exception:
+            return
+        if not isinstance(payload, dict):
             return
 
         msg_type = payload.get("type")
@@ -104,10 +116,13 @@ class FigmaBridgeManager:
             result = payload.get("result", {})
             self._ingest_file_info(result)
             req_id = payload.get("id")
-            if req_id and req_id in self._pending_requests:
-                future = self._pending_requests.pop(req_id)
-                if not future.done():
-                    future.set_result(result if isinstance(result, dict) else {})
+            if isinstance(req_id, str) and req_id:
+                future = self._pending_requests.pop(req_id, None)
+                if future is not None and not future.done():
+                    if "error" in payload and payload["error"] is not None:
+                        future.set_exception(RuntimeError(str(payload["error"])))
+                    else:
+                        future.set_result(result if isinstance(result, dict) else {})
 
     async def send_command(
         self,
@@ -134,17 +149,37 @@ class FigmaBridgeManager:
         message_text = json.dumps(payload)
         # Send to all connected sockets (broadcast to active tab)
         async with self._lock:
-            for ws in list(self._active_connections):
-                try:
-                    await ws.send_text(message_text)
-                except Exception:
-                    pass
+            targets = list(self._active_connections)
+        if not targets:
+            self._pending_requests.pop(req_id, None)
+            raise RuntimeError(
+                "Figma plugin is not connected. Please open your Figma file in the browser and start the 'Fora Bridge' plugin."
+            )
+        async with self._send_lock:
+            results = await asyncio.gather(
+                *(asyncio.wait_for(ws.send_text(message_text), timeout=2.0) for ws in targets),
+                return_exceptions=True,
+            )
+        failed = [
+            ws
+            for ws, result in zip(targets, results)
+            if isinstance(result, BaseException)
+        ]
+        if failed:
+            for ws in failed:
+                await self.disconnect(ws)
+        if len(failed) == len(targets):
+            self._pending_requests.pop(req_id, None)
+            raise RuntimeError("Figma plugin connection failed")
 
         try:
             return await asyncio.wait_for(future, timeout=timeout)
         except asyncio.TimeoutError:
             self._pending_requests.pop(req_id, None)
             raise TimeoutError(f"Figma plugin did not respond to '{command}' within {timeout}s.")
+        except asyncio.CancelledError:
+            self._pending_requests.pop(req_id, None)
+            raise
         except Exception as exc:
             self._pending_requests.pop(req_id, None)
             raise exc
@@ -173,7 +208,10 @@ class FigmaBridgeManager:
         )
         try:
             return future.result(timeout=timeout + 2.0)
-        except TimeoutError as exc:
+        except concurrent.futures.CancelledError as exc:
+            raise RuntimeError("Figma plugin disconnected during request") from exc
+        except concurrent.futures.TimeoutError as exc:
+            future.cancel()
             raise TimeoutError(
                 f"Figma plugin did not respond to '{command}' within {timeout}s."
             ) from exc
@@ -188,8 +226,10 @@ async def figma_bridge_ws(websocket: WebSocket) -> None:
             text = await websocket.receive_text()
             await manager.handle_message(text)
     except WebSocketDisconnect:
-        await manager.disconnect(websocket)
+        pass
     except Exception:
+        pass
+    finally:
         await manager.disconnect(websocket)
 
 

@@ -17,6 +17,12 @@ _API_VERSION = "2022-11-28"
 _TIMEOUT_SECONDS = 20
 
 
+class GitHubHTTPError(RuntimeError):
+    def __init__(self, message: str, status: int) -> None:
+        super().__init__(message)
+        self.status = status
+
+
 def _text(value: Any) -> str:
     return str(value or "").strip()
 
@@ -105,7 +111,7 @@ def _request(
             message = _text(parsed.get("message")) or f"HTTP {exc.code}"
         except Exception:
             message = f"HTTP {exc.code}: {detail[:300]}"
-        raise RuntimeError(f"GitHub {method.upper()} {path} failed: {message}") from exc
+        raise GitHubHTTPError(f"GitHub {method.upper()} {path} failed: {message}", exc.code) from exc
     except urllib.error.URLError as exc:
         raise RuntimeError(f"GitHub request failed: {exc.reason}") from exc
 
@@ -353,8 +359,8 @@ def register(tool_registry: Any) -> None:
             current = _request(manager, "GET", f"/repos/{owner}/{repo}/contents/{urllib.parse.quote(_text(args.get('path')).lstrip('/'), safe='/')}",
                                query={"ref": _text(args.get("branch"))} if _text(args.get("branch")) else None)
             sha = current.get("sha") if isinstance(current, dict) else None
-        except RuntimeError as exc:
-            if "HTTP 404" not in str(exc):
+        except GitHubHTTPError as exc:
+            if exc.status != 404:
                 raise
             sha = None
         try:

@@ -50,7 +50,7 @@ function countDelegatedSteps(task: WorkItemTaskPayload | null | undefined): numb
   if (!task) {
     return 0;
   }
-  return task.delegation_timeline.filter((entry) => entry.event_type === "agent_task").length;
+  return (task.delegation_timeline ?? []).filter((entry) => entry.event_type === "agent_task").length;
 }
 
 export function TaskBoard({
@@ -70,6 +70,8 @@ export function TaskBoard({
   const selectedTask = tasks.find((item) => item.work_item_id === selectedTaskId) ?? tasks[0];
   const selectedTaskPayload = selectedTask.task;
   const selectedTimeline = [...(selectedTaskPayload?.delegation_timeline ?? [])];
+  const currentModel = selectedTask.task?.selected_model_token || "";
+  const selectedModelOptions = Array.from(new Set([currentModel, ...modelOptions])).filter(Boolean);
 
   return (
     <section className="workspace-task-board">
@@ -95,26 +97,26 @@ export function TaskBoard({
               className={`workspace-task-card${selected ? " workspace-task-card--selected" : ""}`}
               onClick={() => onSelectTask(taskItem.work_item_id)}
             >
-              <div className="workspace-task-card__status">
+              <span className="workspace-task-card__status">
                 <span className={`workspace-task-card__pill workspace-task-card__pill--${task?.task_status || "pending"}`}>
                   {formatTaskStatus(task?.task_status || taskItem.status)}
                 </span>
                 <span className="workspace-task-card__time">{formatTaskTime(taskItem.updated_at || taskItem.created_at)}</span>
-              </div>
-              <div className="workspace-task-card__title">
+              </span>
+              <span className="workspace-task-card__title">
                 {sanitizeVisibleText(taskItem.title || taskItem.query_text || "Untitled task")}
-              </div>
-              <div className="workspace-task-card__heading">
+              </span>
+              <span className="workspace-task-card__heading">
                 {sanitizeVisibleText(task?.task_heading || "Unclassified")}
-              </div>
-              <div className="workspace-task-card__model">
+              </span>
+              <span className="workspace-task-card__model">
                 {formatModelLabel(task?.selected_model_token || "")}
-              </div>
-              <div className="workspace-task-card__summary">
+              </span>
+              <span className="workspace-task-card__summary">
                 {delegatedSteps > 0
                   ? `${delegatedSteps} delegated step${delegatedSteps === 1 ? "" : "s"}`
                   : "Direct orchestration"}
-              </div>
+              </span>
             </button>
           );
         })}
@@ -138,9 +140,9 @@ export function TaskBoard({
             <select
               className="workspace-task-detail__model-select"
               onChange={(event) => onChangeTaskModel(selectedTask.work_item_id, event.target.value)}
-              value={selectedTask.task?.selected_model_token || ""}
+              value={currentModel}
             >
-              {(modelOptions.length > 0 ? modelOptions : [selectedTask.task?.selected_model_token || ""]).filter(Boolean).map((option) => (
+              {selectedModelOptions.map((option) => (
                 <option key={option} value={option}>
                   {formatModelLabel(option)}
                 </option>
@@ -156,8 +158,8 @@ export function TaskBoard({
               <p className="workspace-task-detail__empty">Forge has not recorded child-step activity on this task yet.</p>
             ) : (
               <ol className="workspace-task-timeline">
-                {selectedTimeline.map((entry) => (
-                  <li key={entry.event_id || `${entry.event_type}-${entry.timestamp}`} className="workspace-task-timeline__item">
+                {selectedTimeline.map((entry, index) => (
+                  <li key={entry.event_id || `${entry.event_type}-${entry.timestamp}-${index}`} className="workspace-task-timeline__item">
                     <div className="workspace-task-timeline__top">
                       <span className="workspace-task-timeline__title">{sanitizeVisibleText(entry.title || entry.event_type)}</span>
                       <span className="workspace-task-timeline__status">{formatTimelineStatus(entry.status)}</span>

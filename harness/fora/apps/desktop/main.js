@@ -68,7 +68,11 @@ function openLogStream() {
   ensureLogDir();
   const logPath = path.join(LOG_DIR, "electron-main.log");
   try {
-    logStream = fs.createWriteStream(logPath, { flags: "a" });
+    const stream = fs.createWriteStream(logPath, { flags: "a" });
+    logStream = stream;
+    stream.on("error", () => {
+      if (logStream === stream) logStream = null;
+    });
   } catch {
     // fall through — logs go to console only
   }
@@ -142,20 +146,20 @@ function desktopEnv() {
   return env;
 }
 
-function frontendEnv() {
+function frontendEnv(port = FRONTEND_PORT) {
   const env = { ...process.env };
 
   env.NEXT_PUBLIC_API_BASE_URL = `http://${BACKEND_HOST}:${BACKEND_PORT}`;
   env.NEXT_PUBLIC_API_URL = `http://${BACKEND_HOST}:${BACKEND_PORT}`;
   env.NEXT_PUBLIC_WS_URL = `ws://${BACKEND_HOST}:${BACKEND_PORT}`;
-  env.NEXT_PUBLIC_SITE_URL = `http://localhost:${FRONTEND_PORT}`;
+  env.NEXT_PUBLIC_SITE_URL = `http://${FRONTEND_HOST}:${port}`;
   env.NEXT_PUBLIC_FORGE_RUNTIME_MODE = "publish";
   env.NEXT_PUBLIC_FORGE_MODE_SWITCHER = "false";
   env.NEXT_PUBLIC_JULIA_DESKTOP_MODE = "true";
   env.NEXT_PUBLIC_JULIA_DEV_MODE = "false";
   env.NEXT_PUBLIC_FORGEFORA_SELF_DEV = "false";
   env.NEXT_PUBLIC_OPENCODE_URL = `http://${BACKEND_HOST}:${BACKEND_PORT}/api/runtime/opencode`;
-  env.PORT = String(FRONTEND_PORT);
+  env.PORT = String(port);
 
   return env;
 }
@@ -167,6 +171,7 @@ function frontendEnv() {
 /** @type {Map<string, import("child_process").ChildProcess>} */
 const children = new Map();
 let isQuitting = false;
+let desktopFrontendPort = FRONTEND_PORT;
 
 /**
  * Check if a port is available by attempting a brief TCP listen.
@@ -278,6 +283,10 @@ function spawnChild(label, command, args, opts = {}) {
     windowsHide: true,
   };
 
+  if (process.platform !== "win32") {
+    spawnOpts.detached = true;
+  }
+
   // On Windows, use shell for .cmd scripts and CREATE_NEW_PROCESS_GROUP
   if (process.platform === "win32") {
     if (command.endsWith(".cmd") || command.endsWith(".bat")) {
@@ -312,7 +321,7 @@ function spawnChild(label, command, args, opts = {}) {
     log("INFO", `${label} exited (code=${code}, signal=${signal})`);
     children.delete(label);
 
-    if (!isQuitting && label === "backend") {
+    if (!isQuitting && (label === "backend" || label === "frontend")) {
       handleCriticalProcessDeath(label, code);
     }
   });
@@ -365,19 +374,31 @@ function waitForHealth(url, timeoutMs) {
     const start = Date.now();
     let resolved = false;
     let activeReq = null;
+    let pendingTimer = null;
+
+    function finish(healthy) {
+      if (resolved) return;
+      resolved = true;
+      if (pendingTimer) {
+        clearTimeout(pendingTimer);
+        pendingTimer = null;
+      }
+      resolve(healthy);
+    }
+
+    function schedulePoll() {
+      if (resolved || pendingTimer) return;
+      pendingTimer = setTimeout(() => {
+        pendingTimer = null;
+        poll();
+      }, HEALTH_POLL_INTERVAL_MS);
+    }
 
     function poll() {
       if (resolved) return;
       if (Date.now() - start > timeoutMs) {
-        resolved = true;
-        resolve(false);
+        finish(false);
         return;
-      }
-
-      // Cancel any in-flight request to prevent connection flooding
-      if (activeReq) {
-        try { activeReq.destroy(); } catch { /* ignore */ }
-        activeReq = null;
       }
 
       const urlObj = new URL(url);
@@ -389,27 +410,36 @@ function waitForHealth(url, timeoutMs) {
         timeout: 30_000, // 30s — Next.js cold compilation can take 8-10s
       };
 
-      activeReq = http.request(options, (res) => {
+      const req = http.request(options, (res) => {
+        if (resolved || activeReq !== req) {
+          res.resume();
+          return;
+        }
+        activeReq = null;
         // Consume response body to free the socket
         res.resume();
-        if (!resolved && res.statusCode < 500) {
-          resolved = true;
-          resolve(true);
-        } else if (!resolved) {
-          setTimeout(poll, HEALTH_POLL_INTERVAL_MS);
+        if (res.statusCode < 500) {
+          finish(true);
+        } else {
+          schedulePoll();
         }
       });
+      activeReq = req;
 
-      activeReq.on("error", () => {
-        if (!resolved) setTimeout(poll, HEALTH_POLL_INTERVAL_MS);
+      req.on("error", () => {
+        if (resolved || activeReq !== req) return;
+        activeReq = null;
+        schedulePoll();
       });
 
-      activeReq.on("timeout", () => {
-        if (activeReq) { try { activeReq.destroy(); } catch { /* ignore */ } }
-        if (!resolved) setTimeout(poll, HEALTH_POLL_INTERVAL_MS);
+      req.on("timeout", () => {
+        if (resolved || activeReq !== req) return;
+        activeReq = null;
+        try { req.destroy(); } catch { /* ignore */ }
+        schedulePoll();
       });
 
-      activeReq.end();
+      req.end();
     }
 
     poll();
@@ -439,7 +469,16 @@ function killChild(label) {
         // Process may have already exited
       }
     } else {
-      child.kill("SIGTERM");
+      const processGroup = -child.pid;
+      try {
+        process.kill(processGroup, "SIGTERM");
+        const forceKillTimer = setTimeout(() => {
+          try { process.kill(processGroup, "SIGKILL"); } catch { /* already exited */ }
+        }, 2000);
+        forceKillTimer.unref?.();
+      } catch {
+        child.kill("SIGTERM");
+      }
     }
   } catch (err) {
     log("WARN", `Error stopping ${label}:`, err.message);
@@ -553,7 +592,7 @@ function createMainWindow(frontendPort) {
   });
 
   // Load workspace URL
-  mainWindow.loadURL(`http://localhost:${frontendPort}/workspace`);
+  mainWindow.loadURL(`http://${FRONTEND_HOST}:${frontendPort}/workspace`);
 
   mainWindow.once("ready-to-show", () => {
     // Close splash and show main window
@@ -583,7 +622,21 @@ function registerIpcHandlers() {
     return { status: "up-to-date", version: app.getVersion() };
   });
 
-  ipcMain.handle("forge:select-directory", async () => {
+  ipcMain.handle("forge:select-directory", async (event) => {
+    let origin;
+    try {
+      origin = new URL(event.senderFrame.url).origin;
+    } catch {
+      throw new Error("forbidden");
+    }
+    if (
+      !mainWindow ||
+      event.senderFrame !== mainWindow.webContents.mainFrame ||
+      origin !== `http://${FRONTEND_HOST}:${desktopFrontendPort}`
+    ) {
+      throw new Error("forbidden");
+    }
+
     const result = await dialog.showOpenDialog(mainWindow || undefined, {
       properties: ["openDirectory", "createDirectory"],
       title: "Attach project directory",
@@ -617,11 +670,16 @@ async function startForge() {
     : await findAvailablePort(BACKEND_PORT);
   log("INFO", `Backend port: ${actualBackendPort}${FIXED_PORTS ? " (fixed)" : ""}`);
 
+  const actualEnginePort = FIXED_PORTS
+    ? ENGINE_PORT
+    : await findAvailablePort(ENGINE_PORT);
+  log("INFO", `Engine port: ${actualEnginePort}${FIXED_PORTS ? " (fixed)" : ""}`);
+
   const python = findPython();
   log("INFO", `Using Python: ${python}`);
 
   const backendEnvVars = desktopEnv();
-  backendEnvVars.JULIA_OPENCODE_PORT = String(ENGINE_PORT);
+  backendEnvVars.JULIA_OPENCODE_PORT = String(actualEnginePort);
   spawnChild(
     "backend",
     python,
@@ -636,9 +694,10 @@ async function startForge() {
     ? FRONTEND_PORT
     : await findAvailablePort(FRONTEND_PORT);
   log("INFO", `Frontend port: ${actualFrontendPort}${FIXED_PORTS ? " (fixed)" : ""}`);
+  desktopFrontendPort = actualFrontendPort;
 
   const npm = resolveExe("npm");
-  const feEnv = frontendEnv();
+  const feEnv = frontendEnv(actualFrontendPort);
   // Update frontend env to point to the actual backend port
   feEnv.NEXT_PUBLIC_API_BASE_URL = `http://${BACKEND_HOST}:${actualBackendPort}`;
   feEnv.NEXT_PUBLIC_API_URL = `http://${BACKEND_HOST}:${actualBackendPort}`;
@@ -649,7 +708,7 @@ async function startForge() {
   spawnChild(
     "frontend",
     npm,
-    ["run", "dev", "--", "--hostname", "0.0.0.0", "--port", String(actualFrontendPort)],
+    ["run", "dev", "--", "--hostname", FRONTEND_HOST, "--port", String(actualFrontendPort)],
     { cwd: FRONTEND_DIR, env: feEnv }
   );
 
@@ -733,7 +792,11 @@ if (!gotTheLock) {
     }
   });
 
-  app.whenReady().then(startForge);
+  app.whenReady().then(startForge).catch((err) => {
+    log("ERROR", "startup failed", err);
+    dialog.showErrorBox("Forge — Startup Error", String(err?.stack || err));
+    app.quit();
+  });
 
   app.on("window-all-closed", () => {
     // On all platforms, quit when all windows are closed.

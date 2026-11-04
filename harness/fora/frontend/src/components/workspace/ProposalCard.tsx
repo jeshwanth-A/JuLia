@@ -1,8 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { lockSelectionProposal } from "@/lib/api";
 import { getErrorMessage } from "@/lib/utils";
+
+function asStringArray(value: unknown): string[] {
+  return Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : [];
+}
 
 export interface ProposalCardProps {
   state: Record<string, unknown>;
@@ -20,6 +24,7 @@ export function ProposalCard({
   
   const [approving, setApproving] = useState(false);
   const [error, setError] = useState("");
+  const approvalInFlight = useRef(false);
   
   if (!proposal && !scope) return null;
 
@@ -30,10 +35,17 @@ export function ProposalCard({
   const sessionId = String(state.session_id || "");
   const turnId = String(state.turn_id || proposal?.turn_id || "");
   const proposalId = String(proposal?.proposal_id || "");
-  const proposedToolIds = (proposal?.proposed_tool_ids as string[]) || [];
-  const proposedAgentIds = (proposal?.proposed_agent_ids as string[]) || [];
+  const canApprove = Boolean(sessionId && turnId && proposalId);
+  const proposedToolIds = asStringArray(proposal?.proposed_tool_ids);
+  const proposedAgentIds = asStringArray(proposal?.proposed_agent_ids);
   
   const handleApprove = async () => {
+    if (!canApprove) {
+      setError("Cannot approve proposal without session, turn, and proposal IDs");
+      return;
+    }
+    if (approvalInFlight.current) return;
+    approvalInFlight.current = true;
     setApproving(true);
     setError("");
     try {
@@ -51,6 +63,7 @@ export function ProposalCard({
     } catch (err: unknown) {
       setError(getErrorMessage(err, "Failed to lock proposal"));
     } finally {
+      approvalInFlight.current = false;
       setApproving(false);
     }
   };
@@ -62,7 +75,7 @@ export function ProposalCard({
     : null;
   const totalNodes = typeof scopeProgress?.total === "number" ? scopeProgress.total : 0;
   const completedNodes = typeof scopeProgress?.completed === "number" ? scopeProgress.completed : 0;
-  const progressPct = totalNodes > 0 ? Math.round((completedNodes / totalNodes) * 100) : 0;
+  const progressPct = totalNodes > 0 ? Math.min(100, Math.max(0, Math.round((completedNodes / totalNodes) * 100))) : 0;
 
   if (isPropose) {
     return (
@@ -78,9 +91,9 @@ export function ProposalCard({
           <div>
             <div className="proposal-card__label">Tools</div>
             <div className="proposal-card__chips">
-              {proposedToolIds.map(id => (
-                <span key={id} className="proposal-card__chip">
-                  <span style={{ fontSize: "0.8rem", opacity: 0.8 }}>🔧</span> {id}
+              {proposedToolIds.map((id, index) => (
+                <span key={`${index}-${id}`} className="proposal-card__chip">
+                  <span className="proposal-card__chip-icon">🔧</span> {id}
                 </span>
               ))}
             </div>
@@ -91,9 +104,9 @@ export function ProposalCard({
           <div>
             <div className="proposal-card__label">Agents</div>
             <div className="proposal-card__chips">
-              {proposedAgentIds.map(id => (
-                <span key={id} className="proposal-card__chip">
-                  <span style={{ color: "var(--app-accent)" }}>@</span>{id}
+              {proposedAgentIds.map((id, index) => (
+                <span key={`${index}-${id}`} className="proposal-card__chip">
+                  <span className="proposal-card__chip-at">@</span>{id}
                 </span>
               ))}
             </div>
@@ -105,17 +118,12 @@ export function ProposalCard({
         <div className="proposal-card__actions">
           <button
             className="proposal-card__approve-btn"
-            disabled={approving}
+            disabled={approving || !canApprove}
             onClick={handleApprove}
           >
             {approving ? (
               <>
-                <span className="spinner" style={{
-                  width: "14px", height: "14px",
-                  border: "2px solid rgba(0,0,0,0.1)", borderTopColor: "#000",
-                  borderRadius: "50%", animation: "spin 1s linear infinite",
-                  display: "inline-block",
-                }} /> Approving...
+                <span className="spinner proposal-card__spinner" /> Approving...
               </>
             ) : "Approve & Continue"}
           </button>
@@ -125,38 +133,47 @@ export function ProposalCard({
   }
 
   if (isLocked) {
-    const scopeAllowedTools = (scope?.allowed_tool_ids as string[]) || (proposal?.approved_tool_ids as string[]) || [];
-    const scopeAllowedAgents = (scope?.allowed_agent_ids as string[]) || (proposal?.approved_agent_ids as string[]) || [];
+    const scopeAllowedTools = asStringArray(scope?.allowed_tool_ids).length > 0
+      ? asStringArray(scope?.allowed_tool_ids)
+      : asStringArray(proposal?.approved_tool_ids);
+    const scopeAllowedAgents = asStringArray(scope?.allowed_agent_ids).length > 0
+      ? asStringArray(scope?.allowed_agent_ids)
+      : asStringArray(proposal?.approved_agent_ids);
     
     // If there's no graph progress to show, hide the locked card entirely — 
     // it's pure noise when tools are already approved
     if (!graphId || totalNodes === 0) return null;
 
-    if (scopeAllowedTools.length === 0 && scopeAllowedAgents.length === 0 && !graphId) return null;
-
     return (
-      <div className="proposal-card proposal-card--locked" style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: "8px" }}>
+      <div className="proposal-card proposal-card--locked">
         <div className="proposal-card__scope-label">Scope Locked</div>
         <div className="proposal-card__chips">
-          {scopeAllowedTools.map(id => (
-            <span key={`tool-${id}`} className="proposal-card__chip proposal-card__chip--locked">
+          {scopeAllowedTools.map((id, index) => (
+            <span key={`tool-${index}-${id}`} className="proposal-card__chip proposal-card__chip--locked">
               {id}
             </span>
           ))}
-          {scopeAllowedAgents.map(id => (
-            <span key={`agent-${id}`} className="proposal-card__chip proposal-card__chip--locked">
-              <span style={{opacity: 0.7}}>@</span>{id}
+          {scopeAllowedAgents.map((id, index) => (
+            <span key={`agent-${index}-${id}`} className="proposal-card__chip proposal-card__chip--locked">
+              <span className="proposal-card__chip-at proposal-card__chip-at--locked">@</span>{id}
             </span>
           ))}
         </div>
 
         {/* Governed progress from execution_scope */}
-        {showGovernedProgress && graphId && totalNodes > 0 && (
-          <div className="governed-progress" style={{ width: "100%", margin: "8px 0 0" }}>
+        {showGovernedProgress && (
+          <div className="governed-progress proposal-card__progress">
             <div className="governed-progress__header">
               ⚡ Task Graph: {graphId}
             </div>
-            <div className="governed-progress__bar-track">
+              <div
+                aria-label={`Task graph progress for ${graphId}`}
+                aria-valuemax={100}
+                aria-valuemin={0}
+                aria-valuenow={progressPct}
+                className="governed-progress__bar-track"
+                role="progressbar"
+              >
               <div className="governed-progress__bar-fill" style={{ width: `${progressPct}%` }} />
             </div>
           </div>

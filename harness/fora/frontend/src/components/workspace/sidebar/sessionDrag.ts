@@ -16,7 +16,10 @@ export function decodeSessionDrag(raw: string): SessionDragPayload | null {
     return null;
   }
   try {
-    const parsed = JSON.parse(token) as Partial<SessionDragPayload>;
+    const parsed = JSON.parse(token) as Partial<SessionDragPayload> | null;
+    if (typeof parsed !== "object" || parsed === null) {
+      return null;
+    }
     const sessionId = String(parsed.sessionId ?? "").trim();
     if (!sessionId) {
       return null;
@@ -84,7 +87,8 @@ export function readSessionOrder(projectId: string): string[] {
   if (!token) {
     return [];
   }
-  return readOrderStore()[token] ?? [];
+  const store = readOrderStore();
+  return Object.prototype.hasOwnProperty.call(store, token) ? store[token] : [];
 }
 
 export function writeSessionOrder(projectId: string, ids: string[]) {
@@ -94,7 +98,11 @@ export function writeSessionOrder(projectId: string, ids: string[]) {
   }
   const store = readOrderStore();
   store[token] = Array.from(new Set(ids.filter(Boolean)));
-  window.localStorage.setItem(SESSION_ORDER_STORAGE_KEY, JSON.stringify(store));
+  try {
+    window.localStorage.setItem(SESSION_ORDER_STORAGE_KEY, JSON.stringify(store));
+  } catch {
+    return;
+  }
 }
 
 export function commitSessionOrder(projectId: string, visibleIds: string[]) {
@@ -109,6 +117,9 @@ export function placeSessionInOrder(
   targetId: string | null,
   placement: "before" | "after" | "end",
 ): string[] {
+  if (targetId !== null && targetId === sessionId) {
+    return [...order];
+  }
   const next = order.filter((id) => id !== sessionId);
   if (!targetId || placement === "end") {
     next.push(sessionId);

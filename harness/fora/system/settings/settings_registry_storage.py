@@ -134,9 +134,9 @@ class SettingsRegistryStorageMixin:
             node = node[segment]
         if not isinstance(node, dict):
             return False
-        removed = node.pop(segments[-1], None)
-        if removed is None:
+        if segments[-1] not in node:
             return False
+        del node[segments[-1]]
         self.save(payload)
         return True
 

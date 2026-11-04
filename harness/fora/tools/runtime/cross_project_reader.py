@@ -37,8 +37,8 @@ def _denied_reason(path: Path) -> str | None:
             return f"'*{suffix}' key material is denied"
     if name in _CREDENTIAL_NAMES or name.startswith(("id_rsa", "id_ed25519")):
         return "credential/key files are denied"
-    for part in path.parts[:-1]:
-        if part in _DENY_DIRS:
+    for part in path.parts:
+        if part.lower() in _DENY_DIRS:
             return f"directory '{part}' is denied"
     return None
 

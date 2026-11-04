@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import os
+import threading
 from typing import Any, Dict
 from fastapi import WebSocket, WebSocketDisconnect
 from fastapi.concurrency import run_in_threadpool
@@ -122,12 +123,43 @@ def _runtime_controls_from_websocket(websocket: WebSocket) -> tuple[str | None, 
 
 async def _send_event(
     websocket: WebSocket,
+    lock: asyncio.Lock,
     *,
     protocol: str,
     event_type: str,
     **payload,
 ) -> None:
-    await websocket.send_json({"protocol": protocol, "type": event_type, **payload})
+    async with lock:
+        try:
+            await websocket.send_json({"protocol": protocol, "type": event_type, **payload})
+        except Exception:
+            pass
+
+
+class _ActiveWsQuery:
+    def __init__(
+        self,
+        *,
+        request_id: str,
+        scope_key: str,
+        context: Dict[str, Any],
+        hierarchy_mode: str = "",
+    ):
+        self.request_id = request_id
+        self.scope_key = scope_key
+        self.context = context
+        self.hierarchy_run_id = ""
+        self.hierarchy_mode = hierarchy_mode
+        # Stop must reach the worker thread: cancelling the asyncio task
+        # alone leaves `exchange` running tools and posting to the agent.
+        self.cancel_event = threading.Event()
+        # Set when the letter exchange returns; after that a follow-up can
+        # no longer ride n0's train (nobody would pulse it).
+        self.exchange_done = threading.Event()
+        context["cancel_event"] = self.cancel_event
+        context["letter_exchange_done"] = self.exchange_done
+        self.progress_queue: asyncio.Queue[Dict[str, Any]] = asyncio.Queue()
+        self.task: asyncio.Task[None] | None = None
 
 
 async def agent_ws_endpoint(websocket: WebSocket) -> None:
@@ -181,7 +213,11 @@ async def agent_ws_endpoint(websocket: WebSocket) -> None:
         project_service: Any | None = None
         last_mesh_revision = -1
 
-        # Dedicated reader so cancel/ping can arrive while a query is running.
+        send_lock = asyncio.Lock()
+        active_queries_by_id: dict[str, _ActiveWsQuery] = {}
+        active_queries_by_scope: dict[str, _ActiveWsQuery] = {}
+
+        # Dedicated reader so cancel/ping can arrive while queries are running.
         incoming: asyncio.Queue[Any] = asyncio.Queue()
         reader_stop = asyncio.Event()
 
@@ -192,6 +228,8 @@ async def agent_ws_endpoint(websocket: WebSocket) -> None:
                         websocket.receive_json(), timeout=WS_IDLE_TIMEOUT_SECONDS
                     )
                 except asyncio.TimeoutError:
+                    if active_queries_by_id:
+                        continue
                     await incoming.put({"__control__": "idle_timeout"})
                     return
                 except WebSocketDisconnect:
@@ -203,6 +241,77 @@ async def agent_ws_endpoint(websocket: WebSocket) -> None:
                 await incoming.put(data)
 
         reader_task = asyncio.create_task(_reader())
+
+        async def _abort_letter_run(query: _ActiveWsQuery) -> None:
+            """Stop the letter tree for real: worker thread + agent tree."""
+            nonlocal agent_service
+            query.cancel_event.set()
+            run_id = str(query.hierarchy_run_id or "").strip()
+            if not run_id:
+                try:
+                    from harness.fora.session_runtime import load_session_runtime
+
+                    run_id = str(
+                        (
+                            load_session_runtime(
+                                str(query.context.get("project_id") or ""),
+                                str(query.context.get("session_id") or ""),
+                            )
+                            or {}
+                        ).get("runtime_id")
+                        or ""
+                    ).strip()
+                except Exception:
+                    run_id = ""
+            if not run_id:
+                return
+            if agent_service is None:
+                agent_service = get_agent_service()
+            abort = getattr(agent_service, "abort_letter_run", None)
+            if not callable(abort):
+                return
+            try:
+                await run_in_threadpool(abort, run_id, query.context)
+            except Exception:
+                log_event(logger, "ws_letter_abort_failed", runtime_id=run_id)
+
+        async def _execute_after(
+            previous: asyncio.Task[Any],
+            active_query: _ActiveWsQuery,
+            text: str,
+            user_id: str,
+            project_id: str,
+        ) -> None:
+            """Run a follow-up as the next turn once the current one ends."""
+            try:
+                await asyncio.wait({previous})
+            except asyncio.CancelledError:
+                # Stopped before it started: answer it and clear its slot,
+                # or the UI waits on this request forever.
+                active_queries_by_id.pop(active_query.request_id, None)
+                if active_queries_by_scope.get(active_query.scope_key) is active_query:
+                    active_queries_by_scope.pop(active_query.scope_key, None)
+                req_event = (
+                    {"request_id": active_query.request_id} if active_query.request_id else {}
+                )
+                try:
+                    await _send_event(
+                        websocket,
+                        send_lock,
+                        protocol=protocol,
+                        event_type="response",
+                        output={
+                            "response": "Generation stopped.",
+                            "public_text": "Generation stopped.",
+                            "status": "cancelled",
+                            "cancelled": True,
+                        },
+                        **req_event,
+                    )
+                except Exception:
+                    pass
+                raise
+            await _execute_query(active_query, text, user_id, project_id)
 
         async def _stop_hierarchy_run(
             *,
@@ -243,12 +352,210 @@ async def agent_ws_endpoint(websocket: WebSocket) -> None:
                 hierarchy_run_id=run_id,
             )
 
+        async def _execute_query(
+            active_query: _ActiveWsQuery,
+            text: str,
+            user_id: str,
+            project_id: str,
+        ) -> None:
+            nonlocal last_mesh_revision, agent_service, model_service
+            req_event = (
+                {"request_id": active_query.request_id} if active_query.request_id else {}
+            )
+            await _send_event(
+                websocket,
+                send_lock,
+                protocol=protocol,
+                event_type="status",
+                text="Analyzing request...",
+                **req_event,
+            )
+            query_context = active_query.context
+            loop = asyncio.get_running_loop()
+
+            def _on_hierarchy_progress(snapshot: Dict[str, Any]) -> None:
+                try:
+                    loop.call_soon_threadsafe(
+                        active_query.progress_queue.put_nowait, snapshot
+                    )
+                except Exception:
+                    pass
+
+            query_context["hierarchy_progress_callback"] = _on_hierarchy_progress
+            if agent_service is None:
+                agent_service = get_agent_service()
+
+            log_event(logger, "ws_query_start", text_length=len(text))
+            query_task = asyncio.create_task(
+                run_in_threadpool(agent_service.query, text, query_context)
+            )
+            last_status_beat = loop.time()
+
+            async def _emit_progress(snapshot: Dict[str, Any]) -> None:
+                run_id = str(
+                    snapshot.get("run_id")
+                    or snapshot.get("hierarchy_run_id")
+                    or ""
+                ).strip()
+                if run_id:
+                    active_query.hierarchy_run_id = run_id
+                mode = str(
+                    snapshot.get("mode")
+                    or snapshot.get("hierarchy_mode")
+                    or active_query.hierarchy_mode
+                    or ""
+                ).strip()
+                if mode:
+                    active_query.hierarchy_mode = mode
+                await _send_event(
+                    websocket,
+                    send_lock,
+                    protocol=protocol,
+                    event_type="hierarchy_progress",
+                    hierarchy_run=snapshot,
+                    **req_event,
+                )
+                await _send_event(
+                    websocket,
+                    send_lock,
+                    protocol=protocol,
+                    event_type="status",
+                    text=(
+                        f"Hierarchy · {snapshot.get('status') or 'running'} · "
+                        f"{len(snapshot.get('nodes') or [])} nodes"
+                    ),
+                    **req_event,
+                )
+
+            try:
+                while not query_task.done():
+                    now = loop.time()
+                    if now - last_status_beat >= 5:
+                        last_status_beat = now
+                        await _send_event(
+                            websocket,
+                            send_lock,
+                            protocol=protocol,
+                            event_type="status",
+                            text="Working — the tree is still running...",
+                            **req_event,
+                        )
+                    try:
+                        snapshot = await asyncio.wait_for(
+                            active_query.progress_queue.get(), timeout=0.2
+                        )
+                    except asyncio.TimeoutError:
+                        snapshot = None
+                    if isinstance(snapshot, dict) and snapshot:
+                        await _emit_progress(snapshot)
+
+                while True:
+                    try:
+                        snapshot = active_query.progress_queue.get_nowait()
+                    except asyncio.QueueEmpty:
+                        break
+                    if isinstance(snapshot, dict) and snapshot:
+                        await _emit_progress(snapshot)
+
+                output = await query_task
+            except asyncio.CancelledError:
+                if not query_task.done():
+                    query_task.cancel()
+                await _send_event(
+                    websocket,
+                    send_lock,
+                    protocol=protocol,
+                    event_type="status",
+                    text="Generation stopped.",
+                    **req_event,
+                )
+                await _send_event(
+                    websocket,
+                    send_lock,
+                    protocol=protocol,
+                    event_type="response",
+                    output={
+                        "response": "Generation stopped.",
+                        "public_text": "Generation stopped.",
+                        "status": "cancelled",
+                        "cancelled": True,
+                    },
+                    **req_event,
+                )
+                log_event(logger, "ws_query_cancelled", request_id=active_query.request_id or None)
+                return
+            except Exception as exc:
+                logger.exception("WebSocket query failed")
+                await _send_event(
+                    websocket,
+                    send_lock,
+                    protocol=protocol,
+                    event_type="error",
+                    message=str(exc),
+                    **req_event,
+                )
+                return
+            finally:
+                active_queries_by_id.pop(active_query.request_id, None)
+                if active_queries_by_scope.get(active_query.scope_key) is active_query:
+                    active_queries_by_scope.pop(active_query.scope_key, None)
+
+            streamed_steps = _canonical_public_steps(output)
+            for step in streamed_steps:
+                await _send_event(
+                    websocket,
+                    send_lock,
+                    protocol=protocol,
+                    event_type="step",
+                    step=step,
+                    **req_event,
+                )
+
+            runtime = get_runtime(
+                user_id=user_id or None,
+                project_id=project_id or None,
+            )
+            if runtime.model_revision != last_mesh_revision:
+                mesh_payload: Dict[str, Any] = {
+                    "vertices": [],
+                    "normals": [],
+                    "faces": [],
+                }
+                try:
+                    if model_service is None:
+                        model_service = get_model_service()
+                    mesh_payload = await run_in_threadpool(
+                        model_service.get_mesh, runtime.active_model_id
+                    )
+                except Exception:
+                    mesh_payload = {"vertices": [], "normals": [], "faces": []}
+
+                await _send_event(
+                    websocket,
+                    send_lock,
+                    protocol=protocol,
+                    event_type="mesh_update",
+                    mesh=mesh_payload,
+                )
+                last_mesh_revision = runtime.model_revision
+
+            await _send_event(
+                websocket,
+                send_lock,
+                protocol=protocol,
+                event_type="response",
+                output=output,
+                **req_event,
+            )
+            log_event(logger, "ws_query_complete", steps=len(streamed_steps))
+
         try:
             while True:
                 payload = await incoming.get()
                 if not isinstance(payload, dict):
                     await _send_event(
                         websocket,
+                        send_lock,
                         protocol=protocol,
                         event_type="error",
                         message="Invalid payload. Expected JSON object.",
@@ -257,6 +564,8 @@ async def agent_ws_endpoint(websocket: WebSocket) -> None:
 
                 control = str(payload.get("__control__") or "").strip()
                 if control == "idle_timeout":
+                    if len(active_queries_by_id) > 0:
+                        continue
                     log_event(
                         logger, "ws_idle_timeout", timeout_seconds=WS_IDLE_TIMEOUT_SECONDS
                     )
@@ -264,11 +573,21 @@ async def agent_ws_endpoint(websocket: WebSocket) -> None:
                     break
                 if control == "disconnect":
                     log_event(logger, "ws_disconnected")
+                    for q in list(active_queries_by_id.values()):
+                        if q.task and not q.task.done():
+                            await _abort_letter_run(q)
+                            await _stop_hierarchy_run(
+                                user_id=user_id if "user_id" in locals() else "",
+                                hierarchy_run_id=q.hierarchy_run_id,
+                                hierarchy_mode=q.hierarchy_mode,
+                            )
+                            q.task.cancel()
                     break
                 if control == "invalid_payload":
                     log_event(logger, "ws_payload_invalid")
                     await _send_event(
                         websocket,
+                        send_lock,
                         protocol=protocol,
                         event_type="error",
                         message="Invalid payload. Expected JSON object.",
@@ -284,6 +603,7 @@ async def agent_ws_endpoint(websocket: WebSocket) -> None:
                 if message_type == "ping":
                     await _send_event(
                         websocket,
+                        send_lock,
                         protocol=protocol,
                         event_type="pong",
                         timestamp=payload.get("timestamp"),
@@ -291,27 +611,53 @@ async def agent_ws_endpoint(websocket: WebSocket) -> None:
                     continue
 
                 if message_type in {"cancel", "abort", "stop"}:
-                    # No in-flight query in this sequential path — client-side
-                    # cancel is still honored; late responses are ignored by id.
-                    await _send_event(
-                        websocket,
-                        protocol=protocol,
-                        event_type="status",
-                        text="Nothing to cancel.",
-                        **request_event,
-                    )
-                    await _send_event(
-                        websocket,
-                        protocol=protocol,
-                        event_type="response",
-                        output={
-                            "response": "Generation stopped.",
-                            "public_text": "Generation stopped.",
-                            "status": "cancelled",
-                            "cancelled": True,
-                        },
-                        **request_event,
-                    )
+                    target = active_queries_by_id.get(request_id) if request_id else None
+                    if target and target.task and not target.task.done():
+                        log_event(
+                            logger,
+                            "ws_query_cancel",
+                            request_id=request_id or None,
+                        )
+                        await _abort_letter_run(target)
+                        await _stop_hierarchy_run(
+                            user_id=user_id if "user_id" in locals() else "",
+                            hierarchy_run_id=target.hierarchy_run_id,
+                            hierarchy_mode=target.hierarchy_mode,
+                        )
+                        target.task.cancel()
+                    elif not request_id and len(active_queries_by_id) > 0:
+                        log_event(logger, "ws_query_cancel_all")
+                        for q in list(active_queries_by_id.values()):
+                            if q.task and not q.task.done():
+                                await _abort_letter_run(q)
+                                await _stop_hierarchy_run(
+                                    user_id=user_id if "user_id" in locals() else "",
+                                    hierarchy_run_id=q.hierarchy_run_id,
+                                    hierarchy_mode=q.hierarchy_mode,
+                                )
+                                q.task.cancel()
+                    else:
+                        await _send_event(
+                            websocket,
+                            send_lock,
+                            protocol=protocol,
+                            event_type="status",
+                            text="Nothing to cancel.",
+                            **request_event,
+                        )
+                        await _send_event(
+                            websocket,
+                            send_lock,
+                            protocol=protocol,
+                            event_type="response",
+                            output={
+                                "response": "Generation stopped.",
+                                "public_text": "Generation stopped.",
+                                "status": "cancelled",
+                                "cancelled": True,
+                            },
+                            **request_event,
+                        )
                     continue
 
                 if message_type == "reset":
@@ -320,12 +666,14 @@ async def agent_ws_endpoint(websocket: WebSocket) -> None:
                     reset = agent_service.reset()
                     await _send_event(
                         websocket,
+                        send_lock,
                         protocol=protocol,
                         event_type="status",
                         text="Agent reset.",
                     )
                     await _send_event(
                         websocket,
+                        send_lock,
                         protocol=protocol,
                         event_type="response",
                         output=reset,
@@ -335,6 +683,7 @@ async def agent_ws_endpoint(websocket: WebSocket) -> None:
                 if message_type != "query":
                     await _send_event(
                         websocket,
+                        send_lock,
                         protocol=protocol,
                         event_type="error",
                         message=f"Unsupported message type: {message_type}",
@@ -351,6 +700,7 @@ async def agent_ws_endpoint(websocket: WebSocket) -> None:
                     else:
                         await _send_event(
                             websocket,
+                            send_lock,
                             protocol=protocol,
                             event_type="error",
                             message="Query text is required.",
@@ -404,6 +754,9 @@ async def agent_ws_endpoint(websocket: WebSocket) -> None:
                     ]
                 project_id = str(context.get("project_id") or "").strip()
                 user_id = str((current_user or {}).get("id", "") or "").strip()
+                session_id = str(context.get("session_id") or "").strip()
+                scope_key = f"{project_id}::{session_id}"
+
                 if project_id:
                     if project_service is None:
                         project_service = get_project_service()
@@ -412,6 +765,7 @@ async def agent_ws_endpoint(websocket: WebSocket) -> None:
                     except KeyError as exc:
                         await _send_event(
                             websocket,
+                            send_lock,
                             protocol=protocol,
                             event_type="error",
                             message=f"Project scope is unavailable: {exc}",
@@ -421,6 +775,7 @@ async def agent_ws_endpoint(websocket: WebSocket) -> None:
                     except ValueError as exc:
                         await _send_event(
                             websocket,
+                            send_lock,
                             protocol=protocol,
                             event_type="error",
                             message=f"Project scope is invalid: {exc}",
@@ -430,6 +785,7 @@ async def agent_ws_endpoint(websocket: WebSocket) -> None:
                     except RuntimeError as exc:
                         await _send_event(
                             websocket,
+                            send_lock,
                             protocol=protocol,
                             event_type="error",
                             message=f"Project scope could not be verified: {exc}",
@@ -437,302 +793,101 @@ async def agent_ws_endpoint(websocket: WebSocket) -> None:
                         )
                         continue
 
-                await _send_event(
-                    websocket,
-                    protocol=protocol,
-                    event_type="status",
-                    text="Analyzing request...",
-                    **request_event,
-                )
-                cancelled = False
-                hierarchy_run_id = ""
+                existing = active_queries_by_scope.get(scope_key)
+                previous_task: asyncio.Task[Any] | None = None
+                if existing and existing.task and not existing.task.done():
+                    # Follow-up query in the SAME session: park on n0 train
+                    if agent_service is None:
+                        agent_service = get_agent_service()
+                    run_id = str(existing.hierarchy_run_id or "").strip()
+                    if not run_id:
+                        try:
+                            from harness.fora.session_runtime import load_session_runtime
+
+                            run_id = str(
+                                (load_session_runtime(project_id, session_id) or {}).get("runtime_id")
+                                or ""
+                            ).strip()
+                        except Exception:
+                            run_id = ""
+                    parked: Dict[str, Any] = {}
+                    # A stopped turn (Redo sends cancel + the question
+                    # back-to-back) has no live tree to ride: run next.
+                    if (
+                        text
+                        and run_id
+                        and not existing.exchange_done.is_set()
+                        and not existing.cancel_event.is_set()
+                    ):
+                        try:
+                            parked = await run_in_threadpool(
+                                agent_service.park_user_letter,
+                                run_id,
+                                text,
+                                existing.context,
+                            ) or {}
+                        except Exception:
+                            parked = {}
+                    if not (parked.get("nodes") or parked.get("runtime")):
+                        # Could not ride the train (no runtime yet, the
+                        # exchange already closed, or the agent is down):
+                        # run it as the next turn instead of dropping it.
+                        previous_task = existing.task
+                    else:
+                        existing.progress_queue.put_nowait(parked)
+                if existing and previous_task is None and existing.task and not existing.task.done():
+                    await _send_event(
+                        websocket,
+                        send_lock,
+                        protocol=protocol,
+                        event_type="status",
+                        text="Queued behind current think.",
+                        **request_event,
+                    )
+                    await _send_event(
+                        websocket,
+                        send_lock,
+                        protocol=protocol,
+                        event_type="response",
+                        output={
+                            "response": "Queued behind current think.",
+                            "public_text": "Queued behind current think.",
+                            "status": "queued",
+                            "queued": True,
+                        },
+                        **request_event,
+                    )
+                    continue
+
                 hierarchy_mode = str(
                     context.get("taskation_mode")
                     or context.get("hierarchy_mode")
                     or ""
                 ).strip()
-                try:
-                    log_event(logger, "ws_query_start", text_length=len(text))
-                    if agent_service is None:
-                        agent_service = get_agent_service()
 
-                    # Live hierarchy event-loop: stream run snapshots while the
-                    # blocking query runs on a worker thread. Incoming WS messages
-                    # (cancel/ping) are drained concurrently via the reader queue.
-                    loop = asyncio.get_running_loop()
-                    progress_queue: asyncio.Queue[Dict[str, Any]] = asyncio.Queue()
-
-                    def _on_hierarchy_progress(snapshot: Dict[str, Any]) -> None:
-                        try:
-                            loop.call_soon_threadsafe(progress_queue.put_nowait, snapshot)
-                        except Exception:
-                            pass
-
-                    context["hierarchy_progress_callback"] = _on_hierarchy_progress
-                    query_task = asyncio.create_task(
-                        run_in_threadpool(agent_service.query, text, context)
-                    )
-                    last_status_beat = asyncio.get_running_loop().time()
-
-                    async def _emit_progress(snapshot: Dict[str, Any]) -> None:
-                        nonlocal hierarchy_run_id, hierarchy_mode
-                        run_id = str(
-                            snapshot.get("run_id")
-                            or snapshot.get("hierarchy_run_id")
-                            or ""
-                        ).strip()
-                        if run_id:
-                            hierarchy_run_id = run_id
-                        mode = str(
-                            snapshot.get("mode")
-                            or snapshot.get("hierarchy_mode")
-                            or hierarchy_mode
-                            or ""
-                        ).strip()
-                        if mode:
-                            hierarchy_mode = mode
-                        await _send_event(
-                            websocket,
-                            protocol=protocol,
-                            event_type="hierarchy_progress",
-                            hierarchy_run=snapshot,
-                            **request_event,
-                        )
-                        await _send_event(
-                            websocket,
-                            protocol=protocol,
-                            event_type="status",
-                            text=(
-                                f"Hierarchy · {snapshot.get('status') or 'running'} · "
-                                f"{len(snapshot.get('nodes') or [])} nodes"
-                            ),
-                            **request_event,
-                        )
-
-                    while not query_task.done():
-                        now = asyncio.get_running_loop().time()
-                        if now - last_status_beat >= 5:
-                            last_status_beat = now
-                            await _send_event(
-                                websocket,
-                                protocol=protocol,
-                                event_type="status",
-                                text="Working — the tree is still running...",
-                                **request_event,
-                            )
-                        # Prefer progress; also wake for cancel/ping from reader.
-                        # CRITICAL: never cancel query_task from the waiter cleanup —
-                        # only cancel the short-lived progress/incoming pollers.
-                        progress_waiter = asyncio.create_task(
-                            asyncio.wait_for(progress_queue.get(), timeout=0.2)
-                        )
-                        incoming_waiter = asyncio.create_task(
-                            asyncio.wait_for(incoming.get(), timeout=0.2)
-                        )
-                        done, pending = await asyncio.wait(
-                            {query_task, progress_waiter, incoming_waiter},
-                            return_when=asyncio.FIRST_COMPLETED,
-                        )
-                        for waiter in pending:
-                            if waiter is query_task:
-                                continue
-                            waiter.cancel()
-                            try:
-                                await waiter
-                            except (asyncio.CancelledError, Exception):
-                                pass
-
-                        if progress_waiter in done:
-                            try:
-                                snapshot = progress_waiter.result()
-                            except (asyncio.TimeoutError, asyncio.CancelledError):
-                                snapshot = None
-                            except Exception:
-                                snapshot = None
-                            if isinstance(snapshot, dict) and snapshot:
-                                last_status_beat = asyncio.get_running_loop().time()
-                                await _emit_progress(snapshot)
-
-                        if incoming_waiter in done:
-                            try:
-                                inbound = incoming_waiter.result()
-                            except (asyncio.TimeoutError, asyncio.CancelledError):
-                                inbound = None
-                            except Exception:
-                                inbound = None
-                            if isinstance(inbound, dict):
-                                control = str(inbound.get("__control__") or "").strip()
-                                if control == "idle_timeout":
-                                    if not query_task.done():
-                                        # A long letter pulse is not idle. Do not
-                                        # cancel god/parent trees mid-complete.
-                                        continue
-                                    cancelled = True
-                                    query_task.cancel()
-                                    log_event(
-                                        logger,
-                                        "ws_idle_timeout",
-                                        timeout_seconds=WS_IDLE_TIMEOUT_SECONDS,
-                                    )
-                                    await websocket.close(code=1001)
-                                    reader_stop.set()
-                                    return
-                                if control == "disconnect":
-                                    cancelled = True
-                                    query_task.cancel()
-                                    log_event(logger, "ws_disconnected")
-                                    reader_stop.set()
-                                    return
-                                if control == "invalid_payload":
-                                    continue
-                                inbound_type = str(
-                                    inbound.get("type", "")
-                                ).strip().lower()
-                                if inbound_type == "ping":
-                                    await _send_event(
-                                        websocket,
-                                        protocol=protocol,
-                                        event_type="pong",
-                                        timestamp=inbound.get("timestamp"),
-                                    )
-                                elif inbound_type in {"cancel", "abort", "stop"}:
-                                    cancel_request_id = str(
-                                        inbound.get("request_id") or ""
-                                    ).strip()
-                                    if (
-                                        cancel_request_id
-                                        and request_id
-                                        and cancel_request_id != request_id
-                                    ):
-                                        # Cancel targeted a different request — requeue.
-                                        await incoming.put(inbound)
-                                    else:
-                                        cancelled = True
-                                        log_event(
-                                            logger,
-                                            "ws_query_cancel",
-                                            request_id=request_id or None,
-                                        )
-                                        await _stop_hierarchy_run(
-                                            user_id=user_id,
-                                            hierarchy_run_id=hierarchy_run_id,
-                                            hierarchy_mode=hierarchy_mode,
-                                        )
-                                        query_task.cancel()
-                                        break
-                                else:
-                                    # Queue next query/command until current ends/cancels.
-                                    await incoming.put(inbound)
-
-                    # Drain any final snapshots emitted just before completion.
-                    while True:
-                        try:
-                            snapshot = progress_queue.get_nowait()
-                        except asyncio.QueueEmpty:
-                            break
-                        if isinstance(snapshot, dict) and snapshot and not cancelled:
-                            await _emit_progress(snapshot)
-
-                    if cancelled:
-                        # Best-effort: detach from the worker result. The thread may
-                        # still finish, but we free the socket for a new task now.
-                        if not query_task.done():
-                            query_task.cancel()
-                        await _send_event(
-                            websocket,
-                            protocol=protocol,
-                            event_type="status",
-                            text="Generation stopped.",
-                            **request_event,
-                        )
-                        await _send_event(
-                            websocket,
-                            protocol=protocol,
-                            event_type="response",
-                            output={
-                                "response": "Generation stopped.",
-                                "public_text": "Generation stopped.",
-                                "status": "cancelled",
-                                "cancelled": True,
-                            },
-                            **request_event,
-                        )
-                        log_event(logger, "ws_query_cancelled", request_id=request_id or None)
-                        continue
-
-                    try:
-                        output = await query_task
-                    except asyncio.CancelledError:
-                        await _send_event(
-                            websocket,
-                            protocol=protocol,
-                            event_type="response",
-                            output={
-                                "response": "Generation stopped.",
-                                "public_text": "Generation stopped.",
-                                "status": "cancelled",
-                                "cancelled": True,
-                            },
-                            **request_event,
-                        )
-                        continue
-                except Exception as exc:
-                    logger.exception("WebSocket query failed")
-                    await _send_event(
-                        websocket,
-                        protocol=protocol,
-                        event_type="error",
-                        message=str(exc),
-                        **request_event,
-                    )
-                    continue
-
-                streamed_steps = _canonical_public_steps(output)
-                for step in streamed_steps:
-                    await _send_event(
-                        websocket,
-                        protocol=protocol,
-                        event_type="step",
-                        step=step,
-                        **request_event,
-                    )
-
-                runtime = get_runtime(
-                    user_id=user_id or None,
-                    project_id=project_id or None,
+                active_query = _ActiveWsQuery(
+                    request_id=request_id,
+                    scope_key=scope_key,
+                    context=context,
+                    hierarchy_mode=hierarchy_mode,
                 )
-                if runtime.model_revision != last_mesh_revision:
-                    mesh_payload: Dict[str, Any] = {
-                        "vertices": [],
-                        "normals": [],
-                        "faces": [],
-                    }
-                    try:
-                        if model_service is None:
-                            model_service = get_model_service()
-                        mesh_payload = await run_in_threadpool(
-                            model_service.get_mesh, runtime.active_model_id
-                        )
-                    except Exception:
-                        mesh_payload = {"vertices": [], "normals": [], "faces": []}
+                active_queries_by_id[request_id] = active_query
+                active_queries_by_scope[scope_key] = active_query
 
-                    await _send_event(
-                        websocket,
-                        protocol=protocol,
-                        event_type="mesh_update",
-                        mesh=mesh_payload,
+                if previous_task is not None:
+                    active_query.task = asyncio.create_task(
+                        _execute_after(previous_task, active_query, text, user_id, project_id)
                     )
-                    last_mesh_revision = runtime.model_revision
-                await _send_event(
-                    websocket,
-                    protocol=protocol,
-                    event_type="response",
-                    output=output,
-                    **request_event,
-                )
-                log_event(logger, "ws_query_complete", steps=len(streamed_steps))
+                else:
+                    active_query.task = asyncio.create_task(
+                        _execute_query(active_query, text, user_id, project_id)
+                    )
         finally:
             reader_stop.set()
+            for q in list(active_queries_by_id.values()):
+                if q.task and not q.task.done():
+                    q.cancel_event.set()
+                    q.task.cancel()
             if not reader_task.done():
                 reader_task.cancel()
                 try:

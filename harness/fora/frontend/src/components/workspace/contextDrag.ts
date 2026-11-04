@@ -18,24 +18,30 @@ export function encodeContextDragPayload(payload: ContextDragPayload): string {
 }
 
 export function decodeContextDragPayload(raw: string): ContextDragPayload | null {
-  if (!raw.trim()) {
+  if (!raw.trim() || raw.length > 8192) {
     return null;
   }
   try {
-    const parsed = JSON.parse(raw) as Partial<ContextDragPayload>;
-    const fileId = String(parsed.fileId ?? "").trim();
+    const parsed: unknown = JSON.parse(raw);
+    if (!parsed || typeof parsed !== "object") {
+      return null;
+    }
+    const fields = parsed as Partial<ContextDragPayload>;
+    const str = (value: unknown) =>
+      typeof value === "string" && value.length <= 512 ? value.trim() : "";
+    const fileId = str(fields.fileId);
     const fromSection =
-      parsed.fromSection === "tool"
+      fields.fromSection === "tool"
         ? "tool"
-        : parsed.fromSection === "files" || parsed.fromSection === "legacy-image"
+        : fields.fromSection === "files" || fields.fromSection === "legacy-image"
           ? "files"
           : null;
-    const name = String(parsed.name ?? "").trim();
-    const kind = String(parsed.kind ?? "").trim();
-    const modelId = typeof parsed.modelId === "string" ? parsed.modelId.trim() : "";
-    const token = typeof parsed.token === "string" ? parsed.token.trim() : "";
-    const label = typeof parsed.label === "string" ? parsed.label.trim() : "";
-    const detail = typeof parsed.detail === "string" ? parsed.detail.trim() : "";
+    const name = str(fields.name);
+    const kind = str(fields.kind);
+    const modelId = str(fields.modelId);
+    const token = str(fields.token);
+    const label = str(fields.label);
+    const detail = str(fields.detail);
     if (!fileId || !fromSection || !name || !kind) {
       return null;
     }
@@ -58,12 +64,7 @@ export function readContextDragPayload(dataTransfer: DataTransfer | null): Conte
   if (!dataTransfer) {
     return null;
   }
-  const preferred = dataTransfer.getData(CONTEXT_FILE_DRAG_MIME);
-  if (preferred) {
-    return decodeContextDragPayload(preferred);
-  }
-  const fallback = dataTransfer.getData("text/plain");
-  return decodeContextDragPayload(fallback);
+  return decodeContextDragPayload(dataTransfer.getData(CONTEXT_FILE_DRAG_MIME));
 }
 
 export function hasContextDragPayload(dataTransfer: DataTransfer | null): boolean {
@@ -75,5 +76,5 @@ export function hasContextDragPayload(dataTransfer: DataTransfer | null): boolea
     return false;
   }
   const types = Array.from(typeList);
-  return types.includes(CONTEXT_FILE_DRAG_MIME) || types.includes("text/plain");
+  return types.includes(CONTEXT_FILE_DRAG_MIME);
 }

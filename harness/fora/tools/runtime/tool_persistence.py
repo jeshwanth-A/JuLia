@@ -16,6 +16,19 @@ def _normalize_project_id(project_id: Optional[str]) -> Optional[str]:
     return normalize_project_scope_token(project_id)
 
 
+def _tool_dir(scope_root: Path, name: str) -> Path:
+    token = str(name)
+    if (
+        not token.strip()
+        or token in {".", ".."}
+        or "/" in token
+        or "\\" in token
+        or "\x00" in token
+    ):
+        raise ValueError(f"Invalid tool name: {name!r}")
+    return scope_root / token
+
+
 class ToolPersistence:
     """Save and load dynamic tools from the scoped dynamic-tools workspace."""
 
@@ -46,7 +59,7 @@ class ToolPersistence:
     ) -> Path:
         """Persist a dynamic tool definition and optional handler code."""
         effective_project_id = self._effective_project_id(project_id)
-        tool_dir = self._scope_root(effective_project_id) / str(tool.name)
+        tool_dir = _tool_dir(self._scope_root(effective_project_id), str(tool.name))
         tool_dir.mkdir(parents=True, exist_ok=True)
 
         parameters: Dict[str, Any] = {}
@@ -133,7 +146,7 @@ class ToolPersistence:
             raise ValueError("Capability description is required.")
 
         effective_project_id = self._effective_project_id(project_id)
-        tool_dir = self._scope_root(effective_project_id) / name
+        tool_dir = _tool_dir(self._scope_root(effective_project_id), name)
         tool_dir.mkdir(parents=True, exist_ok=True)
         schema = dict(capability.get("schema", {}) or {})
         parameters: Dict[str, Any] = {}
@@ -204,10 +217,16 @@ class ToolPersistence:
         token = str(name).strip()
         if not token:
             return False
-        target = self._scope_root(self._effective_project_id(project_id)) / token
+        try:
+            target = _tool_dir(self._scope_root(self._effective_project_id(project_id)), token)
+        except ValueError:
+            return False
         if not target.exists():
             return False
-        shutil.rmtree(target, ignore_errors=True)
+        try:
+            shutil.rmtree(target)
+        except OSError:
+            return False
         return True
 
     def save_secrets(
@@ -226,7 +245,7 @@ class ToolPersistence:
             for key, value in dict(secrets or {}).items()
             if str(key).strip() and value is not None
         }
-        tool_dir = self._scope_root(self._effective_project_id(project_id)) / token
+        tool_dir = _tool_dir(self._scope_root(self._effective_project_id(project_id)), token)
         tool_dir.mkdir(parents=True, exist_ok=True)
         secret_path = tool_dir / "secrets.json"
         secret_path.write_text(json.dumps(secret_payload, indent=2), encoding="utf-8")
@@ -242,11 +261,11 @@ class ToolPersistence:
         token = str(name or "").strip()
         if not token:
             return {}
-        secret_path = (
-            self._scope_root(self._effective_project_id(project_id))
-            / token
-            / "secrets.json"
-        )
+        try:
+            tool_dir = _tool_dir(self._scope_root(self._effective_project_id(project_id)), token)
+        except ValueError:
+            return {}
+        secret_path = tool_dir / "secrets.json"
         if not secret_path.exists():
             return {}
         try:

@@ -16,15 +16,21 @@ ASK_KINDS = frozenset(
 LATEST_KINDS = frozenset(
     {"user_said", "tool_finished", "human_answered", "you_may_continue"}
 )
-MODES = frozenset({"child", "parent", "god"})
+MODES = frozenset({"single", "multi"})
 
 _MODE_ALIASES = {
-    "single_agent": "child",
-    "agent": "child",
-    "multi_agent": "parent",
-    "advanced_multi_agent": "parent",
-    "super_multi_agent": "god",
-    "super_agent": "god",
+    "child": "single",
+    "single_agent": "single",
+    "agent": "single",
+    "child_agent": "single",
+    "parent": "multi",
+    "god": "multi",
+    "multi_agent": "multi",
+    "advanced_multi_agent": "multi",
+    "super_multi_agent": "multi",
+    "super_agent": "multi",
+    "parent_agent": "multi",
+    "god_agent": "multi",
 }
 
 
@@ -35,7 +41,7 @@ def mint_runtime_id() -> str:
 def normalize_mode(value: str) -> str:
     token = str(value or "").strip().lower()
     token = _MODE_ALIASES.get(token, token)
-    return token if token in MODES else "child"
+    return token if token in MODES else "single"
 
 
 def _text(value: Any, default: str = "") -> str:
@@ -110,7 +116,7 @@ def parse_letter(payload: dict) -> dict:
 
     underway = _dict(data.get("underway"))
     underway["process"] = _text(underway.get("process"), "chat_turn")
-    underway["mode"] = normalize_mode(str(underway.get("mode") or "child"))
+    underway["mode"] = normalize_mode(str(underway.get("mode") or "single"))
 
     return {
         "schema": SCHEMA,
@@ -137,7 +143,7 @@ def make_brief(
 ) -> dict:
     underway_norm = _dict(underway)
     if "mode" in underway_norm or underway_norm:
-        underway_norm["mode"] = normalize_mode(str(underway_norm.get("mode") or "child"))
+        underway_norm["mode"] = normalize_mode(str(underway_norm.get("mode") or "single"))
         underway_norm.setdefault("process", "chat_turn")
     letter = {
         "schema": SCHEMA,

@@ -34,9 +34,7 @@ def get_manifest(
     _: Dict[str, Any] = Depends(get_current_user),
     service: ConnectorServicePort = Depends(get_connector_service),
 ) -> Dict[str, Any]:
-    payload = service.get_manifest()
-    payload["protocol_id"] = CONNECTOR_PROTOCOL_ID
-    return payload
+    return {**service.get_manifest(), "protocol_id": CONNECTOR_PROTOCOL_ID}
 
 
 @router.post("/invoke")

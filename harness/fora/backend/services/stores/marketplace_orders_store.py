@@ -184,7 +184,20 @@ class MarketplaceOrdersStore(StoreBase):
                 if row is None:
                     raise KeyError(f"Unknown order '{token}'")
                 return deepcopy(row)
-        raise KeyError(f"Unknown order '{token}'")
+        try:
+            response = (
+                self._client.table("marketplace_order")
+                .select("*")
+                .eq("id", token)
+                .limit(1)
+                .execute()
+            )
+        except Exception as exc:
+            raise RuntimeError(f"Failed to load marketplace order: {exc}") from exc
+        rows = response.data or []
+        if not rows:
+            raise KeyError(f"Unknown order '{token}'")
+        return _json_object(rows[0])
 
     def get_marketplace_receipt(self, order_id: str) -> Dict[str, Any]:
         return self.get_marketplace_order(order_id)
@@ -301,7 +314,12 @@ class MarketplaceOrdersStore(StoreBase):
                 _LOCAL_MARKETPLACE_ORDERS[token] = deepcopy(payload)
                 _persist_local_state()
                 return deepcopy(payload)
-        return payload
+        try:
+            response = self._client.table("marketplace_order").upsert(payload).execute()
+        except Exception as exc:
+            raise RuntimeError(f"Failed to save marketplace order: {exc}") from exc
+        rows = response.data or []
+        return _json_object(rows[0]) if rows else payload
 
     def update_marketplace_order(
         self,

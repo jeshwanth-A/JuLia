@@ -38,10 +38,13 @@ export function WorkspaceSigil({
       aria-hidden={label ? undefined : true}
       aria-label={label}
       className={`workspace-sigil workspace-sigil--${tone}${className ? ` ${className}` : ""}`}
+      role={label ? "img" : undefined}
       style={style}
     >
       <svg
+        aria-hidden="true"
         fill="none"
+        focusable="false"
         viewBox="0 0 24 24"
         width={size}
         height={size}

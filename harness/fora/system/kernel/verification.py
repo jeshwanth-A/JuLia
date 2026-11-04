@@ -21,7 +21,13 @@ def _extract_metrics(payload: Dict[str, Any]) -> Dict[str, Any]:
 
 
 def _is_number(value: Any) -> bool:
-    return isinstance(value, (int, float)) and not isinstance(value, bool)
+    if not isinstance(value, (int, float)) or isinstance(value, bool):
+        return False
+    try:
+        float(value)
+    except OverflowError:
+        return False
+    return True
 
 
 @dataclass
@@ -218,7 +224,7 @@ class ResultVerifier:
         confidence_value = self.confidence.score(
             result,
             {
-                "has_baseline": baseline is not None,
+                "has_baseline": baseline is not None and baseline_pass,
                 "converged": bool(convergence_report.get("overall_converged", False)),
             },
         )

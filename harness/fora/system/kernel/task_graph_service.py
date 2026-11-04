@@ -1099,9 +1099,6 @@ class TaskGraphService:
             if isinstance(result, Mapping) and bool(result.get("analysis_only")):
                 return True
             return False
-        lowered = str(tool_name or "").strip().lower()
-        if lowered.startswith("get_") or lowered.startswith("read_") or lowered.startswith("list_"):
-            return True
         if isinstance(result, Mapping):
             truth = result.get("_truth")
             if isinstance(truth, Mapping) and truth.get("durable_write") is True:
@@ -1113,6 +1110,9 @@ class TaskGraphService:
                 "inventory_aggregate_v1",
             }:
                 return True
+        lowered = str(tool_name or "").strip().lower()
+        if lowered.startswith("get_") or lowered.startswith("read_") or lowered.startswith("list_"):
+            return True
         return False
 
     def _resource_locks_from_result(
@@ -1183,7 +1183,12 @@ class TaskGraphService:
         seen: set[str] = set()
         refs: List[str] = []
 
+        visited: set[str] = set()
+
         def _walk(current_id: str) -> None:
+            if current_id in visited:
+                return
+            visited.add(current_id)
             current = node_by_id.get(current_id)
             if current is None:
                 return

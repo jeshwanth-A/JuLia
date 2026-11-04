@@ -90,7 +90,10 @@ class IdentityCoreMixin:
     def _identity_by_member_number(self, member_number: int) -> Dict[str, Any] | None:
         target = int(member_number)
         for row in self._all_identity_records():
-            if int(row.get("member_number", -1) or -1) == target:
+            raw = row.get("member_number")
+            if raw in (None, ""):
+                continue
+            if int(raw) == target:
                 return deepcopy(_identity_payload(row))
         return None
 
@@ -187,9 +190,9 @@ class IdentityCoreMixin:
 
     def _next_available_member_number(self) -> int:
         taken = {
-            int(row.get("member_number", -1))
+            int(row["member_number"])
             for row in self._all_identity_records()
-            if str(row.get("member_number", "")).strip()
+            if row.get("member_number") not in (None, "")
         }
         candidate = 0
         while candidate in taken:
@@ -210,8 +213,11 @@ class IdentityCoreMixin:
         )
         for base in candidates:
             for suffix in range(0, 1000):
-                candidate = base if suffix == 0 else f"{base}-{suffix + 1}"
-                candidate = candidate[:32].rstrip("-")
+                if suffix == 0:
+                    candidate = base[:32].rstrip("-")
+                else:
+                    tail = f"-{suffix + 1}"
+                    candidate = f"{base[: 32 - len(tail)].rstrip('-')}{tail}"
                 if not candidate:
                     continue
                 existing = self._identity_by_username(candidate)
@@ -293,7 +299,7 @@ class IdentityCoreMixin:
 
         merged_roles = set(_normalize_roles(payload.get("roles")))
         merged_roles.update(role_list)
-        if email_token == FORGE_ADMIN_EMAIL:
+        if email_token == FORGE_ADMIN_EMAIL.strip().lower():
             merged_roles.add("admin")
         payload["roles"] = _normalize_roles(list(merged_roles))
         persisted = self._persist_identity_record(payload)

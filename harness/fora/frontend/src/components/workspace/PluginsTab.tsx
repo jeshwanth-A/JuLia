@@ -166,7 +166,7 @@ export function PluginsTab() {
   }, []);
 
   return (
-    <section className="files-panel context-pane--tools flex h-full w-full flex-col overflow-hidden">
+    <section className="files-panel context-pane--tools tabs-polish flex h-full w-full flex-col overflow-hidden">
       <div className="files-panel__header flex flex-col gap-3 border-b border-[var(--app-border)] p-3">
         <input
           className="files-panel__search-input w-full rounded-lg border border-[var(--app-border)] px-3 py-2 text-[13px]"
@@ -186,7 +186,7 @@ export function PluginsTab() {
         ) : loading ? (
           <p className="route-empty">Loading plugins…</p>
         ) : visibleGroups.length === 0 ? (
-          <p className="route-empty">No plugins match your search.</p>
+          <p className="route-empty tabs-empty">No plugins match your search.</p>
         ) : (
           <div className="route-stack" style={{ gap: 14 }}>
             {visibleGroups.map((entry) => {

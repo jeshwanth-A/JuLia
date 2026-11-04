@@ -295,11 +295,19 @@ def evaluate_create_finish_gate(
             kind="ok",
         )
 
+    if not incoming:
+        return CreateFinishGate(
+            may_complete=True,
+            status="complete",
+            blocker_reason="",
+            kind="ok",
+        )
+
     return CreateFinishGate(
-        may_complete=True,
-        status=incoming or "complete",
-        blocker_reason="",
-        kind="ok",
+        may_complete=False,
+        status="blocked",
+        blocker_reason=f"Turn status is `{incoming}`, not a verified success.",
+        kind="unknown_status",
     )
 
 

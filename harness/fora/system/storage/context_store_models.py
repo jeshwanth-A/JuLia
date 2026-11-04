@@ -54,7 +54,7 @@ from system.kernel.paths import (
 
 def _utc_now() -> str:
     """Return an ISO timestamp in UTC."""
-    return datetime.now(timezone.utc).replace(microsecond=0).isoformat()
+    return datetime.now(timezone.utc).isoformat(timespec="microseconds")
 
 
 def _new_id(prefix: str) -> str:
@@ -104,7 +104,7 @@ def _normalize_audit_actor(actor: str | None) -> str:
 
 def _is_relative_to(path: Path, root: Path) -> bool:
     try:
-        path.relative_to(root)
+        path.resolve(strict=False).relative_to(root.resolve(strict=False))
         return True
     except ValueError:
         return False

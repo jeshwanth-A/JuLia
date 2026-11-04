@@ -1,0 +1,402 @@
+/* polish: shell
+ * Loaded before globals.css. Rules use `html body` prefixes so they beat
+ * globals.css at equal specificity. Components set inline styles on
+ * Button / Input / Badge / Card / Panel, so only border and focus rules use
+ * !important (needed to beat inline `border: none` / `box-shadow`).
+ */
+
+:root {
+  --shell-radius-sm: 6px;
+  --shell-radius-md: 8px;
+  --shell-ease: 140ms ease;
+  --shell-focus-color: color-mix(in srgb, var(--app-accent, var(--accent)) 60%, transparent 40%);
+  --shell-hover-wash: color-mix(in srgb, var(--app-surface-raised, var(--bg-context)) 82%, transparent 18%);
+}
+
+/* Focus: outline stays (visible in forced-colors mode), no outline:none */
+html body .ui-button:focus-visible,
+html body .ui-input:focus-visible,
+html body .route-link:focus-visible,
+html body .route-btn:focus-visible,
+html body .app-header-nav-link:focus-visible,
+html body .app-header-avatar:focus-visible,
+html body .app-header-menu-link:focus-visible,
+html body .console-nav__link:focus-visible,
+html body .console-topbar__link:focus-visible,
+html body .console-sidebar__utility:focus-visible,
+html body .workspace-runtime-chrome__tab:focus-visible,
+html body .theme-select:focus-visible {
+  outline: 2px solid var(--shell-focus-color);
+  outline-offset: 2px;
+}
+
+/* Buttons: one height across tones; inline padding/font-size from Button.tsx are overridden */
+html body .ui-button {
+  min-height: 36px !important;
+  padding: 0.5rem 0.9rem !important;
+  font-size: 0.8125rem !important;
+  line-height: 1.2 !important;
+  letter-spacing: normal;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+}
+
+/* Workspace gutters: one 12px gap between every column; the divider takes no layout width */
+html body .workspace-columns {
+  gap: 12px;
+}
+
+html body .workspace-columns > .workspace-divider {
+  width: 0;
+  flex: 0 0 0;
+  margin: 0;
+  overflow: visible;
+}
+
+html body .workspace-columns > .workspace-divider::after {
+  content: "";
+  position: absolute;
+  inset: 0 -6px;
+}
+
+/* Collapse arrows sit inside the panel edge so they never cross the panel border */
+html body .sidebar-edge-toggle {
+  right: 8px;
+}
+
+html body .context-edge-toggle {
+  left: 8px;
+}
+
+html body .sidebar-edge-toggle:hover,
+html body .context-edge-toggle:hover {
+  transform: translateY(-50%) scale(1.08);
+}
+
+/* Modal: header sticks, body scrolls inside the dialog with bottom padding */
+html body .ui-modal {
+  padding: 1.2rem 1.2rem 0 !important;
+}
+
+html body .ui-modal::after {
+  content: "";
+  display: block;
+  flex: 0 0 1.2rem;
+  height: 1.2rem;
+}
+
+html body .ui-modal .ui-modal__header {
+  position: sticky;
+  top: -1.2rem;
+  z-index: 2;
+  margin: -1.2rem -1.2rem 0;
+  padding: 1.2rem 1.2rem 0.75rem;
+  background: var(--app-surface-overlay);
+}
+
+html body .ui-button:hover:not(:disabled):not([aria-disabled="true"]) {
+  filter: brightness(1.06);
+}
+
+html body .ui-button:active:not(:disabled):not([aria-disabled="true"]) {
+  transform: translateY(1px);
+  filter: brightness(0.96);
+}
+
+html body .ui-button:disabled,
+html body .ui-button[aria-disabled="true"] {
+  cursor: not-allowed;
+}
+
+/* Inputs: 1px subtle border (inline `border: none` needs !important) */
+html body .ui-input {
+  border: 1px solid var(--app-border-subtle, transparent) !important;
+  transition: border-color var(--shell-ease), background-color var(--shell-ease), box-shadow var(--shell-ease);
+}
+
+html body .ui-input:hover:not(:disabled) {
+  border-color: var(--app-border, var(--app-border-subtle)) !important;
+}
+
+html body .ui-input:focus-visible {
+  border-color: var(--shell-focus-color) !important;
+}
+
+html body .ui-input::placeholder {
+  color: var(--app-text-muted, var(--text-muted));
+  opacity: 1;
+}
+
+html body .ui-input[aria-invalid="true"] {
+  border-color: color-mix(in srgb, var(--danger) 60%, transparent 40%) !important;
+}
+
+/* Badges: keep short labels on one line without forcing a width */
+html body .ui-badge {
+  min-width: 0;
+  max-width: 100%;
+  letter-spacing: normal;
+  vertical-align: middle;
+}
+
+/* Cards and panels: flat with a 1px subtle border */
+html body .ui-card,
+html body .ui-panel {
+  border: 1px solid var(--app-border-subtle, transparent) !important;
+  min-width: 0;
+}
+
+/* Header */
+html body .route-header {
+  padding: 14px 20px;
+  gap: 12px;
+  align-items: center;
+  border-bottom: 1px solid var(--app-border-subtle, transparent);
+}
+
+html body .app-header-copy {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+html body .route-header .route-title {
+  min-width: 0;
+  font-size: 1.0625rem;
+  font-weight: 650;
+  line-height: 1.3;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+html body .route-header .route-subtitle {
+  margin: 0;
+  min-width: 0;
+  font-size: 0.8125rem;
+  line-height: 1.4;
+  color: var(--app-text-muted, var(--text-muted));
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+html body .app-header-actions,
+html body .app-header-meta {
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+html body .app-header-nav-link {
+  min-height: 32px;
+  padding: 6px 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border-radius: var(--shell-radius-sm);
+  font-size: 0.8125rem;
+  font-weight: 550;
+  white-space: nowrap;
+  transition: background-color var(--shell-ease), color var(--shell-ease), border-color var(--shell-ease);
+}
+
+html body .app-header-nav-link:hover {
+  transform: none;
+  box-shadow: none;
+  background: var(--shell-hover-wash);
+  border-color: var(--app-border-subtle, transparent);
+  color: var(--app-text);
+}
+
+html body .app-header-nav-link--active {
+  box-shadow: inset 0 -2px 0 color-mix(in srgb, var(--app-accent, var(--accent)) 80%, transparent 20%);
+  border-radius: var(--shell-radius-sm) var(--shell-radius-sm) 0 0;
+}
+
+html body .app-header-avatar {
+  width: 32px;
+  height: 32px;
+  border-radius: 999px;
+  font-size: 0.8125rem;
+  transition: background-color var(--shell-ease), border-color var(--shell-ease);
+}
+
+html body .app-header-avatar:hover {
+  transform: none;
+  box-shadow: none;
+  background: var(--shell-hover-wash);
+}
+
+html body .app-header-menu-card__identity {
+  min-width: 0;
+}
+
+html body .app-header-menu-card__name {
+  min-width: 0;
+  font-size: 0.875rem;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+html body .app-header-menu-card__email {
+  min-width: 0;
+  font-size: 0.8125rem;
+  color: var(--app-text-muted, var(--text-muted));
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+html body .app-header-menu-link {
+  display: flex;
+  align-items: center;
+  min-height: 34px;
+  padding: 6px 10px;
+  border-radius: var(--shell-radius-sm);
+  font-size: 0.8125rem;
+}
+
+html body .app-header-menu-link:hover {
+  background: var(--shell-hover-wash);
+}
+
+html body .route-chip {
+  max-width: 100%;
+  min-width: 0;
+}
+
+/* Workspace mode tabs (Dev | Publish) */
+html body .workspace-runtime-chrome__tab {
+  padding: 0 14px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: normal;
+  transition: background-color var(--shell-ease), color var(--shell-ease), box-shadow var(--shell-ease);
+}
+
+html body .workspace-runtime-chrome__tab:hover {
+  background: var(--shell-hover-wash);
+}
+
+html body .workspace-runtime-chrome__tab--active {
+  box-shadow: inset 0 -2px 0 color-mix(in srgb, var(--app-accent, var(--accent)) 80%, transparent 20%);
+}
+
+/* Console sidebar / topbar links */
+html body .console-nav__link,
+html body .console-topbar__link,
+html body .console-sidebar__utility {
+  transition: background-color var(--shell-ease), color var(--shell-ease), border-color var(--shell-ease);
+}
+
+/* Theme select (read-only, disabled in this build) */
+html body .theme-select-wrapper {
+  gap: 4px;
+}
+
+html body .theme-select-label {
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+html body .theme-select {
+  min-height: 32px;
+  padding: 4px 8px;
+  font-size: 0.8125rem;
+  border-radius: var(--shell-radius-sm);
+  border: 1px solid var(--app-border-subtle, transparent);
+  transition: border-color var(--shell-ease), background-color var(--shell-ease);
+}
+
+html body .theme-select:disabled {
+  cursor: not-allowed;
+  opacity: 0.75;
+}
+
+/* Long labels inside shell buttons truncate instead of wrapping into controls */
+html body .app-header-nav-link > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Sessions search (sidebar filter): clip long values with an ellipsis */
+html body .sidebar-filter-input,
+html body .sessions-overview__search input {
+  min-width: 0;
+  text-overflow: ellipsis;
+}
+
+html body .sidebar-empty__copy {
+  hyphens: manual;
+}
+
+/* Composer: one control height; placeholder at control size and on one line */
+html body .query-bar .query-input::placeholder {
+  font-size: 0.8125rem;
+  letter-spacing: 0;
+}
+
+html body .query-bar .ui-button,
+html body .query-bar .ui-button--icon {
+  height: 32px !important;
+  min-height: 32px !important;
+}
+
+html body .query-bar .query-inline-select {
+  height: 32px;
+  min-height: 32px;
+}
+
+/* Provider runtime errors: one framed box, not a box inside a box */
+html body .provider-runtime-card .provider-runtime-error .route-error {
+  border: 0;
+  background: transparent;
+  padding: 0;
+}
+
+/* Session heading actions: aligned with the title, quiet small labels */
+:root:root .session-heading-bar__actions {
+  gap: 14px;
+  padding-left: 0;
+  letter-spacing: 0;
+  font-size: 0.75rem;
+}
+
+/* Options toggles: regular-weight labels, flush rows */
+html body .query-options-toggle-list .query-options-row__label {
+  font-weight: 500;
+}
+
+html body .query-options-toggle-list .query-options-row {
+  background: transparent;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html body .ui-button {
+    transition: none !important;
+  }
+
+  html body .ui-input,
+  html body .app-header-nav-link,
+  html body .app-header-avatar,
+  html body .workspace-runtime-chrome__tab,
+  html body .console-nav__link,
+  html body .console-topbar__link,
+  html body .console-sidebar__utility,
+  html body .theme-select {
+    transition: none;
+  }
+
+  html body .ui-button:active:not(:disabled):not([aria-disabled="true"]) {
+    transform: none;
+  }
+}

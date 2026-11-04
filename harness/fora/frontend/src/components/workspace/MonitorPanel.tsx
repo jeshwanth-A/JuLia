@@ -15,7 +15,10 @@ import {
   type MonitorPathSnapshot,
   type MonitorSnapshot,
 } from "@/lib/api";
-import { getActiveForgeRuntimeMode } from "@/lib/forgeRuntimeMode";
+import {
+  getActiveForgeRuntimeMode,
+  type ForgeRuntimeMode,
+} from "@/lib/forgeRuntimeMode";
 
 type Tone = "ok" | "warn" | "error" | "checking" | "idle";
 type MonitorTabId = "overview" | "app" | "system" | "signals";
@@ -160,7 +163,14 @@ function MeterBar({
   const pct = max > 0 ? Math.max(0, Math.min(100, (value / max) * 100)) : 0;
   return (
     <div className="monitor-meter" title={label}>
-      <div className="monitor-meter__track">
+      <div
+        aria-label={label ?? "usage"}
+        aria-valuemax={max}
+        aria-valuemin={0}
+        aria-valuenow={Math.round(pct)}
+        className="monitor-meter__track"
+        role="progressbar"
+      >
         <div className={`monitor-meter__fill monitor-meter__fill--${tone}`} style={{ width: `${pct}%` }} />
       </div>
       {label ? <span className="monitor-meter__label">{label}</span> : null}
@@ -238,7 +248,7 @@ function RootRow({ name, root, shareOf }: { name: string; root?: MonitorPathSnap
  * Ops monitor — tabbed App vs System vs Signals.
  */
 export function MonitorPanel() {
-  const [tab, setTab] = useState<MonitorTabId>(() => readStoredTab());
+  const [tab, setTab] = useState<MonitorTabId>("overview");
   const [snapshot, setSnapshot] = useState<MonitorSnapshot | null>(null);
   const [probes, setProbes] = useState<ProbeResult[]>([]);
   const [brain, setBrain] = useState<BrainStatus | null>(null);
@@ -254,8 +264,23 @@ export function MonitorPanel() {
   const [stackBusy, setStackBusy] = useState(false);
   const [stackNote, setStackNote] = useState<string | null>(null);
   const runIdRef = useRef(0);
+  const inFlightRef = useRef(false);
+  const [shellMode, setShellMode] = useState<ForgeRuntimeMode>("dev");
 
-  const shellMode = getActiveForgeRuntimeMode();
+  useEffect(() => {
+    setTab(readStoredTab());
+  }, []);
+
+  useEffect(() => {
+    const refresh = () => setShellMode(getActiveForgeRuntimeMode());
+    refresh();
+    window.addEventListener("forge:runtime-mode-changed", refresh);
+    window.addEventListener("storage", refresh);
+    return () => {
+      window.removeEventListener("forge:runtime-mode-changed", refresh);
+      window.removeEventListener("storage", refresh);
+    };
+  }, []);
 
   useEffect(() => {
     if (shellMode !== "dev") {
@@ -285,9 +310,20 @@ export function MonitorPanel() {
   }, []);
 
   const runChecks = useCallback(async (signal?: AbortSignal) => {
+    if (inFlightRef.current) return;
+    inFlightRef.current = true;
     const runId = ++runIdRef.current;
     setRefreshing(true);
     setErrorBanner(null);
+
+    const requestSignal = () =>
+      signal
+        ? AbortSignal.any([signal, AbortSignal.timeout(5000)])
+        : AbortSignal.timeout(5000);
+    const finishRun = () => {
+      inFlightRef.current = false;
+      if (runId === runIdRef.current) setRefreshing(false);
+    };
 
     const base = getApiBaseUrl().replace(/\/$/, "");
     const mode = getActiveForgeRuntimeMode();
@@ -308,7 +344,7 @@ export function MonitorPanel() {
 
     try {
       const started = performance.now();
-      snap = await getMonitorSnapshot(signal);
+      snap = await getMonitorSnapshot(requestSignal());
       apiMs = performance.now() - started;
       if (runId === runIdRef.current) setSnapshot(snap);
 
@@ -376,7 +412,10 @@ export function MonitorPanel() {
         scope: "app",
       });
     } catch (error) {
-      if (signal?.aborted) return;
+      if (signal?.aborted) {
+        finishRun();
+        return;
+      }
       if (runId === runIdRef.current) setSnapshot(null);
       nextProbes.push({
         id: "api",
@@ -387,7 +426,7 @@ export function MonitorPanel() {
         latencyMs: null,
         scope: "runtime",
       });
-      setErrorBanner("Monitor snapshot failed — is the API up?");
+      if (runId === runIdRef.current) setErrorBanner("Monitor snapshot failed — is the API up?");
     }
 
     try {
@@ -395,8 +434,9 @@ export function MonitorPanel() {
       const response = await fetch(`${base}/api/runtime/opencode/health`, {
         cache: "no-store",
         credentials: "include",
-        signal,
+        signal: requestSignal(),
       });
+      await response.body?.cancel();
       engineMs = performance.now() - started;
       nextProbes.push({
         id: "engine-live",
@@ -408,7 +448,10 @@ export function MonitorPanel() {
         scope: "runtime",
       });
     } catch (error) {
-      if (signal?.aborted) return;
+      if (signal?.aborted) {
+        finishRun();
+        return;
+      }
       nextProbes.push({
         id: "engine-live",
         label: "Engine probe",
@@ -421,7 +464,7 @@ export function MonitorPanel() {
     }
 
     try {
-      const brainPayload = await getBrainStatus(signal);
+      const brainPayload = await getBrainStatus(requestSignal());
       if (runId === runIdRef.current) setBrain(brainPayload);
       nextProbes.push({
         id: "brain",
@@ -433,7 +476,10 @@ export function MonitorPanel() {
         scope: "app",
       });
     } catch {
-      if (signal?.aborted) return;
+      if (signal?.aborted) {
+        finishRun();
+        return;
+      }
       if (runId === runIdRef.current) setBrain(null);
       nextProbes.push({
         id: "brain",
@@ -447,7 +493,7 @@ export function MonitorPanel() {
     }
 
     try {
-      const budgetPayload = await getAgentBudget(signal);
+      const budgetPayload = await getAgentBudget(requestSignal());
       if (runId === runIdRef.current) setBudget(budgetPayload);
       const spentRatio =
         budgetPayload.budget_total_usd > 0
@@ -463,7 +509,10 @@ export function MonitorPanel() {
         scope: "app",
       });
     } catch {
-      if (signal?.aborted) return;
+      if (signal?.aborted) {
+        finishRun();
+        return;
+      }
       if (runId === runIdRef.current) setBudget(null);
       nextProbes.push({
         id: "budget",
@@ -476,7 +525,10 @@ export function MonitorPanel() {
       });
     }
 
-    if (runId !== runIdRef.current) return;
+    if (runId !== runIdRef.current) {
+      finishRun();
+      return;
+    }
 
     setProbes(nextProbes);
     if (apiMs != null) {
@@ -488,14 +540,14 @@ export function MonitorPanel() {
     }
     setLastRefresh(new Date().toLocaleTimeString());
     setSecondsLeft(REFRESH_MS / 1000);
-    setRefreshing(false);
+    finishRun();
   }, []);
 
   useEffect(() => {
     const controller = new AbortController();
     void runChecks(controller.signal);
     const poll = window.setInterval(() => {
-      void runChecks();
+      if (!inFlightRef.current) void runChecks();
     }, REFRESH_MS);
     const tick = window.setInterval(() => {
       setSecondsLeft((s) => Math.max(0, s - 1));

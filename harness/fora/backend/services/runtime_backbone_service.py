@@ -1559,6 +1559,8 @@ class RuntimeBackboneService:
                     target_path = target_store.files_dir / f"{uuid.uuid4().hex[:8]}-{safe_name}"
 
             target_path.parent.mkdir(parents=True, exist_ok=True)
+            if mode == "move" and target_path.resolve() == source_path.resolve():
+                raise ValueError("Move target must differ from source.")
             target_path.write_bytes(source_path.read_bytes())
             transferred = target_store.register_file(
                 target_path,
@@ -1911,6 +1913,14 @@ class RuntimeBackboneService:
                     on_setup=record.on_setup,
                 )
                 payload["execution"] = result
+            else:
+                payload["execution"] = {
+                    "status": "untested",
+                    "verified": False,
+                    "note": (
+                        "Run saved but not started. Saved is not ready."
+                    ),
+                }
             return payload
 
     def update_run(

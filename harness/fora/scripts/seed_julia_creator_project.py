@@ -159,7 +159,9 @@ def seed(
                 try:
                     existing = json.loads(row["state_json"] or "{}")
                     if isinstance(existing, dict):
+                        keep = {k: existing[k] for k in ("parameters", "project_state") if k in existing}
                         existing.update(state)
+                        existing.update(keep)
                         state = existing
                 except Exception:
                     pass

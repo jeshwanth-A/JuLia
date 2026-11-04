@@ -90,8 +90,10 @@ class UniversalCodeBuilder:
             name: Parameter name
             value: New value (will be clamped to param's min/max)
         """
-        self.model.set_param(name, value)
-        self._mesh_cache = None
+        try:
+            self.model.set_param(name, value)
+        finally:
+            self._mesh_cache = None
 
     def set_params(self, **kwargs):
         """
@@ -100,9 +102,11 @@ class UniversalCodeBuilder:
         Args:
             **kwargs: Parameter name-value pairs
         """
-        for name, value in kwargs.items():
-            self.model.set_param(name, value)
-        self._mesh_cache = None
+        try:
+            for name, value in kwargs.items():
+                self.model.set_param(name, value)
+        finally:
+            self._mesh_cache = None
 
     def to_mesh(self, tolerance: float = 0.1) -> Tuple[np.ndarray, np.ndarray]:
         """
@@ -118,9 +122,10 @@ class UniversalCodeBuilder:
         if self._mesh_cache is not None and self._mesh_tolerance == tolerance:
             return self._mesh_cache
 
+        mesh = self.model.to_mesh(tolerance)
+        self._mesh_cache = mesh
         self._mesh_tolerance = tolerance
-        self._mesh_cache = self.model.to_mesh(tolerance)
-        return self._mesh_cache
+        return mesh
 
     def to_mesh_data(self, tolerance: float = 0.1) -> Dict[str, list]:
         """

@@ -62,28 +62,34 @@ function isDevModeEnabled(request: NextRequest): boolean {
   if (explicit === "1" || explicit === "true" || explicit === "yes" || explicit === "on") {
     return true;
   }
+  if (process.env.NODE_ENV === "production") {
+    return false;
+  }
   const host = String(request.nextUrl.hostname ?? "").trim().toLowerCase();
   return host === "localhost" || host === "127.0.0.1";
 }
 
 function isStaticPath(pathname: string): boolean {
-  if (pathname.startsWith("/api")) {
+  if (pathname === "/api" || pathname.startsWith("/api/")) {
     return true;
   }
-  if (pathname.startsWith("/_next")) {
+  if (pathname === "/_next" || pathname.startsWith("/_next/")) {
     return true;
   }
   if (pathname === "/favicon.ico" || pathname === "/robots.txt" || pathname === "/sitemap.xml") {
     return true;
   }
-  return /\.[^/]+$/.test(pathname);
+  if (pathname === "/admin" || pathname.startsWith("/admin/") || pathname === "/seller" || pathname.startsWith("/seller/")) {
+    return false;
+  }
+  return /\.(?:png|jpe?g|svg|webp|gif|ico|css|js|map|woff2?|txt|xml)$/i.test(pathname);
 }
 
 function buildLoginRedirect(request: NextRequest, pathname: string, search: string): NextResponse {
   const loginUrl = request.nextUrl.clone();
   loginUrl.pathname = "/login";
   const destination = `${pathname}${search}`.trim();
-  if (destination && destination !== "/") {
+  if (destination && destination !== "/" && /^\/(?![\\/])/.test(destination)) {
     loginUrl.searchParams.set("next", destination);
   } else {
     loginUrl.searchParams.delete("next");
@@ -93,7 +99,13 @@ function buildLoginRedirect(request: NextRequest, pathname: string, search: stri
 
 function isPublishRequest(request: NextRequest): boolean {
   if (isDesktopMode()) {
-    return true;
+    if (process.env.NODE_ENV !== "production") {
+      return true;
+    }
+    const hostname = String(request.nextUrl.hostname ?? "").trim().toLowerCase();
+    if (hostname === "localhost" || hostname === "127.0.0.1" || hostname === "::1") {
+      return true;
+    }
   }
   return normalizeRuntimeMode(request.cookies.get(FORGE_RUNTIME_MODE_COOKIE_NAME)?.value) === "publish";
 }
@@ -103,6 +115,7 @@ function setDevBypassCookie(response: NextResponse, persona: "developer" | "buye
     path: "/",
     maxAge: 60 * 60 * 24 * 30,
     sameSite: "lax",
+    secure: process.env.NODE_ENV === "production",
   });
   return response;
 }
@@ -150,7 +163,8 @@ function hasRecentTokenValidation(token: string, raw: string | undefined): boole
     return false;
   }
   const now = Math.floor(Date.now() / 1000);
-  return now - timestamp <= TOKEN_VALIDATION_CACHE_SECONDS;
+  const age = now - timestamp;
+  return age >= 0 && age <= TOKEN_VALIDATION_CACHE_SECONDS;
 }
 
 async function validateTokenServerSide(
@@ -168,6 +182,7 @@ async function validateTokenServerSide(
       method: "GET",
       headers,
       cache: "no-store",
+      signal: AbortSignal.timeout(3000),
     });
     if (response.ok) {
       const payload = await response.json().catch(() => null);
@@ -283,7 +298,7 @@ export async function middleware(request: NextRequest) {
       response.cookies.set(
         TOKEN_VALIDATED_COOKIE_NAME,
         buildValidationCookieValue(token, now),
-        { path: "/", httpOnly: true, sameSite: "strict" },
+        { path: "/", httpOnly: true, sameSite: "strict", secure: process.env.NODE_ENV === "production" },
       );
     }
     return response;
@@ -299,7 +314,7 @@ export async function middleware(request: NextRequest) {
       response.cookies.set(
         TOKEN_VALIDATED_COOKIE_NAME,
         buildValidationCookieValue(token, now),
-        { path: "/", httpOnly: true, sameSite: "strict" },
+        { path: "/", httpOnly: true, sameSite: "strict", secure: process.env.NODE_ENV === "production" },
       );
     }
     return response;
@@ -327,7 +342,7 @@ export async function middleware(request: NextRequest) {
     response.cookies.set(
       TOKEN_VALIDATED_COOKIE_NAME,
       buildValidationCookieValue(token, now),
-      { path: "/", httpOnly: true, sameSite: "strict" },
+      { path: "/", httpOnly: true, sameSite: "strict", secure: process.env.NODE_ENV === "production" },
     );
   }
   return response;

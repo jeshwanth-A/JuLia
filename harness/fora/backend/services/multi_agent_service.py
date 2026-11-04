@@ -54,14 +54,13 @@ class MultiAgentRunService:
         return payload
 
     def pause_graph(self, user_id: str, run_id: str) -> Dict[str, Any]:
-        return self._hierarchy.stop(user_id, run_id)
+        raise NotImplementedError("Pausing hierarchy runs is not implemented.")
 
     def stop_graph(self, user_id: str, run_id: str) -> Dict[str, Any]:
         return self._hierarchy.stop(user_id, run_id)
 
     def recover_graph(self, user_id: str, run_id: str) -> Dict[str, Any]:
-        return self._hierarchy.get(user_id, run_id)
+        raise NotImplementedError("Recovering hierarchy runs is not implemented.")
 
     def retry_child(self, user_id: str, run_id: str, child_task_id: str) -> Dict[str, Any]:
-        del child_task_id
-        return self._hierarchy.get(user_id, run_id)
+        raise NotImplementedError("Retrying hierarchy child tasks is not implemented.")

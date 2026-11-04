@@ -6,11 +6,11 @@ import { normalizeLetterRuntime } from "./letterRuntime";
 const runtime = normalizeLetterRuntime({
   nodes: [
     { id: "U0", role: "harness", heading: "You", status: "idle", boss_id: null },
-    { id: "G0", role: "god", heading: "God", status: "done", boss_id: "U0" },
-    { id: "g0p0", role: "parent", heading: "Frontend", status: "done", boss_id: "G0" },
-    { id: "g0p1", role: "parent", heading: "Backend", status: "waiting", boss_id: "G0" },
-    { id: "g0p0c0", role: "child", heading: "HTML", status: "done", boss_id: "g0p0" },
-    { id: "g0p0c1", role: "child", heading: "CSS", status: "done", boss_id: "g0p0" },
+    { id: "n0", role: "node", heading: "n0", status: "done", boss_id: "U0" },
+    { id: "n0.0", role: "node", heading: "Frontend", status: "done", boss_id: "n0" },
+    { id: "n0.1", role: "node", heading: "Backend", status: "waiting", boss_id: "n0" },
+    { id: "n0.0.0", role: "node", heading: "HTML", status: "done", boss_id: "n0.0" },
+    { id: "n0.0.1", role: "node", heading: "CSS", status: "done", boss_id: "n0.0" },
   ],
 });
 
@@ -18,19 +18,19 @@ describe("layoutLetterTree", () => {
   it("places children under their boss and spreads siblings", () => {
     const layout = layoutLetterTree(runtime.nodes, 960, 640);
     const byId = Object.fromEntries(layout.nodes.map((node) => [node.id, node]));
-    expect(Object.keys(byId).sort()).toEqual(["G0", "U0", "g0p0", "g0p0c0", "g0p0c1", "g0p1"]);
-    expect(byId.G0.y).toBeGreaterThan(byId.U0.y);
-    expect(byId.g0p0.y).toBeGreaterThan(byId.G0.y);
-    expect(byId.g0p1.y).toBe(byId.g0p0.y);
-    expect(byId.g0p1.x).toBeGreaterThan(byId.g0p0.x);
-    expect(byId.g0p0c0.y).toBeGreaterThan(byId.g0p0.y);
+    expect(Object.keys(byId).sort()).toEqual(["U0", "n0", "n0.0", "n0.0.0", "n0.0.1", "n0.1"]);
+    expect(byId.n0.y).toBeGreaterThan(byId.U0.y);
+    expect(byId["n0.0"].y).toBeGreaterThan(byId.n0.y);
+    expect(byId["n0.1"].y).toBe(byId["n0.0"].y);
+    expect(byId["n0.1"].x).toBeGreaterThan(byId["n0.0"].x);
+    expect(byId["n0.0.0"].y).toBeGreaterThan(byId["n0.0"].y);
     expect(layout.edges).toEqual(
       expect.arrayContaining([
-        { from: "U0", to: "G0" },
-        { from: "G0", to: "g0p0" },
-        { from: "G0", to: "g0p1" },
-        { from: "g0p0", to: "g0p0c0" },
-        { from: "g0p0", to: "g0p0c1" },
+        { from: "U0", to: "n0" },
+        { from: "n0", to: "n0.0" },
+        { from: "n0", to: "n0.1" },
+        { from: "n0.0", to: "n0.0.0" },
+        { from: "n0.0", to: "n0.0.1" },
       ]),
     );
   });
@@ -38,15 +38,15 @@ describe("layoutLetterTree", () => {
   it("centers a lone child under its parent", () => {
     const layout = layoutLetterTree(
       [
-        { id: "G0", role: "god", heading: "God", status: "running", summary: "", boss_id: null },
-        { id: "g0p0", role: "parent", heading: "Build", status: "idle", summary: "", boss_id: "G0" },
+        { id: "n0", role: "node", heading: "n0", status: "running", summary: "", boss_id: null },
+        { id: "n0.0", role: "node", heading: "Build", status: "idle", summary: "", boss_id: "n0" },
       ],
       960,
       640,
     );
     const byId = Object.fromEntries(layout.nodes.map((node) => [node.id, node]));
-    const parentMid = byId.G0.x + byId.G0.w / 2;
-    const childMid = byId.g0p0.x + byId.g0p0.w / 2;
+    const parentMid = byId.n0.x + byId.n0.w / 2;
+    const childMid = byId["n0.0"].x + byId["n0.0"].w / 2;
     expect(Math.abs(parentMid - childMid)).toBeLessThan(2);
   });
 

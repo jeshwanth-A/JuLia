@@ -354,7 +354,7 @@ def register(tool_registry: Any) -> None:
                                query={"ref": _text(args.get("branch"))} if _text(args.get("branch")) else None)
             sha = current.get("sha") if isinstance(current, dict) else None
         except RuntimeError as exc:
-            if "HTTP 404" not in str(exc):
+            if "HTTP 404" not in str(exc) and "Not Found" not in str(exc):
                 raise
             sha = None
         try:

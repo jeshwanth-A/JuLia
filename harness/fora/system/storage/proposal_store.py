@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import os
+import uuid
 from pathlib import Path
 from typing import List, Optional
 
@@ -26,10 +28,12 @@ class ProposalStore:
     def save(self, record: ProposalSelection, *, session_id: str) -> ProposalSelection:
         path = self._proposal_path(session_id, record.proposal_id)
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(
+        tmp_path = path.with_name(f"{path.name}.{uuid.uuid4().hex}.tmp")
+        tmp_path.write_text(
             json.dumps(record.to_dict(), indent=2, default=str),
             encoding="utf-8",
         )
+        os.replace(tmp_path, path)
         return record
 
     def get(self, session_id: str, proposal_id: str) -> Optional[ProposalSelection]:
@@ -47,12 +51,14 @@ class ProposalStore:
         proposals_dir = self._proposals_dir(session_id)
         if not proposals_dir.exists():
             return []
+        entries: List[tuple[float, Path]] = []
+        for path in proposals_dir.glob("*.json"):
+            try:
+                entries.append((path.stat().st_mtime, path))
+            except OSError:
+                continue
         rows: List[ProposalSelection] = []
-        for path in sorted(
-            proposals_dir.glob("*.json"),
-            key=lambda item: item.stat().st_mtime,
-            reverse=True,
-        ):
+        for _mtime, path in sorted(entries, key=lambda item: item[0], reverse=True):
             record = self._load_path(path)
             if record is not None:
                 rows.append(record)
@@ -89,7 +95,7 @@ class ProposalStore:
     def _load_path(self, path: Path) -> Optional[ProposalSelection]:
         try:
             raw = json.loads(path.read_text(encoding="utf-8"))
-        except (OSError, json.JSONDecodeError):
+        except (OSError, UnicodeDecodeError, json.JSONDecodeError):
             return None
         if not isinstance(raw, dict):
             return None

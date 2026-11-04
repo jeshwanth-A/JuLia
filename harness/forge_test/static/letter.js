@@ -16,9 +16,9 @@
       var ask = asks[i] || {};
       if (ask.kind === "done") done = true;
       if (ask.kind === "public_text" || ask.kind === "done") {
-        var text = ask.text || ask.public_text || ask.body || "";
-        if (text && chunks.indexOf(text) === -1) chunks.push(String(text));
-      } else if (OTHER[ask.kind]) {
+        var text = [ask.text, ask.public_text, ask.body].find(function (v) { return typeof v === "string" && v; }) || "";
+        if (text && chunks.indexOf(text) === -1) chunks.push(text);
+      } else if (Object.prototype.hasOwnProperty.call(OTHER, ask.kind)) {
         other.push(ask);
       }
     }

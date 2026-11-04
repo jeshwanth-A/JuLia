@@ -1,11 +1,16 @@
-"""Tree codes, seed, create rules, visibility. No engine."""
+"""Uniform n0 tree: seed, create, visibility, delete, single vs multi."""
 
 from __future__ import annotations
 
 from agent.forge.runtime.tree import (
     NODE_MODEL,
+    ROOT_CODE,
     can_create,
     create_node,
+    delete_subtree,
+    letter_targets,
+    next_code,
+    normalize_mode,
     seed_tree,
     subtree_of,
     top_code,
@@ -13,64 +18,74 @@ from agent.forge.runtime.tree import (
 )
 
 
-def test_seed_god_puts_harness_above_g0():
-    nodes = seed_tree("god")
-    by_id = {n["id"]: n for n in nodes}
-    assert set(by_id) == {"U0", "G0"}
-    assert by_id["U0"]["role"] == "harness"
-    assert by_id["U0"].get("boss_id") in (None, "")
-    assert by_id["G0"]["role"] == "god"
-    assert by_id["G0"]["boss_id"] == "U0"
-    assert by_id["G0"]["model_token"] == NODE_MODEL
-    assert NODE_MODEL == "cp/gemini-3.7-flash-high"
+def test_modes_collapse_to_single_or_multi():
+    assert normalize_mode("child") == "single"
+    assert normalize_mode("single_agent") == "single"
+    assert normalize_mode("god") == "multi"
+    assert normalize_mode("parent") == "multi"
+    assert normalize_mode("super_multi_agent") == "multi"
+    assert normalize_mode("nope") == "single"
 
 
-def test_seed_parent_and_child_use_p0_c0():
-    assert top_code("parent") == "P0"
-    assert top_code("child") == "C0"
-    parent = {n["id"]: n for n in seed_tree("parent")}
-    child = {n["id"]: n for n in seed_tree("child")}
-    assert parent["P0"]["boss_id"] == "U0"
-    assert child["C0"]["boss_id"] == "U0"
-    assert parent["P0"]["model_token"] == NODE_MODEL
-    assert child["C0"]["model_token"] == NODE_MODEL
+def test_seed_always_puts_harness_above_n0():
+    for mode in ("single", "multi", "god", "child"):
+        nodes = seed_tree(mode)
+        by_id = {n["id"]: n for n in nodes}
+        assert set(by_id) == {"U0", "n0"}
+        assert by_id["U0"]["role"] == "harness"
+        assert by_id["n0"]["role"] == "node"
+        assert by_id["n0"]["boss_id"] == "U0"
+        assert by_id["n0"]["parent_id"] == "U0"
+        assert by_id["n0"]["model_token"] == NODE_MODEL
+        assert top_code(mode) == ROOT_CODE
 
 
-def test_create_codes_are_path_from_boss():
-    nodes = seed_tree("god")
-    p0 = create_node(nodes, boss_id="G0", role="parent", heading="Frontend")
-    assert p0["id"] == "g0p0"
-    assert p0["boss_id"] == "G0"
-    assert p0["model_token"] == NODE_MODEL
-    p1 = create_node(nodes, boss_id="G0", role="parent", heading="Backend")
-    assert p1["id"] == "g0p1"
-    c0 = create_node(nodes, boss_id="G0", role="child", heading="Copy")
-    assert c0["id"] == "g0c0"
-    nested = create_node(nodes, boss_id="g0p0", role="child", heading="Hero")
-    assert nested["id"] == "g0p0c0"
+def test_create_codes_are_dotted_from_boss():
+    nodes = seed_tree("multi")
+    a = create_node(nodes, boss_id="n0", heading="Frontend")
+    assert a["id"] == "n0.0"
+    assert a["boss_id"] == "n0"
+    assert a["depth"] == 1
+    b = create_node(nodes, boss_id="n0", heading="Backend")
+    assert b["id"] == "n0.1"
+    nested = create_node(nodes, boss_id="n0.0", heading="Hero")
+    assert nested["id"] == "n0.0.0"
+    assert nested["parent_id"] == "n0.0"
+    assert next_code(nodes, "n0") == "n0.2"
 
 
-def test_create_ceiling_god_parent_child():
-    assert can_create("god", "parent")
-    assert can_create("god", "child")
-    assert can_create("parent", "child")
-    assert not can_create("parent", "parent")
-    assert not can_create("parent", "god")
-    assert not can_create("child", "child")
-    assert not can_create("harness", "god")
+def test_single_cannot_create():
+    run = {"mode": "single", "nodes": seed_tree("single")}
+    assert not can_create(run=run, creator_id="n0")
+    run_multi = {"mode": "multi", "nodes": seed_tree("multi")}
+    assert can_create(run=run_multi, creator_id="n0")
+    create_node(run_multi["nodes"], boss_id="n0", heading="A")
+    assert can_create(run=run_multi, creator_id="n0.0")
 
 
-def test_visibility_is_owned_subtree_god_sees_all():
-    nodes = seed_tree("god")
-    create_node(nodes, boss_id="G0", role="parent", heading="A")
-    create_node(nodes, boss_id="G0", role="parent", heading="B")
-    create_node(nodes, boss_id="g0p0", role="child", heading="A1")
-    create_node(nodes, boss_id="g0p1", role="child", heading="B1")
-    assert {n["id"] for n in subtree_of(nodes, "g0p0")} == {"g0p0c0"}
-    parent_ids = {n["id"] for n in visible_to(nodes, "g0p0")}
-    assert "g0p0c0" in parent_ids
-    assert "g0p1" not in parent_ids
-    assert "g0p1c0" not in parent_ids
-    god_ids = {n["id"] for n in visible_to(nodes, "G0")}
-    assert god_ids == {"g0p0", "g0p1", "g0p0c0", "g0p1c0"}
-    assert "U0" not in god_ids
+def test_visibility_is_self_and_descendants():
+    nodes = seed_tree("multi")
+    create_node(nodes, boss_id="n0", heading="A")
+    create_node(nodes, boss_id="n0", heading="B")
+    create_node(nodes, boss_id="n0.0", heading="A1")
+    create_node(nodes, boss_id="n0.1", heading="B1")
+    assert {n["id"] for n in subtree_of(nodes, "n0.0")} == {"n0.0.0"}
+    parent_ids = {n["id"] for n in visible_to(nodes, "n0.0")}
+    assert parent_ids == {"n0.0", "n0.0.0"}
+    assert "n0.1" not in parent_ids
+    root_ids = {n["id"] for n in visible_to(nodes, "n0")}
+    assert root_ids == {"n0", "n0.0", "n0.1", "n0.0.0", "n0.1.0"}
+    assert "U0" not in root_ids
+    assert letter_targets(nodes, "n0.0") == {"U0", "n0", "n0.0.0"}
+    assert "n0.1" not in letter_targets(nodes, "n0.0")
+
+
+def test_delete_cascades_branch():
+    nodes = seed_tree("multi")
+    create_node(nodes, boss_id="n0", heading="A")
+    create_node(nodes, boss_id="n0", heading="B")
+    create_node(nodes, boss_id="n0.0", heading="A1")
+    removed = delete_subtree(nodes, "n0.0")
+    assert set(removed) == {"n0.0", "n0.0.0"}
+    assert {n["id"] for n in nodes} == {"U0", "n0", "n0.1"}
+    assert delete_subtree(nodes, "n0") == []

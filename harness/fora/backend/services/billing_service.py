@@ -46,6 +46,10 @@ def _require_stripe_checkout_ready(action: str) -> None:
         raise RuntimeError(
             f"Stripe credentials are required in production to {action}."
         )
+    if _is_production_mode() and _stripe_module() is None:
+        raise RuntimeError(
+            f"Stripe client is unavailable in production to {action}."
+        )
 
 
 def _resolve_webhook_secret() -> str:
@@ -194,8 +198,10 @@ class BillingService:
                     type="account_onboarding",
                 )
                 onboarding_url = str(getattr(account_link, "url", "")).strip()
-            except Exception:
-                pass
+            except Exception as exc:
+                raise RuntimeError(
+                    f"Stripe seller onboarding link failed: {exc}"
+                ) from exc
         else:
             if _is_production_mode():
                 raise RuntimeError(
@@ -206,7 +212,7 @@ class BillingService:
             )
             if not onboarding_url:
                 onboarding_url = (
-                    f"{_success_url()}?seller_onboarding={stripe_account_id}"
+                    f"{_success_url()}{'&' if '?' in _success_url() else '?'}seller_onboarding={stripe_account_id}"
                 )
 
         saved_account = self.persistence.upsert_seller_stripe_account(
@@ -513,6 +519,8 @@ class BillingService:
                 "revoke_reason": str(reason).strip(),
             },
         )
+        with _BILLING_LOCK:
+            _PURCHASES.get(buyer_user_id, set()).discard(listing_id)
         self.ops_recorder.audit_action(
             actor_user_id="system",
             actor_role="system",
@@ -668,6 +676,8 @@ class BillingService:
             ).strip().lower() or "usd"
             if order_id and user_id and plugin_id and amount_cents > 0:
                 duplicate = self._payment_event_exists(order_id, event_id)
+                if duplicate:
+                    return {"event_id": event_id, "event_type": event_type, "duplicate": True}
                 result = self._finalize_plugin_checkout(
                     order_id=order_id,
                     user_id=user_id,
@@ -711,6 +721,8 @@ class BillingService:
                     or order.get("pending_checkout_session_id", "")
                 ).strip()
                 duplicate = self._payment_event_exists(order_id, event_id)
+                if duplicate:
+                    return {"event_id": event_id, "event_type": event_type, "duplicate": True}
                 result = self._finalize_plugin_checkout(
                     order_id=order_id,
                     user_id=user_id,
@@ -912,10 +924,12 @@ class BillingService:
                     refund_reason = ""
                     if refund_rows:
                         refund_reason = str(refund_rows[0].get("reason", "")).strip()
+                    total_cents = int(order.get("total_cents", 0) or 0)
+                    fully_refunded = total_cents <= 0 or refunded_cents >= total_cents
                     updated_order = self.persistence.update_marketplace_order(
                         str(order.get("id", "")).strip(),
                         {
-                            "status": "refunded",
+                            "status": "refunded" if fully_refunded else "partially_refunded",
                             "refunded_cents": refunded_cents,
                         },
                     )
@@ -932,10 +946,11 @@ class BillingService:
                         str(order.get("id", "")).strip(),
                         {"refund_case": refund_case},
                     )
-                    self._revoke_order_entitlement(
-                        updated_order,
-                        reason="stripe_refund",
-                    )
+                    if fully_refunded:
+                        self._revoke_order_entitlement(
+                            updated_order,
+                            reason="stripe_refund",
+                        )
                     try:
                         payout = self.persistence.get_payout_ledger_entry_by_order(
                             str(order.get("id", "")).strip()
@@ -943,6 +958,8 @@ class BillingService:
                     except KeyError:
                         payout = None
                     if isinstance(payout, dict):
+                        gross_cents = int(payout.get("gross_cents", 0) or 0)
+                        platform_fee_cents = int(payout.get("platform_fee_cents", 0) or 0)
                         self.persistence.upsert_payout_ledger_entry(
                             str(order.get("id", "")).strip(),
                             str(payout.get("seller_id", "")).strip(),
@@ -951,8 +968,7 @@ class BillingService:
                                 "refund_amount_cents": refunded_cents,
                                 "net_cents": max(
                                     0,
-                                    int(payout.get("net_cents", 0) or 0)
-                                    - refunded_cents,
+                                    gross_cents - platform_fee_cents - refunded_cents,
                                 ),
                                 "payout_status": "failed",
                             },
@@ -1041,6 +1057,15 @@ class BillingService:
             payload = _SUBSCRIPTIONS.get(token)
             if payload is None:
                 return _subscription_snapshot(token)
+            stripe_subscription_id = str(payload.get("subscription_id", "")).strip()
+            if payload.get("provider") == "stripe" and stripe_subscription_id:
+                stripe_module = _stripe_module()
+                if stripe_module is None:
+                    raise RuntimeError("Stripe client is unavailable to cancel the subscription.")
+                try:
+                    stripe_module.Subscription.cancel(stripe_subscription_id)
+                except Exception as exc:
+                    raise RuntimeError(f"Stripe subscription cancel failed: {exc}") from exc
             payload["status"] = "cancelled"
             payload["cancelled_at"] = _utc_now()
         return _subscription_snapshot(token)

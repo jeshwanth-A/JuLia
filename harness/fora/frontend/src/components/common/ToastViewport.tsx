@@ -30,6 +30,7 @@ export function ToastViewport() {
 
   useEffect(() => {
     let nextId = 1;
+    const timers = new Set<number>();
     const handler = (event: Event) => {
       const detail = (event as CustomEvent<ToastPayload>).detail;
       const message = String(detail?.message ?? "").trim();
@@ -40,27 +41,28 @@ export function ToastViewport() {
       const id = nextId;
       nextId += 1;
 
-      setToasts((current) => [...current, { id, message, tone }]);
-      window.setTimeout(() => {
+      setToasts((current) => [...current, { id, message, tone }].slice(-4));
+      const timer = window.setTimeout(() => {
+        timers.delete(timer);
         setToasts((current) => current.filter((item) => item.id !== id));
       }, AUTO_DISMISS_MS);
+      timers.add(timer);
     };
     window.addEventListener(TOAST_EVENT, handler as EventListener);
     return () => {
       window.removeEventListener(TOAST_EVENT, handler as EventListener);
+      timers.forEach((timer) => window.clearTimeout(timer));
+      timers.clear();
     };
   }, []);
 
-  const visible = useMemo(() => toasts.slice(-4), [toasts]);
-
-  if (!visible.length) {
-    return null;
-  }
+  const visible = useMemo(() => toasts, [toasts]);
 
   return (
     <div
       aria-atomic="false"
       aria-live="polite"
+      role="status"
       style={{
         position: "fixed",
         right: 18,
@@ -77,7 +79,6 @@ export function ToastViewport() {
         return (
           <div
             key={item.id}
-            role="status"
             style={{
               border: `1px solid ${colors.border}`,
               borderLeftWidth: 3,

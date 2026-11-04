@@ -7,11 +7,24 @@ from __future__ import annotations
 from harness.fora.backend.services.stores._base import *  # noqa: F401,F403
 
 
+def _normalized_created_at(value: Any) -> str:
+    token = str(value or "").strip()
+    if not token:
+        return _utc_now()
+    try:
+        parsed = datetime.fromisoformat(token.replace("Z", "+00:00"))
+    except ValueError:
+        return _utc_now()
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=timezone.utc)
+    return parsed.astimezone(timezone.utc).replace(microsecond=0).isoformat()
+
+
 class MarketplaceOpsStore(StoreBase):
     def append_marketplace_audit_event(self, payload: Dict[str, Any]) -> Dict[str, Any]:
         row = {
-            "id": f"audit-{uuid.uuid4().hex[:12]}",
             **_json_object(payload),
+            "id": f"audit-{uuid.uuid4().hex[:12]}",
             "created_at": _utc_now(),
         }
         if self._client is None:
@@ -57,8 +70,8 @@ class MarketplaceOpsStore(StoreBase):
         payload: Dict[str, Any],
     ) -> Dict[str, Any]:
         row = {
-            "id": f"notif-{uuid.uuid4().hex[:12]}",
             **_json_object(payload),
+            "id": f"notif-{uuid.uuid4().hex[:12]}",
             "created_at": _utc_now(),
         }
         if self._client is None:
@@ -107,40 +120,49 @@ class MarketplaceOpsStore(StoreBase):
         changes: Dict[str, Any],
     ) -> Dict[str, Any]:
         order_token = str(order_id).strip()
-        existing = next(
-            (
-                row
-                for row in _LOCAL_REFUND_CASES.values()
-                if str(row.get("order_id", "")).strip() == order_token
-            ),
-            {},
-        )
-        payload = {
-            "id": str(changes.get("id", existing.get("id", ""))).strip()
-            or f"refund-{uuid.uuid4().hex[:12]}",
-            "order_id": order_token,
-            "status": str(changes.get("status", existing.get("status", "requested")))
-            .strip()
-            .lower()
-            or "requested",
-            "reason": str(changes.get("reason", existing.get("reason", ""))).strip(),
-            "refund_amount_cents": int(
-                changes.get(
-                    "refund_amount_cents", existing.get("refund_amount_cents", 0)
+        with _LOCAL_LOCK:
+            case_id = str(changes.get("id", "")).strip()
+            if case_id:
+                existing = deepcopy(_LOCAL_REFUND_CASES.get(case_id, {}))
+            else:
+                existing = next(
+                    (
+                        row
+                        for row in _LOCAL_REFUND_CASES.values()
+                        if str(row.get("order_id", "")).strip() == order_token
+                    ),
+                    {},
                 )
-                or 0
-            ),
-            "resolved_at": str(
-                changes.get("resolved_at", existing.get("resolved_at", ""))
-            ).strip(),
-            "created_at": str(
-                changes.get("created_at", existing.get("created_at", ""))
-            ).strip()
-            or _utc_now(),
-            "updated_at": _utc_now(),
-        }
-        if self._client is None:
-            with _LOCAL_LOCK:
+            amount_value = changes.get(
+                "refund_amount_cents", existing.get("refund_amount_cents", 0)
+            ) or 0
+            try:
+                amount_cents = int(amount_value)
+            except (TypeError, ValueError, OverflowError) as exc:
+                raise ValueError("refund_amount_cents must be a non-negative integer") from exc
+            if amount_cents < 0 or (
+                isinstance(amount_value, float) and not amount_value.is_integer()
+            ):
+                raise ValueError("refund_amount_cents must be a non-negative integer")
+            payload = {
+                "id": str(changes.get("id", existing.get("id", ""))).strip()
+                or f"refund-{uuid.uuid4().hex[:12]}",
+                "order_id": order_token,
+                "status": str(changes.get("status", existing.get("status", "requested")))
+                .strip()
+                .lower()
+                or "requested",
+                "reason": str(changes.get("reason", existing.get("reason", ""))).strip(),
+                "refund_amount_cents": amount_cents,
+                "resolved_at": str(
+                    changes.get("resolved_at", existing.get("resolved_at", ""))
+                ).strip(),
+                "created_at": _normalized_created_at(
+                    changes.get("created_at", existing.get("created_at", ""))
+                ),
+                "updated_at": _utc_now(),
+            }
+            if self._client is None:
                 _LOCAL_REFUND_CASES[payload["id"]] = deepcopy(payload)
                 _persist_local_state()
                 return deepcopy(payload)
@@ -173,40 +195,56 @@ class MarketplaceOpsStore(StoreBase):
         changes: Dict[str, Any],
     ) -> Dict[str, Any]:
         order_token = str(order_id).strip()
-        existing = next(
-            (
-                row
-                for row in _LOCAL_DISPUTE_CASES.values()
-                if str(row.get("order_id", "")).strip() == order_token
-            ),
-            {},
-        )
-        payload = {
-            "id": str(changes.get("id", existing.get("id", ""))).strip()
-            or f"dispute-{uuid.uuid4().hex[:12]}",
-            "order_id": order_token,
-            "stripe_dispute_id": str(
-                changes.get("stripe_dispute_id", existing.get("stripe_dispute_id", ""))
-            ).strip(),
-            "status": str(changes.get("status", existing.get("status", "open")))
-            .strip()
-            .lower()
-            or "open",
-            "reason": str(changes.get("reason", existing.get("reason", ""))).strip(),
-            "evidence": _json_object(
-                changes.get("evidence", existing.get("evidence", {}))
-            ),
-            "resolved_at": str(
-                changes.get("resolved_at", existing.get("resolved_at", ""))
-            ).strip(),
-            "created_at": str(
-                changes.get("created_at", existing.get("created_at", ""))
-            ).strip()
-            or _utc_now(),
-            "updated_at": _utc_now(),
-        }
-        if self._client is None:
-            with _LOCAL_LOCK:
+        with _LOCAL_LOCK:
+            case_id = str(changes.get("id", "")).strip()
+            stripe_dispute_id = str(changes.get("stripe_dispute_id", "")).strip()
+            if case_id or stripe_dispute_id:
+                existing = next(
+                    (
+                        row
+                        for row in _LOCAL_DISPUTE_CASES.values()
+                        if (case_id and str(row.get("id", "")).strip() == case_id)
+                        or (
+                            stripe_dispute_id
+                            and str(row.get("stripe_dispute_id", "")).strip()
+                            == stripe_dispute_id
+                        )
+                    ),
+                    {},
+                )
+            else:
+                existing = next(
+                    (
+                        row
+                        for row in _LOCAL_DISPUTE_CASES.values()
+                        if str(row.get("order_id", "")).strip() == order_token
+                    ),
+                    {},
+                )
+            payload = {
+                "id": str(changes.get("id", existing.get("id", ""))).strip()
+                or f"dispute-{uuid.uuid4().hex[:12]}",
+                "order_id": order_token,
+                "stripe_dispute_id": str(
+                    changes.get("stripe_dispute_id", existing.get("stripe_dispute_id", ""))
+                ).strip(),
+                "status": str(changes.get("status", existing.get("status", "open")))
+                .strip()
+                .lower()
+                or "open",
+                "reason": str(changes.get("reason", existing.get("reason", ""))).strip(),
+                "evidence": _json_object(
+                    changes.get("evidence", existing.get("evidence", {}))
+                ),
+                "resolved_at": str(
+                    changes.get("resolved_at", existing.get("resolved_at", ""))
+                ).strip(),
+                "created_at": _normalized_created_at(
+                    changes.get("created_at", existing.get("created_at", ""))
+                ),
+                "updated_at": _utc_now(),
+            }
+            if self._client is None:
                 _LOCAL_DISPUTE_CASES[payload["id"]] = deepcopy(payload)
                 _persist_local_state()
                 return deepcopy(payload)
@@ -262,34 +300,30 @@ class MarketplaceOpsStore(StoreBase):
         token = str(report_id).strip()
         if not token:
             raise ValueError("report_id is required.")
-        existing = {}
-        if self._client is None:
-            with _LOCAL_LOCK:
-                existing = deepcopy(_LOCAL_REVIEW_REPORTS.get(token, {}))
-        payload = {
-            "id": token,
-            "review_id": str(
-                changes.get("review_id", existing.get("review_id", ""))
-            ).strip(),
-            "reporter_user_id": str(
-                changes.get("reporter_user_id", existing.get("reporter_user_id", ""))
-            ).strip(),
-            "reason": str(changes.get("reason", existing.get("reason", ""))).strip(),
-            "status": str(changes.get("status", existing.get("status", "open")))
-            .strip()
-            .lower()
-            or "open",
-            "resolution_reason": str(
-                changes.get("resolution_reason", existing.get("resolution_reason", ""))
-            ).strip(),
-            "created_at": str(
-                changes.get("created_at", existing.get("created_at", ""))
-            ).strip()
-            or _utc_now(),
-            "updated_at": _utc_now(),
-        }
-        if self._client is None:
-            with _LOCAL_LOCK:
+        with _LOCAL_LOCK:
+            existing = deepcopy(_LOCAL_REVIEW_REPORTS.get(token, {}))
+            payload = {
+                "id": token,
+                "review_id": str(
+                    changes.get("review_id", existing.get("review_id", ""))
+                ).strip(),
+                "reporter_user_id": str(
+                    changes.get("reporter_user_id", existing.get("reporter_user_id", ""))
+                ).strip(),
+                "reason": str(changes.get("reason", existing.get("reason", ""))).strip(),
+                "status": str(changes.get("status", existing.get("status", "open")))
+                .strip()
+                .lower()
+                or "open",
+                "resolution_reason": str(
+                    changes.get("resolution_reason", existing.get("resolution_reason", ""))
+                ).strip(),
+                "created_at": _normalized_created_at(
+                    changes.get("created_at", existing.get("created_at", ""))
+                ),
+                "updated_at": _utc_now(),
+            }
+            if self._client is None:
                 _LOCAL_REVIEW_REPORTS[token] = deepcopy(payload)
                 _persist_local_state()
                 return deepcopy(payload)

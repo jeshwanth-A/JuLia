@@ -38,6 +38,12 @@ DEFAULT_COMPLETE_TIMEOUT_SECONDS = 300
 MIN_COMPLETE_TIMEOUT_SECONDS = 60
 MAX_COMPLETE_TIMEOUT_SECONDS = 600
 
+# Per-tool wall clock: a hung tool must fail loudly instead of parking the
+# whole turn in `waiting` forever with no `tool_finished` ever posting.
+DEFAULT_TOOL_TIMEOUT_SECONDS = 120
+MIN_TOOL_TIMEOUT_SECONDS = 15
+MAX_TOOL_TIMEOUT_SECONDS = 600
+
 
 def clamp_complete_timeout_seconds(value: Any) -> int:
     try:
@@ -66,6 +72,33 @@ def resolve_complete_timeout_seconds(context: Mapping[str, Any] | None) -> int:
             continue
         return clamp_complete_timeout_seconds(candidate)
     return DEFAULT_COMPLETE_TIMEOUT_SECONDS
+
+
+def clamp_tool_timeout_seconds(value: Any) -> int:
+    try:
+        seconds = int(value)
+    except (TypeError, ValueError):
+        seconds = DEFAULT_TOOL_TIMEOUT_SECONDS
+    return max(MIN_TOOL_TIMEOUT_SECONDS, min(MAX_TOOL_TIMEOUT_SECONDS, seconds))
+
+
+def resolve_tool_timeout_seconds(context: Mapping[str, Any] | None) -> int:
+    """Per-tool wall clock. Default 2 minutes. A hung tool fails instead of
+    parking the turn in `waiting` forever with no `tool_finished` posted."""
+    ctx = _mapping(context)
+    captured = _mapping(
+        ctx.get("forge_captured_turn_context_v1") or ctx.get("captured_turn_context")
+    )
+    overrides = _mapping(ctx.get("session_overrides"))
+    for candidate in (
+        ctx.get("tool_timeout_seconds"),
+        overrides.get("tool_timeout_seconds"),
+        captured.get("tool_timeout_seconds"),
+    ):
+        if candidate in (None, ""):
+            continue
+        return clamp_tool_timeout_seconds(candidate)
+    return DEFAULT_TOOL_TIMEOUT_SECONDS
 
 
 DEFAULT_AUTO_COMPACT_PERCENT = 80
@@ -308,10 +341,34 @@ def _spec_map(value: Any) -> dict[str, str]:
     return out
 
 
-def resolve_model_availability(context: Mapping[str, Any] | None) -> dict[str, Any]:
-    """Parent/child allowlists + When notes from the query Options panel.
+def _heading_rows(value: Any) -> list[dict[str, str]]:
+    if not isinstance(value, (list, tuple)):
+        return []
+    rows: list[dict[str, str]] = []
+    seen: set[str] = set()
+    for item in value:
+        if not isinstance(item, Mapping):
+            continue
+        heading = _text(item.get("heading") or item.get("name") or item.get("label") or item.get("when"))
+        model = _canonical_model_token(
+            item.get("model") or item.get("model_token") or item.get("token")
+        ) or SELF_MODEL_TOKEN
+        thinking = _text(item.get("thinking") or item.get("effort"))
+        when = _text(item.get("when") or item.get("note") or item.get("guidance"))
+        heading = heading or when or "node"
+        key = heading.lower()
+        if key in seen:
+            continue
+        seen.add(key)
+        rows.append({"heading": heading, "model": model, "thinking": thinking, "when": when})
+    return rows
 
-    Empty lists become Self: the query-bar LLM and thinking on a new parent/child node.
+
+def resolve_model_availability(context: Mapping[str, Any] | None) -> dict[str, Any]:
+    """Named headings (model + thinking) for spawned nodes.
+
+    Empty lists become Self: the query-bar LLM and thinking on a new node.
+    Legacy parent/child lists are still accepted and forwarded.
     """
     ctx = _mapping(context)
     captured = _mapping(
@@ -331,9 +388,24 @@ def resolve_model_availability(context: Mapping[str, Any] | None) -> dict[str, A
         **_spec_map(raw.get("child_specializations")),
         **_spec_map(raw.get("child_when")),
     }
+    parent = _role_model_tokens(raw.get("parent"))
+    child = _role_model_tokens(raw.get("child"))
+    headings = _heading_rows(raw.get("headings"))
+    if not headings:
+        for token in parent:
+            note = parent_specs.get(token) or ""
+            headings.append({"heading": note or "node", "model": token, "thinking": "", "when": note})
+        for token in child:
+            if token in {row["model"] for row in headings}:
+                continue
+            note = child_specs.get(token) or ""
+            headings.append({"heading": note or "node", "model": token, "thinking": "", "when": note})
+    if not headings:
+        headings = [{"heading": "Self", "model": SELF_MODEL_TOKEN, "thinking": "", "when": ""}]
     return {
-        "parent": _role_model_tokens(raw.get("parent")),
-        "child": _role_model_tokens(raw.get("child")),
+        "headings": headings,
+        "parent": parent,
+        "child": child,
         "parent_specializations": parent_specs,
         "child_specializations": child_specs,
     }
@@ -351,6 +423,7 @@ CORE_TOOL_NAMES = (
     "list_runs",
     "update_run",
     "start_run",
+    "get_run_status",
     "delete_run",
     "create_item",
     "get_item",

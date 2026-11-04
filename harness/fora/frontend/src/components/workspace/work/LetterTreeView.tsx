@@ -7,12 +7,10 @@ import {
   ChevronDown,
   Clock,
   Cpu,
-  Layers,
   Maximize2,
   Minus,
   Plus,
   RotateCcw,
-  Sparkles,
   Zap,
 } from "lucide-react";
 
@@ -71,10 +69,8 @@ export function LetterTreeView({ runtime, selectedId, onSelect }: Props) {
 
   const getRoleIcon = (role: string) => {
     switch (role.toLowerCase()) {
-      case "god":
-        return <Sparkles size={11} className="letter-tree-card__role-icon letter-tree-card__role-icon--god" />;
-      case "parent":
-        return <Layers size={11} className="letter-tree-card__role-icon letter-tree-card__role-icon--parent" />;
+      case "node":
+        return <Cpu size={11} className="letter-tree-card__role-icon letter-tree-card__role-icon--child" />;
       case "harness":
         return <Zap size={11} className="letter-tree-card__role-icon letter-tree-card__role-icon--harness" />;
       default:
@@ -262,7 +258,7 @@ export function LetterTreeView({ runtime, selectedId, onSelect }: Props) {
                       d={edgeD}
                       fill="none"
                       className={`letter-tree-view__edge-path${isToActive ? " letter-tree-view__edge-path--active" : ""}`}
-                      stroke={isToActive ? "url(#edgeGradientActive)" : isToDone ? "rgba(56,189,248,0.42)" : "rgba(232,184,109,0.38)"}
+                      stroke={isToActive ? (from.x === to.x ? "#38bdf8" : "url(#edgeGradientActive)") : isToDone ? "rgba(56,189,248,0.42)" : "rgba(232,184,109,0.38)"}
                       strokeWidth={isToActive ? "2.4" : "1.8"}
                       strokeLinecap="round"
                       markerEnd={markerId}
@@ -317,7 +313,7 @@ export function LetterTreeView({ runtime, selectedId, onSelect }: Props) {
             <div className="letter-tree-view__cards" style={{ width: layout.width, height: layout.height }}>
               {layout.nodes.map((node) => {
                 const selected = selectedId === node.id;
-                const role = node.role || "child";
+                const role = node.role || "node";
                 const source = nodesById[node.id];
                 const showTokens =
                   Boolean(source) && treeTokens > 0 && (role !== "harness" || nodeTokens(source) > 0);
@@ -325,6 +321,8 @@ export function LetterTreeView({ runtime, selectedId, onSelect }: Props) {
 
                 return (
                   <button
+                    aria-label={node.id}
+                    aria-description={`${role} ${node.status}${node.title ? `: ${node.title}` : ""}${node.summary ? `. ${node.summary}` : ""}`}
                     aria-pressed={selected}
                     className={`letter-tree-card letter-tree-card--${role}${selected ? " letter-tree-card--selected" : ""}${isActive ? " letter-tree-card--active" : ""}`}
                     key={node.id}
@@ -359,6 +357,11 @@ export function LetterTreeView({ runtime, selectedId, onSelect }: Props) {
                     ) : null}
 
                     {node.summary ? <span className="letter-tree-card__summary" title={node.summary}>{node.summary}</span> : null}
+                    {Array.isArray(runtime.trains?.[node.id]) && (runtime.trains?.[node.id]?.length ?? 0) > 0 ? (
+                      <span className="letter-tree-card__summary" title="Waiting behind this think">
+                        train: {runtime.trains?.[node.id]?.length} waiting
+                      </span>
+                    ) : null}
                   </button>
                 );
               })}

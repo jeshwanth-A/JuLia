@@ -1,0 +1,434 @@
+/* polish: tabs */
+
+.tabs-polish {
+  --tabs-radius: 8px;
+  --tabs-radius-sm: 6px;
+  --tabs-border: color-mix(in srgb, var(--app-border-subtle, var(--app-border)) 85%, transparent 15%);
+  --tabs-surface: var(--app-surface-raised);
+  --tabs-surface-hover: var(--app-surface-overlay, var(--app-surface-raised));
+  --tabs-ease: 140ms cubic-bezier(0.2, 0, 0, 1);
+  --tabs-focus-ring: color-mix(in srgb, var(--app-focus, var(--app-accent)) 70%, transparent 30%);
+  color: var(--app-text);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+/* Typography hierarchy: titles wrap rather than clip; long words break */
+.tabs-polish .route-card-title,
+.tabs-polish .ui-block-title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.3;
+  letter-spacing: 0;
+  color: var(--app-text);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.tabs-polish .route-copy,
+.tabs-polish .route-card-description,
+.tabs-polish .route-empty {
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--app-text-muted);
+}
+
+html body .tabs-polish .route-error {
+  margin: 0 0 6px;
+  font-size: 12px;
+  line-height: 18px;
+  padding: 3px 8px;
+  min-width: 0;
+  max-width: 100%;
+  border: 1px solid color-mix(in srgb, var(--app-error) 35%, transparent 65%);
+  border-radius: var(--tabs-radius-sm);
+  background: color-mix(in srgb, var(--app-error) 8%, transparent 92%);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tabs-polish .route-label {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  color: var(--app-text-dim, var(--app-text-muted));
+}
+
+/* Stacks and rows: 4px-scale rhythm */
+.tabs-polish .route-stack {
+  gap: 8px;
+}
+
+.tabs-polish .route-inline {
+  gap: 8px;
+  min-width: 0;
+}
+
+/* Cards */
+.tabs-polish .route-card {
+  padding: 12px;
+  border-radius: var(--tabs-radius);
+  border: 1px solid var(--tabs-border);
+  background: var(--tabs-surface);
+  box-shadow: none;
+  transform: none;
+  transition:
+    background-color var(--tabs-ease),
+    border-color var(--tabs-ease);
+}
+
+.tabs-polish .route-card:hover {
+  background: var(--tabs-surface-hover);
+  border-color: color-mix(in srgb, var(--app-accent) 28%, var(--tabs-border) 72%);
+  box-shadow: none;
+  transform: none;
+}
+
+.tabs-polish .route-card:focus-within {
+  border-color: color-mix(in srgb, var(--app-focus, var(--app-accent)) 50%, var(--tabs-border) 50%);
+}
+
+.tabs-polish button.route-card {
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  text-align: left;
+}
+
+.tabs-polish button.route-card[aria-pressed="true"] {
+  border-color: color-mix(in srgb, var(--app-accent) 55%, var(--tabs-border) 45%);
+  background: color-mix(in srgb, var(--app-accent) 9%, var(--app-surface) 91%);
+}
+
+/* Chips */
+.tabs-polish .route-chip {
+  min-height: 20px;
+  padding: 2px 8px;
+  border-radius: var(--tabs-radius-sm);
+  border: 1px solid var(--tabs-border);
+  background: transparent;
+  color: var(--app-text-muted);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  max-width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Buttons: visible but quiet */
+.tabs-polish .route-btn {
+  min-height: 28px;
+  padding: 4px 10px;
+  border-radius: var(--tabs-radius-sm);
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0;
+  transform: none;
+  transition:
+    background-color var(--tabs-ease),
+    border-color var(--tabs-ease),
+    color var(--tabs-ease),
+    box-shadow var(--tabs-ease);
+}
+
+.tabs-polish .route-btn:hover:not(:disabled),
+.tabs-polish .route-btn:active:not(:disabled) {
+  transform: none;
+}
+
+.tabs-polish .route-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.tabs-polish .route-btn--small {
+  min-height: 26px;
+  padding: 3px 8px;
+  font-size: 12px;
+}
+
+.tabs-polish .route-btn--secondary {
+  background: transparent;
+  border: 1px solid var(--tabs-border);
+  box-shadow: none;
+  color: var(--app-text);
+}
+
+.tabs-polish .route-btn--secondary:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--app-surface-muted) 70%, transparent 30%);
+  border-color: color-mix(in srgb, var(--app-accent) 35%, var(--tabs-border) 65%);
+  box-shadow: none;
+}
+
+.tabs-polish .route-btn--primary {
+  background: var(--app-accent);
+  border: 1px solid transparent;
+  box-shadow: none;
+  color: var(--text-on-primary, #fff);
+}
+
+.tabs-polish .route-btn--primary:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--app-accent) 88%, #000 12%);
+  box-shadow: none;
+  filter: none;
+}
+
+.tabs-polish .route-btn:focus-visible,
+.tabs-polish .views-toggle:focus-within,
+.tabs-polish .settings-toggle:focus-visible {
+  outline: 2px solid var(--tabs-focus-ring);
+  outline-offset: 2px;
+}
+
+/* Inputs */
+.tabs-polish .route-input,
+.tabs-polish .route-select,
+.tabs-polish .files-panel__search-input {
+  min-height: 32px;
+  padding: 6px 10px;
+  border-radius: var(--tabs-radius-sm);
+  border: 1px solid var(--tabs-border);
+  background: var(--app-bg-inset, var(--app-surface));
+  color: var(--app-text);
+  font-size: 13px;
+  transition:
+    border-color var(--tabs-ease),
+    box-shadow var(--tabs-ease),
+    background-color var(--tabs-ease);
+}
+
+.tabs-polish .route-input:hover:not(:disabled),
+.tabs-polish .route-select:hover:not(:disabled),
+.tabs-polish .files-panel__search-input:hover {
+  border-color: color-mix(in srgb, var(--app-accent) 30%, var(--tabs-border) 70%);
+}
+
+.tabs-polish .route-input:disabled,
+.tabs-polish .route-select:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+/* Focus keeps a visible ring via box-shadow; only the default outline is swapped */
+.tabs-polish .route-input:focus,
+.tabs-polish .route-input:focus-visible,
+.tabs-polish .route-select:focus,
+.tabs-polish .route-select:focus-visible,
+.tabs-polish .files-panel__search-input:focus,
+.tabs-polish .files-panel__search-input:focus-visible {
+  outline: none;
+  border-color: color-mix(in srgb, var(--app-focus, var(--app-accent)) 60%, var(--tabs-border) 40%);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--app-focus, var(--app-accent)) 16%, transparent 84%);
+}
+
+.tabs-polish .route-input::placeholder,
+.tabs-polish .files-panel__search-input::placeholder {
+  color: var(--app-text-muted);
+  opacity: 0.8;
+}
+
+.tabs-polish textarea.route-input,
+.tabs-polish textarea.files-panel__search-input {
+  line-height: 1.5;
+  min-height: 72px;
+}
+
+.tabs-polish .route-field {
+  gap: 4px;
+}
+
+.tabs-polish .route-grid-2,
+.tabs-polish .route-grid-3 {
+  gap: 8px;
+}
+
+/* Scope header (shared by Plugins, Skills, Tools) */
+.tabs-polish .files-panel__header {
+  gap: 8px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--tabs-border);
+  background: transparent;
+}
+
+.tabs-polish .files-panel__header .files-panel__search-input {
+  width: 100%;
+}
+
+.tabs-polish .files-panel__project-switcher {
+  gap: 4px 6px;
+}
+
+.tabs-polish .files-panel__project-divider {
+  color: var(--app-text-muted);
+  opacity: 0.5;
+  font-size: 12px;
+}
+
+/* Collection headers: title + count row, aligned, wrapping */
+.tabs-polish .context-tool-collection-header {
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.tabs-polish .context-tool-collection-header__copy {
+  min-width: 0;
+  flex: 1 1 220px;
+}
+
+.tabs-polish .context-tool-collection-header__copy .route-card-title {
+  font-size: 13px;
+}
+
+.tabs-polish .context-tool-collection-header__count {
+  flex: 0 1 auto;
+  justify-content: flex-end;
+}
+
+.tabs-polish .context-tool-scope-section {
+  gap: 8px;
+}
+
+/* Settings toggle alignment */
+.tabs-polish .settings-toggle {
+  flex: 0 0 auto;
+  transition: background-color var(--tabs-ease), border-color var(--tabs-ease);
+}
+
+/* Views tab toggles */
+.tabs-polish .views-toggle {
+  min-height: 28px;
+  padding: 4px 8px;
+  border-radius: var(--tabs-radius-sm);
+  border: 1px solid var(--tabs-border);
+  background: transparent;
+  color: var(--app-text);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition:
+    background-color var(--tabs-ease),
+    border-color var(--tabs-ease);
+}
+
+.tabs-polish .views-toggle:hover {
+  background: color-mix(in srgb, var(--app-surface-muted) 60%, transparent 40%);
+  border-color: color-mix(in srgb, var(--app-accent) 30%, var(--tabs-border) 70%);
+}
+
+.tabs-polish .views-toggle:has(input:disabled) {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.tabs-polish .views-toggle input {
+  accent-color: var(--app-accent);
+}
+
+.tabs-polish .views-toggle-grid {
+  gap: 6px;
+}
+
+/* Skeletons */
+.tabs-polish .route-skeleton {
+  border-radius: var(--tabs-radius-sm);
+}
+
+/* Scroll containers inside the tab body: thin, token-coloured scrollbars (scrolling itself unchanged) */
+.tabs-polish .overflow-auto {
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--app-text-muted) 35%, transparent 65%) transparent;
+}
+
+/* Empty states: centred, quiet, dashed box only for true empty states (.tabs-empty) */
+html body .tabs-polish .route-empty.tabs-empty {
+  margin: 0;
+  padding: 16px 12px;
+  text-align: center;
+  border: 1px dashed var(--tabs-border);
+  border-radius: var(--tabs-radius);
+}
+
+html body .tabs-polish p.route-empty:not(.tabs-empty),
+html body .tabs-polish span.route-empty:not(.tabs-empty) {
+  border: 0;
+  padding: 0;
+  background: transparent;
+  text-align: left;
+}
+
+/* Disclosure: visible marker, hidden native marker */
+.tabs-polish details > summary {
+  cursor: pointer;
+  list-style: none;
+  padding: 2px 0;
+  color: var(--app-text-muted);
+  font-size: 12px;
+  transition: color var(--tabs-ease);
+}
+
+.tabs-polish details > summary::-webkit-details-marker {
+  display: none;
+}
+
+.tabs-polish details > summary::before {
+  content: "\25B8";
+  display: inline-block;
+  margin-right: 6px;
+  font-size: 10px;
+  transition: transform var(--tabs-ease);
+}
+
+.tabs-polish details[open] > summary::before {
+  transform: rotate(90deg);
+}
+
+.tabs-polish details > summary:hover {
+  color: var(--app-text);
+}
+
+.tabs-polish details > summary:focus-visible {
+  outline: 2px solid var(--tabs-focus-ring);
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+
+.tabs-polish details pre {
+  margin: 6px 0 0;
+  padding: 8px 10px;
+  border-radius: var(--tabs-radius-sm);
+  background: var(--app-bg-inset, var(--app-surface));
+  border-color: var(--tabs-border);
+  font-size: 11px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+/* Long text inside rows wraps instead of pushing siblings */
+.tabs-polish .route-card strong,
+.tabs-polish .route-card .route-empty {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.tabs-polish .route-card > .route-inline > :first-child {
+  min-width: 0;
+}
+
+/* Reduced motion: override transitions and animations set by globals.css */
+@media (prefers-reduced-motion: reduce) {
+  .tabs-polish *,
+  .tabs-polish *::before,
+  .tabs-polish *::after {
+    transition-duration: 0ms !important;
+    animation-duration: 0ms !important;
+    scroll-behavior: auto !important;
+  }
+}

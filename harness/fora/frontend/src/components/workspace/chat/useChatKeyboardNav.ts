@@ -18,6 +18,10 @@ export function useChatKeyboardNav(messages: Message[], autoScrollEnabled: boole
         return;
       }
 
+      if (e.ctrlKey || e.metaKey || e.altKey) {
+        return;
+      }
+
       const maxIndex = messages.length - 1;
       const container = scrollContainerRef.current;
 

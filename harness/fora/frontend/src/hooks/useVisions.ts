@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { request } from "@/lib/api";
 
 export interface VisionRecord {
@@ -32,18 +32,23 @@ export function useVisions(projectId?: string | null) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<Error | null>(null);
 
+  const requestSeq = useRef(0);
+
   const fetchVisions = useCallback(async () => {
+    const seq = ++requestSeq.current;
     try {
       setLoading(true);
       const query = projectId ? `?project_id=${encodeURIComponent(projectId)}` : "";
       const data = await request<VisionRecordsResponse | VisionRecord[]>(`/api/visions${query}`);
+      if (seq !== requestSeq.current) return;
       const records = Array.isArray(data) ? data : data.visions ?? data.items ?? [];
       setVisions(records);
       setError(null);
     } catch (err) {
+      if (seq !== requestSeq.current) return;
       setError(err instanceof Error ? err : new Error("Failed to fetch visions"));
     } finally {
-      setLoading(false);
+      if (seq === requestSeq.current) setLoading(false);
     }
   }, [projectId]);
 

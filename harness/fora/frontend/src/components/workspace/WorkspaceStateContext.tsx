@@ -6,6 +6,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type Dispatch,
   type SetStateAction,
@@ -31,8 +32,16 @@ function activeProjectStorageKey(mode: ForgeRuntimeMode = getActiveForgeRuntimeM
   return getRuntimeScopedStorageKey(ACTIVE_PROJECT_STORAGE_KEY, mode);
 }
 
+function safeGetStorageItem(key: string): string | null {
+  try {
+    return window.localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
 function readScopedOrLegacy(scopedKey: string, legacyKey: string, mode: ForgeRuntimeMode): string | null {
-  const scoped = window.localStorage.getItem(scopedKey);
+  const scoped = safeGetStorageItem(scopedKey);
   if (scoped) {
     return scoped;
   }
@@ -40,7 +49,7 @@ function readScopedOrLegacy(scopedKey: string, legacyKey: string, mode: ForgeRun
   if (mode !== "dev") {
     return null;
   }
-  return window.localStorage.getItem(legacyKey);
+  return safeGetStorageItem(legacyKey);
 }
 export const DEFAULT_SPLIT_RATIO = 0.5;
 export const MIN_SIDEBAR_WIDTH = 220;
@@ -62,6 +71,8 @@ export interface SavedWorkspaceView {
   appearance: {
     core_theme: string;
     font_family: string;
+    font_family_content?: string;
+    font_family_code?: string;
     font_size: number;
     font_size_query?: number;
     font_size_response?: number;
@@ -244,6 +255,7 @@ const WorkspaceStateContext = createContext<WorkspaceStateContextValue | null>(n
 export function WorkspaceStateProvider({ children }: { children: React.ReactNode }) {
   const runtimeMode = useForgeRuntimeMode();
   const [isHydrated, setIsHydrated] = useState(false);
+  const [hydratedMode, setHydratedMode] = useState<ForgeRuntimeMode | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [splitRatio, setSplitRatio] = useState(0.5);
@@ -266,6 +278,7 @@ export function WorkspaceStateProvider({ children }: { children: React.ReactNode
   const [shellView, setShellView] = useState<ShellView>("workspace");
   const [interactionFileRequest, setInteractionFileRequest] = useState<InteractionFileRequest | null>(null);
   const [interactionProgramRequest, setInteractionProgramRequest] = useState<InteractionProgramRequest | null>(null);
+  const hydrationResourceSubTabChangedRef = useRef(false);
 
   // Re-hydrate whenever Dev/Publish mode changes so project selection cannot leak.
   useEffect(() => {
@@ -275,6 +288,7 @@ export function WorkspaceStateProvider({ children }: { children: React.ReactNode
     setIsHydrated(false);
     // Clear selection immediately so Publish never flashes Dev JuLia.
     setCurrentProjectId(null);
+    hydrationResourceSubTabChangedRef.current = false;
 
     const mode = runtimeMode;
     const fallbackRaw = readScopedOrLegacy(
@@ -283,7 +297,7 @@ export function WorkspaceStateProvider({ children }: { children: React.ReactNode
       mode,
     );
     const normalizedFallbackProjectId = fallbackRaw && fallbackRaw.trim() ? fallbackRaw.trim() : null;
-    const legacyContextTab = window.localStorage.getItem(LEGACY_CONTEXT_TAB_STORAGE_KEY);
+    const legacyContextTab = safeGetStorageItem(LEGACY_CONTEXT_TAB_STORAGE_KEY);
     let candidateProjectId = normalizedFallbackProjectId;
     let preferredResourceSubTab: unknown = legacyContextTab;
     try {
@@ -354,8 +368,11 @@ export function WorkspaceStateProvider({ children }: { children: React.ReactNode
         if (cancelled || controller.signal.aborted) {
           return;
         }
-        setCurrentProjectId(resolvedProjectId);
-        setResourceSubTab(resolveInitialResourceSubTab(resolvedProjectId, preferredResourceSubTab));
+        setCurrentProjectId((current) => (current === null ? resolvedProjectId : current));
+        if (!hydrationResourceSubTabChangedRef.current) {
+          setResourceSubTab(resolveInitialResourceSubTab(resolvedProjectId, preferredResourceSubTab));
+        }
+        setHydratedMode(mode);
         setIsHydrated(true);
       })
       .catch((cause) => {
@@ -364,8 +381,11 @@ export function WorkspaceStateProvider({ children }: { children: React.ReactNode
         }
         // Fail closed for publish: do not keep a candidate the API could not confirm.
         const safeId = mode === "publish" ? null : candidateProjectId;
-        setCurrentProjectId(safeId);
-        setResourceSubTab(resolveInitialResourceSubTab(safeId, preferredResourceSubTab));
+        setCurrentProjectId((current) => (current === null ? safeId : current));
+        if (!hydrationResourceSubTabChangedRef.current) {
+          setResourceSubTab(resolveInitialResourceSubTab(safeId, preferredResourceSubTab));
+        }
+        setHydratedMode(mode);
         setIsHydrated(true);
       });
 
@@ -377,7 +397,7 @@ export function WorkspaceStateProvider({ children }: { children: React.ReactNode
 
   useEffect(() => {
     if (typeof window === "undefined") return;
-    if (!isHydrated) return;
+    if (!isHydrated || hydratedMode !== runtimeMode) return;
     const mode = runtimeMode;
     const payload: DurableWorkspaceState = {
       splitRatio,
@@ -393,23 +413,27 @@ export function WorkspaceStateProvider({ children }: { children: React.ReactNode
     };
     const stateKey = workspaceStateStorageKey(mode);
     const projectKey = activeProjectStorageKey(mode);
-    window.localStorage.setItem(stateKey, JSON.stringify(payload));
-    if (currentProjectId) {
-      window.localStorage.setItem(projectKey, currentProjectId);
-    } else {
-      window.localStorage.removeItem(projectKey);
-    }
-    // Keep legacy keys aligned only for Dev so older code paths still work.
-    if (mode === "dev") {
-      window.localStorage.setItem(WORKSPACE_STATE_STORAGE_KEY, JSON.stringify(payload));
+    try {
+      window.localStorage.setItem(stateKey, JSON.stringify(payload));
       if (currentProjectId) {
-        window.localStorage.setItem(ACTIVE_PROJECT_STORAGE_KEY, currentProjectId);
+        window.localStorage.setItem(projectKey, currentProjectId);
       } else {
-        window.localStorage.removeItem(ACTIVE_PROJECT_STORAGE_KEY);
+        window.localStorage.removeItem(projectKey);
       }
+      // Keep legacy keys aligned only for Dev so older code paths still work.
+      if (mode === "dev") {
+        window.localStorage.setItem(WORKSPACE_STATE_STORAGE_KEY, JSON.stringify(payload));
+        if (currentProjectId) {
+          window.localStorage.setItem(ACTIVE_PROJECT_STORAGE_KEY, currentProjectId);
+        } else {
+          window.localStorage.removeItem(ACTIVE_PROJECT_STORAGE_KEY);
+        }
+        window.localStorage.setItem(LEGACY_CONTEXT_TAB_STORAGE_KEY, contextTab);
+      }
+    } catch {
+      // Storage is best-effort; disabled or full storage must not break the workspace.
     }
-    window.localStorage.setItem(LEGACY_CONTEXT_TAB_STORAGE_KEY, contextTab);
-  }, [chatOpen, contextOpen, contextTab, currentProjectId, isHydrated, resourceSubTab, runtimeMode, sidebarOpen, sidebarTab, sidebarWidth, splitRatio, autoScrollEnabled]);
+  }, [chatOpen, contextOpen, contextTab, currentProjectId, hydratedMode, isHydrated, resourceSubTab, runtimeMode, sidebarOpen, sidebarTab, sidebarWidth, splitRatio, autoScrollEnabled]);
 
   useEffect(() => {
     const nextContextTab = resourceSubTabToContextTab(resourceSubTab);
@@ -476,7 +500,10 @@ export function WorkspaceStateProvider({ children }: { children: React.ReactNode
       setSidebarTab,
       setCurrentProjectId,
       setContextTab,
-      setResourceSubTab,
+      setResourceSubTab: (action) => {
+        hydrationResourceSubTabChangedRef.current = true;
+        setResourceSubTab(action);
+      },
       setSidebarWidth,
       setAutoScrollEnabled,
       setAboutOverlayOpen,

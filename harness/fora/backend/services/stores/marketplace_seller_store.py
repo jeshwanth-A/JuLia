@@ -91,9 +91,8 @@ class MarketplaceSellerStore(StoreBase):
         rows = []
         if self._client is None:
             with _LOCAL_LOCK:
-                rows = list(_LOCAL_SELLER_STRIPE_ACCOUNTS.values())
-        for row in rows:
-            payload = dict(row)
+                rows = [deepcopy(row) for row in _LOCAL_SELLER_STRIPE_ACCOUNTS.values()]
+        for payload in rows:
             if str(payload.get("stripe_account_id", "")).strip() == token:
                 return payload
         return None

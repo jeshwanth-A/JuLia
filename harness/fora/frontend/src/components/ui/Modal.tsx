@@ -152,6 +152,7 @@ export function Modal({
         tabIndex={-1}
       >
         <div
+          className="ui-modal__header"
           style={{
             alignItems: "center",
             display: "flex",

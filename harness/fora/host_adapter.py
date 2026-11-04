@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor
+from concurrent.futures import wait as wait_futures
 import json
-from typing import Any, Callable, Dict, Mapping
+import threading
+from typing import Any, Callable, Dict, List, Mapping
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
@@ -12,6 +15,7 @@ from harness.fora.host_context import (
     resolve_complete_timeout_seconds,
     resolve_dont_stop,
     resolve_max_tool_hops,
+    resolve_tool_timeout_seconds,
 )
 from harness.fora.host_letter import make_brief, parse_letter
 
@@ -131,39 +135,131 @@ def fetch_models(agent_url: str, *, timeout: float = 10.0) -> Dict[str, Any]:
     return as_provider_directory(data)
 
 
-def fulfill_run_tools(
-    ask: Dict[str, Any],
-    *,
+def _run_tool_item(
+    item: Mapping[str, Any],
     run_tool: Callable[[str, Dict[str, Any]], Any],
-) -> list[Dict[str, Any]]:
-    """Execute run_tool asks. Returns tool_finished bodies. Does not call the engine."""
-    results: list[Dict[str, Any]] = []
-    for item in list(ask.get("asks") or []):
-        if str(item.get("kind") or "") != "run_tool":
-            continue
-        name = str(item.get("name") or "")
-        args = dict(item.get("args") or {})
-        call_id = str(item.get("call_id") or name)
+    timeout: float | None = None,
+) -> Dict[str, Any]:
+    name = str(item.get("name") or "")
+    args = dict(item.get("args") or {})
+    call_id = str(item.get("call_id") or name)
+    if timeout is None:
         try:
             output = run_tool(name, args)
             ok = True
         except Exception as exc:  # noqa: BLE001 — host must report tool failure
             output = str(exc)
             ok = False
-        results.append(
-            {
-                "call_id": call_id,
-                "name": name,
-                "ok": ok,
-                "output": output,
-            }
-        )
-    return results
+        return {"call_id": call_id, "name": name, "ok": ok, "output": output}
+    # Bounded wait: run the tool on a daemon thread and stop waiting after
+    # `timeout` — the result becomes a loud failure so `tool_finished` still
+    # posts and the turn resumes instead of parking in `waiting` forever.
+    # (The stray thread may still finish in the background; its late result
+    # is dropped because the future is already consumed here.)
+    import threading
+
+    box: Dict[str, Any] = {}
+    worker = threading.Thread(
+        target=lambda: box.update(_guarded_run(run_tool, name, args)),
+        daemon=True,
+    )
+    worker.start()
+    worker.join(timeout)
+    if worker.is_alive():
+        return {
+            "call_id": call_id,
+            "name": name,
+            "ok": False,
+            "output": f"tool timed out after {timeout}s: {name} did not return; turn continues without its result",
+        }
+    return {
+        "call_id": call_id,
+        "name": name,
+        "ok": bool(box.get("ok", True)),
+        "output": box.get("output", ""),
+    }
+
+
+def _guarded_run(
+    run_tool: Callable[[str, Dict[str, Any]], Any],
+    name: str,
+    args: Dict[str, Any],
+) -> Dict[str, Any]:
+    try:
+        return {"ok": True, "output": run_tool(name, args)}
+    except Exception as exc:  # noqa: BLE001
+        return {"ok": False, "output": str(exc)}
+
+
+def _tool_owner(call_id: str) -> str:
+    """One owner per call so a fast tool is delivered without waiting on a slower one."""
+    token = str(call_id or "").strip()
+    return token or "_"
+
+
+def _run_tool_items(ask: Mapping[str, Any]) -> list[Dict[str, Any]]:
+    return [
+        dict(item)
+        for item in list(ask.get("asks") or [])
+        if isinstance(item, Mapping) and str(item.get("kind") or "") == "run_tool"
+    ]
+
+
+def fulfill_run_tools(
+    ask: Dict[str, Any],
+    *,
+    run_tool: Callable[[str, Dict[str, Any]], Any],
+    timeout: float | None = None,
+) -> list[Dict[str, Any]]:
+    """Execute run_tool asks. Different nodes run in parallel. Same-node tools too."""
+    items = _run_tool_items(ask)
+    if not items:
+        return []
+    if len(items) == 1:
+        return [_run_tool_item(items[0], run_tool, timeout=timeout)]
+    with ThreadPoolExecutor(max_workers=min(16, len(items))) as pool:
+        futs = [pool.submit(_run_tool_item, item, run_tool, timeout) for item in items]
+        return [fut.result() for fut in futs]
 
 
 MAX_HOPS = 24
 STOP_KINDS = {"ask_human", "blocked", "more_world"}
 HARNESS_CODE = "U0"
+CANCEL_POLL_SECONDS = 0.25
+# The agent keeps at most ~8 KB of a result for the model. Posting more only
+# bloats the letter: one raw grep over a build dir once sent 121 MB.
+TOOL_OUTPUT_POST_CAP = 64_000
+
+
+def cap_tool_output(value: Any) -> Any:
+    """Bound a tool output for the wire. Small outputs pass through untouched."""
+    if isinstance(value, str):
+        if len(value) <= TOOL_OUTPUT_POST_CAP:
+            return value
+        return value[:TOOL_OUTPUT_POST_CAP] + f"\n… [{len(value) - TOOL_OUTPUT_POST_CAP} chars truncated by Fora]"
+    try:
+        blob = json.dumps(value, ensure_ascii=False, default=str)
+    except (TypeError, ValueError):
+        blob = str(value)
+    if len(blob) <= TOOL_OUTPUT_POST_CAP:
+        return value
+    if isinstance(value, Mapping):
+        each = max(1_000, TOOL_OUTPUT_POST_CAP // max(1, len(value)))
+        return {
+            key: (
+                item[:each] + f"\n… [{len(item) - each} chars truncated by Fora]"
+                if isinstance(item, str) and len(item) > each
+                else item
+            )
+            for key, item in value.items()
+        }
+    return blob[:TOOL_OUTPUT_POST_CAP] + f"\n… [{len(blob) - TOOL_OUTPUT_POST_CAP} chars truncated by Fora]"
+
+
+def cap_tool_result(row: Mapping[str, Any]) -> Dict[str, Any]:
+    item = dict(row)
+    item["output"] = cap_tool_output(item.get("output"))
+    return item
 
 
 def _ask_kinds(ask: Dict[str, Any]) -> set[str]:
@@ -171,7 +267,7 @@ def _ask_kinds(ask: Dict[str, Any]) -> set[str]:
 
 
 def speech_to_user_this_turn(runtime: Mapping[str, Any] | None) -> str:
-    """Join every G0→U0 up after the last user letter, in order.
+    """Join every node→U0 up after the last user letter, in order.
 
     View work lists each of those ups. Chat used to keep only public_text /
     last_public (newest up), so an earlier greeting in the same turn vanished.
@@ -216,8 +312,16 @@ def exchange(
     on_tools: Callable[[list[Dict[str, Any]]], None] | None = None,
     on_letter: Callable[[Dict[str, Any]], None] | None = None,
     refresh_world: Callable[[Dict[str, Any]], Dict[str, Any]] | None = None,
+    cancel_event: threading.Event | None = None,
 ) -> Dict[str, Any]:
-    """POST brief; fulfill every run_tool hop until done, ask_human, or blocked."""
+    """POST brief; run tools independently per node; deliver each node's results without holding siblings.
+
+    Every tool this exchange started is delivered, even after the agent
+    answers ``more_world`` / ``blocked`` / ``ask_human`` — a sibling node
+    stays ``waiting`` until its result lands. Only ``cancel_event`` (the
+    human pressed stop) or the hop ceiling ends the exchange with tools
+    still running.
+    """
     world0 = brief.get("world") if isinstance(brief.get("world"), dict) else {}
     wait: float | None
     if resolve_dont_stop(world0):
@@ -236,13 +340,20 @@ def exchange(
         limit = None
     else:
         limit = max(1, int(resolved_hops or MAX_HOPS))
-    while limit is None or hops < limit:
-        kinds = _ask_kinds(ask)
-        if kinds & STOP_KINDS:
-            return ask
-        results = fulfill_run_tools(ask, run_tool=run_tool)
-        if not results:
-            return ask
+
+    inflight: Dict[Future, str] = {}
+    workers = 32 if resolve_dont_stop(world0) else 16
+    tool_timeout = resolve_tool_timeout_seconds(world0)
+    pool = ThreadPoolExecutor(max_workers=workers)
+
+    def _spawn(letter: Mapping[str, Any]) -> None:
+        for item in _run_tool_items(letter):
+            owner = _tool_owner(str(item.get("call_id") or item.get("name") or ""))
+            fut = pool.submit(_run_tool_item, item, run_tool, tool_timeout)
+            inflight[fut] = owner
+
+    def _deliver(results: list[Dict[str, Any]]) -> Dict[str, Any]:
+        nonlocal hops
         if on_tools:
             on_tools(results)
         world = dict(brief.get("world") or {})
@@ -253,7 +364,7 @@ def exchange(
                     world = refreshed
             except Exception:
                 pass
-        current = make_brief(
+        payload = make_brief(
             harness_id=str((brief.get("from") or {}).get("id") or "fora"),
             agent_id=str((brief.get("to") or {}).get("id") or "forge"),
             runtime_id=ask["runtime_id"],
@@ -263,13 +374,61 @@ def exchange(
             latest={
                 "kind": "tool_finished",
                 "body": {
-                    "results": results,
-                    "output": results[-1]["output"] if results else "",
+                    "results": [cap_tool_result(row) for row in results],
+                    "output": cap_tool_output(results[-1]["output"]) if results else "",
                 },
             },
         )
-        ask = parse_letter(sender(agent_url, current))
-        if on_letter:
-            on_letter(ask)
         hops += 1
-    return ask
+        nxt = parse_letter(sender(agent_url, payload))
+        if on_letter:
+            on_letter(nxt)
+        return nxt
+
+    def _cancelled() -> bool:
+        return bool(cancel_event is not None and cancel_event.is_set())
+
+    try:
+        if _cancelled() or _ask_kinds(ask) & STOP_KINDS:
+            return ask
+        _spawn(ask)
+        if not inflight:
+            return ask
+        while inflight and (limit is None or hops < limit):
+            wait_futures(tuple(inflight), timeout=CANCEL_POLL_SECONDS, return_when=FIRST_COMPLETED)
+            if _cancelled():
+                return ask
+            results: List[Dict[str, Any]] = []
+            for fut in list(inflight):
+                if not fut.done():
+                    continue
+                owner = inflight.pop(fut)
+                try:
+                    results.append(fut.result())
+                except Exception as exc:  # noqa: BLE001 — never strand a future
+                    results.append({
+                        "call_id": owner or "tool",
+                        "name": "tool",
+                        "ok": False,
+                        "output": f"tool future failed: {exc}",
+                    })
+            if not results:
+                continue
+            ask = _deliver(results)
+            if _cancelled():
+                return ask
+            if _ask_kinds(ask) & STOP_KINDS:
+                # The agent paused, but tools other nodes asked for are still
+                # running here. Keep delivering them (their nodes sit in
+                # `waiting` until they land); start nothing new from this ask.
+                continue
+            _spawn(ask)
+        return ask
+    finally:
+        # Do not block shutdown on hung tools: cancel what is still running
+        # instead of `shutdown(wait=True)`, which parked the WS task forever
+        # when a tool hung (the stuck-`waiting` turn).
+        for fut in list(inflight):
+            if not fut.done():
+                fut.cancel()
+        pool.shutdown(wait=False, cancel_futures=True)

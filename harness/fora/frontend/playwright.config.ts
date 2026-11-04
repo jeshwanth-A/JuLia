@@ -31,7 +31,7 @@ export default defineConfig({
       command: "node ./e2e/mock-server.mjs",
       cwd: __dirname,
       url: `${API_URL}/__mock/health`,
-      reuseExistingServer: !process.env.CI,
+      reuseExistingServer: false,
       timeout: 30_000,
       env: {
         ...process.env,
@@ -43,7 +43,7 @@ export default defineConfig({
       command: "npm run dev:e2e",
       cwd: __dirname,
       url: `${APP_URL}/login`,
-      reuseExistingServer: !process.env.CI,
+      reuseExistingServer: process.env.E2E_REUSE_SERVER === "1",
       timeout: 120_000,
       env: {
         ...process.env,

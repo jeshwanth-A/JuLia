@@ -179,7 +179,7 @@ export default function SignupPage() {
       ) : null}
 
 
-      <p className="route-empty">
+      <p className="route-empty auth-footer">
         Already have an account?{" "}
         <Link className="route-text-link" href="/login">
           Sign in

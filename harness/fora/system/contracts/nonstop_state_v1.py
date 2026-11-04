@@ -10,9 +10,12 @@ Schema: ``nonstop_run_state_v1``
 from __future__ import annotations
 
 from collections.abc import Mapping
+from copy import deepcopy
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
+import math
 from typing import Any, Dict, List, Optional
+from uuid import uuid4
 
 from system.contracts.action_truth_v1 import normalize_action_truth_record
 from system.contracts.runtime_axes_v1 import (
@@ -88,7 +91,7 @@ def _string_list(value: Any) -> List[str]:
 def _int_or_default(value: Any, default: int = 0) -> int:
     try:
         return int(value)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return default
 
 
@@ -104,7 +107,7 @@ def _optional_int(value: Any) -> Optional[int]:
         return None
     try:
         return int(value)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return None
 
 
@@ -112,9 +115,10 @@ def _optional_float(value: Any) -> Optional[float]:
     if value is None:
         return None
     try:
-        return float(value)
+        result = float(value)
     except (TypeError, ValueError):
         return None
+    return result if math.isfinite(result) else None
 
 
 def normalize_nonstop_status(value: Any) -> str:
@@ -165,7 +169,11 @@ class NonstopBudget:
     def from_dict(cls, payload: Mapping[str, Any] | None) -> "NonstopBudget":
         source = dict(payload or {})
         return cls(
-            max_iterations=_optional_int(source.get("max_iterations")),
+            max_iterations=(
+                _optional_int(source["max_iterations"])
+                if "max_iterations" in source
+                else 3
+            ),
             max_tokens=_optional_int(source.get("max_tokens")),
             max_cost_usd=_optional_float(source.get("max_cost_usd")),
             max_wall_clock_seconds=_optional_int(
@@ -251,7 +259,7 @@ class NonstopNextIntent:
             "rationale": self.rationale,
             "requires_approval": self.requires_approval,
             "required_capabilities": list(self.required_capabilities),
-            "expected_resources": [dict(item) for item in self.expected_resources],
+            "expected_resources": deepcopy(self.expected_resources),
             "expected_verification": self.expected_verification,
             "created_at": self.created_at or _utc_now(),
         }
@@ -375,11 +383,11 @@ class NonstopCheckpoint:
             "iteration": self.iteration,
             "timestamp": self.timestamp or _utc_now(),
             "summary": self.summary,
-            "action_truth": self.action_truth,
-            "resources_created": [dict(item) for item in self.resources_created],
-            "resources_changed": [dict(item) for item in self.resources_changed],
-            "verification": [dict(item) for item in self.verification],
-            "next_intent": dict(self.next_intent) if self.next_intent else None,
+            "action_truth": deepcopy(self.action_truth),
+            "resources_created": deepcopy(self.resources_created),
+            "resources_changed": deepcopy(self.resources_changed),
+            "verification": deepcopy(self.verification),
+            "next_intent": deepcopy(self.next_intent),
             "stop_reason": self.stop_reason,
         }
 
@@ -388,7 +396,7 @@ class NonstopCheckpoint:
         source = dict(payload or {})
         return cls(
             checkpoint_id=_optional_text(source.get("checkpoint_id"))
-            or f"cp.{source.get('iteration', 0)}",
+            or f"cp.{source.get('iteration', 0)}.{uuid4().hex[:12]}",
             run_id=_optional_text(source.get("run_id")),
             iteration=_int_or_default(source.get("iteration"), 0),
             timestamp=_optional_text(source.get("timestamp")) or _utc_now(),
@@ -501,16 +509,16 @@ class NonstopRunState:
             "user_id": self.user_id,
             "status": self.status,
             "objective": self.objective,
-            "current_state": dict(self.current_state),
+            "current_state": deepcopy(self.current_state),
             "iteration": self.iteration,
             "budget": self.budget.to_dict(),
             "paused": self.paused,
             "pause_requested": self.pause_requested,
             "stopped": self.stopped,
             "stop_reason": self.stop_reason,
-            "last_action_truth": self.last_action_truth,
+            "last_action_truth": deepcopy(self.last_action_truth),
             "next_intent": self.next_intent.to_dict() if self.next_intent else None,
-            "continuation_state": dict(self.continuation_state),
+            "continuation_state": deepcopy(self.continuation_state),
             "selected_model_token": self.selected_model_token,
             "agent_structure": self.agent_structure,
             "capability_selection": list(self.capability_selection),

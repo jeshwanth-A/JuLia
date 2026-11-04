@@ -88,15 +88,22 @@ class CostController:
             node = str(getattr(compute, "node", "small")).strip().lower() or "small"
             timeout_seconds = max(
                 1.0,
-                self._coerce_float(getattr(compute, "timeout_seconds", 30), 30.0),
+                self._coerce_finite_float(
+                    getattr(compute, "timeout_seconds", 30), 30.0
+                ),
             )
             memory_mb = max(
-                32.0, self._coerce_float(getattr(compute, "memory_mb", 512), 512.0)
+                32.0,
+                self._coerce_finite_float(
+                    getattr(compute, "memory_mb", 512), 512.0
+                ),
             )
             gpu_minutes = timeout_seconds / 60.0 if prefer == "gpu" else 0.0
             configured_cost = self._coerce_float(
                 getattr(compute, "estimated_cost_usd", 0.0), 0.0
             )
+            if not math.isfinite(configured_cost):
+                configured_cost = 0.0
             if configured_cost > 0:
                 estimated_usd = configured_cost
             elif prefer == "gpu":
@@ -121,7 +128,9 @@ class CostController:
 
         if action_name in {"run_test", "run_custom_test"}:
             compute = str(payload.get("compute", "cpu/small")).strip().lower()
-            estimated_seconds = self._coerce_float(payload.get("timeout_seconds"), 30.0)
+            estimated_seconds = self._coerce_finite_float(
+                payload.get("timeout_seconds"), 30.0
+            )
             if "/" in compute:
                 prefer, size = compute.split("/", 1)
             else:
@@ -154,12 +163,14 @@ class CostController:
             )
 
         if action_name in {"llm_call", "model_call"}:
-            tokens = int(max(0, self._coerce_float(payload.get("tokens"), 2000.0)))
+            tokens = int(
+                max(0, self._coerce_finite_float(payload.get("tokens"), 2000.0))
+            )
             estimated_usd = (tokens / 1000.0) * float(self.config.token_price_per_1k)
             return CostEstimate(
                 action=action_name,
                 estimated_usd=estimated_usd,
-                estimated_seconds=self._coerce_float(
+                estimated_seconds=self._coerce_finite_float(
                     payload.get("latency_seconds"), 5.0
                 ),
                 tokens=tokens,
@@ -168,7 +179,7 @@ class CostController:
 
         if action_name in {"batch_param_sweep", "parameter_sweep"}:
             iterations = int(
-                max(1, self._coerce_float(payload.get("iterations"), 25.0))
+                max(1, self._coerce_finite_float(payload.get("iterations"), 25.0))
             )
             per_iter = 0.03
             estimated_seconds = iterations * per_iter
@@ -182,8 +193,8 @@ class CostController:
             )
 
         if action_name == "run_script":
-            timeout = self._coerce_float(payload.get("timeout_seconds"), 30.0)
-            memory_mb = self._coerce_float(payload.get("max_memory_mb"), 512.0)
+            timeout = self._coerce_finite_float(payload.get("timeout_seconds"), 30.0)
+            memory_mb = self._coerce_finite_float(payload.get("max_memory_mb"), 512.0)
             estimated_seconds = max(1.0, min(120.0, timeout))
             memory_factor = max(0.5, min(4.0, memory_mb / 512.0))
             estimated_usd = (
@@ -279,7 +290,12 @@ class CostController:
                 0.0, float(estimate.compute_seconds or estimate.estimated_seconds)
             )
         else:
-            seconds = max(0.0, float(actual_seconds))
+            fallback_seconds = float(
+                estimate.compute_seconds or estimate.estimated_seconds
+            )
+            seconds = max(
+                0.0, self._coerce_finite_float(actual_seconds, fallback_seconds)
+            )
         self.compute_seconds += seconds
 
         if estimate.gpu_minutes > 0:
@@ -335,3 +351,7 @@ class CostController:
             return float(value)
         except Exception:
             return float(default)
+
+    def _coerce_finite_float(self, value: Any, default: float) -> float:
+        result = self._coerce_float(value, default)
+        return result if math.isfinite(result) else float(default)

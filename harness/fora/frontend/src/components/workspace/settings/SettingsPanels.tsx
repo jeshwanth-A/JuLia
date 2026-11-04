@@ -195,16 +195,7 @@ export function OpenCodeProviderSettingsSection({
               </div>
               <div className="route-inline" style={{ gap: 8, alignItems: "center" }}>
                 <span
-                  className="route-chip"
-                  style={{
-                    background: runtimeConnected
-                      ? "rgba(34, 197, 94, 0.1)"
-                      : "rgba(239, 68, 68, 0.1)",
-                    color: runtimeConnected ? "#166534" : "#b91c1c",
-                    borderColor: runtimeConnected
-                      ? "rgba(34, 197, 94, 0.24)"
-                      : "rgba(239, 68, 68, 0.22)",
-                  }}
+                  className={`route-chip ${runtimeConnected ? "settings-runtime-chip--online" : "settings-runtime-chip--offline"}`}
                 >
                   {runtimeConnected ? "Runtime Online" : "Runtime Offline"}
                 </span>
@@ -220,7 +211,7 @@ export function OpenCodeProviderSettingsSection({
 
             {providerError && (
               <div
-                className="app-border"
+                className="app-border provider-runtime-error"
                 style={{ marginTop: 8, padding: "10px 12px", background: "rgba(239, 68, 68, 0.06)", borderColor: "rgba(239, 68, 68, 0.18)" }}
               >
                 <p className="route-error" style={{ margin: 0 }}>{providerError}</p>
@@ -319,7 +310,7 @@ export function OpenCodeProviderSettingsSection({
               <div className="route-stack" style={{ marginTop: 12, gap: 6 }}>
                 {allProviderStatuses.map(({ provider, connected, detail, manageable }) => (
                   <div
-                    className="route-inline"
+                    className="route-inline provider-runtime-row"
                     key={`opencode-${provider.id}`}
                     style={{
                       justifyContent: "space-between",
@@ -1044,7 +1035,7 @@ export function TaskRoutingSection({
           headings.map((heading, index) => (
             <div
               className="settings-guild-preset-row"
-              key={`${heading.name}-${index}`}
+              key={index}
             >
               <div className="settings-guild-preset-row__top">
                 <input

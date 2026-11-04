@@ -161,6 +161,16 @@ export function useDirectVoiceRecord({
     };
 
     recorder.onstop = () => {
+      if (recorderRef.current !== null && recorderRef.current !== recorder) {
+        for (const track of stream.getTracks()) {
+          try {
+            track.stop();
+          } catch {
+            // Ignore — the track may already be stopped.
+          }
+        }
+        return;
+      }
       recorderRef.current = null;
       const chunks = chunksRef.current;
       chunksRef.current = [];

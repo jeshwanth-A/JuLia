@@ -72,10 +72,8 @@ _DRAWING_SHAPE_ITEM_SCHEMA: Dict[str, Any] = {
 
 
 def _access(args: Mapping[str, Any], manager: Any) -> tuple[str, str | None]:
-    access_scope = _optional(args.get("access_scope")) or _optional(
-        getattr(manager, "_bound_access_scope", None)
-    ) or "project"
-    project_id = _optional(args.get("project_id")) or _optional(getattr(manager, "project_id", None))
+    access_scope = _optional(getattr(manager, "_bound_access_scope", None)) or "project"
+    project_id = _optional(getattr(manager, "project_id", None))
     return access_scope, project_id
 
 

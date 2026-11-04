@@ -37,7 +37,7 @@ class ParamSchema:
         if self.maximum is not None:
             payload["maximum"] = self.maximum
         if self.default is not None:
-            payload["default"] = self.default
+            payload["default"] = deepcopy(self.default)
         if str(self.type).strip().lower() == "array":
             # Gemini's function schema requires an item schema for every array.
             # Keep older callers valid by treating unspecified arrays as string

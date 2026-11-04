@@ -28,10 +28,10 @@ def test_letter_runtime_route_returns_stored_snapshot(tmp_path, monkeypatch):
             "runtime": {
                 "status": "done",
                 "mode": "god",
-                "nodes": [{"id": "U0"}, {"id": "G0", "boss_id": "U0"}],
+                "nodes": [{"id": "U0"}, {"id": "n0", "boss_id": "U0"}],
             },
         },
     )
     payload = agent_router.get_letter_runtime(project_id="p1", session_id="s1", current_user={"id": "u1"})
     assert payload["runtime_id"] == "rt_9"
-    assert [node["id"] for node in payload["runtime"]["nodes"]] == ["U0", "G0"]
+    assert [node["id"] for node in payload["runtime"]["nodes"]] == ["U0", "n0"]

@@ -8,6 +8,9 @@ const getAgentWebSocketUrlMock = vi.hoisted(() => vi.fn(async () => "ws://localh
 const resetAgentMock = vi.hoisted(() => vi.fn(async () => ({})));
 const runAgentToolMock = vi.hoisted(() => vi.fn(async () => ({ result: null })));
 const requestMock = vi.hoisted(() => vi.fn(async () => ({})));
+const getProjectConversationMock = vi.hoisted(() =>
+  vi.fn<(...args: unknown[]) => Promise<{ conversation?: { messages: Array<Record<string, unknown>> } }>>(),
+);
 const toastMock = vi.hoisted(() => ({
   error: vi.fn(),
   success: vi.fn(),
@@ -16,6 +19,7 @@ const toastMock = vi.hoisted(() => ({
 
 vi.mock("@/lib/api", () => ({
   getAgentBudget: getAgentBudgetMock,
+  getProjectConversation: getProjectConversationMock,
   getAgentWebSocketUrl: getAgentWebSocketUrlMock,
   request: requestMock,
   resetAgent: resetAgentMock,
@@ -74,6 +78,8 @@ describe("useAgent", () => {
     runAgentToolMock.mockClear();
     requestMock.mockReset();
     requestMock.mockResolvedValue({});
+    getProjectConversationMock.mockReset();
+    getProjectConversationMock.mockResolvedValue({ conversation: { messages: [] } });
     toastMock.error.mockClear();
     toastMock.success.mockClear();
     toastMock.warning.mockClear();
@@ -1021,10 +1027,10 @@ describe("useAgent", () => {
             request_id: requestId,
             hierarchy_run: {
               status: "running",
-              mode: "god",
+              mode: "multi",
               nodes: [
-                { id: "G0", role: "god", heading: "God", status: "waiting" },
-                { id: "g0p0", role: "parent", heading: "Frontend", status: "activating" },
+                { id: "n0", role: "node", heading: "n0", status: "waiting" },
+                { id: "n0.0", role: "node", heading: "Frontend", status: "activating" },
               ],
             },
           }),
@@ -1032,7 +1038,7 @@ describe("useAgent", () => {
       );
     });
 
-    expect(result.current.generatingDetail).toContain("g0p0");
+    expect(result.current.generatingDetail).toContain("n0.0");
     expect(result.current.generatingDetail).toContain("Frontend");
 
     // No node mid-pulse anymore → detail clears back to status text.
@@ -1046,8 +1052,8 @@ describe("useAgent", () => {
               status: "running",
               mode: "god",
               nodes: [
-                { id: "G0", role: "god", heading: "God", status: "waiting" },
-                { id: "g0p0", role: "parent", heading: "Frontend", status: "waiting" },
+                { id: "n0", role: "node", heading: "n0", status: "waiting" },
+                { id: "n0.0", role: "node", heading: "Frontend", status: "waiting" },
               ],
             },
           }),
@@ -1101,9 +1107,9 @@ describe("useAgent", () => {
       runtime: {
         status: "done",
         mode: "god",
-        nodes: [{ id: "G0", role: "god", heading: "God", boss_id: "U0" }],
+        nodes: [{ id: "n0", role: "node", heading: "n0", boss_id: "U0" }],
         mail: [],
-        activations: [{ from: "U0", op: "letter", to: "G0", text: "hi" }],
+        activations: [{ from: "U0", op: "letter", to: "n0", text: "hi" }],
       },
     });
     const { result } = renderHook(() =>
@@ -1111,10 +1117,85 @@ describe("useAgent", () => {
     );
     await waitFor(() => {
       expect(result.current.runtimeId).toBe("rt_stored");
-      expect(result.current.letterRuntime?.nodes[0].id).toBe("G0");
+      expect(result.current.letterRuntime?.nodes[0].id).toBe("n0");
     });
     expect(requestMock).toHaveBeenCalledWith(
       "/api/agent/letter-runtime?project_id=p1&session_id=s1",
     );
+  });
+
+  it("clears and isolates state immediately when switching between sessions", async () => {
+    requestMock.mockImplementation(async (url: unknown) => {
+      const urlStr = String(url);
+      if (urlStr.includes("session_id=s1")) {
+        return {
+          runtime_id: "rt_session_1",
+          runtime: {
+            status: "done",
+            mode: "single",
+            nodes: [{ id: "n0_s1", role: "node", heading: "Session 1 Node", boss_id: "U0" }],
+            mail: [],
+            activations: [],
+          },
+        };
+      }
+      return {
+        runtime_id: "",
+        runtime: {
+          status: "idle",
+          mode: "single",
+          nodes: [],
+          mail: [],
+          activations: [],
+        },
+      };
+    });
+
+    const { result, rerender } = renderHook(
+      ({ projectId, sessionId }: UseAgentHookProps) => useAgent({ projectId, sessionId }),
+      {
+        initialProps: {
+          projectId: "p1",
+          sessionId: "s1",
+        } as UseAgentHookProps,
+      },
+    );
+
+    await waitFor(() => {
+      expect(result.current.runtimeId).toBe("rt_session_1");
+      expect(result.current.letterRuntime?.nodes[0].id).toBe("n0_s1");
+    });
+
+    // Ingest a message in Session 1
+    act(() => {
+      result.current.ingestResponseEnvelope({
+        public_text: "Session 1 response",
+      });
+    });
+
+    expect(result.current.messages.some((m) => m.text === "Session 1 response")).toBe(true);
+
+    // Switch to Session 2
+    act(() => {
+      rerender({ projectId: "p1", sessionId: "s2" });
+    });
+
+    // Immediately, Session 1's messages, runtime, and generating details must NOT leak into Session 2
+    expect(result.current.messages.some((m) => m.text === "Session 1 response")).toBe(false);
+    expect(result.current.letterRuntime).toBeNull();
+    expect(result.current.runtimeId).toBeNull();
+    expect(result.current.isStreaming).toBe(false);
+    expect(result.current.generatingDetail).toBe("");
+
+    // Switch back to Session 1
+    act(() => {
+      rerender({ projectId: "p1", sessionId: "s1" });
+    });
+
+    await waitFor(() => {
+      expect(result.current.messages.some((m) => m.text === "Session 1 response")).toBe(true);
+      expect(result.current.runtimeId).toBe("rt_session_1");
+      expect(result.current.letterRuntime?.nodes[0].id).toBe("n0_s1");
+    });
   });
 });

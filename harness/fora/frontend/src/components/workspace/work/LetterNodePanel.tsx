@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Check, Copy, Cpu, Layers, Mail, Sparkles, X, Zap } from "lucide-react";
+import { Check, Copy, Cpu, Mail, Wrench, X, Zap } from "lucide-react";
 
 import {
   formatNodeTokenShare,
@@ -56,10 +56,8 @@ export function LetterNodePanel({ runtime, nodeId, onClose }: Props) {
 
   const getRoleIcon = (role: string) => {
     switch (role.toLowerCase()) {
-      case "god":
-        return <Sparkles size={14} className="letter-node-panel__role-icon letter-node-panel__role-icon--god" />;
-      case "parent":
-        return <Layers size={14} className="letter-node-panel__role-icon letter-node-panel__role-icon--parent" />;
+      case "node":
+        return <Cpu size={14} className="letter-node-panel__role-icon letter-node-panel__role-icon--child" />;
       case "harness":
         return <Zap size={14} className="letter-node-panel__role-icon letter-node-panel__role-icon--harness" />;
       default:
@@ -96,6 +94,52 @@ export function LetterNodePanel({ runtime, nodeId, onClose }: Props) {
           </div>
         ))}
       </dl>
+
+      {(() => {
+        const pulse = runtime.inbox_this_pulse?.[node.id] ?? [];
+        const train = runtime.trains?.[node.id] ?? [];
+        const tools = (runtime.inflight_tools ?? []).filter((item) => item.node_id === node.id);
+        const lnsCount = pulse.length + train.length + tools.length;
+        if (!lnsCount && node.status === "idle") {
+          return null;
+        }
+        return (
+          <div className="letter-node-panel__lns">
+            <div className="letter-node-panel__section-title">
+              <Wrench size={13} />
+              <h4>Live now</h4>
+              <span className="letter-node-panel__count-pill">{lnsCount || node.status}</span>
+            </div>
+            <ul className="letter-node-panel__lns-list">
+              {tools.map((item) => (
+                <li className="letter-node-panel__lns-row letter-node-panel__lns-row--run" key={item.call_id}>
+                  <span className="letter-node-panel__dir-badge">tool</span>
+                  <span>
+                    {item.name}
+                    {item.args_summary ? ` ${item.args_summary}` : ""} · {item.status || "running"}
+                  </span>
+                </li>
+              ))}
+              {pulse.map((item) => (
+                <li className="letter-node-panel__lns-row letter-node-panel__lns-row--pulse" key={`p-${item.id}`}>
+                  <span className="letter-node-panel__dir-badge">this pulse</span>
+                  <span>
+                    [{item.id}] {item.kind === "tool" ? item.name : `${item.from ?? ""}: ${item.text ?? ""}`}
+                  </span>
+                </li>
+              ))}
+              {train.map((item) => (
+                <li className="letter-node-panel__lns-row letter-node-panel__lns-row--hold" key={`t-${item.id}`}>
+                  <span className="letter-node-panel__dir-badge">queued</span>
+                  <span>
+                    [{item.id}] {item.kind === "tool" ? `${item.name} landed` : `${item.from ?? ""}: ${item.text ?? ""}`}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        );
+      })()}
 
       <div className="letter-node-panel__section-title">
         <Mail size={13} />

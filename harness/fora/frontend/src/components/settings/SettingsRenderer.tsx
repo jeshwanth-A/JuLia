@@ -126,7 +126,7 @@ export function SettingsRenderer({ schemaGroups, settings, disabled, savingPath,
           }
           acc[name].push(spec);
           return acc;
-        }, {});
+        }, Object.create(null) as Record<string, SettingSchemaItem[]>);
 
         return (
           <section className="route-card" key={section.plugin_id}>
@@ -222,10 +222,30 @@ export function SettingsRenderer({ schemaGroups, settings, disabled, savingPath,
                                 disabled={isDisabled}
                                 max={max}
                                 min={min}
-                                onChange={(event) => applyNumericValue(Number(event.target.value))}
+                                defaultValue={numeric}
+                                key={`${canonicalPath}-${numeric}`}
+                                onBlur={(event) => {
+                                  const raw = event.currentTarget.value.trim();
+                                  const parsed = raw ? Number(raw) : Number.NaN;
+                                  if (!Number.isFinite(parsed)) {
+                                    event.currentTarget.value = String(numeric);
+                                    return;
+                                  }
+                                  let bounded = parsed;
+                                  if (typeof min === "number") bounded = Math.max(min, bounded);
+                                  if (typeof max === "number") bounded = Math.min(max, bounded);
+                                  bounded = spec.type === "int" ? Math.round(bounded) : bounded;
+                                  event.currentTarget.value = String(bounded);
+                                  applyNumericValue(bounded);
+                                }}
+                                onKeyDown={(event) => {
+                                  if (event.key === "Enter") {
+                                    event.preventDefault();
+                                    event.currentTarget.blur();
+                                  }
+                                }}
                                 step={step}
                                 type="number"
-                                value={numeric}
                               />
                             </div>
                           );
@@ -334,7 +354,11 @@ export function SettingsRenderer({ schemaGroups, settings, disabled, savingPath,
                                 defaultValue={textValue}
                                 disabled={isDisabled}
                                 key={`${canonicalPath}-${textValue}`}
-                                onBlur={(event) => onChange(canonicalPath, spec, event.target.value)}
+                                onBlur={(event) => {
+                                  if (event.currentTarget.value !== textValue) {
+                                    onChange(canonicalPath, spec, event.currentTarget.value);
+                                  }
+                                }}
                                 type={isRevealed ? "text" : "password"}
                               />
                               <button
@@ -357,7 +381,11 @@ export function SettingsRenderer({ schemaGroups, settings, disabled, savingPath,
                               defaultValue={textValue}
                               disabled={isDisabled}
                               key={`${canonicalPath}-${textValue}`}
-                              onBlur={(event) => onChange(canonicalPath, spec, event.target.value)}
+                              onBlur={(event) => {
+                                if (event.currentTarget.value !== textValue) {
+                                  onChange(canonicalPath, spec, event.currentTarget.value);
+                                }
+                              }}
                               type="text"
                             />
                           );

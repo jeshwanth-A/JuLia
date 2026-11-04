@@ -137,7 +137,7 @@ class NonstopRunService:
         agent_structure = normalize_agent_structure_mode(
             payload.get("agent_structure") or payload.get("taskation_mode")
         )
-        if agent_structure != "single_agent":
+        if agent_structure != "single":
             raise ValueError("Phase 16 supports Single Agent Nonstop only.")
 
         capability_selection = normalize_capability_selection(
@@ -462,7 +462,7 @@ class NonstopRunService:
             )
             if self._is_duplicate_iteration(state, client_action_id):
                 return self._response(state)
-            if state.status in _TERMINAL_STATUSES:
+            if state.stopped or state.status in _TERMINAL_STATUSES:
                 return self._response(state)
             if state.pause_requested or state.paused:
                 paused = replace(
@@ -477,7 +477,7 @@ class NonstopRunService:
             if state.budget.is_exhausted():
                 exhausted = self._finish_for_budget(state)
                 return self._response(exhausted)
-            if state.agent_structure != "single_agent":
+            if state.agent_structure != "single":
                 blocked = self._block_state(
                     state,
                     reason="policy_blocked",
@@ -926,6 +926,15 @@ class NonstopRunService:
                 message=_short_summary(public_text or "Iteration failed."),
                 recoverable=True,
             )
+        if state.stopped:
+            next_status = "stopped"
+            stop_reason = state.stop_reason
+            paused = False
+        elif state.pause_requested or state.paused:
+            if next_status == "active":
+                next_status = "paused"
+            paused = True
+            paused_at = paused_at or _utc_now()
         updated = replace(
             state,
             status=next_status,
@@ -981,6 +990,9 @@ class NonstopRunService:
             else "blocked"
         )
         stop_reason = "repeated_failure" if status == "failed" else "provider_unavailable"
+        if state.stopped:
+            status = "stopped"
+            stop_reason = state.stop_reason
         truth = self._control_truth(
             state,
             action="iteration_failed",

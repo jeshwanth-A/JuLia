@@ -1,7 +1,7 @@
 """Seed the whatif skill into a project.
 
 Usage:
-    python scripts/seed_whatif_skill.py <user_id> <project_id>
+    python -m harness.fora.scripts.seed_whatif_skill <user_id> <project_id>
 """
 
 from __future__ import annotations

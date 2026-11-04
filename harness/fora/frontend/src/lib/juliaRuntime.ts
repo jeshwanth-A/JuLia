@@ -230,10 +230,15 @@ export function formatProviderLabel(providerID: string): string {
   const family = resolveJuLiaProviderFamily(token);
   if (family) {
     const suffix = resolveJuLiaProviderSuffix(token, family);
-    const label = PROVIDER_LABELS[family] ?? humanizeToken(family);
+    const label = Object.prototype.hasOwnProperty.call(PROVIDER_LABELS, family)
+      ? PROVIDER_LABELS[family]
+      : humanizeToken(family);
     return suffix ? `${label} ${humanizeToken(suffix)}` : label;
   }
-  return PROVIDER_LABELS[token.toLowerCase()] ?? humanizeToken(token);
+  const key = token.toLowerCase();
+  return Object.prototype.hasOwnProperty.call(PROVIDER_LABELS, key)
+    ? PROVIDER_LABELS[key]
+    : humanizeToken(token);
 }
 
 export function describeModel(model: ModelLike) {
@@ -294,7 +299,7 @@ function resolveOpenCodeToolCallState(model: ModelLike): boolean | undefined {
   if (!record) {
     return undefined;
   }
-  const direct = coerceBoolean(record.tool_call ?? record.toolcall);
+  const direct = coerceBoolean(record.tool_call) ?? coerceBoolean(record.toolcall);
   if (direct !== undefined) {
     return direct;
   }
@@ -302,12 +307,15 @@ function resolveOpenCodeToolCallState(model: ModelLike): boolean | undefined {
   if (!capabilities) {
     return undefined;
   }
-  return coerceBoolean(capabilities.toolcall ?? capabilities.tool_call ?? capabilities.tools);
+  return coerceBoolean(capabilities.toolcall)
+    ?? coerceBoolean(capabilities.tool_call)
+    ?? coerceBoolean(capabilities.tools);
 }
 
 export function resolveModelToolCapability(model: ModelLike): ModelToolCapabilityLabel {
   const parsed = parseModelToken(toModelToken(model));
   const providerID = parsed?.providerID.trim().toLowerCase() ?? "";
+  const providerFamily = resolveJuLiaProviderFamily(parsed?.providerID ?? "") ?? providerID;
   const toolCallState = resolveOpenCodeToolCallState(model);
   if (toolCallState === false) {
     return {
@@ -316,25 +324,25 @@ export function resolveModelToolCapability(model: ModelLike): ModelToolCapabilit
       description: "OpenCode/model metadata says this model does not support tool calls.",
     };
   }
-  if (toolCallState === true && providerID && !NATIVE_TOOL_PROVIDER_IDS.has(providerID) && !TEXT_TOOL_PROVIDER_IDS.has(providerID)) {
+  if (toolCallState === true && providerID && !NATIVE_TOOL_PROVIDER_IDS.has(providerFamily) && !TEXT_TOOL_PROVIDER_IDS.has(providerFamily)) {
     return {
       kind: "text_tool_protocol",
       label: "Text tools",
       description: "OpenCode/model metadata says this model supports tool calls; Fora uses strict TOOL_CALLS JSON through the engine bridge.",
     };
   }
-  if (NATIVE_TOOL_PROVIDER_IDS.has(providerID)) {
+  if (NATIVE_TOOL_PROVIDER_IDS.has(providerFamily)) {
     return {
       kind: "native_tools",
       label: "Tools",
       description: toolCallState === true
         ? "OpenCode/model metadata says this model supports tool calls, and this connection can receive native Fora tool schemas."
-        : providerID === "openai"
+          : providerFamily === "openai"
           ? "OpenAI API-key connections can receive native Fora tool schemas; OAuth is handled as text tools by the backend."
           : "This verified OpenAI-compatible connection can receive native Fora tool schemas.",
     };
   }
-  if (TEXT_TOOL_PROVIDER_IDS.has(providerID)) {
+  if (TEXT_TOOL_PROVIDER_IDS.has(providerFamily)) {
     return {
       kind: "text_tool_protocol",
       label: "Text tools",

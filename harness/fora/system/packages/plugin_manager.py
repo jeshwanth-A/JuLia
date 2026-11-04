@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 from datetime import datetime, timezone
+import hashlib
 from importlib.util import module_from_spec, spec_from_file_location
 import os
 from pathlib import Path
+import re
 import shutil
 from typing import Any, Dict, List, Optional
 
@@ -31,6 +33,9 @@ from ..settings.settings_registry import SettingsRegistry
 from tools.runtime.tool_manager import ToolManager
 
 logger = get_logger(__name__)
+
+_PLUGIN_ID_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}")
+_PIP_REQUIREMENT_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._\-]*(\[[A-Za-z0-9,._\-]+\])?[A-Za-z0-9.*+!_<>=~,]*")
 
 
 def _is_truthy_env(name: str) -> bool:
@@ -84,29 +89,35 @@ class PluginManager:
                 return
             for plugin_dir in sorted(PACKAGES_SEED_ROOT.iterdir()):
                 if plugin_dir.is_dir() and (plugin_dir / "plugin.json").exists():
-                    target_dir = self.plugin_root / plugin_dir.name
+                    try:
+                        target_dir = self.plugin_root / plugin_dir.name
+                        target_manifest = target_dir / "plugin.json"
+                        seed_manifest = plugin_dir / "plugin.json"
+                        target_dir.mkdir(parents=True, exist_ok=True)
+                        if not target_manifest.exists() or seed_manifest.stat().st_mtime > target_manifest.stat().st_mtime:
+                            shutil.copy2(seed_manifest, target_manifest)
+                        seed_main = plugin_dir / "main.py"
+                        if seed_main.exists():
+                            target_main = target_dir / "main.py"
+                            if not target_main.exists() or seed_main.stat().st_mtime > target_main.stat().st_mtime:
+                                shutil.copy2(seed_main, target_main)
+                    except Exception as exc:
+                        log_event(logger, "plugin_seed_failed", plugin_id=plugin_dir.name, error=str(exc))
+            for seed_manifest in sorted(PACKAGES_SEED_ROOT.glob("*.plugin.json")):
+                plugin_id = seed_manifest.name[:-len(".plugin.json")]
+                try:
+                    target_dir = self.plugin_root / plugin_id
                     target_manifest = target_dir / "plugin.json"
-                    seed_manifest = plugin_dir / "plugin.json"
+                    seed_main = PACKAGES_SEED_ROOT / f"{plugin_id}.main.py"
                     target_dir.mkdir(parents=True, exist_ok=True)
                     if not target_manifest.exists() or seed_manifest.stat().st_mtime > target_manifest.stat().st_mtime:
                         shutil.copy2(seed_manifest, target_manifest)
-                    seed_main = plugin_dir / "main.py"
                     if seed_main.exists():
                         target_main = target_dir / "main.py"
                         if not target_main.exists() or seed_main.stat().st_mtime > target_main.stat().st_mtime:
                             shutil.copy2(seed_main, target_main)
-            for seed_manifest in sorted(PACKAGES_SEED_ROOT.glob("*.plugin.json")):
-                plugin_id = seed_manifest.name[:-len(".plugin.json")]
-                target_dir = self.plugin_root / plugin_id
-                target_manifest = target_dir / "plugin.json"
-                seed_main = PACKAGES_SEED_ROOT / f"{plugin_id}.main.py"
-                target_dir.mkdir(parents=True, exist_ok=True)
-                if not target_manifest.exists() or seed_manifest.stat().st_mtime > target_manifest.stat().st_mtime:
-                    shutil.copy2(seed_manifest, target_manifest)
-                if seed_main.exists():
-                    target_main = target_dir / "main.py"
-                    if not target_main.exists() or seed_main.stat().st_mtime > target_main.stat().st_mtime:
-                        shutil.copy2(seed_main, target_main)
+                except Exception as exc:
+                    log_event(logger, "plugin_seed_failed", plugin_id=plugin_id, error=str(exc))
         except Exception as exc:
             log_event(logger, "plugin_seed_failed", error=str(exc))
 
@@ -131,8 +142,9 @@ class PluginManager:
                 continue
             manifests[manifest.id] = manifest
 
-        self._manifests = manifests
-        return sorted(self._manifests.values(), key=lambda item: item.id)
+        if root is None or search_root == self.plugin_root:
+            self._manifests = manifests
+        return sorted(manifests.values(), key=lambda item: item.id)
 
     # ------------------------------------------------------------------
     # Lifecycle
@@ -146,18 +158,32 @@ class PluginManager:
             raise FileNotFoundError(f"plugin.json missing in {source}")
 
         manifest = PluginManifest.from_file(manifest_path)
-        target = self.plugin_root / manifest.id
-        if target.exists():
-            existing_manifest = PluginManifest.from_file(target / "plugin.json")
-            if not is_newer(manifest.version, existing_manifest.version):
-                raise ValueError(
-                    f"Installed version {existing_manifest.version} is same or newer "
-                    f"than candidate {manifest.version}"
-                )
-            self._create_rollback(manifest.id, target)
-            self.unload(manifest.id)
-            shutil.rmtree(target)
-        shutil.copytree(source, target)
+        target = self._plugin_dir(manifest.id)
+        staging = target.with_name(f"{target.name}.staging")
+        if staging.exists():
+            shutil.rmtree(staging)
+        shutil.copytree(source, staging)
+        try:
+            if target.exists():
+                existing_manifest = PluginManifest.from_file(target / "plugin.json")
+                if not is_newer(manifest.version, existing_manifest.version):
+                    raise ValueError(
+                        f"Installed version {existing_manifest.version} is same or newer "
+                        f"than candidate {manifest.version}"
+                    )
+                backup = self._create_rollback(manifest.id, target)
+                self.unload(manifest.id)
+                shutil.rmtree(target)
+                try:
+                    os.replace(staging, target)
+                except Exception:
+                    shutil.copytree(backup, target)
+                    raise
+            else:
+                os.replace(staging, target)
+        finally:
+            if staging.exists():
+                shutil.rmtree(staging)
         self.discover()
         return True
 
@@ -173,8 +199,8 @@ class PluginManager:
         if not manifest.removable:
             raise RuntimeError(f"Plugin '{token}' is marked as non-removable")
 
+        target = self._plugin_dir(token)
         self.unload(token)
-        target = self.plugin_root / token
         if target.exists():
             self._create_rollback(token, target)
             shutil.rmtree(target)
@@ -182,12 +208,21 @@ class PluginManager:
         self.discover()
         return True
 
+    def _plugin_dir(self, plugin_id: str) -> Path:
+        token = str(plugin_id).strip()
+        if not _PLUGIN_ID_RE.fullmatch(token):
+            raise ValueError(f"Invalid plugin id: {token!r}")
+        target = self.plugin_root / token
+        if target.resolve().parent != self.plugin_root.resolve():
+            raise ValueError(f"Invalid plugin id: {token!r}")
+        return target
+
     def _create_rollback(self, plugin_id: str, source: Path) -> Path:
         """Backup a plugin to user/profiles/local/state/plugin_rollbacks."""
         rollback_root = USER_STATE_ROOT / "plugin_rollbacks"
         manifest = self._manifests.get(plugin_id)
         version = manifest.version if manifest is not None else "unknown"
-        timestamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+        timestamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
         backup_dir = rollback_root / plugin_id / f"{timestamp}-{version}"
         backup_dir.parent.mkdir(parents=True, exist_ok=True)
         shutil.copytree(source, backup_dir)
@@ -196,6 +231,8 @@ class PluginManager:
     def rollback(self, plugin_id: str) -> bool:
         """Restore a plugin from the latest rollback backup."""
         token = str(plugin_id).strip()
+        if not token or Path(token).name != token or token in {".", ".."}:
+            raise ValueError(f"Invalid plugin id: {token!r}")
         rollback_root = USER_STATE_ROOT / "plugin_rollbacks" / token
         if not rollback_root.exists():
             raise FileNotFoundError(f"No rollbacks found for {token}")
@@ -206,9 +243,10 @@ class PluginManager:
             raise FileNotFoundError(f"No rollback backups for {token}")
 
         latest = backups[0]
-        target = self.plugin_root / token
+        target = self._plugin_dir(token)
         self.unload(token)
         if target.exists():
+            self._create_rollback(token, target)
             shutil.rmtree(target)
         shutil.copytree(latest, target)
         self.discover()
@@ -267,6 +305,7 @@ class PluginManager:
         loading.add(token)
         try:
             if token in self._loaded_modules:
+                self.last_errors.pop(token, None)
                 return True
             manifest = self._manifests.get(token)
             if manifest is None:
@@ -311,6 +350,11 @@ class PluginManager:
                     )
                     return False
                 for package_name in manifest.python_requires:
+                    if not _PIP_REQUIREMENT_RE.fullmatch(str(package_name).strip()):
+                        self.last_errors[token] = (
+                            f"Invalid python requirement: {package_name!r}"
+                        )
+                        return False
                     try:
                         result = manager._handle_install_package(
                             {
@@ -340,12 +384,13 @@ class PluginManager:
                 self.last_errors[token] = f"Entry not found: {entry_path}"
                 return False
 
-            module_name = f"julia_plugin_{manifest.id}_{abs(hash(str(entry_path)))}"
+            module_name = f"julia_plugin_{manifest.id}_{hashlib.sha256(str(entry_path).encode()).hexdigest()[:16]}"
             registry = self._registry_for_type(manifest.type)
             if registry is None:
                 self.last_errors[token] = f"Unsupported plugin type: {manifest.type}"
                 return False
 
+            module = None
             try:
                 spec = spec_from_file_location(module_name, str(entry_path))
                 if spec is None or spec.loader is None:
@@ -359,17 +404,13 @@ class PluginManager:
                     return False
                 register(registry)
                 self._loaded_modules[token] = module
-                log_event(
-                    logger,
-                    "plugin_loaded",
-                    plugin_id=token,
-                    plugin_type=manifest.type,
-                )
-                self.event_bus.emit(
-                    "on_plugin_loaded", plugin_id=token, plugin_type=manifest.type
-                )
-                return True
             except Exception as exc:
+                unregister = getattr(module, "unregister", None)
+                if module is not None and callable(unregister):
+                    try:
+                        unregister(registry)
+                    except Exception:
+                        pass
                 self.last_errors[token] = str(exc)
                 log_event(
                     logger,
@@ -379,6 +420,25 @@ class PluginManager:
                     error=str(exc),
                 )
                 return False
+            self.last_errors.pop(token, None)
+            log_event(
+                logger,
+                "plugin_loaded",
+                plugin_id=token,
+                plugin_type=manifest.type,
+            )
+            try:
+                self.event_bus.emit(
+                    "on_plugin_loaded", plugin_id=token, plugin_type=manifest.type
+                )
+            except Exception as exc:
+                log_event(
+                    logger,
+                    "plugin_loaded_listener_failed",
+                    plugin_id=token,
+                    error=str(exc),
+                )
+            return True
         finally:
             loading.discard(token)
 

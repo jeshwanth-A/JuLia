@@ -262,11 +262,9 @@ class CodexExternalBrainService:
         reasoning_effort = self._resolve_reasoning_effort(settings)
         if reasoning_effort:
             with_reasoning = dict(request_payload)
-            with_reasoning["reasoning"] = {"effort": reasoning_effort}
+            with_reasoning["reasoning_effort"] = reasoning_effort
             try:
                 completion = client.chat.completions.create(**with_reasoning)
-            except TypeError:
-                completion = None
             except Exception as exc:
                 lowered = str(exc).lower()
                 if "reasoning" not in lowered or not any(

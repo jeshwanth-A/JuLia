@@ -8,6 +8,8 @@ foundation for the visibility firewall built in Phase 1.
 from __future__ import annotations
 
 import enum
+import re
+import unicodedata
 from typing import Any, Dict
 
 
@@ -61,25 +63,60 @@ def validate_user_visible(payload: Dict[str, Any]) -> list[str]:
     """
     violations: list[str] = []
 
+    forbidden_keys = {key.casefold() for key in FORBIDDEN_USER_KEYS}
+    pattern_re = re.compile(r"<\s*(/?)\s*system[-_\s]?reminder", re.IGNORECASE)
+
+    def _clean(value: str) -> str:
+        return "".join(
+            char for char in value if unicodedata.category(char) != "Cf"
+        ).casefold()
+
+    def _check_patterns(value: str, path: str) -> None:
+        match = pattern_re.search(_clean(value))
+        if match:
+            pattern = FORBIDDEN_USER_PATTERNS[1 if match.group(1) else 0]
+            violations.append(
+                f"forbidden pattern '{pattern}' found in '{path}'"
+            )
+
     # Check top-level keys
-    for key in FORBIDDEN_USER_KEYS:
-        if key in payload:
+    for key in sorted(payload, key=str):
+        if str(key).casefold() in forbidden_keys:
             violations.append(f"forbidden key '{key}' present in user-visible payload")
 
     # Check string values for forbidden patterns
+    active_containers: set[int] = set()
+    max_depth = 100
+
     def _check_value(value: Any, path: str) -> None:
         if isinstance(value, str):
-            for pattern in FORBIDDEN_USER_PATTERNS:
-                if pattern in value:
-                    violations.append(
-                        f"forbidden pattern '{pattern}' found in '{path}'"
-                    )
+            _check_patterns(value, path)
+        elif isinstance(value, (bytes, bytearray)):
+            _check_patterns(value.decode("utf-8", errors="replace"), path)
         elif isinstance(value, dict):
-            for k, v in value.items():
-                _check_value(v, f"{path}.{k}")
-        elif isinstance(value, (list, tuple)):
-            for i, v in enumerate(value):
-                _check_value(v, f"{path}[{i}]")
+            if len(active_containers) >= max_depth or id(value) in active_containers:
+                violations.append(f"payload too deep or cyclic at '{path}'")
+                return
+            active_containers.add(id(value))
+            try:
+                for k, v in value.items():
+                    if str(k).casefold() in forbidden_keys:
+                        violations.append(f"forbidden key '{k}' found at '{path}'")
+                    _check_patterns(str(k), f"{path}.<key>")
+                    _check_value(v, f"{path}.{k}")
+            finally:
+                active_containers.remove(id(value))
+        elif isinstance(value, (list, tuple, set, frozenset)):
+            if len(active_containers) >= max_depth or id(value) in active_containers:
+                violations.append(f"payload too deep or cyclic at '{path}'")
+                return
+            active_containers.add(id(value))
+            try:
+                items = sorted(value, key=str) if isinstance(value, (set, frozenset)) else value
+                for i, item in enumerate(items):
+                    _check_value(item, f"{path}[{i}]")
+            finally:
+                active_containers.remove(id(value))
 
     for key, value in payload.items():
         _check_value(value, key)

@@ -10,6 +10,7 @@ from urllib.parse import quote
 import requests
 from fastapi import APIRouter, Body, Depends, HTTPException, Request, Response
 from fastapi.responses import StreamingResponse
+from starlette.concurrency import run_in_threadpool
 
 from harness.fora.backend.routers.deps import (
     ErrorHandlingRoute,
@@ -392,7 +393,7 @@ async def proxy_engine_route(
                 "/api/memory/compact for prompt-critical memory."
             ),
         )
-    _ensure_engine()
+    await run_in_threadpool(_ensure_engine)
     path = f"/{quote(engine_path.lstrip('/'), safe='/')}"
     url = f"{opencode_base_url().rstrip('/')}{path}"
     body = await request.body()
@@ -400,14 +401,16 @@ async def proxy_engine_route(
     should_stream = _wants_stream(request, engine_path)
 
     try:
-        upstream = requests.request(
-            request.method,
-            url,
-            params=params,
-            headers=headers,
-            data=body or None,
-            stream=should_stream,
-            timeout=(5.0, None) if should_stream else 30.0,
+        upstream = await run_in_threadpool(
+            lambda: requests.request(
+                request.method,
+                url,
+                params=params,
+                headers=headers,
+                data=body or None,
+                stream=should_stream,
+                timeout=(5.0, None) if should_stream else 30.0,
+            )
         )
     except requests.Timeout as exc:
         raise HTTPException(status_code=503, detail="Forge runtime timed out.") from exc

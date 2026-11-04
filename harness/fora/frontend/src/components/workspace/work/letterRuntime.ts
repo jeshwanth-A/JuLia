@@ -21,12 +21,31 @@ export type LetterNode = {
 
 export type LetterMail = { from: string; to: string; text: string };
 export type LetterActivation = { from: string; op: string; to: string; text: string; role: string };
+export type LetterTrainItem = {
+  id: string;
+  kind: string;
+  from?: string;
+  text?: string;
+  name?: string;
+};
+
+export type LetterInflightTool = {
+  call_id: string;
+  node_id: string;
+  name: string;
+  status: string;
+  args_summary?: string;
+};
+
 export type LetterRuntime = {
   status: string;
   mode: string;
   nodes: LetterNode[];
   mail: LetterMail[];
   activations: LetterActivation[];
+  trains?: Record<string, LetterTrainItem[]>;
+  inbox_this_pulse?: Record<string, LetterTrainItem[]>;
+  inflight_tools?: LetterInflightTool[];
 };
 
 function asRecord(value: unknown): Record<string, unknown> {
@@ -85,7 +104,7 @@ function normalizeNode(value: unknown): LetterNode | null {
   const usage_by_model = normalizeUsageByModel(record.usage_by_model);
   return {
     id,
-    role: asText(record.role) || "child",
+    role: asText(record.role) || "node",
     status: asText(record.status) || "idle",
     heading: asText(record.heading || record.name || record.title) || id,
     summary: asText(record.summary),
@@ -136,13 +155,87 @@ export function normalizeLetterRuntime(raw: unknown): LetterRuntime {
         .map(normalizeActivation)
         .filter((item): item is LetterActivation => Boolean(item))
     : [];
+  const nested = asRecord(record.runtime);
+  const rawTrains = Object.keys(asRecord(record.trains)).length
+    ? asRecord(record.trains)
+    : asRecord(nested.trains);
+  const trains: Record<string, LetterTrainItem[]> = {};
+  for (const [key, rows] of Object.entries(rawTrains)) {
+    const items = normalizeTrainItems(rows);
+    if (items.length) {
+      trains[asText(key)] = items;
+    }
+  }
   return {
     status: asText(record.status) || "idle",
-    mode: asText(record.mode) || "child",
+    mode: asText(record.mode) || "single",
     nodes,
     mail,
     activations,
+    ...(Object.keys(trains).length ? { trains } : {}),
+    ...normalizeInboxMap(record.inbox_this_pulse, nested.inbox_this_pulse),
+    ...normalizeInflight(record.inflight_tools, nested.inflight_tools),
   };
+}
+
+function normalizeTrainItems(rows: unknown): LetterTrainItem[] {
+  if (!Array.isArray(rows)) {
+    return [];
+  }
+  const items: LetterTrainItem[] = [];
+  for (const row of rows) {
+    const item = asRecord(row);
+    const id = asText(item.id);
+    if (!id) {
+      continue;
+    }
+    items.push({
+      id,
+      kind: asText(item.kind) || "letter",
+      ...(asText(item.from) ? { from: asText(item.from) } : {}),
+      ...(asText(item.text) ? { text: asText(item.text) } : {}),
+      ...(asText(item.name) ? { name: asText(item.name) } : {}),
+    });
+  }
+  return items;
+}
+
+function normalizeInboxMap(
+  primary: unknown,
+  nested: unknown,
+): Pick<LetterRuntime, "inbox_this_pulse"> {
+  const raw = Object.keys(asRecord(primary)).length ? asRecord(primary) : asRecord(nested);
+  const out: Record<string, LetterTrainItem[]> = {};
+  for (const [key, rows] of Object.entries(raw)) {
+    const items = normalizeTrainItems(rows);
+    if (items.length) {
+      out[asText(key)] = items;
+    }
+  }
+  return Object.keys(out).length ? { inbox_this_pulse: out } : {};
+}
+
+function normalizeInflight(
+  primary: unknown,
+  nested: unknown,
+): Pick<LetterRuntime, "inflight_tools"> {
+  const rows = Array.isArray(primary) ? primary : Array.isArray(nested) ? nested : [];
+  const tools: LetterInflightTool[] = [];
+  for (const row of rows) {
+    const item = asRecord(row);
+    const call_id = asText(item.call_id);
+    if (!call_id) {
+      continue;
+    }
+    tools.push({
+      call_id,
+      node_id: asText(item.node_id),
+      name: asText(item.name) || "tool",
+      status: asText(item.status) || "running",
+      ...(asText(item.args_summary) ? { args_summary: asText(item.args_summary) } : {}),
+    });
+  }
+  return tools.length ? { inflight_tools: tools } : {};
 }
 
 export function mailFor(

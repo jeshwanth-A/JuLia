@@ -83,7 +83,8 @@ class AgentManagerLifecycleMixin:
         if "agent_id" in payload and str(payload.get("agent_id", "")).strip() != token:
             raise ValueError("agent_id cannot be changed")
 
-        name = str(payload.get("name", definition.name)).strip() or definition.name
+        raw_name = payload.get("name")
+        name = (str(raw_name).strip() if raw_name is not None else definition.name) or definition.name
         description = str(payload.get("description", definition.description) or "")
         metadata_raw = payload.get("metadata", definition.metadata)
         if not isinstance(metadata_raw, dict):
@@ -106,11 +107,19 @@ class AgentManagerLifecycleMixin:
         if creator_capabilities is not None:
             enforce_child_capability_inheritance(creator_capabilities, capabilities)
 
-        enabled = (
-            bool(payload.get("enabled"))
-            if "enabled" in payload
-            else bool(definition.enabled)
-        )
+        enabled = bool(definition.enabled)
+        if "enabled" in payload:
+            raw_enabled = payload.get("enabled")
+            if isinstance(raw_enabled, str):
+                token_enabled = raw_enabled.strip().lower()
+                if token_enabled in {"true", "1", "yes", "on"}:
+                    enabled = True
+                elif token_enabled in {"false", "0", "no", "off", ""}:
+                    enabled = False
+                else:
+                    raise ValueError("enabled must be a boolean")
+            else:
+                enabled = bool(raw_enabled)
         adapter_name = str(payload.get("adapter", definition.adapter)).strip().lower()
         if not adapter_name:
             raise ValueError("adapter is required")

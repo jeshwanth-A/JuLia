@@ -9,6 +9,7 @@ from dataclasses import dataclass
 import fnmatch
 import json
 import logging
+import math
 import os
 import re
 import subprocess
@@ -341,6 +342,8 @@ class ToolRegistryMixin:
             coerced = int(value)
         elif schema_type == "number":
             coerced = float(value)
+            if not math.isfinite(coerced):
+                raise ValueError(f"Non-finite number '{value}' is not allowed")
         elif schema_type == "array":
             if isinstance(value, list):
                 coerced = list(value)
@@ -354,7 +357,7 @@ class ToolRegistryMixin:
         else:
             coerced = str(value)
 
-        if schema.enum and coerced not in set(schema.enum):
+        if schema.enum and coerced not in set(schema.enum) and str(coerced) not in set(schema.enum):
             raise ValueError(
                 f"Invalid value '{coerced}' for enum parameter. "
                 f"Allowed: {', '.join(schema.enum)}"
@@ -735,7 +738,8 @@ class ToolRegistryMixin:
                 str(filters.get("path", "") or "")
                 .strip()
                 .replace("\\", "/")
-                .strip("./")
+                .removeprefix("./")
+                .strip("/")
                 .lower()
             )
             query_token = str(filters.get("query", "") or "").strip().lower()
@@ -1015,8 +1019,9 @@ class ToolRegistryMixin:
         if not bool(getattr(tool, "is_dynamic", False)):
             raise ValueError(f"Cannot test builtin tool: {token}")
         test_args = dict(arguments or {})
+        test_args.pop("_permission_approved", None)
         if approved_for_execution and local_execution_profile_status()["enabled"]:
-            test_args.setdefault("_permission_approved", True)
+            test_args["_permission_approved"] = True
         started = time.time()
         status = "passed"
         error = ""
@@ -1298,7 +1303,7 @@ class ToolRegistryMixin:
             preferred: Optional[set[str]] = None,
         ) -> List[str]:
             if route_id != "recovery" and selected_tool_set:
-                return list(selected_names)
+                return [name for name in selected_names if name in enabled_tool_set]
             if preferred:
                 preferred_names = [
                     name for name in enabled_tool_names if name in preferred
@@ -1460,8 +1465,6 @@ class ToolRegistryMixin:
         tool = self.get_tool_definition(token)
         if tool is None:
             return False
-        if str(getattr(tool, "interaction_type", "") or "").strip().lower() == "toggle":
-            return True
         output_schema = getattr(tool, "output_schema", None)
         if output_schema is not None and str(
             getattr(output_schema, "type", "")
@@ -1536,6 +1539,7 @@ class ToolRegistryMixin:
                 )
                 loaded += 1
             except Exception:
+                logger.warning("Failed to load persisted tool '%s'.", name, exc_info=True)
                 continue
         return loaded
     def _load_store_installed_capabilities(self) -> int:
@@ -1560,5 +1564,11 @@ class ToolRegistryMixin:
                     )
                     loaded += 1
                 except Exception:
+                    logger.warning(
+                        "Failed to load store capability '%s' from package '%s'.",
+                        name,
+                        package_id,
+                        exc_info=True,
+                    )
                     continue
         return loaded

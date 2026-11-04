@@ -32,7 +32,7 @@ function build(extraContext: Record<string, unknown> = {}) {
     "reply_once",
     "project",
     "conversation",
-    "child",
+    "single",
     extraContext,
   );
 }
@@ -171,7 +171,7 @@ describe("buildJuLiaAgentContext response surface", () => {
       "reply_once",
       "project",
       "conversation",
-      "child",
+      "single",
       { response_surface_mode: "simple" },
     );
 
@@ -197,7 +197,7 @@ describe("buildJuLiaAgentContext response surface", () => {
       "reply_once",
       "project",
       "conversation",
-      "child",
+      "single",
       { response_surface_mode: "irb" },
     );
 
@@ -430,7 +430,7 @@ describe("@ reference kinds", () => {
       "reply_once",
       "project",
       "conversation",
-      "child",
+      "single",
     );
 
     expect(context.attachment_paths).toEqual(["src/main.py", "draw:drw_1"]);

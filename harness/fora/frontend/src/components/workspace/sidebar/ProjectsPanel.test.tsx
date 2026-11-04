@@ -626,4 +626,140 @@ describe("ProjectsPanel", () => {
     fireEvent.click(screen.getByRole("button", { name: "Settings" }));
     expect(await screen.findByRole("dialog", { name: "Project settings" })).toBeInTheDocument();
   });
+
+  it("supports multi-select, select-all excluding locked projects, and bulk delete", async () => {
+    listProjectsMock.mockResolvedValueOnce({
+      projects: [
+        {
+          id: "project-1",
+          user_id: "user-1",
+          name: "Project One",
+          parameters: {},
+          state: {},
+          created_at: "2026-04-22T10:00:00Z",
+          updated_at: "2026-04-22T10:00:00Z",
+        },
+        {
+          id: "project-2",
+          user_id: "user-1",
+          name: "Project Two",
+          parameters: {},
+          state: {},
+          created_at: "2026-04-21T10:00:00Z",
+          updated_at: "2026-04-21T10:00:00Z",
+        },
+        {
+          id: "project-locked-julia",
+          user_id: "user-1",
+          name: "JuLia",
+          parameters: {},
+          state: {},
+          locked: true,
+          created_at: "2026-04-20T10:00:00Z",
+          updated_at: "2026-04-20T10:00:00Z",
+        },
+        {
+          id: "project-locked-creator",
+          user_id: "user-1",
+          name: "creator",
+          parameters: {},
+          state: { creator_home: true },
+          locked: true,
+          created_at: "2026-04-19T10:00:00Z",
+          updated_at: "2026-04-19T10:00:00Z",
+        },
+      ],
+    });
+
+    render(<ProjectsPanel />);
+
+    // Trigger select mode via the header button
+    const selectBtn = await screen.findByRole("button", { name: "Select projects" });
+    fireEvent.click(selectBtn);
+
+    // Dropdown should now be open with bulk bar
+    expect(screen.getByRole("button", { name: "Select all" })).toBeInTheDocument();
+    const deleteBulkBtn = screen.getByRole("button", { name: "Delete" });
+    expect(deleteBulkBtn).toBeDisabled();
+
+    // Locked projects should not have select checkboxes
+    expect(screen.getAllByRole("button", { name: "Select" })).toHaveLength(2); // Only Project One and Project Two
+    expect(screen.getAllByLabelText("Locked project cannot be selected")).toHaveLength(2);
+
+    // Click "Select all"
+    fireEvent.click(screen.getByRole("button", { name: "Select all" }));
+
+    // Both selectable projects should now be selected
+    expect(screen.getByRole("button", { name: "Deselect all" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Delete (2)" })).toBeEnabled();
+
+    // Clicking a locked project in select mode should not select it or change delete count
+    const lockedRow = screen.getByRole("button", { name: "Project JuLia" });
+    fireEvent.click(lockedRow);
+    expect(screen.getByRole("button", { name: "Delete (2)" })).toBeInTheDocument();
+
+    // Click "Delete (2)"
+    fireEvent.click(screen.getByRole("button", { name: "Delete (2)" }));
+
+    // Confirm dialog should open
+    expect(screen.getByRole("dialog", { name: "Delete 2 projects?" })).toBeInTheDocument();
+    expect(screen.getByText(/permanently deletes 2 selected projects/i)).toBeInTheDocument();
+
+    // Confirm delete
+    fireEvent.click(screen.getByRole("button", { name: "Delete 2 projects" }));
+
+    await waitFor(() => {
+      expect(deleteProjectMock).toHaveBeenCalledWith("project-1");
+      expect(deleteProjectMock).toHaveBeenCalledWith("project-2");
+      expect(deleteProjectMock).not.toHaveBeenCalledWith("project-locked-julia");
+      expect(deleteProjectMock).not.toHaveBeenCalledWith("project-locked-creator");
+    });
+  });
+
+  it("toggles individual project selection and cancels selection", async () => {
+    listProjectsMock.mockResolvedValueOnce({
+      projects: [
+        {
+          id: "project-1",
+          user_id: "user-1",
+          name: "Alpha",
+          parameters: {},
+          state: {},
+          created_at: "2026-04-22T10:00:00Z",
+          updated_at: "2026-04-22T10:00:00Z",
+        },
+        {
+          id: "project-2",
+          user_id: "user-1",
+          name: "Beta",
+          parameters: {},
+          state: {},
+          created_at: "2026-04-21T10:00:00Z",
+          updated_at: "2026-04-21T10:00:00Z",
+        },
+      ],
+    });
+
+    render(<ProjectsPanel />);
+
+    const selectBtn = await screen.findByRole("button", { name: "Select projects" });
+    fireEvent.click(selectBtn);
+
+    // Click project row for Alpha to select it
+    const dropdownList = document.querySelector(".sidebar-project-dropdown-list") as HTMLElement;
+    const alphaBtn = within(dropdownList).getByRole("button", { name: "Project Alpha" });
+    fireEvent.click(alphaBtn);
+
+    expect(screen.getByRole("button", { name: "Delete (1)" })).toBeEnabled();
+
+    // Click Alpha checkbox to deselect
+    const deselectBtn = screen.getByRole("button", { name: "Deselect" });
+    fireEvent.click(deselectBtn);
+
+    expect(screen.getByRole("button", { name: "Delete" })).toBeDisabled();
+
+    // Cancel selection mode
+    fireEvent.click(screen.getByRole("button", { name: "Cancel selection" }));
+    expect(screen.queryByRole("button", { name: "Select all" })).not.toBeInTheDocument();
+  });
 });

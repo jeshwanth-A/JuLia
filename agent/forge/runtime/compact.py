@@ -15,7 +15,7 @@ KEEP_TAIL = 8
 def clamp_auto_compact_percent(value: Any) -> int:
     try:
         parsed = int(value)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         parsed = DEFAULT_AUTO_COMPACT_PERCENT
     return max(MIN_AUTO_COMPACT_PERCENT, min(MAX_AUTO_COMPACT_PERCENT, parsed))
 
@@ -28,7 +28,7 @@ def estimate_tokens(messages: List[Any]) -> int:
 def context_window_for_token(model_token: str, explicit: Any = None) -> int:
     try:
         given = int(explicit)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         given = 0
     if given >= 1000:
         return given
@@ -59,7 +59,7 @@ def context_window_for_token(model_token: str, explicit: Any = None) -> int:
 def _usage_int(value: Any) -> int:
     try:
         parsed = int(value)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return 0
     return parsed if parsed > 0 else 0
 
@@ -227,13 +227,23 @@ def compact_run(
     if not isinstance(bag, dict):
         bag = {}
         run["transcripts"] = bag
-    keys = [actor_id] if actor_id and actor_id in bag else list(bag)
+    keys = [actor_id] if actor_id else list(bag)
+    if actor_id and actor_id not in bag:
+        keys = []
+    prompt_tokens_by_actor = run.get("last_prompt_tokens_by_actor")
+    if not isinstance(prompt_tokens_by_actor, dict):
+        prompt_tokens_by_actor = {}
+        run["last_prompt_tokens_by_actor"] = prompt_tokens_by_actor
     reports: list[Dict[str, Any]] = []
     for key in keys:
         rows = bag.get(key)
         if not isinstance(rows, list) or not rows:
             continue
-        used = int(run.get("last_prompt_tokens") or 0) or estimate_tokens(rows)
+        actor_prompt_tokens = _usage_int(prompt_tokens_by_actor.get(key))
+        run_prompt_tokens = (
+            _usage_int(run.get("last_prompt_tokens")) if len(bag) == 1 else 0
+        )
+        used = actor_prompt_tokens or run_prompt_tokens or estimate_tokens(rows)
         if not should_compact(
             used_tokens=used,
             window=window,
@@ -245,6 +255,10 @@ def compact_run(
         if not stats.get("folded"):
             continue
         bag[key] = next_rows
+        folded_prompt_tokens = estimate_tokens(next_rows)
+        prompt_tokens_by_actor[key] = folded_prompt_tokens
+        if len(bag) == 1:
+            run["last_prompt_tokens"] = folded_prompt_tokens
         reports.append({"actor": key, **stats})
     run["last_compact"] = {
         "window": window,

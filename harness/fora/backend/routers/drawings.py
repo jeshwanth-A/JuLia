@@ -34,7 +34,7 @@ class DrawingCreateRequest(BaseModel):
     width: int | None = None
     height: int | None = None
     background: str | None = None
-    shapes: list[Dict[str, Any]] = Field(default_factory=list)
+    shapes: list[Dict[str, Any]] = Field(default_factory=list, max_length=5000)
 
 
 class DrawingPatchRequest(BaseModel):
@@ -47,11 +47,11 @@ class DrawingPatchRequest(BaseModel):
     width: int | None = None
     height: int | None = None
     background: str | None = None
-    shapes: list[Dict[str, Any]] | None = None
+    shapes: list[Dict[str, Any]] | None = Field(default=None, max_length=5000)
 
 
 class DrawingShapesRequest(BaseModel):
-    shapes: list[Dict[str, Any]] = Field(default_factory=list)
+    shapes: list[Dict[str, Any]] = Field(default_factory=list, max_length=5000)
     replace: bool = False
     clear: bool = False
 

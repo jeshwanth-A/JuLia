@@ -22,6 +22,26 @@ export const cerebriSans = localFont({
   display: "swap",
 });
 
+export const robotoMono = localFont({
+  src: "./fonts/RobotoMono-Variable.ttf",
+  variable: "--font-roboto-mono",
+  display: "swap",
+});
+
+export const sono = localFont({
+  src: [
+    { path: "./fonts/sono/Sono-ExtraLight.ttf", weight: "200", style: "normal" },
+    { path: "./fonts/sono/Sono-Light.ttf", weight: "300", style: "normal" },
+    { path: "./fonts/sono/Sono-Regular.ttf", weight: "400", style: "normal" },
+    { path: "./fonts/sono/Sono-Medium.ttf", weight: "500", style: "normal" },
+    { path: "./fonts/sono/Sono-SemiBold.ttf", weight: "600", style: "normal" },
+    { path: "./fonts/sono/Sono-Bold.ttf", weight: "700", style: "normal" },
+    { path: "./fonts/sono/Sono-ExtraBold.ttf", weight: "800", style: "normal" },
+  ],
+  variable: "--font-sono",
+  display: "swap",
+});
+
 export const inter = Inter({
   variable: "--font-inter",
   subsets: ["latin"],
@@ -115,6 +135,8 @@ export const sourceCodePro = Source_Code_Pro({
 
 export const workspaceFontVariables = [
   cerebriSans.variable,
+  sono.variable,
+  robotoMono.variable,
   inter.variable,
   roboto.variable,
   outfit.variable,

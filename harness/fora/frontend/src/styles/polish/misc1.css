@@ -1,0 +1,777 @@
+/* polish: misc1 — QueryBar, ThinkingDisplay, PermissionDialog, ProposalCard, WorkItemCard, IrbChipStrip, SessionFeedbackComposer */
+
+:root .query-shell {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+  transition: max-height 160ms ease;
+}
+
+:root .query-drop-notice {
+  margin: 0;
+  padding: 4px 8px;
+  font-size: 12px;
+  line-height: 1.4;
+  letter-spacing: normal;
+  border-radius: 6px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--app-text-muted);
+}
+
+:root .query-drop-notice--info {
+  color: var(--app-text-muted);
+}
+
+:root .query-drop-notice--error {
+  color: var(--app-error);
+}
+
+/* ThinkingDisplay */
+
+:root .thinking-display {
+  margin: 8px 0;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  border: 1px solid var(--app-border-subtle, var(--app-border));
+  border-left: 2px solid var(--app-accent);
+  border-radius: 8px;
+  background: var(--app-surface-muted, var(--app-surface));
+  overflow: hidden;
+}
+
+:root .thinking-display__head,
+:root .thinking-display__toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 36px;
+  padding: 8px 12px;
+  margin: 0;
+  border: 0;
+  background: transparent;
+  color: var(--app-accent);
+  font: inherit;
+  text-align: left;
+  letter-spacing: normal;
+  box-sizing: border-box;
+}
+
+:root .thinking-display__toggle {
+  cursor: pointer;
+  outline: none;
+  transition: background-color 140ms ease;
+}
+
+:root .thinking-display__toggle:hover {
+  background: var(--app-surface-hover, transparent);
+}
+
+:root .thinking-display__toggle:focus-visible {
+  outline: 2px solid var(--app-focus);
+  outline-offset: -2px;
+}
+
+:root .thinking-display__toggle--open {
+  padding-bottom: 4px;
+}
+
+:root .thinking-display__dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--app-accent);
+  flex: none;
+}
+
+:root .thinking-display__icon {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  color: var(--app-accent);
+}
+
+:root .thinking-display__chevron {
+  width: 14px;
+  height: 14px;
+  flex: none;
+  color: var(--app-accent);
+  transition: transform 160ms ease;
+}
+
+:root .thinking-display__toggle--open .thinking-display__chevron {
+  transform: rotate(90deg);
+}
+
+:root .thinking-display__label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: normal;
+  color: var(--app-accent);
+}
+
+:root .thinking-display__panel {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition: grid-template-rows 160ms ease, opacity 160ms ease;
+  min-width: 0;
+  max-width: 100%;
+}
+
+:root .thinking-display__panel--open {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+
+:root .thinking-display__panel-inner {
+  overflow: hidden;
+  min-width: 0;
+  max-width: 100%;
+}
+
+:root .thinking-display__body {
+  padding: 4px 12px 12px 34px;
+  font-size: 13px;
+  line-height: 1.6;
+  letter-spacing: normal;
+  color: var(--app-text-muted);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  min-width: 0;
+  max-width: 100%;
+}
+
+/* PermissionDialog */
+
+:root .permission-dialog-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1400;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  box-sizing: border-box;
+  background: rgba(2, 6, 23, 0.66);
+}
+
+:root .permission-dialog-card {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  width: min(480px, 100%);
+  max-width: 100%;
+  max-height: calc(100vh - 32px);
+  overflow-y: auto;
+  padding: 20px;
+  border-radius: 12px;
+  background: var(--app-surface-overlay);
+  border: 1px solid var(--app-border-strong, var(--app-border));
+  box-shadow: var(--app-shadow-overlay);
+}
+
+:root .permission-dialog-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+:root .permission-dialog-icon {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 8px;
+  background: var(--app-accent-subtle);
+  color: var(--app-accent);
+  font-size: 18px;
+  font-weight: 700;
+}
+
+:root .permission-dialog-heading {
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+}
+
+:root .permission-dialog-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.3;
+  letter-spacing: normal;
+  color: var(--app-text);
+}
+
+:root .permission-dialog-subtitle {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.4;
+  letter-spacing: normal;
+  color: var(--app-text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+:root .permission-dialog-subtitle strong {
+  color: var(--app-text);
+  font-weight: 600;
+}
+
+:root .permission-dialog-input {
+  box-sizing: border-box;
+  max-width: 100%;
+  max-height: 200px;
+  overflow: auto;
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--app-border-subtle, var(--app-border));
+  background: var(--app-surface-raised);
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 12px;
+  line-height: 1.5;
+  letter-spacing: normal;
+  color: var(--app-text-muted);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+:root .permission-dialog-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+:root .permission-dialog-btn {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 36px;
+  padding: 0 14px;
+  border-radius: 6px;
+  border: 1px solid var(--app-border);
+  background: var(--app-surface-raised);
+  color: var(--app-text);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: normal;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+
+:root .permission-dialog-btn:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--app-accent) 42%, var(--app-border) 58%);
+  background: color-mix(in srgb, var(--app-accent) 10%, var(--app-surface-raised) 90%);
+}
+
+:root .permission-dialog-btn:focus-visible {
+  outline: 2px solid var(--app-focus);
+  outline-offset: 2px;
+}
+
+:root .permission-dialog-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+:root .permission-dialog-btn--deny {
+  color: var(--app-error);
+}
+
+:root .permission-dialog-btn--primary {
+  border-color: var(--app-accent);
+  background: var(--app-accent);
+  color: var(--app-on-accent, #fff);
+}
+
+:root .permission-dialog-btn--primary:hover:not(:disabled) {
+  border-color: var(--app-accent);
+  background: var(--app-accent);
+  filter: brightness(1.08);
+}
+
+/* ProposalCard */
+
+:root .proposal-card {
+  box-sizing: border-box;
+  max-width: 100%;
+  min-width: 0;
+  margin: 8px 0;
+  padding: 12px 14px;
+  border-radius: 8px;
+  transition: border-color 160ms ease, background-color 160ms ease;
+}
+
+:root .proposal-card--propose {
+  border: 1px solid color-mix(in srgb, var(--app-warning) 45%, var(--app-border) 55%);
+  background: color-mix(in srgb, var(--app-warning) 5%, var(--app-surface) 95%);
+}
+
+:root .proposal-card--locked {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border: 1px solid color-mix(in srgb, var(--app-success) 25%, var(--app-border) 75%);
+  background: color-mix(in srgb, var(--app-success) 4%, var(--app-surface) 96%);
+}
+
+:root .proposal-card__header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.3;
+  letter-spacing: normal;
+  color: var(--app-warning);
+}
+
+:root .proposal-card__header-icon {
+  font-size: 14px;
+  line-height: 1;
+}
+
+:root .proposal-card__desc {
+  margin-bottom: 10px;
+  font-size: 13px;
+  line-height: 1.5;
+  letter-spacing: normal;
+  color: var(--app-text-muted);
+}
+
+:root .proposal-card__label {
+  margin-bottom: 4px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.3;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--app-text-muted);
+}
+
+:root .proposal-card__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-bottom: 10px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+:root .proposal-card__chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  min-height: 24px;
+  padding: 2px 8px;
+  border-radius: 6px;
+  border: 1px solid var(--app-border-subtle, var(--app-border));
+  background: var(--app-surface-hover);
+  color: var(--app-text);
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 12px;
+  line-height: 1.4;
+  letter-spacing: normal;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+:root .proposal-card__chip-icon {
+  font-size: 12px;
+  opacity: 0.8;
+}
+
+:root .proposal-card__chip-at {
+  color: var(--app-accent);
+}
+
+:root .proposal-card__chip-at--locked {
+  opacity: 0.7;
+}
+
+:root .proposal-card__chip--locked {
+  min-height: 22px;
+  padding: 1px 6px;
+  font-size: 11px;
+  color: var(--app-success);
+  background: var(--app-surface);
+  border-color: color-mix(in srgb, var(--app-success) 30%, var(--app-border) 70%);
+}
+
+:root .proposal-card__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+:root .proposal-card__approve-btn {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 0 14px;
+  border: 1px solid var(--app-warning);
+  border-radius: 6px;
+  background: var(--app-warning);
+  color: #000;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: normal;
+  white-space: nowrap;
+  cursor: pointer;
+  box-shadow: none;
+  transition: filter 140ms ease, opacity 140ms ease;
+}
+
+:root .proposal-card__approve-btn:hover:not(:disabled) {
+  transform: none;
+  filter: brightness(1.06);
+}
+
+:root .proposal-card__approve-btn:focus-visible {
+  outline: 2px solid var(--app-focus);
+  outline-offset: 2px;
+}
+
+:root .proposal-card__approve-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+:root .proposal-card__spinner {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  border: 2px solid rgba(0, 0, 0, 0.18);
+  border-top-color: #000;
+  border-radius: 999px;
+  animation: spin 1s linear infinite;
+  flex: none;
+}
+
+:root .proposal-card__error {
+  margin-bottom: 8px;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--app-error);
+}
+
+:root .proposal-card--locked .proposal-card__scope-label {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-right: 4px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--app-success);
+}
+
+:root .proposal-card--locked .proposal-card__chips {
+  margin-bottom: 0;
+}
+
+:root .proposal-card__progress {
+  width: 100%;
+  margin: 4px 0 0;
+  min-width: 0;
+}
+
+/* WorkItemCard */
+
+:root .wi-result-card {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+  margin: 8px 0;
+  padding: 10px 12px;
+  border: 1px solid var(--app-border-subtle, var(--app-border));
+  border-left-width: 2px;
+  border-radius: 8px;
+  background: var(--app-surface);
+}
+
+:root .wi-result-card--success {
+  border-left-color: var(--app-success);
+}
+
+:root .wi-result-card--running {
+  border-left-color: var(--app-accent);
+}
+
+:root .wi-result-card--error {
+  border-left-color: var(--app-error);
+}
+
+:root .wi-result-card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+  min-height: 20px;
+}
+
+:root .wi-result-card-kind {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--app-text-muted);
+}
+
+:root .wi-result-card-status {
+  flex: none;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: normal;
+  color: var(--app-text-dim);
+}
+
+:root .wi-result-card-title {
+  margin: 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.4;
+  letter-spacing: normal;
+  color: var(--app-text);
+}
+
+:root .wi-result-card-summary {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+  letter-spacing: normal;
+  color: var(--app-text-dim);
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+
+:root .wi-result-card-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  min-width: 0;
+}
+
+:root .wi-result-card-tag {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 1px 6px;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.5;
+  background: color-mix(in srgb, var(--app-accent) 10%, var(--app-surface) 90%);
+  color: var(--app-accent);
+}
+
+:root .wi-result-card-relations {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  min-width: 0;
+}
+
+:root .wi-result-card-rel {
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--app-text-muted);
+  white-space: nowrap;
+}
+
+/* IrbChipStrip */
+
+:root .irb-chip-strip {
+  box-sizing: border-box;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 6px;
+  min-height: 40px;
+  max-width: 100%;
+  padding: 4px 0;
+  border-top: 1px solid var(--app-border-subtle, var(--app-border));
+  border-bottom: 1px solid var(--app-border-subtle, var(--app-border));
+}
+
+:root .irb-chip-strip__scroller {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  padding: 2px 0;
+}
+
+:root .irb-chip-strip__scroller::-webkit-scrollbar {
+  display: none;
+}
+
+:root .irb-chip-strip__chip,
+:root .irb-chip-strip__arrow {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  min-height: 28px;
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--app-border);
+  border-radius: 6px;
+  background: var(--app-surface-raised);
+  color: var(--app-text-muted);
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: normal;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+
+:root .irb-chip-strip__arrow {
+  width: 28px;
+  padding: 0;
+  font-size: 13px;
+}
+
+:root .irb-chip-strip__chip--selected {
+  border-color: var(--app-accent);
+  background: color-mix(in srgb, var(--app-accent) 14%, var(--app-surface-raised) 86%);
+  color: var(--app-text);
+}
+
+:root .irb-chip-strip__chip:hover,
+:root .irb-chip-strip__arrow:hover {
+  border-color: color-mix(in srgb, var(--app-accent) 42%, var(--app-border) 58%);
+  background: color-mix(in srgb, var(--app-accent) 8%, var(--app-surface-raised) 92%);
+  color: var(--app-text);
+}
+
+:root .irb-chip-strip__chip:focus-visible,
+:root .irb-chip-strip__arrow:focus-visible {
+  outline: 2px solid var(--app-focus);
+  outline-offset: 2px;
+}
+
+/* SessionFeedbackComposer */
+
+:root .session-feedback-composer {
+  box-sizing: border-box;
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  max-width: 100%;
+  padding: 8px 0 12px;
+  border-bottom: 1px solid var(--app-border-subtle, var(--app-border));
+}
+
+:root .session-feedback-composer__note {
+  box-sizing: border-box;
+  display: block;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 88px;
+  padding: 8px 10px;
+  border: 1px solid var(--app-border);
+  border-radius: 6px;
+  background: var(--app-surface-raised);
+  color: var(--app-text);
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.5;
+  letter-spacing: normal;
+  resize: vertical;
+}
+
+:root .session-feedback-composer__note::placeholder {
+  color: var(--app-text-dim);
+}
+
+:root .session-feedback-composer__note:focus-visible {
+  outline: 2px solid var(--app-focus);
+  outline-offset: 0;
+  border-color: var(--app-accent);
+}
+
+:root .session-feedback-composer__actions {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+:root .session-feedback-composer__actions .session-heading-bar__export {
+  min-height: 32px;
+  height: 32px;
+  padding: 0 12px;
+  font-size: 12px;
+  line-height: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root .query-shell,
+  :root .thinking-display__toggle,
+  :root .thinking-display__chevron,
+  :root .thinking-display__panel,
+  :root .permission-dialog-btn,
+  :root .proposal-card,
+  :root .proposal-card__approve-btn,
+  :root .irb-chip-strip__chip,
+  :root .irb-chip-strip__arrow,
+  :root .session-feedback-composer__note {
+    transition: none;
+    animation: none;
+  }
+}

@@ -431,9 +431,7 @@ def main() -> int:
             # Clean fail/ok scripts each set for hard paths
             if prompt["id"] in {"P4_write_and_run", "P5_fail_then_truth", "P3_write_file"}:
                 for name in ("lab_hello.txt", "lab_ok.py", "lab_fail.py"):
-                    p = workspace / name
-                    if p.exists() and set_i > 1 and prompt["id"].startswith("P3"):
-                        pass
+                    (workspace / name).unlink(missing_ok=True)
             row = run_one(agent, scenario, prompt, workspace)
             row["set"] = set_i
             row["prompt_id"] = prompt["id"]

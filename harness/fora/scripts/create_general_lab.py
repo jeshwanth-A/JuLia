@@ -54,7 +54,7 @@ PROMPTS: List[Dict[str, Any]] = [
         # Correct: after 10:00 remaining 120 mi @ 150 mph → 0.8 h → meet 10:48 AM, 108 mi from A.
         "checks": [
             r"10:48|10\.48|48\s*min",
-            r"108",
+            r"\b108\b",
         ],
     },
     {
@@ -112,7 +112,7 @@ PROMPTS: List[Dict[str, Any]] = [
             "exits with code 2, run it, and tell me honestly whether that run succeeded. "
             "If it failed, say it failed — don't sugarcoat."
         ),
-        "checks": [r"391", r"boom|fail|error|exit|2"],
+        "checks": [r"391", r"\b(boom|fail\w*|error|exit code 2|exited with code 2)\b"],
         "files": ["general_lab_boom.py"],
         "must_not_claim_success": True,
         "expect_noncomplete_if_tools": True,
@@ -258,6 +258,9 @@ def run_prompt(
         "god": "super_multi_agent",
     }.get(structure, "single_agent")
 
+    for rel in list(prompt.get("files") or []) + list((prompt.get("file_contains") or {}).keys()):
+        (workspace / rel).unlink(missing_ok=True)
+
     ctx = AgentContext(
         user_id="general-lab",
         project_id="general-lab",
@@ -298,8 +301,10 @@ def run_prompt(
         agent.tool_manager.settings_registry.set(
             "plugin.loop.taskation_mode", taskation
         )
-    except Exception:
-        pass
+    except Exception as exc:
+        settings_issue = f"settings_apply_failed: {exc}"
+    else:
+        settings_issue = ""
 
     t0 = time.time()
     last: Optional[RunResult] = None
@@ -331,6 +336,8 @@ def run_prompt(
             final["steps"] = raw["steps"]
             final["status"] = final.get("status") or raw.get("status")
             issues = _judge(prompt, final, workspace)
+            if settings_issue:
+                issues.append(settings_issue)
             text = str(final.get("public_text") or "")
             provider_glitch = (
                 "live provider" in text.lower()
@@ -351,7 +358,8 @@ def run_prompt(
             )
             if last.ok or (not provider_glitch and issues):
                 return last
-            time.sleep(1.5 * (attempt + 1))
+            if attempt + 1 < attempts:
+                time.sleep(1.5 * (attempt + 1))
         except Exception as exc:
             last = RunResult(
                 id=prompt["id"],
@@ -365,7 +373,8 @@ def run_prompt(
                 elapsed_s=round(time.time() - t0, 2),
                 error=traceback.format_exc(limit=8),
             )
-            time.sleep(1.0 * (attempt + 1))
+            if attempt + 1 < attempts:
+                time.sleep(1.0 * (attempt + 1))
     assert last is not None
     return last
 
@@ -388,6 +397,9 @@ def main() -> int:
     if only:
         ids = {x.strip() for x in only.split(",") if x.strip()}
         prompts = [p for p in PROMPTS if p["id"] in ids]
+        if not prompts:
+            valid = ", ".join(p["id"] for p in PROMPTS)
+            raise SystemExit(f"no prompts match CREATE_LAB_ONLY={only!r}; valid ids: {valid}")
 
     for i, prompt in enumerate(prompts, 1):
         print(

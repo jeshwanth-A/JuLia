@@ -155,6 +155,9 @@ function WorkspaceShellInner() {
   }, []);
 
   useEffect(() => {
+    if (!isMounted) {
+      return;
+    }
     const element = containerRef.current;
     if (!element) {
       return;
@@ -166,7 +169,7 @@ function WorkspaceShellInner() {
     const observer = new ResizeObserver(update);
     observer.observe(element);
     return () => observer.disconnect();
-  }, []);
+  }, [isMounted, isCompactLayout]);
 
   useEffect(() => {
     if (!isCompactLayout) {

@@ -57,6 +57,8 @@ def run_step(command: list[str], cwd: Path) -> int:
         env=env,
         capture_output=capture_output,
         text=capture_output,
+        encoding="utf-8" if capture_output else None,
+        errors="replace" if capture_output else None,
     )
     if capture_output:
         if completed.stdout:
@@ -75,7 +77,7 @@ def run_step(command: list[str], cwd: Path) -> int:
             )
             return 0
         print(f"FAILED: {' '.join(command)}")
-    return completed.returncode
+    return completed.returncode if completed.returncode >= 0 else 1
 
 
 def _resolve_npm_executable() -> str:

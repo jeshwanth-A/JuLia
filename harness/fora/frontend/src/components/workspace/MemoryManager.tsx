@@ -731,7 +731,7 @@ export function MemoryManager({ onClose }: MemoryManagerProps) {
         </nav>
 
         <section className="memory-manager__content-panel" role="tabpanel">
-          {loading ? <EmptyState text="Loading Forge memory..." /> : null}
+          {loading ? <div className="memory-manager__loading">Loading Forge memory...</div> : null}
           {error ? <div className="memory-manager__error" role="alert">{error}</div> : null}
 
           {!loading && !error ? (

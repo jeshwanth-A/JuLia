@@ -26,13 +26,13 @@ def test_first_brief_may_omit_runtime_id():
     )
     parsed = parse_letter(letter)
     assert parsed["runtime_id"] is None
-    assert parsed["underway"]["mode"] == "child"
+    assert parsed["underway"]["mode"] == "single"
 
 
 def test_single_agent_alias_maps_to_child():
-    assert normalize_mode("single_agent") == "child"
-    assert normalize_mode("multi_agent") == "parent"
-    assert normalize_mode("super_multi_agent") == "god"
+    assert normalize_mode("single_agent") == "single"
+    assert normalize_mode("multi_agent") == "multi"
+    assert normalize_mode("super_multi_agent") == "multi"
 
 
 def test_ask_requires_runtime_id():

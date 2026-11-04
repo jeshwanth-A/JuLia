@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
 from pathlib import Path
 from typing import List, Optional
@@ -44,10 +45,12 @@ class TurnStateStore:
     def save(self, record: TurnState) -> TurnState:
         path = self._turn_path(record.session_id, record.turn_id)
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(
-            json.dumps(record.to_dict(), indent=2, default=str),
-            encoding="utf-8",
-        )
+        tmp = path.with_suffix(path.suffix + ".tmp")
+        with tmp.open("w", encoding="utf-8") as fh:
+            fh.write(json.dumps(record.to_dict(), indent=2, default=str))
+            fh.flush()
+            os.fsync(fh.fileno())
+        os.replace(tmp, path)
         return record
 
     def get(self, session_id: str, turn_id: str) -> Optional[TurnState]:
@@ -95,7 +98,7 @@ class TurnStateStore:
     def _load_path(self, path: Path) -> Optional[TurnState]:
         try:
             raw = json.loads(path.read_text(encoding="utf-8"))
-        except (OSError, json.JSONDecodeError):
+        except (OSError, ValueError):
             return None
         if not isinstance(raw, dict):
             return None
@@ -106,7 +109,7 @@ class TurnStateStore:
         try:
             status = TurnStatus(status_token or TurnStatus.ACTIVE.value)
         except ValueError:
-            status = TurnStatus.ACTIVE
+            return None
         try:
             visibility = VisibilityTier(
                 visibility_token or VisibilityTier.BRAIN_VISIBLE.value

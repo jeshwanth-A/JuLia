@@ -359,6 +359,8 @@ class ToolAuditMixin:
         if isinstance(value, str):
             token = value.strip()
             return [token] if token else []
+        if isinstance(value, (int, float)) and not isinstance(value, bool):
+            return [str(value)]
         if isinstance(value, dict):
             values: List[str] = []
             for item in value.values():
@@ -424,8 +426,8 @@ class ToolAuditMixin:
                 if not truth["storage_ref"]:
                     truth["storage_ref"] = file_record.location
                 resolved_file = self.context_store.resolve_file_location(file_record)
-                truth["durable_write"] = (
-                    resolved_file.exists() if resolved_file is not None else True
+                truth["durable_write"] = bool(
+                    resolved_file is not None and resolved_file.exists()
                 )
                 if truth["output_type"] == "object":
                     truth["output_type"] = "file"
@@ -444,8 +446,8 @@ class ToolAuditMixin:
                 )
             if asset is not None:
                 resolved_path = self.context_store.resolve_location(asset)
-                truth["durable_write"] = (
-                    resolved_path.exists() if resolved_path is not None else True
+                truth["durable_write"] = bool(
+                    resolved_path is not None and resolved_path.exists()
                 )
 
         return truth

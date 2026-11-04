@@ -60,6 +60,7 @@ export function Sidebar({ onCollapse }: SidebarProps) {
       </div>
 
       <div
+        role="group"
         className="sidebar-content sidebar-content--stacked"
         aria-label="Projects and sessions"
         onScroll={(e) => {

@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import os
+import tempfile
 from pathlib import Path
 from typing import List, Optional
 
@@ -32,10 +34,19 @@ class TaskGraphStore:
     def save(self, record: TaskGraph, *, session_id: str) -> TaskGraph:
         path = self._graph_path(session_id, record.graph_id)
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(
-            json.dumps(record.to_dict(), indent=2, default=str),
-            encoding="utf-8",
-        )
+        fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=path.name, suffix=".tmp")
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as handle:
+                handle.write(json.dumps(record.to_dict(), indent=2, default=str))
+                handle.flush()
+                os.fsync(handle.fileno())
+            os.replace(tmp, path)
+        except BaseException:
+            try:
+                os.unlink(tmp)
+            except OSError:
+                pass
+            raise
         return record
 
     def get(self, session_id: str, graph_id: str) -> Optional[TaskGraph]:
@@ -53,12 +64,15 @@ class TaskGraphStore:
         graphs_dir = self._graphs_dir(session_id)
         if not graphs_dir.exists():
             return []
+        entries = []
+        for path in graphs_dir.glob("*.json"):
+            try:
+                entries.append((path.stat().st_mtime, path))
+            except OSError:
+                continue
+        entries.sort(key=lambda entry: entry[0], reverse=True)
         rows: List[TaskGraph] = []
-        for path in sorted(
-            graphs_dir.glob("*.json"),
-            key=lambda item: item.stat().st_mtime,
-            reverse=True,
-        ):
+        for _, path in entries:
             record = self._load_path(path)
             if record is not None:
                 rows.append(record)
@@ -94,9 +108,12 @@ class TaskGraphStore:
 
     def _load_path(self, path: Path) -> Optional[TaskGraph]:
         try:
-            raw = json.loads(path.read_text(encoding="utf-8"))
-        except (OSError, json.JSONDecodeError):
+            return self._load_path_data(path)
+        except (OSError, TypeError, ValueError):
             return None
+
+    def _load_path_data(self, path: Path) -> Optional[TaskGraph]:
+        raw = json.loads(path.read_text(encoding="utf-8"))
         if not isinstance(raw, dict):
             return None
 
@@ -110,8 +127,11 @@ class TaskGraphStore:
         except ValueError:
             scheduling_policy = SchedulingPolicy.SERIAL
 
+        raw_nodes = raw.get("nodes") or []
+        if not isinstance(raw_nodes, list):
+            return None
         nodes: List[TaskNode] = []
-        for raw_node in list(raw.get("nodes") or []):
+        for raw_node in raw_nodes:
             if not isinstance(raw_node, dict):
                 continue
             node_type_token = str(

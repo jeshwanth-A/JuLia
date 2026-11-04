@@ -138,8 +138,26 @@ class ProxyProvider(ProviderAdapter):
                     source = block.get("source")
                     if isinstance(source, dict):
                         blocks.append({"type": "image", "source": source})
+                elif block_type == "tool_use":
+                    blocks.append(
+                        {
+                            "type": "tool_use",
+                            "id": str(block.get("id", "")),
+                            "name": str(block.get("name", "")),
+                            "input": coerce_json_object(block.get("input", {})),
+                        }
+                    )
+                elif block_type == "tool_result":
+                    result: Dict[str, Any] = {
+                        "type": "tool_result",
+                        "tool_use_id": str(block.get("tool_use_id", "")),
+                        "content": block.get("content", ""),
+                    }
+                    if block.get("is_error"):
+                        result["is_error"] = True
+                    blocks.append(result)
             if not blocks:
-                blocks = [{"type": "text", "text": str(content)}]
+                blocks = [{"type": "text", "text": ""}]
             return {"role": role, "content": blocks}
         return {"role": role, "content": [{"type": "text", "text": str(content)}]}
 

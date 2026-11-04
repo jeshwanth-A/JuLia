@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import logging
 import re
 from typing import Callable, Iterable
+
+logger = logging.getLogger(__name__)
 
 _MENTION_PATTERN = re.compile(r"\B[#@]([a-z0-9][a-z0-9-]*)")
 
@@ -30,8 +33,9 @@ def resolve_mentions(
         try:
             skill = lookup(name)
         except Exception:
+            logger.warning("skill lookup failed for #%s", name, exc_info=True)
             continue
-        if not skill or not skill.get("enabled", True):
+        if not isinstance(skill, dict) or not skill.get("enabled", True):
             continue
         resolved.append((name, skill))
     return resolved

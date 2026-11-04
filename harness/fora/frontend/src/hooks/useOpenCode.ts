@@ -164,8 +164,24 @@ function unwrap<T>(result: ApiResult<T>, fallback: string): T {
   return result.data;
 }
 
-function sleep(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
+function sleep(ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve) => {
+    if (signal?.aborted) {
+      resolve();
+      return;
+    }
+    let timeout: ReturnType<typeof setTimeout>;
+    const onAbort = () => {
+      clearTimeout(timeout);
+      finish();
+    };
+    const finish = () => {
+      signal?.removeEventListener("abort", onAbort);
+      resolve();
+    };
+    timeout = setTimeout(finish, ms);
+    signal?.addEventListener("abort", onAbort, { once: true });
+  });
 }
 
 function buildRuntimeUrl(baseUrl: string, path: string, directory?: string): string {
@@ -174,32 +190,49 @@ function buildRuntimeUrl(baseUrl: string, path: string, directory?: string): str
   return `${baseUrl.replace(/\/$/, "")}${path}${queryString ? `?${queryString}` : ""}`;
 }
 
-async function consumeEventStream(response: Response, onEvent: (event: Event) => void, signal?: AbortSignal): Promise<void> {
+async function consumeEventStream(response: Response, onEvent: (event: Event) => void, onError?: (error: unknown) => void, signal?: AbortSignal): Promise<void> {
   if (!response.body) {
     throw new Error("Forge runtime event stream did not return a body.");
   }
   const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
   let buffer = "";
+  const emitChunk = (chunk: string) => {
+    const data = chunk
+      .split(/\r\n|\n|\r/)
+      .filter((line) => line.startsWith("data:"))
+      .map((line) => line.replace(/^data:\s*/, ""))
+      .join("\n")
+      .trim();
+    if (!data) {
+      return;
+    }
+    let event: Event;
+    try {
+      event = JSON.parse(data) as Event;
+    } catch (cause) {
+      onError?.(cause);
+      return;
+    }
+    try {
+      onEvent(event);
+    } catch (cause) {
+      onError?.(cause);
+    }
+  };
   try {
     while (!signal?.aborted) {
       const { done, value } = await reader.read();
       if (done) {
+        if (buffer) {
+          emitChunk(buffer);
+        }
         return;
       }
       buffer += value;
-      const chunks = buffer.split("\n\n");
+      const chunks = buffer.split(/\r\n\r\n|\n\n|\r\r/);
       buffer = chunks.pop() ?? "";
       for (const chunk of chunks) {
-        const data = chunk
-          .split("\n")
-          .filter((line) => line.startsWith("data:"))
-          .map((line) => line.replace(/^data:\s*/, ""))
-          .join("\n")
-          .trim();
-        if (!data) {
-          continue;
-        }
-        onEvent(JSON.parse(data) as Event);
+        emitChunk(chunk);
       }
     }
   } finally {
@@ -596,7 +629,9 @@ export function usePermission(client: OpencodeClient, directory?: string) {
 export function useSSE(client: OpencodeClient, directory: string | undefined, baseUrl: string, useApiFetch: boolean) {
   const connect = useCallback(
     async ({ onEvent, onError, signal }: OpenCodeSseInput): Promise<void> => {
+      let retryAttempt = 0;
       while (!signal?.aborted) {
+        let retryDelay = SSE_RETRY_DELAY_MS;
         try {
           if (useApiFetch) {
             const response = await fetchApi(
@@ -606,9 +641,14 @@ export function useSSE(client: OpencodeClient, directory: string | undefined, ba
               }),
             );
             if (!response.ok) {
+              try {
+                await response.body?.cancel();
+              } catch {
+                // The response may already be closed.
+              }
               throw new Error(`SSE failed: ${response.status} ${response.statusText}`);
             }
-            await consumeEventStream(response, onEvent, signal);
+            await consumeEventStream(response, onEvent, onError, signal);
           } else {
             const events = await client.event.subscribe({
               query: buildQuery(directory),
@@ -621,13 +661,19 @@ export function useSSE(client: OpencodeClient, directory: string | undefined, ba
               onEvent(event as Event);
             }
           }
+          retryAttempt = 0;
         } catch (cause) {
           if (signal?.aborted) {
             return;
           }
           onError?.(cause);
-          await sleep(SSE_RETRY_DELAY_MS);
+          retryDelay = Math.min(SSE_RETRY_DELAY_MS * 2 ** retryAttempt, 30_000);
+          retryAttempt += 1;
         }
+        if (signal?.aborted) {
+          return;
+        }
+        await sleep(retryDelay, signal);
       }
     },
     [baseUrl, client, directory, useApiFetch],

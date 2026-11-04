@@ -7,6 +7,7 @@ from typing import Callable, Dict, List, Optional
 
 
 Message = Dict[str, str]
+MAX_SUMMARY_CHARS = 4000
 logger = logging.getLogger(__name__)
 
 
@@ -39,13 +40,15 @@ class SummarizedMemory:
         overflow = len(self.recent) - self.window_size
         chunk_size = max(2, overflow)
         batch = self.recent[:chunk_size]
-        self.recent = self.recent[chunk_size:]
         batch_summary = self._summarize_batch(batch)
+        self.recent = self.recent[chunk_size:]
         if batch_summary:
             if self.summary:
                 self.summary = f"{self.summary} {batch_summary}".strip()
             else:
                 self.summary = batch_summary
+        if len(self.summary) > MAX_SUMMARY_CHARS:
+            self.summary = "..." + self.summary[-(MAX_SUMMARY_CHARS - 3):]
 
     def get_context(self) -> List[Message]:
         """Return summary message (if any) plus recent turns."""
@@ -70,7 +73,7 @@ class SummarizedMemory:
                 candidate = " ".join(self._summarizer(messages).split())
                 if candidate:
                     return candidate
-            except (TypeError, ValueError, RuntimeError) as exc:
+            except Exception as exc:
                 logger.debug("Summarizer callback failed; using fallback summary: %s", exc)
 
         fragments: List[str] = []

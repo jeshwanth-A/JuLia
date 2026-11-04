@@ -167,7 +167,16 @@ class IdentityAccountMixin:
             raise RuntimeError(f"Failed to fetch billing state: {exc}") from exc
         rows = response.data or []
         if not rows:
-            return self.upsert_plan_billing_state(token, {})
+            try:
+                response = (
+                    self._client.table("plan_billing_state")
+                    .upsert(default_payload, on_conflict="user_id")
+                    .execute()
+                )
+            except Exception as exc:
+                raise RuntimeError(f"Failed to initialize billing state: {exc}") from exc
+            rows = response.data or []
+            return _json_object(rows[0]) if rows else deepcopy(default_payload)
         return _json_object(rows[0])
 
     def upsert_plan_billing_state(
@@ -471,13 +480,21 @@ class IdentityAccountMixin:
         limit: int = 50,
     ) -> List[Dict[str, Any]]:
         expected_state = str(state or "").strip().lower()
-        if self._client is None:
-            with _LOCAL_LOCK:
-                rows = [
-                    deepcopy(row) for row in _LOCAL_ABUSE_ENFORCEMENT_STATES.values()
-                ]
-        else:
-            rows = []
+        if self._client is not None:
+            query = self._client.table("abuse_enforcement_state").select("*")
+            if expected_state:
+                query = query.eq("state", expected_state)
+            try:
+                response = (
+                    query.order("updated_at", desc=True)
+                    .limit(max(1, int(limit or 50)))
+                    .execute()
+                )
+            except Exception as exc:
+                raise RuntimeError(f"Failed to list abuse states: {exc}") from exc
+            return [_json_object(row) for row in (response.data or [])]
+        with _LOCAL_LOCK:
+            rows = [deepcopy(row) for row in _LOCAL_ABUSE_ENFORCEMENT_STATES.values()]
         if expected_state:
             rows = [
                 row

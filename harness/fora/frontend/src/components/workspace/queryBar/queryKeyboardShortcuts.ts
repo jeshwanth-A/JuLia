@@ -1,15 +1,17 @@
 "use client";
 
-export type QueryKeyboardShortcutAction = "cycleThinking";
+export type QueryKeyboardShortcutAction = "cycleThinking" | "cycleFavoriteModels";
 
 export interface QueryKeyboardShortcuts {
   cycleThinking: string;
+  cycleFavoriteModels: string;
 }
 
 export const QUERY_KEYBOARD_SHORTCUT_STORAGE_KEY = "julia.workspace.queryKeyboardShortcuts.v1";
 
 export const DEFAULT_QUERY_KEYBOARD_SHORTCUTS: QueryKeyboardShortcuts = {
   cycleThinking: "Ctrl+T",
+  cycleFavoriteModels: "Ctrl+M",
 };
 
 type KeyboardShortcutEvent = Pick<KeyboardEvent, "altKey" | "ctrlKey" | "key" | "metaKey" | "shiftKey">;
@@ -17,6 +19,7 @@ type KeyboardShortcutEvent = Pick<KeyboardEvent, "altKey" | "ctrlKey" | "key" | 
 const MODIFIER_LABELS = ["Ctrl", "Shift", "Alt", "Meta"] as const;
 
 function normalizeKeyName(key: string): string {
+  if (key === " ") return "Space";
   const value = key.trim();
   if (!value) return "";
   const lower = value.toLowerCase();
@@ -86,6 +89,7 @@ export function loadQueryKeyboardShortcuts(): QueryKeyboardShortcuts {
     const parsed = JSON.parse(raw) as Partial<QueryKeyboardShortcuts>;
     return {
       cycleThinking: normalizeKeyboardShortcut(String(parsed.cycleThinking ?? "")) || DEFAULT_QUERY_KEYBOARD_SHORTCUTS.cycleThinking,
+      cycleFavoriteModels: normalizeKeyboardShortcut(String(parsed.cycleFavoriteModels ?? "")) || DEFAULT_QUERY_KEYBOARD_SHORTCUTS.cycleFavoriteModels,
     };
   } catch {
     return DEFAULT_QUERY_KEYBOARD_SHORTCUTS;

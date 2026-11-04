@@ -299,50 +299,50 @@ class ToolSandboxMixin:
             ),
             "ask_user_over": float(self.cost_controller.config.ask_user_over_usd),
         }
-        normalized_project_id = _normalize_project_id(project_id)
-        self._bound_access_scope = normalize_access_scope(access_scope)
-        self._bound_project_id = normalized_project_id
-        self._bound_project_settings = {}
-        self._bound_budget_policy = {}
-        if self._bound_project_id:
-            owner_id = self.persistence.find_project_owner(self._bound_project_id)
-            if owner_id:
-                try:
-                    self._bound_project_settings = (
-                        self.persistence.get_marketplace_project_settings(
+        try:
+            normalized_project_id = _normalize_project_id(project_id)
+            self._bound_access_scope = normalize_access_scope(access_scope)
+            self._bound_project_id = normalized_project_id
+            self._bound_project_settings = {}
+            self._bound_budget_policy = {}
+            if self._bound_project_id:
+                owner_id = self.persistence.find_project_owner(self._bound_project_id)
+                if owner_id:
+                    try:
+                        self._bound_project_settings = (
+                            self.persistence.get_marketplace_project_settings(
+                                owner_id,
+                                self._bound_project_id,
+                            )
+                        )
+                    except Exception:
+                        self._bound_project_settings = {}
+                    try:
+                        self._bound_budget_policy = self.persistence.get_project_budget_policy(
                             owner_id,
                             self._bound_project_id,
                         )
-                    )
-                except Exception:
-                    self._bound_project_settings = {}
-                try:
-                    self._bound_budget_policy = self.persistence.get_project_budget_policy(
-                        owner_id,
-                        self._bound_project_id,
-                    )
-                except Exception:
-                    self._bound_budget_policy = {}
-        hard_cap_usd = max(
-            0.0,
-            float(self._bound_budget_policy.get("hard_cap_cents", 0) or 0) / 100.0,
-        )
-        warning_usd = max(
-            0.0,
-            float(self._bound_budget_policy.get("spend_warning_cents", 0) or 0)
-            / 100.0,
-        )
-        runtime_updates: Dict[str, float] = {}
-        if hard_cap_usd > 0.0:
-            runtime_updates["budget_limit"] = hard_cap_usd
-        if warning_usd > 0.0:
-            runtime_updates["ask_user_over"] = min(
-                previous_runtime_settings["ask_user_over"],
-                warning_usd,
+                    except Exception:
+                        self._bound_budget_policy = {}
+            hard_cap_usd = max(
+                0.0,
+                float(self._bound_budget_policy.get("hard_cap_cents", 0) or 0) / 100.0,
             )
-        if runtime_updates:
-            self.apply_runtime_settings(**runtime_updates)
-        try:
+            warning_usd = max(
+                0.0,
+                float(self._bound_budget_policy.get("spend_warning_cents", 0) or 0)
+                / 100.0,
+            )
+            runtime_updates: Dict[str, float] = {}
+            if hard_cap_usd > 0.0:
+                runtime_updates["budget_limit"] = hard_cap_usd
+            if warning_usd > 0.0:
+                runtime_updates["ask_user_over"] = min(
+                    previous_runtime_settings["ask_user_over"],
+                    warning_usd,
+                )
+            if runtime_updates:
+                self.apply_runtime_settings(**runtime_updates)
             yield self
         finally:
             self.apply_runtime_settings(**previous_runtime_settings)

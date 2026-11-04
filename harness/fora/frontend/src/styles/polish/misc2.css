@@ -1,0 +1,383 @@
+/* polish: misc2 */
+
+/* Sidebar brand + collapse */
+html body .sidebar-shell .workspace-panel-topbar__identity {
+  min-width: 0;
+  overflow: hidden;
+}
+
+html body .sidebar-shell .sidebar-brand-title {
+  font-size: 0.95rem;
+  font-weight: 650;
+  letter-spacing: 0;
+  line-height: 1.25;
+  color: var(--app-text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+html body .sidebar-shell .workspace-panel-close-btn {
+  width: 32px;
+  height: 32px;
+  min-width: 32px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--app-text-muted);
+  cursor: pointer;
+  transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease;
+}
+
+html body .sidebar-shell .workspace-panel-close-btn:hover {
+  background: var(--app-surface-raised);
+  border-color: var(--app-border-subtle);
+  color: var(--app-text);
+}
+
+html body .sidebar-shell .workspace-panel-close-btn:focus-visible {
+  outline: 2px solid var(--app-focus);
+  outline-offset: 2px;
+}
+
+/* Overlay chrome */
+html body .overlay-backdrop {
+  padding: 16px;
+}
+
+html body .overlay-panel {
+  border-radius: 10px;
+  border-color: var(--app-border);
+  box-shadow: 0 20px 48px -16px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.04);
+}
+
+html body .overlay-panel__header {
+  align-items: center;
+  padding: 12px 16px;
+  min-height: 56px;
+  gap: 12px;
+}
+
+html body .overlay-panel__header > div {
+  min-width: 0;
+  flex: 1;
+}
+
+html body .overlay-panel__header h2 {
+  font-size: 0.95rem;
+  font-weight: 650;
+  letter-spacing: 0;
+  line-height: 1.3;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+html body .overlay-panel__header p {
+  margin-top: 2px;
+  font-size: 0.8rem;
+  line-height: 1.4;
+  color: var(--app-text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+html body .overlay-panel__header button {
+  min-height: 32px;
+  height: 32px;
+  padding: 0 12px;
+  flex-shrink: 0;
+  border-radius: 6px;
+  font-size: 0.8rem;
+  font-weight: 550;
+  transition: border-color 140ms ease, background-color 140ms ease, color 140ms ease;
+}
+
+html body .overlay-panel__body {
+  padding: 0;
+}
+
+html body .overlay-panel__body--scroll {
+  padding: 4px 0 16px;
+  scrollbar-gutter: stable;
+  overscroll-behavior: contain;
+}
+
+html body .overlay-panel--padded .overlay-panel__body {
+  padding: 16px;
+}
+
+/* Sigil: quieter, aligned square */
+html body .workspace-sigil {
+  transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease;
+}
+
+/* Theme control: aligned pill group */
+html body .workspace-theme-control {
+  gap: 8px;
+  min-width: 0;
+}
+
+html body .workspace-theme-control__label {
+  font-size: 0.7rem;
+  font-weight: 650;
+  letter-spacing: 0.04em;
+  color: var(--app-text-muted);
+}
+
+html body .workspace-theme-control__button {
+  min-height: 28px;
+  padding: 0 10px;
+  font-size: 0.8rem;
+  font-weight: 550;
+  border-radius: 6px;
+  transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease;
+}
+
+/* Difference panel: readable, no clipped lines */
+html body .difference-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  max-width: 100%;
+  padding: 12px 16px 16px;
+}
+
+html body .difference-panel__header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  min-width: 0;
+}
+
+html body .difference-panel__heading {
+  min-width: 0;
+  flex: 1 1 280px;
+}
+
+html body .difference-panel__title {
+  margin: 0;
+  font-size: 0.95rem;
+  font-weight: 650;
+  letter-spacing: 0;
+  color: var(--app-text);
+}
+
+html body .difference-panel__copy {
+  margin: 4px 0 0;
+  font-size: 0.8rem;
+  line-height: 1.5;
+  letter-spacing: 0;
+  color: var(--app-text-muted);
+  overflow-wrap: anywhere;
+}
+
+html body .difference-panel__meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+html body .difference-panel__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--app-border-subtle);
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+html body .difference-panel__item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 52px;
+  padding: 8px 12px;
+  min-width: 0;
+  background: transparent;
+  transition: background-color 140ms ease;
+}
+
+html body .difference-panel__item + .difference-panel__item {
+  border-top: 1px solid var(--app-border-subtle);
+}
+
+html body .difference-panel__item:hover {
+  background: color-mix(in srgb, var(--app-surface-raised) 60%, transparent 40%);
+}
+
+html body .difference-panel__label {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-width: 0;
+  flex: 1;
+  cursor: pointer;
+}
+
+html body .difference-panel__checkbox {
+  width: 16px;
+  height: 16px;
+  margin: 2px 0 0;
+  flex-shrink: 0;
+  accent-color: var(--app-accent);
+}
+
+html body .difference-panel__text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+html body .difference-panel__name {
+  font-size: 0.85rem;
+  font-weight: 550;
+  color: var(--app-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+html body .difference-panel__desc {
+  font-size: 0.78rem;
+  line-height: 1.4;
+  color: var(--app-text-muted);
+  overflow-wrap: anywhere;
+}
+
+html body .difference-panel__badge {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  min-height: 22px;
+  padding: 0 8px;
+  border-radius: 999px;
+  border: 1px solid var(--app-border-subtle);
+  font-size: 0.7rem;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  color: var(--app-text-muted);
+  white-space: nowrap;
+}
+
+html body .difference-panel__badge--on {
+  border-color: color-mix(in srgb, var(--app-accent) 30%, var(--app-border) 70%);
+  background: color-mix(in srgb, var(--app-accent) 10%, transparent 90%);
+  color: var(--app-accent);
+}
+
+/* Settings-style cards inside About */
+html body .settings-sidebar__card {
+  border-radius: 8px;
+  padding: 12px;
+}
+
+html body .settings-sidebar__eyebrow,
+html body .settings-sidebar__section-title {
+  font-size: 0.68rem;
+  font-weight: 650;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--app-text-muted);
+}
+
+html body .settings-sidebar__title {
+  margin: 4px 0 0;
+  font-size: 0.95rem;
+  font-weight: 650;
+  letter-spacing: 0;
+  color: var(--app-text);
+}
+
+html body .settings-sidebar__copy,
+html body .settings-sidebar__nav-note {
+  font-size: 0.8rem;
+  line-height: 1.5;
+  letter-spacing: 0;
+  color: var(--app-text-muted);
+  overflow-wrap: anywhere;
+}
+
+html body .settings-sidebar__nav-link {
+  min-height: 36px;
+  border-radius: 6px;
+  transition: background-color 140ms ease, color 140ms ease;
+}
+
+html body .settings-sidebar__nav-link--active {
+  background: color-mix(in srgb, var(--app-accent) 10%, transparent 90%);
+}
+
+html body .route-card {
+  border-radius: 8px;
+  padding: 14px 16px;
+  min-width: 0;
+}
+
+html body .route-card-title {
+  font-size: 0.9rem;
+  font-weight: 650;
+  letter-spacing: 0;
+  color: var(--app-text);
+}
+
+html body .route-copy {
+  font-size: 0.85rem;
+  line-height: 1.55;
+  letter-spacing: 0;
+  color: var(--app-text-muted);
+  overflow-wrap: anywhere;
+}
+
+/* Action logs: the tab uses utility classes, so scope overrides to its wrapper */
+html body .overlay-panel .flex.h-full.w-full {
+  min-height: 0;
+  min-width: 0;
+}
+
+html body .overlay-panel .flex.h-full.w-full > div {
+  min-width: 0;
+}
+
+html body .overlay-panel .flex.h-full.w-full pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+html body .overlay-panel .flex.h-full.w-full h4 {
+  letter-spacing: 0.06em;
+}
+
+html body .overlay-panel .flex.h-full.w-full button {
+  min-height: 30px;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease, box-shadow 140ms ease;
+}
+
+html body .overlay-panel .flex.h-full.w-full button:focus-visible {
+  outline: 2px solid var(--app-focus);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html body .sidebar-shell *,
+  html body .overlay-panel *,
+  html body .overlay-backdrop,
+  html body .difference-panel *,
+  html body .workspace-sigil,
+  html body .workspace-theme-control * {
+    transition: none !important;
+    animation: none !important;
+  }
+}

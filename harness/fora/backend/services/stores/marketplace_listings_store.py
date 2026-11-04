@@ -100,7 +100,7 @@ class MarketplaceListingsStore(StoreBase):
             with _LOCAL_LOCK:
                 if requested_id:
                     existing = _LOCAL_PACKAGE_SUBMISSIONS.get(requested_id)
-                if existing is None:
+                if existing is None and not requested_id:
                     existing = next(
                         (
                             row
@@ -167,6 +167,19 @@ class MarketplaceListingsStore(StoreBase):
                 _LOCAL_PACKAGE_SUBMISSIONS[record["id"]] = deepcopy(record)
                 _persist_local_state()
                 return deepcopy(record)
+        try:
+            response = (
+                self._client.table("package_submissions")
+                .upsert(record, on_conflict="id")
+                .execute()
+            )
+        except Exception as exc:
+            raise RuntimeError(
+                f"Failed to upsert package submission: {exc}"
+            ) from exc
+        rows = response.data or []
+        if rows:
+            return _json_object(rows[0])
         return record
 
     def get_package_submission(self, submission_id: str) -> Dict[str, Any]:
@@ -179,6 +192,21 @@ class MarketplaceListingsStore(StoreBase):
                 if row is None:
                     raise KeyError(f"Unknown submission '{token}'")
                 return deepcopy(row)
+        try:
+            response = (
+                self._client.table("package_submissions")
+                .select("*")
+                .eq("id", token)
+                .limit(1)
+                .execute()
+            )
+        except Exception as exc:
+            raise RuntimeError(
+                f"Failed to fetch package submission: {exc}"
+            ) from exc
+        rows = response.data or []
+        if rows:
+            return _json_object(rows[0])
         raise KeyError(f"Unknown submission '{token}'")
 
     def list_package_submissions(
@@ -196,7 +224,13 @@ class MarketplaceListingsStore(StoreBase):
             with _LOCAL_LOCK:
                 rows = [deepcopy(row) for row in _LOCAL_PACKAGE_SUBMISSIONS.values()]
         else:
-            rows = []
+            try:
+                response = self._client.table("package_submissions").select("*").execute()
+            except Exception as exc:
+                raise RuntimeError(
+                    f"Failed to list package submissions: {exc}"
+                ) from exc
+            rows = [_json_object(row) for row in (response.data or [])]
         if expected_plugin:
             rows = [
                 row
@@ -236,7 +270,18 @@ class MarketplaceListingsStore(StoreBase):
                     if str(row.get("plugin_id", "")).strip() == plugin_token
                 ]
         else:
-            rows = []
+            try:
+                response = (
+                    self._client.table("marketplace_reviews")
+                    .select("*")
+                    .eq("plugin_id", plugin_token)
+                    .execute()
+                )
+            except Exception as exc:
+                raise RuntimeError(
+                    f"Failed to list marketplace reviews: {exc}"
+                ) from exc
+            rows = [_json_object(row) for row in (response.data or [])]
         if not include_hidden:
             rows = [
                 row
@@ -256,6 +301,19 @@ class MarketplaceListingsStore(StoreBase):
                 if row is None:
                     raise KeyError(f"Unknown review '{token}'")
                 return deepcopy(row)
+        try:
+            response = (
+                self._client.table("marketplace_reviews")
+                .select("*")
+                .eq("id", token)
+                .limit(1)
+                .execute()
+            )
+        except Exception as exc:
+            raise RuntimeError(f"Failed to fetch marketplace review: {exc}") from exc
+        rows = response.data or []
+        if rows:
+            return _json_object(rows[0])
         raise KeyError(f"Unknown review '{token}'")
 
     def upsert_marketplace_review(
@@ -270,6 +328,20 @@ class MarketplaceListingsStore(StoreBase):
         if self._client is None:
             with _LOCAL_LOCK:
                 existing = deepcopy(_LOCAL_MARKETPLACE_REVIEWS.get(token, {}))
+        else:
+            try:
+                found = (
+                    self._client.table("marketplace_reviews")
+                    .select("*")
+                    .eq("id", token)
+                    .limit(1)
+                    .execute()
+                )
+            except Exception as exc:
+                raise RuntimeError(f"Failed to fetch marketplace review: {exc}") from exc
+            found_rows = found.data or []
+            if found_rows:
+                existing = _json_object(found_rows[0])
         payload = {
             "id": token,
             "plugin_id": str(
@@ -305,4 +377,15 @@ class MarketplaceListingsStore(StoreBase):
                 _LOCAL_MARKETPLACE_REVIEWS[token] = deepcopy(payload)
                 _persist_local_state()
                 return deepcopy(payload)
+        try:
+            response = (
+                self._client.table("marketplace_reviews")
+                .upsert(payload, on_conflict="id")
+                .execute()
+            )
+        except Exception as exc:
+            raise RuntimeError(f"Failed to upsert marketplace review: {exc}") from exc
+        rows = response.data or []
+        if rows:
+            return _json_object(rows[0])
         return payload

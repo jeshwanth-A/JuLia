@@ -63,8 +63,8 @@ def query(text: str, session_id: str, *, model: str, mode: str = "child", extra:
     ov["taskation_mode"] = mode
     ov["thinking"] = "low"
     if extra:
-        more_ov = extra.pop("session_overrides", None) if isinstance(extra.get("session_overrides"), dict) else None
-        ctx.update(extra)
+        more_ov = extra.get("session_overrides") if isinstance(extra.get("session_overrides"), dict) else None
+        ctx.update({k: v for k, v in extra.items() if k != "session_overrides"})
         if more_ov:
             ov.update(more_ov)
     ctx["session_overrides"] = ov
@@ -247,12 +247,14 @@ def main() -> None:
             model=flash,
             extra={"latest_kind": "human_answered", "action_type": "continue", "irb_id": "irb.letter.01"},
         )
-        if d.get("status") == "waiting" and not steps_of(d) and "files" in str(d.get("public_text") or "").lower() and "item" in str(d.get("public_text") or "").lower():
+        public = str(d.get("public_text") or "").lower()
+        if d.get("status") == "waiting" and not steps_of(d) and "files" in public and "item" in public:
             return
         # Success: continued the same runtime and did not start a blank "what should we do"
-        public = str(d.get("public_text") or "").lower()
         if "standing by" in public and "provide" in public:
             fail("H", "forgot the decision; treated files as a new blank ask", d)
+        if not ("files" in public and "item" in public):
+            fail("H", "did not act on human_answered=files", d)
 
     run("H human_answered files", case_h)
 
@@ -316,12 +318,12 @@ def main() -> None:
         )
         public = str(d.get("public_text") or "")
         names = steps_of(d)
-        if "create_item" in names or "god-gemini" in public.lower() or "kept" in public.lower():
-            if public.lower().startswith("engine complete failed") and "kept" not in public.lower():
-                fail("K", "gemini 400 wiped child work", d)
-            return
-        if d.get("status") == "blocked" and "create_item" not in names:
-            fail("K", "blocked with no child work", d)
+        if public.lower().startswith("engine complete failed") and "kept" not in public.lower():
+            fail("K", "gemini 400 wiped child work", d)
+        if "create_item" not in names:
+            fail("K", f"no child create_item (status={d.get('status')})", d)
+        if "kept" not in public.lower() and "god-gemini" not in public.lower():
+            fail("K", "child work not reflected in final response", d)
 
     run("K god+gemini keeps work", case_k)
 

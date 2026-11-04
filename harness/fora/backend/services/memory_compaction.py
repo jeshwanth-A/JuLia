@@ -15,6 +15,7 @@ DEFAULT_AUTO_COMPACT_MESSAGE_THRESHOLD = 24
 
 SECRET_PATTERNS = (
     re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----", re.IGNORECASE),
+    re.compile(r"\b(?:api[_-]?key|access[_-]?token|auth[_-]?cookie|password)\b\s*[:=]\s*\S+", re.IGNORECASE),
     re.compile(r"\b(?:api[_-]?key|access[_-]?token|auth[_-]?cookie|password)\b", re.IGNORECASE),
     re.compile(r"\b(?:sk|pk|ghp|gho|github_pat)_[A-Za-z0-9_\-]{16,}\b"),
 )
@@ -249,6 +250,9 @@ class ForgeMemoryCompactionCompiler:
             messages=selection.covered_messages,
             saved_context_notes=notes,
         )
+        raw_has_secret = any(_has_secret(_message_text(message)) for message in selection.covered_messages) or any(
+            _has_secret(note.get("content")) for note in notes
+        )
         source = {
             "kind": "forge_compaction",
             "user_id": user_id,
@@ -267,7 +271,7 @@ class ForgeMemoryCompactionCompiler:
             "content": content,
             "token_count_estimate": _estimate_tokens(content),
             "source": source,
-            "privacy": self._privacy_for_content(content),
+            "privacy": self._privacy_for_content(content, raw_has_secret=raw_has_secret),
             "status": "active",
             "metadata": {
                 "trigger": trigger,
@@ -496,9 +500,9 @@ class ForgeMemoryCompactionCompiler:
             )
         return candidates
 
-    def _privacy_for_content(self, content: Dict[str, Any]) -> Dict[str, Any]:
+    def _privacy_for_content(self, content: Dict[str, Any], *, raw_has_secret: bool = False) -> Dict[str, Any]:
         text = json.dumps(content, ensure_ascii=True, sort_keys=True)
-        contains_secret = _has_secret(text)
+        contains_secret = raw_has_secret or _has_secret(text)
         return {
             "sensitivity": "secret" if contains_secret else "normal",
             "contains_secret": contains_secret,

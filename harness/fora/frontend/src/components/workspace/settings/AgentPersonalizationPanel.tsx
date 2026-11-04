@@ -9,7 +9,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { useUserProfile } from "@/hooks/useUserProfile";
 import { getErrorMessage } from "@/lib/utils";
 
-import { getAtPath, isRecord } from "./settingsUtils";
+import { getAtPath } from "./settingsUtils";
 import type { SaveState } from "./settingsTypes";
 
 interface AgentPersonalizationPanelProps {
@@ -38,15 +38,23 @@ export function AgentPersonalizationPanel({
   const [saveError, setSaveError] = useState<string | null>(null);
   const [workspaceInstructions, setWorkspaceInstructions] = useState("");
   const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const saveRequestRef = useRef(0);
+  const mountedRef = useRef(true);
+  const workspaceInstructionsDirtyRef = useRef(false);
   const workspaceInstructionsRef = useRef<HTMLTextAreaElement | null>(null);
   const showFollowUpPrompt = getAtPath(settings, "plugin.loop.show_followup_prompt") !== false;
   const showTokenUsage = getAtPath(settings, "plugin.loop.show_token_usage") !== false;
 
   useEffect(
-    () => () => {
-      if (saveTimerRef.current) {
-        clearTimeout(saveTimerRef.current);
-      }
+    () => {
+      mountedRef.current = true;
+      return () => {
+        mountedRef.current = false;
+        saveRequestRef.current += 1;
+        if (saveTimerRef.current) {
+          clearTimeout(saveTimerRef.current);
+        }
+      };
     },
     [],
   );
@@ -54,26 +62,35 @@ export function AgentPersonalizationPanel({
   const handleProfileSectionUpdate = useCallback(
     async (section: keyof UserProfile, patch: Record<string, unknown>) => {
       if (!profile) {
-        return;
+        return false;
       }
-      const currentSection = isRecord(profile[section])
-        ? (profile[section] as Record<string, unknown>)
-        : {};
       setSaveError(null);
       setSaveState("saving");
+      const requestId = ++saveRequestRef.current;
+      if (saveTimerRef.current) {
+        clearTimeout(saveTimerRef.current);
+        saveTimerRef.current = null;
+      }
       try {
-        await updateProfile({ [section]: { ...currentSection, ...patch } } as Partial<UserProfile>);
-        setSaveState("saved");
-        if (saveTimerRef.current) {
-          clearTimeout(saveTimerRef.current);
+        await updateProfile({ [section]: patch } as Partial<UserProfile>);
+        if (!mountedRef.current || requestId !== saveRequestRef.current) {
+          return false;
         }
+        setSaveState("saved");
         saveTimerRef.current = setTimeout(() => {
           saveTimerRef.current = null;
-          setSaveState("idle");
+          if (mountedRef.current && requestId === saveRequestRef.current) {
+            setSaveState("idle");
+          }
         }, 1500);
+        return true;
       } catch (cause) {
+        if (!mountedRef.current || requestId !== saveRequestRef.current) {
+          return false;
+        }
         setSaveError(getErrorMessage(cause, "Failed to update personalization."));
         setSaveState("error");
+        return false;
       }
     },
     [profile, updateProfile],
@@ -81,13 +98,15 @@ export function AgentPersonalizationPanel({
 
   const handleProfileUpdate = useCallback(
     async (section: keyof UserProfile, field: string, value: unknown) => {
-      await handleProfileSectionUpdate(section, { [field]: value });
+      return await handleProfileSectionUpdate(section, { [field]: value });
     },
     [handleProfileSectionUpdate],
   );
 
   useEffect(() => {
-    setWorkspaceInstructions(profile?.coding_style?.extra_notes || "");
+    if (!workspaceInstructionsDirtyRef.current) {
+      setWorkspaceInstructions(profile?.coding_style?.extra_notes || "");
+    }
   }, [profile?.coding_style?.extra_notes]);
 
   const saveWorkspaceInstructions = useCallback(() => {
@@ -96,9 +115,14 @@ export function AgentPersonalizationPanel({
     }
     const nextValue = workspaceInstructionsRef.current?.value ?? workspaceInstructions;
     if (nextValue === (profile.coding_style?.extra_notes || "")) {
+      workspaceInstructionsDirtyRef.current = false;
       return;
     }
-    void handleProfileUpdate("coding_style", "extra_notes", nextValue);
+    void handleProfileUpdate("coding_style", "extra_notes", nextValue).then((saved) => {
+      if (saved) {
+        workspaceInstructionsDirtyRef.current = false;
+      }
+    });
   }, [handleProfileUpdate, profile, workspaceInstructions]);
 
   const updateFollowUpPrompt = useCallback(
@@ -182,10 +206,10 @@ export function AgentPersonalizationPanel({
               <p className="route-copy" style={{ margin: 0 }}>Response style and durable workspace instructions.</p>
             </div>
           ) : (
-            <span aria-hidden="true" />
+              <span aria-hidden="true" />
           )}
           {saveState === "idle" ? null : (
-            <span className={`settings-save-indicator settings-save-indicator--${saveState}`} role="status" aria-live="polite">
+            <span className={`settings-save-indicator settings-save-indicator--${saveState}`}>
               {saveState === "saving" ? "Saving..." : saveState === "saved" ? "Saved" : "Save failed"}
             </span>
           )}
@@ -229,6 +253,7 @@ export function AgentPersonalizationPanel({
               <label className="views-toggle">
                 <input
                   checked={showFollowUpPrompt}
+                  disabled={!onUpdateSetting}
                   onChange={(event) => updateFollowUpPrompt(event.target.checked)}
                   type="checkbox"
                 />
@@ -237,6 +262,7 @@ export function AgentPersonalizationPanel({
               <label className="views-toggle">
                 <input
                   checked={showTokenUsage}
+                  disabled={!onUpdateSetting}
                   onChange={(event) => updateTokenUsage(event.target.checked)}
                   type="checkbox"
                 />
@@ -250,7 +276,10 @@ export function AgentPersonalizationPanel({
                 <textarea
                   aria-label="Workspace instructions"
                   className="route-input"
-                  onChange={(event) => setWorkspaceInstructions(event.target.value)}
+                  onChange={(event) => {
+                    workspaceInstructionsDirtyRef.current = true;
+                    setWorkspaceInstructions(event.target.value);
+                  }}
                   placeholder="Tell Forge how to work across this workspace: preferred patterns, constraints, and recurring expectations."
                   ref={workspaceInstructionsRef}
                   rows={6}

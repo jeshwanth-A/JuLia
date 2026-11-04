@@ -24,6 +24,7 @@ from dataclasses import asdict, dataclass, field
 from datetime import datetime, timezone
 import json
 import mimetypes
+import re
 from pathlib import Path
 import shutil
 from typing import Any, Dict, List, Optional
@@ -62,6 +63,9 @@ def _utc_now() -> str:
 def _new_id(prefix: str) -> str:
     """Create a compact unique identifier."""
     return f"{prefix}_{uuid.uuid4().hex[:12]}"
+
+
+_SAFE_RECORD_ID_RE = re.compile(r"[A-Za-z0-9_\-]{1,128}")
 
 
 def _normalize_tags(values: Any) -> List[str]:
@@ -2500,6 +2504,8 @@ class ContextStore:
         token = str(checkpoint_id or _new_id("checkpoint")).strip() or _new_id(
             "checkpoint"
         )
+        if not _SAFE_RECORD_ID_RE.fullmatch(token):
+            raise ValueError("Invalid checkpoint_id.")
         record_path = self._checkpoint_record_path(token)
         payload = {
             "checkpoint_id": token,
@@ -2542,6 +2548,8 @@ class ContextStore:
         audit_actor_id: Optional[str] = None,
     ) -> SavedViewRecord:
         token = str(view_id or _new_id("view")).strip() or _new_id("view")
+        if not _SAFE_RECORD_ID_RE.fullmatch(token):
+            raise ValueError("Invalid view_id.")
         existing = self.get_saved_view(token)
         before_payload = existing.to_dict() if existing is not None else None
         created_at = existing.created_at if existing is not None else _utc_now()
@@ -2591,6 +2599,8 @@ class ContextStore:
         token = str(view_id).strip()
         if not token:
             raise ValueError("view_id is required.")
+        if not _SAFE_RECORD_ID_RE.fullmatch(token):
+            raise ValueError("Invalid view_id.")
         existing = self.get_saved_view(token)
         if existing is None:
             return False

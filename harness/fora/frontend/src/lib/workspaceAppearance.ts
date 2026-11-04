@@ -8,10 +8,12 @@ export const FONT_SIZE_MAX = 24;
 
 export const WORKSPACE_APPEARANCE_DEFAULTS = {
   theme: "julia",
-  fontFamily: "Cerebri Sans",
-  fontSize: 15,
-  queryFontSize: 15,
-  responseFontSize: 15,
+  fontFamily: "Sono",
+  fontFamilyContent: "Roboto Mono",
+  fontFamilyCode: "Roboto Mono",
+  fontSize: 18,
+  queryFontSize: 18,
+  responseFontSize: 18,
   accentColor: "#4e9ec7",
 } as const;
 
@@ -31,9 +33,24 @@ export const FONT_FAMILY_OPTIONS: Array<FontFamilyOption> = [
       "system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', 'Helvetica Neue', Arial, sans-serif",
   },
   {
+    value: "Sono",
+    label: "Sono",
+    fontFamily: 'var(--font-sono), Sono, monospace',
+  },
+  {
     value: "Cerebri Sans",
     label: "Cerebri Sans",
-    fontFamily: 'var(--font-cerebri-sans), "Cerebri Sans", sans-serif',
+    fontFamily: 'var(--font-cerebri-sans), "Cerebri Sans", "Cerebras Sans", sans-serif',
+  },
+  {
+    value: "Roboto Mono",
+    label: "Roboto Mono",
+    fontFamily: 'var(--font-roboto-mono), "Roboto Mono", monospace',
+  },
+  {
+    value: "JetBrains Mono",
+    label: "JetBrains Mono",
+    fontFamily: 'var(--font-jetbrains-mono), "JetBrains Mono", monospace',
   },
   {
     value: "Inter",
@@ -89,11 +106,6 @@ export const FONT_FAMILY_OPTIONS: Array<FontFamilyOption> = [
     value: "IBM Plex Mono",
     label: "IBM Plex Mono",
     fontFamily: 'var(--font-ibm-plex-mono), "IBM Plex Mono", monospace',
-  },
-  {
-    value: "JetBrains Mono",
-    label: "JetBrains Mono",
-    fontFamily: 'var(--font-jetbrains-mono), "JetBrains Mono", monospace',
   },
   {
     value: "Fira Code",
@@ -192,6 +204,16 @@ const FONT_FAMILY_ALIASES = new Map<string, string>([
   ["cerebri sans book", "Cerebri Sans"],
   ["cerebrisans-book", "Cerebri Sans"],
   ["cerebrisans", "Cerebri Sans"],
+  ["cerebras sans", "Cerebri Sans"],
+  ["cerebras", "Cerebri Sans"],
+  ["cerebri", "Cerebri Sans"],
+  ["cerebri sans", "Cerebri Sans"],
+  ["roboto mono", "Roboto Mono"],
+  ["robotomono", "Roboto Mono"],
+  ["roboto-mono", "Roboto Mono"],
+  ["jetbrains mono", "JetBrains Mono"],
+  ["jetbrainsmono", "JetBrains Mono"],
+  ["jetbrains-mono", "JetBrains Mono"],
 ]);
 
 function hexToRgba(hex: string, alpha: number): string {
@@ -210,13 +232,16 @@ export function normalizeCoreTheme(value: unknown): CoreThemeId {
   return CORE_THEME_IDS.has(token) ? (token as CoreThemeId) : WORKSPACE_APPEARANCE_DEFAULTS.theme;
 }
 
-export function normalizeFontFamily(value: unknown): string {
+export function normalizeFontFamily(
+  value: unknown,
+  fallback: string = WORKSPACE_APPEARANCE_DEFAULTS.fontFamily,
+): string {
   const token = String(value ?? "").trim();
   const baseToken = token.split(",")[0]?.trim() ?? "";
   const cleanedToken = baseToken.replace(/^"(.*)"$/, "$1").trim();
 
   if (!cleanedToken) {
-    return WORKSPACE_APPEARANCE_DEFAULTS.fontFamily;
+    return fallback;
   }
 
   const alias = FONT_FAMILY_ALIASES.get(cleanedToken.toLowerCase());
@@ -224,11 +249,14 @@ export function normalizeFontFamily(value: unknown): string {
     return alias;
   }
 
-  return FONT_FAMILY_BY_VALUE.get(cleanedToken.toLowerCase()) || WORKSPACE_APPEARANCE_DEFAULTS.fontFamily;
+  return FONT_FAMILY_BY_VALUE.get(cleanedToken.toLowerCase()) || fallback;
 }
 
-function resolveFontFamily(value: unknown): string {
-  const normalized = normalizeFontFamily(value);
+function resolveFontFamily(
+  value: unknown,
+  fallback: string = WORKSPACE_APPEARANCE_DEFAULTS.fontFamily,
+): string {
+  const normalized = normalizeFontFamily(value, fallback);
   return FONT_STACK_BY_VALUE.get(normalized.toLowerCase()) || normalized;
 }
 
@@ -259,7 +287,18 @@ export function extractWorkspaceAppearance(settings: unknown) {
   const fontSize = readFontSize(settings, "core.font_size", WORKSPACE_APPEARANCE_DEFAULTS.fontSize);
   return {
     coreTheme: normalizeCoreTheme(getPathValue(settings, "core.theme")),
-    fontFamily: normalizeFontFamily(getPathValue(settings, "core.font_family")),
+    fontFamily: normalizeFontFamily(
+      getPathValue(settings, "core.font_family"),
+      WORKSPACE_APPEARANCE_DEFAULTS.fontFamily,
+    ),
+    fontFamilyContent: normalizeFontFamily(
+      getPathValue(settings, "core.font_family_content"),
+      WORKSPACE_APPEARANCE_DEFAULTS.fontFamilyContent,
+    ),
+    fontFamilyCode: normalizeFontFamily(
+      getPathValue(settings, "core.font_family_code"),
+      WORKSPACE_APPEARANCE_DEFAULTS.fontFamilyCode,
+    ),
     fontSize,
     queryFontSize: readFontSize(settings, "core.font_size_query", fontSize),
     responseFontSize: readFontSize(settings, "core.font_size_response", fontSize),
@@ -273,8 +312,22 @@ export function applyWorkspaceAppearance(settings: unknown): void {
   }
   const root = document.documentElement;
   const appearance = extractWorkspaceAppearance(settings);
+  const uiFontStack = resolveFontFamily(appearance.fontFamily, WORKSPACE_APPEARANCE_DEFAULTS.fontFamily);
+  const contentFontStack = resolveFontFamily(
+    appearance.fontFamilyContent,
+    WORKSPACE_APPEARANCE_DEFAULTS.fontFamilyContent,
+  );
+  const codeFontStack = resolveFontFamily(
+    appearance.fontFamilyCode,
+    WORKSPACE_APPEARANCE_DEFAULTS.fontFamilyCode,
+  );
+
   root.dataset.coreTheme = appearance.coreTheme;
-  root.style.setProperty("--workspace-font-family", resolveFontFamily(appearance.fontFamily));
+  root.style.setProperty("--workspace-font-family", uiFontStack);
+  root.style.setProperty("--content-font-family", contentFontStack);
+  root.style.setProperty("--code-font-family", codeFontStack);
+  root.style.setProperty("--font-mono", codeFontStack);
+  root.style.setProperty("--workspace-font-mono", codeFontStack);
   root.style.setProperty("--workspace-font-size", `${appearance.fontSize}px`);
   root.style.setProperty("--query-bar-font-size", `${appearance.queryFontSize}px`);
   root.style.setProperty("--response-font-size", `${appearance.responseFontSize}px`);

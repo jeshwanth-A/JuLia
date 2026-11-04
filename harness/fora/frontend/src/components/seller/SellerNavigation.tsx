@@ -14,7 +14,7 @@ export function SellerNavigation() {
   const pathname = usePathname();
 
   return (
-    <nav className="flex flex-col gap-2 w-64 p-4 border-r app-border app-bg min-h-screen">
+    <nav className="misc3-seller-nav flex flex-col gap-2 w-64 p-4 border-r app-border app-bg min-h-screen">
       <div className="mb-8 px-2 pt-2">
         <h2 className="text-xl font-display font-medium text-[var(--color-primary)]">Seller Console</h2>
       </div>

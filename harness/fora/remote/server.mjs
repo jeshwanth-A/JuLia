@@ -748,7 +748,6 @@ const server = http.createServer(async (req, res) => {
         /* empty */
       }
       const remoteSessionId = String(payload.session_id || "default");
-      sessions.delete(remoteSessionId);
       json(res, 200, { ok: true });
       return;
     }

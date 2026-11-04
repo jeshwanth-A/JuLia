@@ -30,14 +30,17 @@ def _run_picker_command(command: Sequence[str]) -> tuple[bool, str | None]:
             check=False,
             capture_output=True,
             text=True,
+            timeout=300,
         )
-    except (OSError, subprocess.SubprocessError):
+    except (OSError, ValueError, subprocess.SubprocessError):
         return False, None
 
     if result.returncode != 0:
-        return True, None
+        if result.returncode in (1, 255) and not str(result.stderr or "").strip():
+            return True, None
+        return False, None
 
-    selected = str(result.stdout or "").strip()
+    selected = str(result.stdout or "").rstrip("\r\n")
     return True, selected or None
 
 
@@ -59,10 +62,10 @@ def _pick_with_tkinter() -> str | None:
 
     try:
         root = tk.Tk()
-        root.withdraw()
-        root.attributes("-topmost", True)
-        root.update()
         try:
+            root.withdraw()
+            root.attributes("-topmost", True)
+            root.update()
             return filedialog.askdirectory(
                 parent=root,
                 title=PICKER_TITLE,
@@ -113,7 +116,7 @@ def pick_local_directory() -> str | None:
         commands.extend(
             [
                 ["zenity", "--file-selection", "--directory", f"--title={PICKER_TITLE}"],
-                ["kdialog", "--getexistingdirectory", "", "--title", PICKER_TITLE],
+                ["kdialog", "--getexistingdirectory", "--title", PICKER_TITLE],
                 ["yad", "--file", "--directory", f"--title={PICKER_TITLE}"],
             ]
         )

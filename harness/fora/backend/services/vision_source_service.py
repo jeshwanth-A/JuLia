@@ -33,7 +33,10 @@ def resolve_managed_vision_location(
     if is_external_vision_location(token):
         return None, token
 
-    candidate = Path(token).expanduser()
+    try:
+        candidate = Path(token).expanduser()
+    except RuntimeError as exc:
+        raise ValueError(f"Cannot resolve home path in '{token}'.") from exc
     boundary_root = store.storage_root.resolve()
     allowed_roots = _allowed_roots(boundary_root, working_dir)
 

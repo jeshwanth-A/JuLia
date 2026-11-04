@@ -33,7 +33,7 @@ def _utc_now() -> str:
 
 
 def _optional_text(value: Any) -> str:
-    return str(value or "").strip()
+    return "" if value is None else str(value).strip()
 
 
 def _mapping_to_dict(value: Any) -> Dict[str, Any]:
@@ -163,7 +163,7 @@ _MUTATING_TOOL_PREFIXES = (
 
 _READ_ONLY_TOOL_PREFIXES = (
     "get_", "list_", "read_", "search_", "describe_",
-    "show_", "inspect_", "check_", "query_", "fetch_",
+    "show_", "inspect_", "query_", "fetch_",
 )
 
 _VERIFICATION_TOOL_PREFIXES = (
@@ -214,6 +214,10 @@ def build_action_truth_from_steps(
 
     # Walk through steps and extract truth
     steps = list(raw_steps) if isinstance(raw_steps, (list, tuple)) else []
+    if isinstance(observation_records, (list, tuple)):
+        extra_observations = [item for item in observation_records if isinstance(item, Mapping)]
+        if extra_observations:
+            steps.append({"observations": extra_observations})
     tool_names_seen: List[str] = []
     file_refs_seen: List[str] = []
     changed_count = 0
@@ -243,18 +247,19 @@ def build_action_truth_from_steps(
                 continue
 
             tool_name = str(observation.get("tool_name", "") or "").strip()
-            success = bool(observation.get("success", True))
+            raw_success = observation.get("success", True)
+            success = raw_success if isinstance(raw_success, bool) else str(raw_success).strip().lower() not in ("false", "0", "no", "off", "")
             error = str(observation.get("error", "") or "").strip()
             result = observation.get("result")
             result_dict = dict(result) if isinstance(result, Mapping) else {}
 
             # Extract file refs from results
             file_ref = _optional_text(result_dict.get("file_id")) or None
-            if file_ref:
-                file_refs_seen.append(file_ref)
             file_path = _optional_text(result_dict.get("path")) or None
             if file_path and not file_ref:
                 file_ref = file_path
+            if file_ref:
+                file_refs_seen.append(file_ref)
 
             if not success or error:
                 failed_count += 1

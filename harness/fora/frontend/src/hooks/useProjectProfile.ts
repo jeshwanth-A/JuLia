@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { getProjectProfile, updateProjectProfile, resetProjectProfile, previewTurnPayload, type ProjectProfile, type TurnInjectionPayload } from "@/lib/api";
 
 export function useProjectProfile(projectId: string | null) {
@@ -8,11 +8,17 @@ export function useProjectProfile(projectId: string | null) {
   const [mergedPolicy, setMergedPolicy] = useState<TurnInjectionPayload | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<Error | null>(null);
+  const requestIdRef = useRef(0);
+  const currentProjectIdRef = useRef(projectId);
+  currentProjectIdRef.current = projectId;
 
   const fetchProfile = useCallback(async (signal?: AbortSignal) => {
+    const requestId = ++requestIdRef.current;
     if (!projectId) {
       setProfile(null);
       setMergedPolicy(null);
+      setError(null);
+      setLoading(false);
       return;
     }
     try {
@@ -21,51 +27,69 @@ export function useProjectProfile(projectId: string | null) {
         getProjectProfile(projectId, signal),
         previewTurnPayload({ project_id: projectId }),
       ]);
+      if (signal?.aborted || requestId !== requestIdRef.current || currentProjectIdRef.current !== projectId) return;
       setProfile(profileData);
       setMergedPolicy(policyData);
       setError(null);
     } catch (err) {
-      if (err instanceof Error && err.name === "AbortError") return;
+      if (signal?.aborted || requestId !== requestIdRef.current || currentProjectIdRef.current !== projectId) return;
       setError(err instanceof Error ? err : new Error("Failed to fetch project profile"));
     } finally {
-      setLoading(false);
+      if (!signal?.aborted && requestId === requestIdRef.current && currentProjectIdRef.current === projectId) {
+        setLoading(false);
+      }
     }
   }, [projectId]);
 
   const updateProfile = useCallback(async (changes: Partial<ProjectProfile>) => {
     if (!projectId) return;
+    const requestId = ++requestIdRef.current;
+    setLoading(false);
     try {
       const data = await updateProjectProfile(projectId, changes);
+      if (requestId !== requestIdRef.current || currentProjectIdRef.current !== projectId) return;
       setProfile(data);
       // Re-fetch merged policy to reflect updates
       const policyData = await previewTurnPayload({ project_id: projectId });
+      if (requestId !== requestIdRef.current || currentProjectIdRef.current !== projectId) return;
       setMergedPolicy(policyData);
       setError(null);
     } catch (err) {
-      setError(err instanceof Error ? err : new Error("Failed to update project profile"));
+      if (requestId === requestIdRef.current && currentProjectIdRef.current === projectId) {
+        setError(err instanceof Error ? err : new Error("Failed to update project profile"));
+      }
       throw err;
     }
   }, [projectId]);
 
   const resetProfile = useCallback(async () => {
     if (!projectId) return;
+    const requestId = ++requestIdRef.current;
     try {
       setLoading(true);
       const data = await resetProjectProfile(projectId);
+      if (requestId !== requestIdRef.current || currentProjectIdRef.current !== projectId) return;
       setProfile(data);
       const policyData = await previewTurnPayload({ project_id: projectId });
+      if (requestId !== requestIdRef.current || currentProjectIdRef.current !== projectId) return;
       setMergedPolicy(policyData);
       setError(null);
     } catch (err) {
-      setError(err instanceof Error ? err : new Error("Failed to reset project profile"));
+      if (requestId === requestIdRef.current && currentProjectIdRef.current === projectId) {
+        setError(err instanceof Error ? err : new Error("Failed to reset project profile"));
+      }
       throw err;
     } finally {
-      setLoading(false);
+      if (requestId === requestIdRef.current && currentProjectIdRef.current === projectId) setLoading(false);
     }
   }, [projectId]);
 
   useEffect(() => {
     const controller = new AbortController();
+    setProfile(null);
+    setMergedPolicy(null);
+    setError(null);
+    setLoading(false);
     if (typeof window !== "undefined" && projectId) {
       void fetchProfile(controller.signal);
     }

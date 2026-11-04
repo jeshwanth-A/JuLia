@@ -1,0 +1,481 @@
+/* polish: querybar */
+
+html body .query-bar {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+html body .query-bar__main,
+html body .query-bar__controls-row,
+html body .query-bar__center-controls,
+html body .query-toolbar,
+html body .query-toolbar-controls,
+html body .query-toolbar-field {
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+html body .query-bar__controls-row {
+  flex-wrap: wrap;
+}
+
+html body .query-bar__controls-row > * {
+  min-width: 0;
+  max-width: 100%;
+}
+
+html body .query-bar__controls-row .query-inline-select {
+  min-width: 0;
+  max-width: 100%;
+}
+
+html body .query-bar__center-controls {
+  flex-wrap: wrap;
+}
+
+html body .query-input {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  overflow-wrap: anywhere;
+  text-overflow: ellipsis;
+  font-family: var(--font-body);
+}
+
+html body .query-toolbar-controls {
+  flex-wrap: wrap;
+}
+
+html body .query-toolbar-field--model,
+html body .query-toolbar-field--thinking {
+  min-width: 0;
+  max-width: 100%;
+}
+
+html body .query-toolbar .sdd-trigger {
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+html body .query-toolbar .sdd-trigger__label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+html body .workspace-command-deck__composer .query-toolbar-controls {
+  grid-template-columns: minmax(0, auto) minmax(0, 1fr) minmax(0, 104px);
+  flex-wrap: wrap;
+}
+
+html body .workspace-command-deck__composer .query-toolbar-field--thinking .query-inline-select {
+  width: 100%;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+/* Options dialog: one row height for every control, aligned to label baseline. */
+html body .query-options-grid .route-field {
+  align-content: start;
+  align-items: start;
+  min-width: 0;
+}
+
+html body .query-options-grid {
+  align-items: stretch;
+  align-content: start;
+}
+
+html body .query-options-panel .query-inline-select,
+html body .query-options-panel .query-inline-select.query-inline-select--opaque {
+  height: 36px;
+  min-height: 36px;
+  max-height: 36px;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+}
+
+html body .query-options-panel .query-inline-select .sdd-trigger,
+html body .query-options-panel .sdd-trigger {
+  height: 100%;
+  min-height: 0;
+  box-sizing: border-box;
+}
+
+html body .query-options-panel .route-label {
+  line-height: 1.2;
+  display: block;
+  min-height: 0;
+  letter-spacing: 0.02em;
+  font-family: var(--font-body);
+}
+
+/* Options dialog body: scroll, with 16px bottom padding. */
+html body .query-options-panel__body {
+  box-sizing: border-box;
+  padding: 12px 12px 16px;
+  overflow-y: auto;
+  min-height: 0;
+  max-height: 100%;
+}
+
+/* Checkbox rows: checkbox and label centred, one consistent row height. */
+html body .query-options-panel .views-toggle {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  height: 34px;
+  min-height: 34px;
+  padding: 0 10px;
+  line-height: 1.2;
+}
+
+html body .query-options-panel .views-toggle input[type="checkbox"],
+html body .query-options-panel .views-toggle input[type="radio"] {
+  margin: 0;
+  flex: 0 0 auto;
+  align-self: center;
+}
+
+html body .query-options-panel .views-toggle input[type="checkbox"] {
+  accent-color: var(--app-accent);
+  width: 14px;
+  height: 14px;
+}
+
+html body .query-options-panel .views-toggle > span {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+  line-height: 1.2;
+}
+
+html body .query-bar {
+  gap: 8px;
+  padding: 10px 12px 10px;
+  border-radius: var(--app-panel-radius, 8px);
+  border-color: color-mix(in srgb, var(--app-border, #888) 80%, transparent 20%);
+  background: color-mix(in srgb, var(--app-surface-overlay, var(--app-surface)) 94%, var(--app-surface-muted, transparent) 6%);
+  transition: border-color 140ms ease, box-shadow 140ms ease, background 140ms ease;
+}
+
+html body .query-bar:focus-within {
+  border-color: color-mix(in srgb, var(--app-accent, #6366f1) 46%, var(--app-border, #888) 54%);
+}
+
+html body .query-bar__main {
+  gap: 8px;
+}
+
+html body .query-input {
+  padding: 6px 4px 4px;
+  min-height: 56px;
+  line-height: 1.55;
+  color: var(--app-text);
+}
+
+html body .query-input::placeholder {
+  color: var(--app-text-muted);
+  opacity: 1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+html body .query-bar__controls-row {
+  gap: 8px;
+  padding-top: 6px;
+  border-top: 1px solid color-mix(in srgb, var(--app-border-subtle, var(--app-border)) 70%, transparent 30%);
+}
+
+html body .query-bar__left-actions,
+html body .query-bar__right-actions {
+  gap: 4px;
+}
+
+html body .query-bar__center-controls {
+  gap: 8px;
+}
+
+html body .query-circle-btn {
+  width: 30px;
+  height: 30px;
+  min-width: 30px;
+  border-radius: var(--app-btn-radius, 6px);
+  border-color: color-mix(in srgb, var(--app-border-subtle, var(--app-border)) 80%, transparent 20%);
+  color: var(--app-text-dim, var(--app-text-muted));
+  transition: background 120ms ease, color 120ms ease, border-color 120ms ease;
+}
+
+html body .query-circle-btn:hover:not(:disabled) {
+  color: var(--app-text);
+  background: var(--app-surface-hover, var(--app-surface-muted));
+  border-color: color-mix(in srgb, var(--app-border) 90%, transparent 10%);
+}
+
+html body .query-circle-btn:focus-visible {
+  outline: 2px solid var(--app-focus, var(--app-accent));
+  outline-offset: 2px;
+}
+
+html body .query-circle-btn--active {
+  color: var(--app-accent);
+  border-color: color-mix(in srgb, var(--app-accent) 40%, var(--app-border) 60%);
+  background: var(--app-accent-subtle, color-mix(in srgb, var(--app-accent) 12%, transparent));
+}
+
+html body .query-action-icon {
+  width: 15px;
+  height: 15px;
+}
+
+html body .enter-send-btn.query-bar__send {
+  width: 30px;
+  height: 30px;
+  min-width: 30px;
+  border-radius: var(--app-btn-radius, 6px);
+  transition: background 120ms ease, transform 120ms ease, opacity 120ms ease;
+}
+
+html body .enter-send-btn.query-bar__send:hover:not(:disabled) {
+  transform: translateY(-1px);
+}
+
+html body .enter-send-btn.query-bar__send:active:not(:disabled) {
+  transform: translateY(0);
+}
+
+html body .enter-send-btn.query-bar__send:focus-visible {
+  outline: 2px solid var(--app-focus, var(--app-accent));
+  outline-offset: 2px;
+}
+
+html body .query-bar__attachments {
+  gap: 6px;
+  padding-bottom: 0;
+}
+
+html body .query-bar__attachment {
+  min-height: 24px;
+  padding: 2px 6px 2px 8px;
+  border-radius: var(--app-badge-radius, 5px);
+  font-size: 0.72rem;
+  font-weight: 600;
+  transition: border-color 120ms ease, background 120ms ease;
+}
+
+html body .query-bar__attachment:hover {
+  border-color: color-mix(in srgb, var(--app-accent) 30%, var(--app-border) 70%);
+}
+
+html body .query-bar__attachment-label {
+  max-width: 220px;
+}
+
+html body .query-bar__attachment-remove {
+  min-width: 20px;
+  min-height: 20px;
+  padding: 2px;
+  margin: 0 0 0 0;
+  border-radius: var(--app-badge-radius, 4px);
+  opacity: 0.8;
+}
+
+html body .query-bar__attachment-remove:hover {
+  background: var(--app-surface-hover, var(--app-surface-muted));
+}
+
+html body .query-drop-overlay {
+  inset: 6px;
+  border-radius: var(--app-panel-radius, 8px);
+  font-size: 0.7rem;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  background: color-mix(in srgb, var(--app-accent) 8%, var(--app-surface-overlay, var(--app-surface)) 92%);
+}
+
+html body .query-toolbar {
+  padding-bottom: 6px;
+}
+
+html body .query-toolbar-controls {
+  gap: 8px;
+  align-items: center;
+}
+
+html body .query-toolbar-field {
+  gap: 6px;
+}
+
+html body .query-toolbar-label {
+  font-size: 0.7rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--app-text-muted);
+}
+
+html body .query-inline-select,
+html body .query-inline-select.query-inline-select--opaque {
+  min-height: 30px;
+  border-radius: var(--app-input-radius, 6px);
+  border: 1px solid color-mix(in srgb, var(--app-border-subtle, var(--app-border)) 80%, transparent 20%);
+  background: var(--app-surface-subtle, var(--app-surface-muted));
+  color: var(--app-text);
+  font-size: 0.75rem;
+  font-weight: 500;
+  transition: border-color 120ms ease, background 120ms ease;
+}
+
+html body .query-inline-select:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--app-border) 70%, var(--app-accent) 30%);
+}
+
+html body .query-inline-select:focus-visible {
+  outline: 2px solid var(--app-focus, var(--app-accent));
+  outline-offset: 1px;
+}
+
+html body .query-toolbar-field--model {
+  flex: 0 1 240px;
+  min-width: 0;
+}
+
+html body .query-mode-active-btn {
+  min-height: 30px;
+  width: auto;
+  min-width: 72px;
+  padding: 0 10px;
+  border-radius: var(--app-btn-radius, 6px);
+  font-size: 0.74rem;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  transition: background 120ms ease, border-color 120ms ease, transform 120ms ease;
+}
+
+html body .query-mode-active-btn:hover {
+  transform: none;
+}
+
+html body .query-mode-active-btn:focus-visible {
+  outline: 2px solid var(--app-focus, var(--app-accent));
+  outline-offset: 2px;
+}
+
+html body .query-commands-frame {
+  border-radius: var(--app-overlay-radius, 8px);
+  border: 1px solid color-mix(in srgb, var(--app-border) 85%, transparent 15%);
+  background: var(--app-surface-overlay, var(--app-surface));
+  box-shadow: var(--app-shadow-overlay, var(--shadow-float));
+  overflow: hidden;
+}
+
+html body .query-commands--slash {
+  overscroll-behavior: contain;
+}
+
+
+html body .query-cmd-section {
+  padding: 8px 4px 2px;
+}
+
+html body .query-cmd-chip {
+  min-height: 32px;
+  padding: 6px 10px;
+  border-radius: var(--app-btn-radius, 6px);
+  transition: background 120ms ease, color 120ms ease;
+}
+
+html body .query-cmd-chip:hover {
+  background: var(--app-surface-hover, var(--app-surface-muted));
+}
+
+html body .query-cmd-chip--active {
+  background: var(--app-accent-subtle, color-mix(in srgb, var(--app-accent) 12%, transparent));
+}
+
+html body .query-cmd-chip:focus-visible {
+  outline: 2px solid var(--app-focus, var(--app-accent));
+  outline-offset: -2px;
+}
+
+
+html body .query-cmd-chip__meta {
+  color: var(--app-text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+html body .query-options-trigger {
+  min-height: 30px;
+  height: 30px;
+}
+
+html body .query-options-panel__body {
+  gap: 12px;
+}
+
+html body .query-options-tab {
+  min-height: 32px;
+  min-width: 0;
+  white-space: nowrap;
+  border-radius: var(--app-btn-radius, 6px);
+  transition: background 120ms ease, color 120ms ease;
+}
+
+html body .query-options-tab__detail,
+html body .query-options-row__description,
+html body .query-options-field-help {
+  color: var(--app-text-muted);
+  line-height: 1.45;
+  font-size: 0.78rem;
+  max-width: 46ch;
+}
+
+html body .query-options-row__label {
+  font-weight: 600;
+}
+
+html body .query-options-grid {
+  gap: 12px;
+}
+
+html body .query-shortcut-row {
+  padding: 6px 0;
+  border-bottom: 1px solid color-mix(in srgb, var(--app-border-subtle, var(--app-border)) 70%, transparent 30%);
+}
+
+html body .query-shortcut-input {
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 0.74rem;
+}
+
+html body .query-options-panel .route-card {
+  transition: border-color 120ms ease, background 120ms ease;
+}
+
+html body .query-options-panel .route-card:hover {
+  border-color: color-mix(in srgb, var(--app-border) 70%, var(--app-accent) 30%);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html body .query-bar,
+  html body .query-bar__attachment,
+  html body .query-circle-btn,
+  html body .enter-send-btn.query-bar__send,
+  html body .query-mode-active-btn,
+  html body .query-inline-select,
+  html body .query-cmd-chip,
+  html body .query-options-tab,
+    html body .query-action-icon--spin {
+    animation-duration: 3s;
+  }
+}

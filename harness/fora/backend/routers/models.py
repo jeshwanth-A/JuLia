@@ -27,7 +27,7 @@ class ParamsUpdateRequest(BaseModel):
 
 class ExportRequest(BaseModel):
     format: Literal["step", "stl", "obj", "gltf"]
-    filename: str | None = None
+    filename: str | None = Field(default=None, max_length=128, pattern=r"^[A-Za-z0-9_-]+$")
 
 
 @router.get("")
@@ -109,11 +109,15 @@ def download_export(
     service: ModelServicePort = Depends(get_model_service),
 ) -> FileResponse:
     try:
+        if "/" in file_name or "\\" in file_name or "\x00" in file_name:
+            raise HTTPException(status_code=404, detail="Export not found")
         target = service.resolve_export_file(
             model_id,
             file_name,
             user_id=current_user["id"],
         )
+        if not target.is_file():
+            raise FileNotFoundError(f"Export not found: {file_name}")
         return FileResponse(path=str(target), filename=target.name)
     except KeyError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
@@ -133,4 +137,3 @@ def snapshot(
         return service.snapshot(model_id, user_id=current_user["id"])
     except KeyError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
-

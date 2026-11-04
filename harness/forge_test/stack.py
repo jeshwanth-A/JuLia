@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import http.client
 import json
 import os
 import shutil
@@ -137,7 +138,7 @@ def probe_url(base: str, health: str, timeout: float = 1.5) -> Dict[str, Any]:
             body = response.read().decode("utf-8", errors="replace")
             ok = 200 <= int(response.status) < 300
             return {"ok": ok, "url": url, "status": int(response.status), "body": body[:400]}
-    except (urllib.error.URLError, TimeoutError, OSError, ValueError) as exc:
+    except (urllib.error.URLError, http.client.HTTPException, TimeoutError, OSError, ValueError) as exc:
         return {"ok": False, "url": url, "status": 0, "error": str(exc)}
 
 

@@ -518,7 +518,7 @@ export function ProgramsPanel({ projectId }: { projectId?: string | null }) {
       {loading ? (
         <div className="px-3 py-4 text-sm text-app-text-muted">Loading runnable files...</div>
       ) : error ? (
-        <div className="px-3 py-4 text-sm text-[var(--app-error)]">{error}</div>
+        <div className="programs-panel__error">{error}</div>
       ) : sortedRunnableFiles.length === 0 ? (
         <div className="programs-panel__empty">
           <p>No runnable files in {currentProjectLabel}.</p>

@@ -1,7 +1,7 @@
 "use client";
 
-import { useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import { useEffect, useRef, useState } from "react";
 
 import { useAuth } from "@/hooks/useAuth";
 import {
@@ -29,28 +29,52 @@ function readHashTokens(): { accessToken: string; refreshToken: string } | null 
   return { accessToken, refreshToken };
 }
 
+function safeNextPath(path: string): string {
+  if (!path.startsWith("/") || path.startsWith("//")) {
+    return "/workspace";
+  }
+  try {
+    const resolved = new URL(path, window.location.origin);
+    if (resolved.origin !== window.location.origin) {
+      return "/workspace";
+    }
+    return `${resolved.pathname}${resolved.search}${resolved.hash}`;
+  } catch {
+    return "/workspace";
+  }
+}
+
 export default function OAuthCallbackPage() {
   const router = useRouter();
-  const params = useSearchParams();
   const { completeOAuthSession, consumeStoredOAuthNextPath } = useAuth();
   const [error, setError] = useState<string | null>(null);
+  const flowRef = useRef<Promise<{
+    response: Awaited<ReturnType<typeof completeOAuthSession>>;
+    nextPath: string;
+  }> | null>(null);
 
   useEffect(() => {
     let cancelled = false;
-
-    const finish = async () => {
-      setError(null);
-      try {
-        let accessToken = String(params.get("access_token") ?? "").trim();
-        let refreshToken = String(params.get("refresh_token") ?? "").trim();
+    setError(null);
+    if (!flowRef.current) {
+      let accessToken = "";
+      let refreshToken = "";
+      let code = "";
+      if (typeof window !== "undefined") {
+        const params = new URLSearchParams(window.location.search);
+        accessToken = String(params.get("access_token") ?? "").trim();
+        refreshToken = String(params.get("refresh_token") ?? "").trim();
+        code = String(params.get("code") ?? "").trim();
 
         const hashTokens = readHashTokens();
         if ((!accessToken || !refreshToken) && hashTokens) {
           accessToken = hashTokens.accessToken;
           refreshToken = hashTokens.refreshToken;
         }
+        window.history.replaceState({}, "", "/auth/callback");
+      }
 
-        const code = String(params.get("code") ?? "").trim();
+      flowRef.current = (async () => {
         if ((!accessToken || !refreshToken) && code) {
           const supabase = createBrowserSupabaseClient();
           if (!supabase) {
@@ -68,43 +92,45 @@ export default function OAuthCallbackPage() {
           throw new Error("Google sign-in did not return a valid session.");
         }
 
-        const nextPath = consumeStoredOAuthNextPath();
+        const nextPath = safeNextPath(consumeStoredOAuthNextPath());
         const response = await completeOAuthSession(accessToken, refreshToken);
-        if (typeof window !== "undefined") {
-          window.history.replaceState({}, "", "/auth/callback");
+        return { response, nextPath };
+      })();
+    }
+
+    void flowRef.current.then(
+      ({ response, nextPath }) => {
+        if (cancelled) {
+          return;
         }
         const pendingChallenge = buildPendingEmailChallenge(response, {
           nextPath,
         });
         if (pendingChallenge) {
           storePendingEmailChallenge(pendingChallenge);
-          if (!cancelled) {
-            router.replace(`/auth/verify-email-code?mode=login&next=${encodeURIComponent(nextPath)}`);
-          }
+          router.replace(`/auth/verify-email-code?mode=login&next=${encodeURIComponent(nextPath)}`);
           return;
         }
         if (!hasAuthenticatedSession(response)) {
-          throw new Error("Email verification did not start correctly.");
+          setError("Email verification did not start correctly.");
+          return;
         }
-        if (!cancelled) {
-          router.replace(
-            response.user.needs_forge_setup
-              ? "/forge/setup"
-              : nextPath,
-          );
-        }
-      } catch (cause) {
+        router.replace(
+          response.user.needs_forge_setup
+            ? "/forge/setup"
+            : nextPath,
+        );
+      },
+      (cause) => {
         if (!cancelled) {
           setError(getErrorMessage(cause, "Unable to complete Google sign-in."));
         }
-      }
-    };
-
-    void finish();
+      },
+    );
     return () => {
       cancelled = true;
     };
-  }, [completeOAuthSession, consumeStoredOAuthNextPath, params, router]);
+  }, [completeOAuthSession, consumeStoredOAuthNextPath, router]);
 
   return (
     <div className="auth-stack">

@@ -26,9 +26,9 @@ contextBridge.exposeInMainWorld("forgeDesktop", {
    * where progress is 0–100.
    */
   onStartupProgress: (callback) => {
-    ipcRenderer.on("forge:startup-progress", (_event, data) => {
-      callback(data);
-    });
+    const handler = (_event, data) => callback(data);
+    ipcRenderer.on("forge:startup-progress", handler);
+    return () => ipcRenderer.removeListener("forge:startup-progress", handler);
   },
 
   /**
@@ -36,8 +36,8 @@ contextBridge.exposeInMainWorld("forgeDesktop", {
    * fatal startup error.  The callback receives { message: string }.
    */
   onStartupError: (callback) => {
-    ipcRenderer.on("forge:startup-error", (_event, data) => {
-      callback(data);
-    });
+    const handler = (_event, data) => callback(data);
+    ipcRenderer.on("forge:startup-error", handler);
+    return () => ipcRenderer.removeListener("forge:startup-error", handler);
   },
 });

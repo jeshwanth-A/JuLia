@@ -60,6 +60,7 @@ export function QueryBar(props: QueryBarProps) {
         modelOptions={query.modelOptions}
         defaultModelValue={query.defaultModelValue}
         defaultThinkingValue={query.defaultThinkingValue}
+        favoriteModels={query.favoriteModels}
         thinkingValue={query.thinkingValue}
         visibleThinkingOptions={query.visibleThinkingOptions}
         thinkingDisabled={query.thinkingDisabled}
@@ -67,6 +68,7 @@ export function QueryBar(props: QueryBarProps) {
         thinkingOpenRequestKey={query.thinkingOpenRequestKey}
         onChangeModel={query.onChangeModel}
         onSetDefaultModel={query.onSetDefaultModel}
+        onToggleFavoriteModel={query.onToggleFavoriteModel}
         onChangeThinking={query.onChangeThinking}
         onSetDefaultThinking={query.onSetDefaultThinking}
       />
@@ -142,9 +144,15 @@ export function QueryBar(props: QueryBarProps) {
         <FileReferenceMenu trigger={query.activeToken.trigger} {...suggestionProps} />
       ) : null}
 
-      {query.dropNotice && (
-        <p className={`query-drop-notice query-drop-notice--${query.dropNotice.tone}`}>{query.dropNotice.text}</p>
-      )}
+      <div
+        role={query.dropNotice?.tone === "error" ? "alert" : "status"}
+        aria-live="polite"
+        aria-atomic="true"
+      >
+        {query.dropNotice && (
+          <p className={`query-drop-notice query-drop-notice--${query.dropNotice.tone}`}>{query.dropNotice.text}</p>
+        )}
+      </div>
     </div>
   );
 }

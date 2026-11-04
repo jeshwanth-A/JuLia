@@ -54,17 +54,24 @@ class ModelRouter:
         active_model: Optional[str] = None,
     ) -> None:
         """Update router state from runtime settings."""
-        merged = {
-            name: preset.model_id
-            for name, preset in self.presets.items()
-            if preset.model_id
-        }
-        if presets:
+        merged = (
+            {}
+            if presets is not None
+            else {
+                name: preset.model_id
+                for name, preset in self.presets.items()
+                if preset.model_id
+            }
+        )
+        if presets is not None:
             for name, model_id in presets.items():
                 key = str(name).strip().lower()
                 value = str(model_id).strip()
-                if key in PRESET_NAMES and value:
-                    merged[key] = value
+                if key in PRESET_NAMES:
+                    if value:
+                        merged[key] = value
+                    else:
+                        merged.pop(key, None)
 
         self.presets = {
             name: ModelPreset(
@@ -82,9 +89,7 @@ class ModelRouter:
             self.routing_mode = "automatic" if mode == "automatic" else "manual"
 
         if active_model is not None:
-            candidate = str(active_model).strip()
-            if candidate:
-                self.active_model = candidate
+            self.active_model = str(active_model).strip()
 
         if not self.active_model:
             quick = self.presets.get("quick")
@@ -94,6 +99,8 @@ class ModelRouter:
     def route(self, task_type: str) -> str:
         """Return the model id for a classified task."""
         if self.routing_mode != "automatic":
+            if not self.active_model:
+                raise ValueError("no model configured for routing")
             return self.active_model
 
         normalized = str(task_type).strip().lower()
@@ -109,6 +116,8 @@ class ModelRouter:
         preset_name = mapping.get(normalized, "quick")
         preset = self.presets.get(preset_name)
         if preset is None:
+            if not self.active_model:
+                raise ValueError("no model configured for routing")
             return self.active_model
         return preset.model_id
 

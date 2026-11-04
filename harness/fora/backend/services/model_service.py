@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import math
 from pathlib import Path
 from typing import Any, Dict
 
@@ -80,8 +81,7 @@ class ModelService:
             valid = lengths > 1e-12
             face_normals[valid] = face_normals[valid] / lengths[valid, None]
 
-            for index, face in enumerate(faces_array):
-                normals[face] += face_normals[index]
+            np.add.at(normals, faces_array.reshape(-1), np.repeat(face_normals, 3, axis=0))
 
             normal_lengths = np.linalg.norm(normals, axis=1)
             valid_normals = normal_lengths > 1e-12
@@ -136,6 +136,8 @@ class ModelService:
                     numeric = float(value)
                 except (TypeError, ValueError) as exc:
                     raise ValueError(f"Invalid numeric value for '{name}'") from exc
+                if not math.isfinite(numeric):
+                    raise ValueError(f"Non-finite value for '{name}'")
                 builder.set_param(str(name), numeric)
             runtime.mark_model_dirty()
             return self._serialize_info(runtime.active_model_id, builder)
@@ -161,7 +163,10 @@ class ModelService:
             if "." not in safe_name:
                 safe_name = f"{safe_name}.{token}"
 
-            target = runtime.exports_root / Path(safe_name).name
+            base_name = Path(safe_name).name
+            if base_name in ("", ".", "..") or "\x00" in base_name:
+                raise ValueError("Invalid export filename")
+            target = runtime.exports_root / base_name
             if token == "step":
                 builder.export_step(str(target))
             elif token == "stl":
@@ -190,7 +195,6 @@ class ModelService:
             return {
                 "model_id": runtime.active_model_id,
                 "format": token,
-                "path": str(target),
                 "download_url": f"/api/models/{runtime.active_model_id}/exports/{target.name}",
             }
 

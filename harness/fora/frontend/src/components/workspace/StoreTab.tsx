@@ -254,7 +254,7 @@ export function StoreTab() {
   }, []);
 
   return (
-    <div className="route-stack">
+    <div className="route-stack tabs-polish">
       {error ? <p className="route-error">{error}</p> : null}
 
       <section className="route-card route-stack">

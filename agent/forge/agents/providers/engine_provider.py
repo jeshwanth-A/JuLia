@@ -75,11 +75,16 @@ class EngineProvider(ProviderAdapter):
                 "Forge engine URL is required. Start the embedded runtime or set JULIA_OPENCODE_URL."
             )
 
+        try:
+            timeout = max(1, int(timeout_seconds or 60))
+        except (TypeError, ValueError, OverflowError):
+            timeout = 60
+
         payload: Dict[str, Any] = {
             "providerID": self.provider_id,
             "modelID": model,
             "messages": messages,
-            "timeoutSeconds": max(1, int(timeout_seconds or 60)),
+            "timeoutSeconds": timeout,
         }
         if session_id:
             payload["sessionID"] = session_id
@@ -93,7 +98,7 @@ class EngineProvider(ProviderAdapter):
                 f"{creds.base_url}/provider/chat",
                 params=params or None,
                 json=payload,
-                timeout=(10, max(1, int(timeout_seconds or 60)) + 10),
+                timeout=(10, timeout + 10),
             )
         except requests.Timeout as exc:
             raise RuntimeError(

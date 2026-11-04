@@ -72,14 +72,24 @@ def _kids(items: List[Dict[str, Any]]) -> Dict[str, List[str]]:
     return children
 
 
-def _subtree_width(ident: str, children: Dict[str, List[str]], memo: Dict[str, int]) -> int:
+def _subtree_width(
+    ident: str,
+    children: Dict[str, List[str]],
+    memo: Dict[str, int],
+    visiting: set[str] | None = None,
+) -> int:
     if ident in memo:
         return memo[ident]
+    visiting = set() if visiting is None else visiting
+    if ident in visiting:
+        return CARD_W
     kids = children.get(ident) or []
     if not kids:
         memo[ident] = CARD_W
         return CARD_W
-    total = sum(_subtree_width(kid, children, memo) for kid in kids) + GAP_X * (len(kids) - 1)
+    visiting.add(ident)
+    total = sum(_subtree_width(kid, children, memo, visiting) for kid in kids) + GAP_X * (len(kids) - 1)
+    visiting.discard(ident)
     memo[ident] = max(CARD_W, total)
     return memo[ident]
 

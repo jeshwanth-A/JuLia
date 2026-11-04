@@ -20,11 +20,24 @@ const CAMERA_POSITIONS: Record<CameraPreset, [number, number, number]> = {
   top: [0.01, 280, 0.01],
 };
 
+function isValidMeshData(meshData: MeshData): boolean {
+  return (
+    meshData.vertices.length > 0 &&
+    meshData.vertices.length % 3 === 0 &&
+    meshData.vertices.every(Number.isFinite) &&
+    meshData.faces.length > 0 &&
+    meshData.faces.length % 3 === 0 &&
+    meshData.faces.every(
+      (index) => Number.isInteger(index) && index >= 0 && index < meshData.vertices.length / 3,
+    )
+  );
+}
+
 function MeshModel({ meshData }: { meshData: MeshData }) {
   const geometry = useMemo(() => {
     const geo = new THREE.BufferGeometry();
     const normals = meshData.normals ?? [];
-    if (!meshData.vertices.length || !meshData.faces.length) {
+    if (!isValidMeshData(meshData)) {
       return geo;
     }
 
@@ -45,7 +58,7 @@ function MeshModel({ meshData }: { meshData: MeshData }) {
     return () => geometry.dispose();
   }, [geometry]);
 
-  if (!meshData.vertices.length || !meshData.faces.length) {
+  if (!isValidMeshData(meshData)) {
     return null;
   }
 
@@ -68,19 +81,24 @@ function CameraRig({ cameraPreset }: { cameraPreset: CameraPreset }) {
   const { camera } = useThree();
   const targetPositionRef = useRef(new THREE.Vector3(...CAMERA_POSITIONS[cameraPreset]));
   const targetFocusRef = useRef(new THREE.Vector3(0, 0, 0));
+  const animatingRef = useRef(false);
 
   useEffect(() => {
     targetPositionRef.current.set(...CAMERA_POSITIONS[cameraPreset]);
+    animatingRef.current = true;
   }, [cameraPreset]);
 
   useFrame((_, delta) => {
+    if (!animatingRef.current) return;
     const damping = 1 - Math.exp(-delta * 8);
     camera.position.lerp(targetPositionRef.current, damping);
     if (controlsRef.current) {
       controlsRef.current.target.lerp(targetFocusRef.current, damping);
-      controlsRef.current.update();
     } else {
       camera.lookAt(targetFocusRef.current);
+    }
+    if (camera.position.distanceTo(targetPositionRef.current) < 0.01) {
+      animatingRef.current = false;
     }
   });
 
@@ -88,10 +106,10 @@ function CameraRig({ cameraPreset }: { cameraPreset: CameraPreset }) {
 }
 
 export function Viewport3D({ meshData, isLoading, error, cameraPreset = "iso" }: Viewport3DProps) {
-  const empty = !meshData || !meshData.vertices.length || !meshData.faces.length;
+  const empty = !meshData || !isValidMeshData(meshData);
 
   return (
-    <div className="relative h-full w-full overflow-hidden rounded-xl border app-border app-surface">
+    <div className="relative h-full w-full overflow-hidden rounded-xl border app-border app-surface" role="region" aria-label="3D model viewport">
       <Canvas
         camera={{ position: CAMERA_POSITIONS[cameraPreset], fov: 42 }}
         dpr={[1, 1.5]}
@@ -123,7 +141,11 @@ export function Viewport3D({ meshData, isLoading, error, cameraPreset = "iso" }:
 
       {(isLoading || error || empty) && (
         <div className="pointer-events-none absolute inset-0 flex items-start justify-start p-3">
-          <div className="rounded-md border app-border app-surface-muted px-3 py-2 text-xs backdrop-blur">
+          <div
+            className="rounded-md border app-border app-surface-muted px-3 py-2 text-xs backdrop-blur"
+            role={error ? "alert" : "status"}
+            aria-live="polite"
+          >
             {error ? (
               <span style={{ color: "var(--app-error)" }}>{error}</span>
             ) : isLoading ? (

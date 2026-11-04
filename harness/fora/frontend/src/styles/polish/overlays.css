@@ -1,0 +1,572 @@
+/* polish: overlays
+ * Calm, dense workstation styling for overlay surfaces (work view, letter tree,
+ * node panel, events rail, token usage, hierarchy, graph views, sessions, IRB).
+ * Rules use `:root` prefixes to outrank globals.css. Colours come from --app-* tokens only.
+ * Spacing on a 4px scale; radii via --app-*-radius; transitions 120-160ms.
+ */
+
+/* ---------- shared primitives ---------- */
+
+:root .work-view-overlay__tab,
+:root .work-view-overlay__refresh-btn,
+:root .letter-tree-view__control-btn,
+:root .sessions-overview__icon-btn,
+:root .super-agent-graph__control,
+:root .hierarchy-tree__toggle {
+  transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease, opacity 140ms ease;
+  cursor: pointer;
+}
+
+:root .work-view-overlay__tab:focus-visible,
+:root .work-view-overlay__refresh-btn:focus-visible,
+:root .letter-tree-view__control-btn:focus-visible,
+:root .sessions-overview__icon-btn:focus-visible,
+:root .super-agent-graph__control:focus-visible,
+:root .hierarchy-tree__toggle:focus-visible,
+:root .letter-tree-card:focus-visible,
+:root .letter-node-panel__lns-row:focus-visible {
+  outline: 2px solid var(--app-focus);
+  outline-offset: 2px;
+}
+
+:root .sessions-overview__icon-btn:disabled,
+:root .work-view-overlay__refresh-btn:disabled,
+:root .super-agent-graph__control:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+:root .super-agent-graph__section-title,
+:root .multi-agent-graph__section-title,
+:root .letter-node-panel__section-title,
+:root .token-usage-panel__section-header {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--app-text-muted);
+  margin: 0;
+  padding: 8px 0 4px;
+}
+
+:root .super-agent-graph__eyebrow,
+:root .multi-agent-graph__eyebrow {
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--app-text-muted);
+}
+
+:root .super-agent-graph__meta,
+:root .token-usage-row__meta,
+:root .letter-tree-card__summary,
+:root .super-agent-graph__reason,
+:root .irb2__block-desc {
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--app-text-muted);
+}
+
+:root .super-agent-graph__section,
+:root .super-agent-graph__mini-card,
+:root .super-agent-graph__resource,
+:root .multi-agent-graph__resource,
+:root .work-view-overlay__detail-card,
+:root .letter-tree-card,
+:root .irb2__block {
+  border: 1px solid var(--app-border-subtle);
+  border-radius: var(--app-card-radius, 8px);
+  background: var(--app-surface);
+}
+
+:root .super-agent-graph__terminal,
+:root .super-agent-graph__command-top,
+:root .super-agent-graph__command-scope {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--app-text);
+}
+
+:root .super-agent-graph__terminal {
+  border: 1px solid var(--app-border-subtle);
+  border-radius: var(--app-card-radius, 8px);
+  background: var(--app-bg-inset, var(--app-surface-muted));
+  padding: 8px 12px;
+  overflow-x: auto;
+}
+
+/* Multi-line text: wrap and clamp instead of forcing a single line. */
+:root .super-agent-graph__task,
+:root .multi-agent-graph__task,
+:root .super-agent-graph__next,
+:root .multi-agent-graph__next,
+:root .super-agent-graph__summary,
+:root .multi-agent-graph__summary {
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  line-height: 1.5;
+}
+
+/* Single-line headings: truncate, which needs min-width:0 to work inside flex rows. */
+:root .super-agent-graph__node-heading,
+:root .multi-agent-graph__node-heading,
+:root .letter-tree-card__id {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+  color: var(--app-text);
+}
+
+:root .letter-tree-card__role-icon,
+:root .letter-node-panel__role-icon,
+:root .super-agent-graph__node-icon,
+:root .multi-agent-graph__node-icon,
+:root .work-view-overlay__tab-icon {
+  flex-shrink: 0;
+}
+
+:root .letter-node-panel__count-pill,
+:root .sessions-overview__badge,
+:root .work-view-overlay__tab-badge,
+:root .letter-node-panel__dir-badge,
+:root .letter-events-rail__node-badge {
+  display: inline-flex;
+  align-items: center;
+  min-height: 18px;
+  padding: 0 6px;
+  border-radius: var(--app-badge-radius, 999px);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1;
+  color: var(--app-text-muted);
+  background: var(--app-surface-muted);
+  border: 1px solid var(--app-border-subtle);
+  font-variant-numeric: tabular-nums;
+}
+
+:root .irb2__chip-status,
+:root .route-chip {
+  font-size: 11px;
+  font-weight: 500;
+  border-radius: var(--app-badge-radius, 999px);
+}
+
+/* ---------- empty / error / notice states ---------- */
+
+:root .super-agent-graph__empty,
+:root .multi-agent-graph__empty,
+:root .letter-node-panel__empty,
+:root .letter-events-rail__empty,
+:root .token-usage-panel__empty,
+:root .sessions-overview__empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 16px;
+  font-size: 12px;
+  line-height: 1.5;
+  text-align: center;
+  color: var(--app-text-muted);
+}
+
+:root .super-agent-graph__notice,
+:root .super-agent-graph__error,
+:root .sessions-overview__error,
+:root .hierarchy-tree__error {
+  padding: 8px 12px;
+  border-radius: var(--app-card-radius, 8px);
+  border: 1px solid var(--app-border-subtle);
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--app-text-muted);
+  background: var(--app-surface-muted);
+}
+
+:root .super-agent-graph__error,
+:root .sessions-overview__error,
+:root .hierarchy-tree__error {
+  color: var(--app-error);
+  border-color: color-mix(in srgb, var(--app-error) 40%, var(--app-border-subtle) 60%);
+  background: color-mix(in srgb, var(--app-error) 8%, var(--app-surface-muted) 92%);
+}
+
+:root .hierarchy-tree__toggle--empty {
+  opacity: 0.4;
+  cursor: default;
+}
+
+/* ---------- work view overlay ---------- */
+
+:root .work-view-overlay__header-toolbar {
+  gap: 8px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--app-border-subtle);
+}
+
+:root .work-view-overlay__tabs {
+  gap: 4px;
+  padding: 2px;
+  border-radius: var(--app-btn-radius, 8px);
+  background: var(--app-surface-muted);
+}
+
+:root .work-view-overlay__tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+  padding: 0 10px;
+  border: 1px solid transparent;
+  border-radius: var(--app-btn-radius, 6px);
+  background: transparent;
+  color: var(--app-text-muted);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+:root .work-view-overlay__tab:hover {
+  color: var(--app-text);
+  background: var(--app-surface-hover);
+}
+
+:root .work-view-overlay__tab--active,
+:root .work-view-overlay__tab[aria-selected="true"] {
+  color: var(--app-text);
+  background: var(--app-surface);
+  border-color: var(--app-border);
+  font-weight: 600;
+}
+
+:root .work-view-overlay__live-strip {
+  padding: 4px 12px;
+  border-bottom: 1px solid var(--app-border-subtle);
+  font-size: 12px;
+  color: var(--app-text-muted);
+}
+
+:root .work-view-overlay__live-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 20px;
+  padding: 0 8px;
+  border-radius: var(--app-badge-radius, 999px);
+  border: 1px solid var(--app-border-subtle);
+  font-size: 11px;
+  font-weight: 500;
+}
+
+:root .work-view-overlay__refresh-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--app-btn-radius, 6px);
+  color: var(--app-text-muted);
+  background: transparent;
+  border: 1px solid transparent;
+}
+
+:root .work-view-overlay__refresh-btn:hover {
+  color: var(--app-text);
+  background: var(--app-surface-hover);
+}
+
+:root .work-view-overlay__empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 32px 16px;
+  text-align: center;
+}
+
+:root .work-view-overlay__empty-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--app-text);
+}
+
+:root .work-view-overlay__empty-desc {
+  max-width: 320px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--app-text-muted);
+}
+
+:root .work-view-overlay__detail {
+  padding: 12px 16px;
+}
+
+:root .work-view-overlay__detail-card {
+  padding: 12px;
+}
+
+/* ---------- letter tree ---------- */
+
+:root .letter-tree-card {
+  padding: 8px 10px;
+  transition: background-color 140ms ease, border-color 140ms ease, box-shadow 140ms ease;
+}
+
+:root .letter-tree-card:hover {
+  background: var(--app-surface-hover);
+  border-color: var(--app-border);
+}
+
+:root .letter-tree-card--selected,
+:root .letter-tree-card--active {
+  border-color: var(--app-accent);
+  background: var(--app-accent-subtle, var(--app-surface-muted));
+  box-shadow: inset 2px 0 0 var(--app-accent);
+}
+
+:root .letter-tree-view__control-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 28px;
+  height: 28px;
+  padding: 0 8px;
+  border-radius: var(--app-btn-radius, 6px);
+  border: 1px solid var(--app-border-subtle);
+  background: var(--app-surface);
+  color: var(--app-text-muted);
+  font-size: 12px;
+}
+
+:root .letter-tree-view__control-btn:hover {
+  color: var(--app-text);
+  border-color: var(--app-border);
+  background: var(--app-surface-hover);
+}
+
+/* ---------- node panel / events rail ---------- */
+
+:root .letter-node-panel__lns-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 28px;
+  padding: 4px 8px;
+  border-radius: var(--app-input-radius, 6px);
+  transition: background-color 140ms ease;
+}
+
+:root .letter-node-panel__lns-row:hover {
+  background: var(--app-surface-hover);
+}
+
+:root .letter-events-rail__op-icon {
+  flex-shrink: 0;
+  opacity: 0.85;
+}
+
+/* ---------- token usage ---------- */
+
+:root .token-usage-panel__section {
+  padding: 8px 0;
+  border-bottom: 1px solid var(--app-border-subtle);
+}
+
+:root .token-usage-panel__section:last-child {
+  border-bottom: 0;
+}
+
+:root .token-usage-panel__section-count {
+  font-size: 11px;
+  color: var(--app-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+:root .token-usage-row {
+  min-height: 28px;
+  padding: 4px 8px;
+  border-radius: var(--app-input-radius, 6px);
+  transition: background-color 140ms ease;
+}
+
+:root .token-usage-row:hover {
+  background: var(--app-surface-hover);
+}
+
+/* ---------- hierarchy / graph views ---------- */
+
+:root .hierarchy-tree__list {
+  gap: 2px;
+}
+
+:root .hierarchy-tree__toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: var(--app-input-radius, 4px);
+  color: var(--app-text-muted);
+  background: transparent;
+  border: 0;
+}
+
+:root .hierarchy-tree__toggle:hover {
+  color: var(--app-text);
+  background: var(--app-surface-hover);
+}
+
+:root .super-agent-graph__grid {
+  gap: 12px;
+}
+
+:root .super-agent-graph__section {
+  padding: 12px;
+}
+
+:root .super-agent-graph__mini-stats {
+  gap: 8px;
+  font-variant-numeric: tabular-nums;
+}
+
+:root .super-agent-graph__control {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+  padding: 0 10px;
+  border-radius: var(--app-btn-radius, 6px);
+  border: 1px solid var(--app-border-subtle);
+  background: var(--app-surface);
+  color: var(--app-text);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+:root .super-agent-graph__control:hover:not(:disabled) {
+  background: var(--app-surface-hover);
+  border-color: var(--app-border);
+}
+
+/* ---------- sessions overlay ---------- */
+
+:root .sessions-overview__icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--app-btn-radius, 6px);
+  color: var(--app-text-muted);
+  background: transparent;
+  border: 1px solid transparent;
+}
+
+:root .sessions-overview__icon-btn:hover:not(:disabled) {
+  color: var(--app-text);
+  background: var(--app-surface-hover);
+}
+
+/* ---------- IRB blocks ---------- */
+
+:root .irb2__block {
+  padding: 12px;
+  gap: 8px;
+}
+
+:root .irb2__block-label {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--app-text-muted);
+}
+
+:root .irb2__field-input {
+  min-height: 32px;
+  padding: 6px 10px;
+  border-radius: var(--app-input-radius, 6px);
+  border: 1px solid var(--app-border-subtle);
+  background: var(--app-bg-inset, var(--app-surface-muted));
+  color: var(--app-text);
+  font-size: 13px;
+  transition: border-color 140ms ease, box-shadow 140ms ease;
+}
+
+:root .irb2__field-input:focus-visible {
+  outline: none;
+  border-color: var(--app-focus);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--app-focus) 22%, transparent);
+}
+
+:root .irb2__action-btn {
+  min-height: 28px;
+  padding: 0 10px;
+  border-radius: var(--app-btn-radius, 6px);
+  font-size: 12px;
+  font-weight: 500;
+  transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease;
+}
+
+:root .irb2__action-btn:focus-visible {
+  outline: 2px solid var(--app-focus);
+  outline-offset: 2px;
+}
+
+:root .irb2__switch-thumb {
+  transition: transform 160ms ease;
+}
+
+/* ---------- dialog bodies: scroll internally, never clip ---------- */
+
+html body .overlay-panel__body--scroll,
+html body .query-options-panel__body,
+html body .provider-setup-dialog__body {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-bottom: 24px;
+}
+
+html body .provider-setup-dialog {
+  min-height: 0;
+}
+
+/* helper copy inside dialogs is plain text, never a dashed frame */
+html body .overlay-panel .route-empty,
+html body .overlay-panel p.route-empty,
+html body .provider-setup-dialog .route-empty {
+  border: 0;
+  border-radius: 0;
+  background: none;
+  padding: 0;
+  text-align: left;
+  color: var(--app-text-muted);
+}
+
+/* ---------- reduced motion ---------- */
+
+@media (prefers-reduced-motion: reduce) {
+  :root .work-view-overlay__tab,
+  :root .work-view-overlay__refresh-btn,
+  :root .letter-tree-view__control-btn,
+  :root .sessions-overview__icon-btn,
+  :root .super-agent-graph__control,
+  :root .hierarchy-tree__toggle,
+  :root .letter-tree-card,
+  :root .letter-node-panel__lns-row,
+  :root .token-usage-row,
+  :root .irb2__field-input,
+  :root .irb2__action-btn,
+  :root .irb2__switch-thumb {
+    transition: none;
+  }
+}

@@ -131,8 +131,11 @@ def _build_report(
 ) -> str:
     phase6_status = _extract_phase6_status(phase6_report_path)
     commands_ok = all(result.returncode == 0 for result in command_results)
+    tree_clean = _stdout_for(command_results, "Working tree status") == ""
     status = (
-        "ready" if commands_ok and phase6_status == "passed" else "attention_needed"
+        "ready"
+        if commands_ok and tree_clean and phase6_status == "passed"
+        else "attention_needed"
     )
     commit_hash = _stdout_for(command_results, "Current commit") or "<unknown>"
     branch = _stdout_for(command_results, "Current branch") or "<unknown>"

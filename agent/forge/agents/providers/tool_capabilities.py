@@ -149,11 +149,11 @@ def capability_from_opencode_metadata(
         provider_id=provider_id,
         model=model,
         available=available,
-        verified=True,
         reason=(
             "OpenCode/model metadata marks this model as tool-call capable, "
             "but this Forge connection is not verified for safe tool execution."
         ),
+        verified=False,
     )
 
 
@@ -211,6 +211,8 @@ def text_only_capability(
     verified: bool = True,
     protocol: str = TEXT_ONLY,
 ) -> ProviderToolCapability:
+    if protocol not in {TEXT_ONLY, UNKNOWN}:
+        raise ValueError(f"invalid text-only protocol: {protocol}")
     return ProviderToolCapability(
         provider_id=provider_id,
         model=model,

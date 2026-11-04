@@ -60,6 +60,7 @@ export function useQueryMic({ inputId, disabled = false, sttModel, onTranscript 
   const streamRef = useRef<MediaStream | null>(null);
   const chunksRef = useRef<Blob[]>([]);
   const phaseRef = useRef<QueryMicPhase>("idle");
+  const startingRef = useRef(false);
   const onTranscriptRef = useRef(onTranscript);
   onTranscriptRef.current = onTranscript;
   const sttModelRef = useRef(sttModel);
@@ -137,13 +138,17 @@ export function useQueryMic({ inputId, disabled = false, sttModel, onTranscript 
       toast.error("This browser does not allow microphone recording.");
       return;
     }
+    if (startingRef.current) return;
 
     let stream: MediaStream;
+    startingRef.current = true;
     try {
       stream = await navigator.mediaDevices.getUserMedia({ audio: true });
     } catch {
       toast.error("Microphone blocked — allow mic access and try again.");
       return;
+    } finally {
+      startingRef.current = false;
     }
 
     const mimeType = pickRecorderMimeType();

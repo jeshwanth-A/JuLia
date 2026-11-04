@@ -23,16 +23,14 @@ import {
   unbindSession,
 } from "@/lib/projectSessionBindings";
 import { toast } from "@/lib/toast";
+import { compareSessionsByUpdated, sessionUpdatedTime } from "@/lib/sessionOrder";
 import { getErrorMessage } from "@/lib/utils";
 
 import { useWorkspaceState } from "../WorkspaceStateContext";
 import {
-  commitSessionOrder,
   dropPlacementFromPoint,
   hasSessionDrag,
-  placeSessionInOrder,
   readSessionDrag,
-  readSessionOrder,
   writeSessionDrag,
 } from "./sessionDrag";
 
@@ -55,11 +53,6 @@ function formatSessionDate(dateStr: string): string {
   } catch {
     return "";
   }
-}
-
-function sessionTimestamp(session: Record<string, unknown>): string {
-  const raw = session.updatedAt ?? session.createdAt ?? "";
-  return typeof raw === "string" ? raw : "";
 }
 
 interface CtxMenuState { sessionId: string; x: number; y: number; }
@@ -147,6 +140,10 @@ export function SessionsPanel() {
   const [deleteDialog, setDeleteDialog] = useState<DeleteDialogState | null>(null);
   const [bindingsVersion, setBindingsVersion] = useState(0);
   const renameInputRef = useRef<HTMLInputElement | null>(null);
+  const renameHandledRef = useRef(false);
+  const activeProjectIdRef = useRef(currentProjectId);
+  const isRefreshingRef = useRef(false);
+  const [loadedCollapsedFocusProjectId, setLoadedCollapsedFocusProjectId] = useState<string | null>(null);
 
   const [focuses, setFocuses] = useState<FocusRecord[]>([]);
   const [creatingFocus, setCreatingFocus] = useState(false);
@@ -159,7 +156,6 @@ export function SessionsPanel() {
   const [moveMenuOpen, setMoveMenuOpen] = useState(false);
   const [draggingSessionId, setDraggingSessionId] = useState<string | null>(null);
   const [dropTarget, setDropTarget] = useState<{ key: string; placement?: "before" | "after" } | null>(null);
-  const [orderVersion, setOrderVersion] = useState(0);
   const didDragRef = useRef(false);
   const draggingSessionIdRef = useRef<string | null>(null);
   const newFocusInputRef = useRef<HTMLInputElement | null>(null);
@@ -184,6 +180,7 @@ export function SessionsPanel() {
   useEffect(() => {
     if (!currentProjectId) {
       setCollapsedFocusIds(new Set());
+      setLoadedCollapsedFocusProjectId(null);
       return;
     }
     try {
@@ -193,18 +190,24 @@ export function SessionsPanel() {
       setCollapsedFocusIds(new Set(ids.filter((item): item is string => typeof item === "string")));
     } catch {
       setCollapsedFocusIds(new Set());
+    } finally {
+      setLoadedCollapsedFocusProjectId(currentProjectId);
     }
   }, [currentProjectId]);
 
   useEffect(() => {
-    if (!currentProjectId) return;
+    if (!currentProjectId || loadedCollapsedFocusProjectId !== currentProjectId) return;
     try {
       const raw = window.localStorage.getItem(COLLAPSED_FOCUSES_KEY);
       const parsed = raw ? JSON.parse(raw) as Record<string, string[]> : {};
       parsed[currentProjectId] = Array.from(collapsedFocusIds);
       window.localStorage.setItem(COLLAPSED_FOCUSES_KEY, JSON.stringify(parsed));
     } catch { /* ignore */ }
-  }, [collapsedFocusIds, currentProjectId]);
+  }, [collapsedFocusIds, currentProjectId, loadedCollapsedFocusProjectId]);
+
+  useLayoutEffect(() => {
+    activeProjectIdRef.current = currentProjectId;
+  }, [currentProjectId]);
 
   useEffect(() => {
     const handleBindingsChanged = () => setBindingsVersion((current) => current + 1);
@@ -219,8 +222,10 @@ export function SessionsPanel() {
     }
     try {
       const payload = await listFocuses(currentProjectId);
+      if (activeProjectIdRef.current !== currentProjectId) return;
       setFocuses(payload.focuses ?? []);
     } catch {
+      if (activeProjectIdRef.current !== currentProjectId) return;
       setFocuses([]);
     }
   }, [currentProjectId]);
@@ -320,27 +325,13 @@ export function SessionsPanel() {
     const sessions = projectSessionIds
       ? opencode.sessions.filter((session) => projectSessionIds.has(session.id))
       : [...opencode.sessions];
-    const order = currentProjectId ? readSessionOrder(currentProjectId) : [];
-    const orderIndex = new Map(order.map((id, index) => [id, index]));
-    sessions.sort((a, b) => {
-      const aPinned = pinnedSessionIds.has(a.id) ? 1 : 0;
-      const bPinned = pinnedSessionIds.has(b.id) ? 1 : 0;
-      if (aPinned !== bPinned) return bPinned - aPinned;
-      const aOrder = orderIndex.get(a.id);
-      const bOrder = orderIndex.get(b.id);
-      if (aOrder != null && bOrder != null && aOrder !== bOrder) return aOrder - bOrder;
-      if (aOrder != null && bOrder == null) return -1;
-      if (aOrder == null && bOrder != null) return 1;
-      const dateA = sessionTimestamp(a as unknown as Record<string, unknown>);
-      const dateB = sessionTimestamp(b as unknown as Record<string, unknown>);
-      return String(dateB).localeCompare(String(dateA));
-    });
+    sessions.sort(compareSessionsByUpdated);
     if (!filter.trim()) return sessions;
     const term = filter.trim().toLowerCase();
     return sessions.filter(
       (s) => (s.title ?? "").toLowerCase().includes(term) || (s.id ?? "").toLowerCase().includes(term),
     );
-  }, [bindingsVersion, currentProjectId, filter, opencode.sessions, orderVersion, pinnedSessionIds]);
+  }, [bindingsVersion, currentProjectId, filter, opencode.sessions]);
 
   const sessionFocusId = useMemo(() => {
     const map = new Map<string, string>();
@@ -387,11 +378,14 @@ export function SessionsPanel() {
           }
         }
       }
-    } catch { /* ignore */ }
+    } catch (cause) {
+      toast.error(getErrorMessage(cause, "Could not create session."));
+    }
   }, [createSession, currentProjectId, reloadFocuses]);
 
   const handleRefresh = useCallback(async () => {
-    if (isRefreshing) return;
+    if (isRefreshingRef.current) return;
+    isRefreshingRef.current = true;
     setIsRefreshing(true);
     try {
       await refreshSessions();
@@ -399,9 +393,10 @@ export function SessionsPanel() {
     } catch {
       // Keep the sidebar usable when the runtime is temporarily unavailable.
     } finally {
+      isRefreshingRef.current = false;
       setIsRefreshing(false);
     }
-  }, [isRefreshing, refreshSessions, reloadFocuses]);
+  }, [refreshSessions, reloadFocuses]);
 
   const handleSelect = useCallback(async (sessionId: string) => {
     if (sessionId === opencode.session?.id) return;
@@ -415,7 +410,8 @@ export function SessionsPanel() {
   }, [currentProjectId, opencode.session?.id, selectSession]);
 
   const commitRename = useCallback(async () => {
-    if (!editingSessionId) return;
+    if (renameHandledRef.current || !editingSessionId) return;
+    renameHandledRef.current = true;
     const next = editingTitle.trim();
     const current = opencode.sessions.find((s) => s.id === editingSessionId)?.title ?? "";
     setEditingSessionId(null);
@@ -425,6 +421,7 @@ export function SessionsPanel() {
 
   const beginRename = useCallback((sessionId: string, title: string) => {
     setContextMenu(null);
+    renameHandledRef.current = false;
     setEditingSessionId(sessionId);
     setEditingTitle(title);
   }, []);
@@ -456,24 +453,46 @@ export function SessionsPanel() {
   const handleDeleteSelected = useCallback(async () => {
     if (selectedIds.size === 0 || isDeleting) return;
     setContextMenu(null);
-    setDeleteDialog({ ids: Array.from(selectedIds), count: selectedIds.size });
-  }, [selectedIds, isDeleting]);
+    const visibleIds = new Set(sortedSessions.map((session) => session.id));
+    const ids = Array.from(selectedIds).filter((id) => visibleIds.has(id));
+    if (ids.length === 0) return;
+    setDeleteDialog({ ids, count: ids.length });
+  }, [selectedIds, isDeleting, sortedSessions]);
 
   const confirmDeleteSessions = useCallback(async () => {
     if (!deleteDialog || deleteDialog.ids.length === 0 || isDeleting) return;
     setIsDeleting(true);
+    const failedIds: string[] = [];
+    let firstFailure: unknown;
     try {
       for (const id of deleteDialog.ids) {
         try {
           await deleteSession(id);
           unbindSession(id);
-        } catch { /* ignore individual */ }
+        } catch (cause) {
+          failedIds.push(id);
+          firstFailure ??= cause;
+        }
+      }
+      if (failedIds.length !== deleteDialog.ids.length) {
+        const deletedIds = new Set(deleteDialog.ids.filter((id) => !failedIds.includes(id)));
+        setPinnedSessionIds((current) => {
+          const next = new Set(current);
+          deletedIds.forEach((id) => next.delete(id));
+          return next;
+        });
       }
       await reloadFocuses();
+      if (failedIds.length > 0) {
+        toast.error(`${failedIds.length} session${failedIds.length === 1 ? "" : "s"} could not be deleted. ${getErrorMessage(firstFailure, "Please try again.")}`);
+        setDeleteDialog({ ...deleteDialog, ids: failedIds, count: failedIds.length });
+        setSelectedIds(new Set(failedIds));
+      } else {
+        setDeleteDialog(null);
+        setSelectedIds(new Set());
+        setSelectMode(false);
+      }
     } finally {
-      setDeleteDialog(null);
-      setSelectedIds(new Set());
-      setSelectMode(false);
       setIsDeleting(false);
     }
   }, [deleteDialog, isDeleting, deleteSession, reloadFocuses]);
@@ -500,28 +519,37 @@ export function SessionsPanel() {
     try {
       const payload = await createFocus(currentProjectId, { name: trimmed });
       let nextFocus = payload.focus;
+      setFocuses((current) => [payload.focus, ...current.filter((item) => item.id !== payload.focus.id)]);
+      setCreatingFocus(false);
+      setNewFocusName("");
       if (sessionId) {
-        const assigned = await assignSessionToFocus(currentProjectId, nextFocus.id, sessionId);
-        nextFocus = assigned.focus ?? nextFocus;
+        try {
+          const assigned = await assignSessionToFocus(currentProjectId, nextFocus.id, sessionId);
+          if (assigned.focus) {
+            nextFocus = assigned.focus;
+          } else {
+            await reloadFocuses();
+            return;
+          }
+        } catch (cause) {
+          await reloadFocuses();
+          toast.error(getErrorMessage(cause, "Focus created, but the session was not added."));
+          return;
+        }
       }
-      setFocuses((current) => [
-        nextFocus,
-        ...current.map((item) => ({
+      setFocuses((current) => current.map((item) => item.id === nextFocus.id ? nextFocus : ({
           ...item,
           session_ids: sessionId
             ? (item.session_ids ?? []).filter((id) => id !== sessionId)
             : item.session_ids,
-        })),
-      ]);
-      setCreatingFocus(false);
-      setNewFocusName("");
+        })));
       toast.success(`Focus "${nextFocus.name}" created.`);
     } catch (cause) {
       toast.error(getErrorMessage(cause, "Could not create focus."));
     } finally {
       setSavingFocus(false);
     }
-  }, [currentProjectId, newFocusName]);
+  }, [currentProjectId, newFocusName, reloadFocuses]);
 
   const handleAssignSession = useCallback(async (sessionId: string, focusId: string | null) => {
     if (!currentProjectId) return;
@@ -532,17 +560,15 @@ export function SessionsPanel() {
     try {
       if (focusId) {
         const assigned = await assignSessionToFocus(currentProjectId, focusId, sessionId);
-        setFocuses((current) =>
-          current.map((item) => {
-            if (item.id === assigned.focus?.id) {
-              return assigned.focus;
-            }
-            return {
-              ...item,
-              session_ids: (item.session_ids ?? []).filter((id) => id !== sessionId),
-            };
-          }),
-        );
+        if (assigned.focus) {
+          setFocuses((current) =>
+            current.map((item) => item.id === assigned.focus?.id
+              ? assigned.focus!
+              : { ...item, session_ids: (item.session_ids ?? []).filter((id) => id !== sessionId) }),
+          );
+        } else {
+          await reloadFocuses();
+        }
       } else if (currentFocusId) {
         await unassignSessionFromFocus(currentProjectId, currentFocusId, sessionId);
         setFocuses((current) =>
@@ -558,14 +584,6 @@ export function SessionsPanel() {
       await reloadFocuses();
     }
   }, [currentProjectId, reloadFocuses, sessionFocusId]);
-
-  const persistVisibleOrder = useCallback((nextVisibleIds: string[]) => {
-    if (!currentProjectId) {
-      return;
-    }
-    commitSessionOrder(currentProjectId, nextVisibleIds);
-    setOrderVersion((current) => current + 1);
-  }, [currentProjectId]);
 
   const canDragSessions = Boolean(currentProjectId) && !selectMode && !filter.trim() && !editingSessionId;
 
@@ -630,16 +648,12 @@ export function SessionsPanel() {
     }
 
     let nextFocusId: string | null;
-    let orderTargetId: string | null = null;
-    let placement: "before" | "after" | "end" = "end";
 
     if ("sessionId" in target) {
       if (target.sessionId === sessionId) {
         return;
       }
       nextFocusId = sessionFocusId.get(target.sessionId) ?? null;
-      orderTargetId = target.sessionId;
-      placement = dropPlacementFromPoint(event.clientY, event.currentTarget);
     } else {
       nextFocusId = target.focusId;
     }
@@ -649,9 +663,8 @@ export function SessionsPanel() {
       await handleAssignSession(sessionId, nextFocusId);
     }
 
-    const visibleIds = sortedSessions.map((session) => session.id);
-    persistVisibleOrder(placeSessionInOrder(visibleIds, sessionId, orderTargetId, placement));
-  }, [currentProjectId, draggingSessionId, handleAssignSession, persistVisibleOrder, sessionFocusId, sortedSessions]);
+    // Dragging changes focus membership, never the last-updated ordering.
+  }, [currentProjectId, draggingSessionId, handleAssignSession, sessionFocusId]);
 
   const openFocusSettings = useCallback((focus: FocusRecord) => {
     setSettingsFocusId(focus.id);
@@ -728,7 +741,8 @@ export function SessionsPanel() {
     const isActive = session.id === opencode.session?.id;
     const isSelected = selectedIds.has(session.id);
     const isPinned = pinnedSessionIds.has(session.id);
-    const dateStr = sessionTimestamp(session as unknown as Record<string, unknown>);
+    const timestamp = sessionUpdatedTime(session);
+    const dateStr = timestamp ? new Date(timestamp).toISOString() : "";
     const sessionTitle = session.title || "Untitled session";
     const isDragging = draggingSessionId === session.id;
     const isDropTarget = dropTarget?.key === `session:${session.id}`;
@@ -775,8 +789,8 @@ export function SessionsPanel() {
             if (selectMode) { toggleSelection(session.id); }
             else { void handleSelect(session.id); }
           }}
-          onContextMenu={(e) => handleOpenContextMenu(e, session.id)}
-          onDoubleClick={() => { if (!selectMode) beginRename(session.id, session.title || ""); }}
+        onContextMenu={(e) => handleOpenContextMenu(e, session.id)}
+          onDoubleClick={() => { if (!selectMode && editingSessionId !== session.id) beginRename(session.id, session.title || ""); }}
           onDragEnd={handleSessionDragEnd}
           onDragStart={(event) => {
             event.stopPropagation();
@@ -803,8 +817,9 @@ export function SessionsPanel() {
                 onClick={(e) => e.stopPropagation()}
                 onBlur={() => void commitRename()}
                 onKeyDown={(e) => {
+                  e.stopPropagation();
                   if (e.key === "Enter") { e.preventDefault(); void commitRename(); }
-                  else if (e.key === "Escape") { e.preventDefault(); setEditingSessionId(null); }
+                  else if (e.key === "Escape") { e.preventDefault(); renameHandledRef.current = true; setEditingSessionId(null); }
                 }}
               />
             ) : (
@@ -822,7 +837,15 @@ export function SessionsPanel() {
   };
 
   return (
-    <div className="sidebar-panel">
+      <div
+        className="sidebar-panel"
+        onDragLeave={(event) => {
+          const relatedTarget = event.relatedTarget;
+          if (!(relatedTarget instanceof Node) || !event.currentTarget.contains(relatedTarget)) {
+            setDropTarget(null);
+          }
+        }}
+      >
       <div className="sidebar-panel-header">
         <h3 className="sidebar-panel-title">Sessions</h3>
         <div className="sidebar-header-actions">
@@ -1111,7 +1134,7 @@ export function SessionsPanel() {
               onClick={() => { togglePin(session.id); setContextMenu(null); }}
               type="button"
             >
-              {pinnedSessionIds.has(session.id) ? "Unpin" : "Pin to top"}
+              {pinnedSessionIds.has(session.id) ? "Unpin" : "Pin"}
             </button>
             {currentProjectId ? (
               <>

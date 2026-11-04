@@ -78,14 +78,19 @@ import {
   type QueryKeyboardShortcuts,
 } from "@/components/workspace/queryBar/queryKeyboardShortcuts";
 import {
+  readFavoriteModels,
   readMicButtonSettings,
+  readModelThinkingDefaults,
   readQueryDefaultModel,
   readQueryDefaultThinking,
   readQueryLastUsedModel,
   readQueryLastUsedThinking,
   resolveAvailableDefault,
+  nextFavoriteModel,
+  thinkingDefaultForModel,
+  writeFavoriteModels,
   writeQueryDefaultModel,
-  writeQueryDefaultThinking,
+  writeQueryDefaultThinkingForModel,
 } from "@/components/workspace/queryBar/queryDefaults";
 import type { ForgeIrbCanvas } from "@/types/forgeIrb";
 
@@ -223,6 +228,8 @@ export function useQueryBarController({
   const [voiceRequestKey, setVoiceRequestKey] = useState(0);
   const [persistedDefaultModel, setPersistedDefaultModel] = useState<string | null>(() => readQueryDefaultModel());
   const [persistedDefaultThinking, setPersistedDefaultThinking] = useState<string | null>(() => readQueryDefaultThinking());
+  const [modelThinkingDefaults, setModelThinkingDefaults] = useState<Record<string, string>>(() => readModelThinkingDefaults());
+  const [favoriteModels, setFavoriteModels] = useState<string[]>(() => readFavoriteModels());
   const [keyboardShortcuts, setKeyboardShortcutsState] = useState<QueryKeyboardShortcuts>(() => loadQueryKeyboardShortcuts());
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -1062,7 +1069,11 @@ export function useQueryBarController({
     : (thinking ? [thinking] : ["default"]);
   const thinkingValue = thinking || visibleThinkingOptions[0] || "default";
   const defaultModelValue = resolveAvailableDefault(modelOptions, model, persistedDefaultModel);
-  const defaultThinkingValue = resolveAvailableDefault(visibleThinkingOptions, thinkingValue, persistedDefaultThinking);
+  const defaultThinkingValue = resolveAvailableDefault(
+    visibleThinkingOptions,
+    thinkingValue,
+    thinkingDefaultForModel(model, modelThinkingDefaults, persistedDefaultThinking),
+  );
 
   useEffect(() => {
     if (!onChangeModel || modelOptions.length === 0) {
@@ -1087,8 +1098,8 @@ export function useQueryBarController({
     if (!onChangeThinking || thinkingOptions.length === 0) {
       return;
     }
-    const storedDefault = readQueryLastUsedThinking() || readQueryDefaultThinking();
-    setPersistedDefaultThinking(storedDefault);
+    const storedDefault = readQueryLastUsedThinking()
+      || thinkingDefaultForModel(model, modelThinkingDefaults, persistedDefaultThinking);
     if (!storedDefault) {
       appliedPersistedThinkingRef.current = true;
       return;
@@ -1100,7 +1111,19 @@ export function useQueryBarController({
     if (storedDefault !== thinkingValue) {
       onChangeThinking(storedDefault);
     }
-  }, [onChangeThinking, thinkingOptions.length, thinkingValue, visibleThinkingOptions]);
+  }, [model, modelThinkingDefaults, onChangeThinking, persistedDefaultThinking, thinkingOptions.length, thinkingValue, visibleThinkingOptions]);
+
+  const applyModelSelection = useCallback((nextModel: string) => {
+    const token = nextModel.trim();
+    if (!token) {
+      return;
+    }
+    onChangeModel?.(token);
+    const storedThinking = thinkingDefaultForModel(token, modelThinkingDefaults, persistedDefaultThinking);
+    if (storedThinking && !thinkingDisabled) {
+      onChangeThinking?.(storedThinking);
+    }
+  }, [modelThinkingDefaults, onChangeModel, onChangeThinking, persistedDefaultThinking, thinkingDisabled]);
 
   const setDefaultModel = useCallback((nextModel: string) => {
     const token = nextModel.trim();
@@ -1109,18 +1132,33 @@ export function useQueryBarController({
     }
     writeQueryDefaultModel(token);
     setPersistedDefaultModel(token);
-    onChangeModel?.(token);
-  }, [onChangeModel]);
+    applyModelSelection(token);
+  }, [applyModelSelection]);
 
   const setDefaultThinking = useCallback((nextThinking: string) => {
     const token = nextThinking.trim();
+    if (!token || !model.trim()) {
+      return;
+    }
+    const nextDefaults = writeQueryDefaultThinkingForModel(model, token);
+    setModelThinkingDefaults(nextDefaults);
+    setPersistedDefaultThinking(token);
+    onChangeThinking?.(token);
+  }, [model, onChangeThinking]);
+
+  const handleToggleFavoriteModel = useCallback((nextModel: string) => {
+    const token = nextModel.trim();
     if (!token) {
       return;
     }
-    writeQueryDefaultThinking(token);
-    setPersistedDefaultThinking(token);
-    onChangeThinking?.(token);
-  }, [onChangeThinking]);
+    setFavoriteModels((current) => {
+      const next = current.includes(token)
+        ? current.filter((item) => item !== token)
+        : [...current, token];
+      writeFavoriteModels(next);
+      return next;
+    });
+  }, []);
 
   const setKeyboardShortcut = useCallback((action: QueryKeyboardShortcutAction, shortcut: string) => {
     const normalized = normalizeKeyboardShortcut(shortcut);
@@ -1149,19 +1187,35 @@ export function useQueryBarController({
     return true;
   }, [onChangeThinking, thinkingDisabled, thinkingValue, visibleThinkingOptions]);
 
+  const cycleFavoriteModels = useCallback((): boolean => {
+    const nextModel = nextFavoriteModel(model, favoriteModels, modelOptions);
+    if (!nextModel) {
+      return false;
+    }
+    applyModelSelection(nextModel);
+    return true;
+  }, [applyModelSelection, favoriteModels, model, modelOptions]);
+
   useEffect(() => {
     if (disabled) return;
     const handleShortcutKeyDown = (event: globalThis.KeyboardEvent) => {
       const target = event.target instanceof Element ? event.target : null;
       if (target?.closest("[data-query-shortcut-input='true']")) return;
-      if (!keyboardEventMatchesShortcut(event, keyboardShortcuts.cycleThinking)) return;
-      if (!cycleThinkingLevel()) return;
-      event.preventDefault();
-      event.stopPropagation();
+      if (keyboardEventMatchesShortcut(event, keyboardShortcuts.cycleThinking)) {
+        if (!cycleThinkingLevel()) return;
+        event.preventDefault();
+        event.stopPropagation();
+        return;
+      }
+      if (keyboardEventMatchesShortcut(event, keyboardShortcuts.cycleFavoriteModels)) {
+        if (!cycleFavoriteModels()) return;
+        event.preventDefault();
+        event.stopPropagation();
+      }
     };
     window.addEventListener("keydown", handleShortcutKeyDown, true);
     return () => window.removeEventListener("keydown", handleShortcutKeyDown, true);
-  }, [cycleThinkingLevel, disabled, keyboardShortcuts.cycleThinking]);
+  }, [cycleFavoriteModels, cycleThinkingLevel, disabled, keyboardShortcuts.cycleFavoriteModels, keyboardShortcuts.cycleThinking]);
 
   useEffect(() => {
     if (showSuggestions) {
@@ -1392,6 +1446,7 @@ export function useQueryBarController({
         const currentToken = value.slice(activeToken.start, activeToken.end);
         if (currentToken !== activeSuggestion.value) {
           event.preventDefault();
+          event.stopPropagation();
           if (activeToken.trigger === "/" && activeToken.query.trim().length > 0) {
             const next = buildValueWithSuggestion(activeSuggestion);
             if (next) {
@@ -1404,6 +1459,7 @@ export function useQueryBarController({
         }
       }
       event.preventDefault();
+      event.stopPropagation();
       void submit();
       return;
     }
@@ -1596,6 +1652,7 @@ export function useQueryBarController({
     micRequestKey,
     voiceRequestKey,
     defaultThinkingValue,
+    favoriteModels,
     modelOptions,
     modelAvailability,
     onChangeAccessScope,
@@ -1604,12 +1661,13 @@ export function useQueryBarController({
     onChangeControlPolicy,
     onChangeMemoryScope,
     onChangeMode,
-    onChangeModel,
+    onChangeModel: applyModelSelection,
     onChangeModelAvailability,
     onChangeTaskationMode,
     onChangeCompleteTimeoutSeconds,
     onChangeThinking,
     onSetDefaultModel: setDefaultModel,
+    onToggleFavoriteModel: handleToggleFavoriteModel,
     onSetDefaultThinking: setDefaultThinking,
     onDraw,
     onIrbAction,

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 type Props = {
   title: string;
@@ -24,8 +24,13 @@ export function SessionHeadingBar({
   onToggleFullscreen,
 }: Props) {
   const [draft, setDraft] = useState(title);
+  const isEditingRef = useRef(false);
+  const lastCommittedRef = useRef<string | null>(null);
   useEffect(() => {
-    setDraft(title);
+    if (!isEditingRef.current) {
+      setDraft(title);
+    }
+    lastCommittedRef.current = null;
   }, [title]);
 
   const commit = () => {
@@ -34,6 +39,10 @@ export function SessionHeadingBar({
       setDraft(title);
       return;
     }
+    if (next === lastCommittedRef.current) {
+      return;
+    }
+    lastCommittedRef.current = next;
     onTitleCommit(next);
   };
 
@@ -42,9 +51,19 @@ export function SessionHeadingBar({
       <input
         aria-label="Session heading"
         className="session-heading-bar__title"
-        onBlur={commit}
-        onChange={(event) => setDraft(event.target.value)}
+        onBlur={() => {
+          isEditingRef.current = false;
+          commit();
+        }}
+        onChange={(event) => {
+          lastCommittedRef.current = null;
+          setDraft(event.target.value);
+        }}
+        onFocus={() => {
+          isEditingRef.current = true;
+        }}
         onKeyDown={(event) => {
+          if (event.nativeEvent.isComposing) return;
           if (event.key === "Enter") {
             event.preventDefault();
             commit();

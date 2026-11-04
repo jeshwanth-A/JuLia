@@ -303,7 +303,15 @@ class SQLitePersistenceStore(StoreBase):
                     continue
                 self._conn.execute("BEGIN")
                 try:
-                    self._conn.executescript(sql)
+                    buffer = ""
+                    for line in sql.splitlines(keepends=True):
+                        buffer += line
+                        if sqlite3.complete_statement(buffer):
+                            if buffer.strip():
+                                self._conn.execute(buffer)
+                            buffer = ""
+                    if buffer.strip():
+                        self._conn.execute(buffer)
                     self._conn.execute(
                         """
                         INSERT INTO schema_migrations(version, name, checksum)
@@ -342,6 +350,9 @@ class SQLitePersistenceStore(StoreBase):
         token = str(user_id or "").strip()
         if not token:
             raise ValueError("user_id is required.")
+        email_given = bool(str(email or "").strip())
+        name_given = bool(str(name or "").strip())
+        roles_given = roles is not None
         email_token = str(email or f"{token}@forge.local").strip().lower()
         name_token = str(name or token).strip() or "Forge User"
         role_list = _normalize_roles(list(roles or []))
@@ -354,9 +365,9 @@ class SQLitePersistenceStore(StoreBase):
             )
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT(id) DO UPDATE SET
-              email = excluded.email,
-              name = CASE WHEN excluded.name != '' THEN excluded.name ELSE users.name END,
-              roles_json = excluded.roles_json,
+              email = CASE WHEN ? THEN excluded.email ELSE users.email END,
+              name = CASE WHEN ? THEN excluded.name ELSE users.name END,
+              roles_json = CASE WHEN ? THEN excluded.roles_json ELSE users.roles_json END,
               is_admin = MAX(users.is_admin, excluded.is_admin),
               is_seller = MAX(users.is_seller, excluded.is_seller),
               is_local_owner = MAX(users.is_local_owner, excluded.is_local_owner),
@@ -373,6 +384,9 @@ class SQLitePersistenceStore(StoreBase):
                 _json_dumps({}),
                 now,
                 now,
+                email_given,
+                name_given,
+                roles_given,
             ),
         )
 
@@ -2126,6 +2140,7 @@ class SQLitePersistenceStore(StoreBase):
               metadata_json = excluded.metadata_json,
               updated_at = excluded.updated_at,
               deleted_at = NULL
+            WHERE memories.user_id = excluded.user_id AND memories.record_kind = 'scoped_memory'
             """,
             (
                 record["id"],
@@ -2235,6 +2250,7 @@ class SQLitePersistenceStore(StoreBase):
               status = excluded.status,
               payload_json = excluded.payload_json,
               updated_at = excluded.updated_at
+            WHERE {table}.user_id = excluded.user_id
             """,
             (
                 run_id,

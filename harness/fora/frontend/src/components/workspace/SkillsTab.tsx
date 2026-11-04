@@ -321,7 +321,7 @@ export function SkillsTab() {
   }
 
   return (
-    <section className="files-panel context-pane--tools flex h-full w-full flex-col overflow-hidden">
+    <section className="files-panel context-pane--tools tabs-polish flex h-full w-full flex-col overflow-hidden">
       <div className="files-panel__header flex flex-col gap-3 border-b border-[var(--app-border)] p-3">
         <div className="route-inline files-panel__project-switcher" style={{ gap: 8, flexWrap: "wrap", alignItems: "center" }}>
           {scopeButtons.map((entry, index) => (
@@ -444,7 +444,7 @@ export function SkillsTab() {
                 </div>
               ) : null}
               {visibleSkills.length === 0 && !editor ? (
-                <p className="route-empty">
+                <p className="route-empty tabs-empty">
                   {selectedScopeId === FORA_SCOPE_ID
                     ? "No built-in skills found."
                     : "No skills here yet."}

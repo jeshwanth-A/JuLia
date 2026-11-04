@@ -235,11 +235,11 @@ function buildProjectFileTree(files: RuntimeFileRecord[], extraRootFolders: stri
 
     let folderMap = root.folders;
     let currentPath = "";
-    for (const segment of parts.slice(0, -1)) {
+    for (const [index, segment] of parts.slice(0, -1).entries()) {
       currentPath = currentPath ? `${currentPath}/${segment}` : segment;
       const folder = ensureFolder(folderMap, segment, currentPath);
       folderMap = folder.folders;
-      if (segment === parts[parts.length - 2]) {
+      if (index === parts.length - 2) {
         folder.files.push(file);
       }
     }
@@ -285,6 +285,16 @@ function FileInspector({
   const [titleDraft, setTitleDraft] = useState(file.title || fileNameForRecord(file));
   const [busyAction, setBusyAction] = useState<string | null>(null);
   const [inspectorError, setInspectorError] = useState<string | null>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const titleInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    const previouslyFocused = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    titleInputRef.current?.focus();
+    return () => {
+      if (previouslyFocused?.isConnected) previouslyFocused.focus();
+    };
+  }, []);
 
   useEffect(() => {
     setPreview(null);
@@ -318,7 +328,7 @@ function FileInspector({
     };
     void load();
     return () => controller.abort();
-  }, [file, ownerProjectId]);
+  }, [file.file_id, ownerProjectId]);
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -384,12 +394,40 @@ function FileInspector({
         }
       }}
     >
-      <div aria-label="File overview" aria-modal="true" className="files-panel__overview-dialog" role="dialog">
+      <div
+        ref={dialogRef}
+        aria-label="File overview"
+        aria-modal="true"
+        className="files-panel__overview-dialog"
+        onKeyDown={(event) => {
+          if (event.key !== "Tab") return;
+          const focusable = dialogRef.current?.querySelectorAll<HTMLElement>(
+            'button:not([disabled]), input:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+          );
+          if (!focusable?.length) {
+            event.preventDefault();
+            dialogRef.current?.focus();
+            return;
+          }
+          const first = focusable[0];
+          const last = focusable[focusable.length - 1];
+          if (event.shiftKey && document.activeElement === first) {
+            event.preventDefault();
+            last.focus();
+          } else if (!event.shiftKey && document.activeElement === last) {
+            event.preventDefault();
+            first.focus();
+          }
+        }}
+        role="dialog"
+        tabIndex={-1}
+      >
         <div className="files-panel__inspector">
           <div className="files-panel__editor-head">
             <label className="files-panel__title-field">
               <span>Title</span>
               <input
+                ref={titleInputRef}
                 aria-label="File title"
                 className="files-panel__title-input"
                 onChange={(event) => setTitleDraft(event.target.value)}
@@ -426,6 +464,7 @@ function FileInspector({
               <p className="route-copy" style={{ margin: 0 }}>PDF preview available. Pages: {preview?.pdf_page_count ?? "unknown"}.</p>
             ) : content?.content !== null && content?.content !== undefined ? (
               <textarea
+                aria-label="File content"
                 className="files-panel__content-editor"
                 disabled={!content.editable || busyAction === "save"}
                 onChange={(event) => setContentDraft(event.target.value)}
@@ -484,20 +523,24 @@ export function FilesPanel({ projectId }: { projectId?: string | null }) {
   const [selectedFile, setSelectedFile] = useState<RuntimeFileRecord | null>(null);
   const [lastUploadStatus, setLastUploadStatus] = useState<string | null>(null);
   const [fileActionMenu, setFileActionMenu] = useState<FileActionMenuState | null>(null);
+  const workspaceRequestSeq = useRef(0);
 
   const allProjectsLabel = "All Projects";
 
   const refreshWorkspace = useCallback(async (signal?: AbortSignal) => {
+    const requestSeq = ++workspaceRequestSeq.current;
     setWorkspaceLoading(true);
     try {
       const projectPayload = await listProjects(signal);
-      const rows = (projectPayload.projects ?? []).sort((left, right) => {
+      if (requestSeq !== workspaceRequestSeq.current || signal?.aborted) return;
+      const rows = [...(projectPayload.projects ?? [])].sort((left, right) => {
         const defaultSort = compareProjectsDefaultFirst(left, right);
         if (defaultSort !== 0) return defaultSort;
-        return left.name.localeCompare(right.name, undefined, { sensitivity: "base" });
+        return String(left.name ?? "").localeCompare(String(right.name ?? ""), undefined, { sensitivity: "base" });
       });
       setProjects(rows);
       const filePayloads = await Promise.all(rows.map((project) => listRuntimeFiles({ limit: 500, projectId: project.id }, signal)));
+      if (requestSeq !== workspaceRequestSeq.current || signal?.aborted) return;
       setWorkspaceFiles(
         filePayloads.flatMap((payload, index) =>
           (payload.files ?? []).map((file) => ({
@@ -508,12 +551,12 @@ export function FilesPanel({ projectId }: { projectId?: string | null }) {
       );
       setWorkspaceError(null);
     } catch (cause) {
-      if (signal?.aborted) return;
+      if (signal?.aborted || requestSeq !== workspaceRequestSeq.current) return;
       setWorkspaceError(cause instanceof Error ? cause.message : "Failed to load workspace files.");
       setProjects([]);
       setWorkspaceFiles([]);
     } finally {
-      if (!signal?.aborted) setWorkspaceLoading(false);
+      if (!signal?.aborted && requestSeq === workspaceRequestSeq.current) setWorkspaceLoading(false);
     }
   }, []);
 
@@ -625,6 +668,10 @@ export function FilesPanel({ projectId }: { projectId?: string | null }) {
   );
 
   useEffect(() => {
+    setSelectedFile(null);
+  }, [selectedProjectId]);
+
+  useEffect(() => {
     if (!interactionFileRequest) {
       return;
     }
@@ -652,8 +699,12 @@ export function FilesPanel({ projectId }: { projectId?: string | null }) {
   }, [filteredCurrentFiles, interactionFileRequest, setInteractionFileRequest, workspaceFiles]);
 
   const updateSelectedFileRecord = useCallback((updated: RuntimeFileRecord) => {
-    setWorkspaceFiles((current) => current.map((item) => item.file_id === updated.file_id ? updated : item));
-    setSelectedFile((current) => current?.file_id === updated.file_id ? updated : current);
+    setWorkspaceFiles((current) => current.map((item) => item.file_id === updated.file_id
+      ? { ...updated, project_id: updated.project_id ?? item.project_id }
+      : item));
+    setSelectedFile((current) => current?.file_id === updated.file_id
+      ? { ...updated, project_id: updated.project_id ?? current.project_id }
+      : current);
     window.dispatchEvent(new CustomEvent(RUNTIME_FILES_CHANGED_EVENT, { detail: { projectId: updated.project_id ?? selectedProjectId ?? null } }));
     void refreshFiles();
     void refreshWorkspace();
@@ -696,17 +747,14 @@ export function FilesPanel({ projectId }: { projectId?: string | null }) {
     [allProjectsLabel, defaultSpaceProject, nonDefaultProjects],
   );
 
-  useEffect(() => {
-    setSelectedFile(null);
-  }, [selectedProjectId]);
-
   const handleUpload = useCallback(async (selectedFiles: FileList | File[]) => {
     const queue = Array.from(selectedFiles ?? []);
     if (!uploadTargetProjectId || queue.length === 0) return;
     setPendingUploadCount(queue.length);
+    let uploadedCount = 0;
     try {
       for (const file of queue) {
-        if (file.type.startsWith("text/") || !file.type) {
+        if (file.type.startsWith("text/") || (!file.type && /\.(?:txt|md|markdown|csv|tsv|json|jsonl|xml|html?|css|scss|sass|js|jsx|ts|tsx|mjs|cjs|py|pyi|sh|bash|zsh|yaml|yml|toml|ini|conf|log|sql|rst|tex)$/i.test(file.name))) {
           await createFile({ filename: file.name, title: file.name, content: await file.text(), source: "upload", source_tool_name: "files_panel_upload" });
         } else {
           const dataUrl = await new Promise<string>((resolve, reject) => {
@@ -715,12 +763,12 @@ export function FilesPanel({ projectId }: { projectId?: string | null }) {
             reader.onerror = () => reject(reader.error ?? new Error(`Failed to encode ${file.name}.`));
             reader.readAsDataURL(file);
           });
-          const match = dataUrl.match(/^data:([^;,]+)?;base64,(.+)$/);
+          const match = dataUrl.match(/^data:([^;,]+)?;base64,(.*)$/);
           if (!match) throw new Error(`Failed to encode ${file.name}.`);
           await createFile({ filename: file.name, title: file.name, content_base64: match[2], media_type: match[1] || file.type || "application/octet-stream", source: "upload", source_tool_name: "files_panel_upload" });
         }
+        uploadedCount += 1;
       }
-      window.dispatchEvent(new CustomEvent(RUNTIME_FILES_CHANGED_EVENT, { detail: { projectId: uploadTargetProjectId } }));
       const message = `Saved ${queue.length} file${queue.length === 1 ? "" : "s"} to ${currentProjectLabel}.`;
       setLastUploadStatus(message);
       toast.success(message);
@@ -729,6 +777,9 @@ export function FilesPanel({ projectId }: { projectId?: string | null }) {
       setLastUploadStatus(message);
       toast.error(message);
     } finally {
+      if (uploadedCount > 0) {
+        window.dispatchEvent(new CustomEvent(RUNTIME_FILES_CHANGED_EVENT, { detail: { projectId: uploadTargetProjectId } }));
+      }
       setPendingUploadCount(0);
     }
   }, [createFile, currentProjectLabel, uploadTargetProjectId]);
@@ -742,8 +793,9 @@ export function FilesPanel({ projectId }: { projectId?: string | null }) {
     setPendingFavoriteId(fileId);
     try {
       const updated = await updateRuntimeFile(fileId, { project_id: ownerProjectId, favorite });
-      setWorkspaceFiles((current) => current.map((item) => item.file_id === fileId ? updated : item));
-      setSelectedFile((current) => current?.file_id === fileId ? updated : current);
+      const ownedUpdated = { ...updated, project_id: updated.project_id ?? ownerProjectId };
+      setWorkspaceFiles((current) => current.map((item) => item.file_id === fileId ? ownedUpdated : item));
+      setSelectedFile((current) => current?.file_id === fileId ? ownedUpdated : current);
       if ((selectedProjectId ?? null) === ownerProjectId) {
         window.dispatchEvent(new CustomEvent(RUNTIME_FILES_CHANGED_EVENT, { detail: { projectId: ownerProjectId } }));
       }
@@ -859,11 +911,28 @@ export function FilesPanel({ projectId }: { projectId?: string | null }) {
       key={file.file_id}
       className={`files-panel__row flex items-center justify-between gap-3 rounded-md px-2 py-1.5 ${pendingFavoriteId === file.file_id ? "opacity-60" : ""}`}
       draggable
+      onKeyDown={(event) => {
+        if (event.key === "Enter" || event.key === " ") {
+          event.preventDefault();
+          setSelectedFile(file);
+        } else if (event.key === "ContextMenu" || (event.shiftKey && event.key === "F10")) {
+          event.preventDefault();
+          const bounds = event.currentTarget.getBoundingClientRect();
+          setFileActionMenu({
+            file,
+            ownerProjectId: projectOwnerForFile(file, selectedProjectId),
+            x: bounds.left,
+            y: bounds.bottom,
+          });
+        }
+      }}
       onClick={() => setSelectedFile(file)}
       onContextMenu={(event) => openFileActionMenu(file, event)}
       onDragEnd={handleFileDragEnd}
       onDragStart={(event) => handleFileDragStart(file, event)}
       title={locationForDisplay(file) || fileNameForRecord(file)}
+      role="button"
+      tabIndex={0}
     >
       <div className="flex min-w-0 items-center gap-3">
         <WorkspaceSigil kind="file" size={16} tone={file.favorite ? "accent" : "muted"} />
@@ -1022,7 +1091,7 @@ export function FilesPanel({ projectId }: { projectId?: string | null }) {
             ) : error ? (
               <p className="route-error">{error.message}</p>
             ) : filteredCurrentFiles.length === 0 ? (
-              <p className="route-empty">No files in {currentProjectLabel}.</p>
+              <p className="route-empty files-panel__empty">No files in {currentProjectLabel}.</p>
             ) : (
               <div className="grid grid-cols-[repeat(auto-fill,minmax(180px,1fr))] gap-3">
                 {filteredCurrentFiles.map((file) => (

@@ -9,6 +9,7 @@ import json
 import os
 from pathlib import Path
 import re
+import tempfile
 from threading import RLock
 from typing import Any, Dict, List
 import uuid
@@ -16,7 +17,6 @@ import uuid
 from harness.fora.backend.adapters.supabase_adapter import get_supabase_client
 from harness.fora.backend.forge_config import FORGE_FREE_STORAGE_CAP_BYTES
 from system.kernel.paths import USER_STATE_ROOT, ensure_canonical_roots
-from system.kernel.utils import safe_json_load_file
 
 
 _LOCAL_LOCK = RLock()
@@ -585,7 +585,12 @@ def _ensure_local_state_loaded() -> None:
     with _LOCAL_LOCK:
         if _LOCAL_STATE_LOADED and _LOCAL_STATE_PATH == state_file:
             return
-        payload = safe_json_load_file(state_file, {}, expected_type=dict)
+        if state_file.exists():
+            payload = json.loads(state_file.read_text(encoding="utf-8"))
+            if not isinstance(payload, dict):
+                raise ValueError(f"Persistence state in {state_file} must be a JSON object")
+        else:
+            payload = {}
         _apply_local_state_payload(payload)
         _LOCAL_STATE_PATH = state_file
         _LOCAL_STATE_LOADED = True
@@ -597,9 +602,19 @@ def _persist_local_state() -> None:
     state_file = _local_state_file()
     with _LOCAL_LOCK:
         state_file.parent.mkdir(parents=True, exist_ok=True)
-        state_file.write_text(
-            json.dumps(_local_state_payload(), indent=2), encoding="utf-8"
+        fd, tmp_path = tempfile.mkstemp(
+            dir=state_file.parent, prefix=state_file.name, suffix=".tmp"
         )
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as handle:
+                handle.write(json.dumps(_local_state_payload(), indent=2))
+            os.replace(tmp_path, state_file)
+        except BaseException:
+            try:
+                os.unlink(tmp_path)
+            except OSError:
+                pass
+            raise
         _LOCAL_STATE_PATH = state_file
         _LOCAL_STATE_LOADED = True
 
@@ -631,6 +646,7 @@ def clear_local_persistence_state() -> None:
         _LOCAL_SCOPED_MEMORY_RECORDS.clear()
         _LOCAL_NONSTOP_RUNS.clear()
         _LOCAL_MULTI_AGENT_RUNS.clear()
+        _LOCAL_SUPER_MULTI_AGENT_RUNS.clear()
         _LOCAL_PROVIDER_USAGE_ESTIMATES.clear()
         _LOCAL_ENTITLEMENTS.clear()
         _LOCAL_SELLER_PROFILES.clear()
@@ -723,7 +739,8 @@ def _messages(value: Any) -> List[Dict[str, Any]]:
 
 def _normalize_project(row: Dict[str, Any]) -> Dict[str, Any]:
     state_payload = _json_object(row.get("state"))
-    archived_token = str(row.get("archived_at", "")).strip()
+    archived_raw = row.get("archived_at")
+    archived_token = "" if archived_raw is None else str(archived_raw).strip()
     if not archived_token:
         state_archived = state_payload.get("archived_at")
         if isinstance(state_archived, str):
@@ -766,6 +783,10 @@ def _normalize_marketplace_item(row: Dict[str, Any]) -> Dict[str, Any]:
     version_history = row.get("version_history")
     submission = _json_object(row.get("submission"))
     review_summary = _json_object(row.get("review_summary"))
+    try:
+        review_count = max(0, int(review_summary.get("count", 0) or 0))
+    except (TypeError, ValueError, OverflowError):
+        review_count = 0
     return {
         "plugin_id": str(row.get("plugin_id", "")).strip(),
         "name": str(row.get("name", "")).strip(),
@@ -812,7 +833,7 @@ def _normalize_marketplace_item(row: Dict[str, Any]) -> Dict[str, Any]:
             for item in (version_history if isinstance(version_history, list) else [])
         ],
         "review_summary": {
-            "count": int(review_summary.get("count", 0) or 0),
+            "count": review_count,
             "average_rating": review_summary.get("average_rating"),
         },
     }

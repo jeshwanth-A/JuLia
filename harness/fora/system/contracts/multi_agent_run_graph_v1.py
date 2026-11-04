@@ -9,8 +9,10 @@ the graph without depending on a frontend graph implementation.
 from __future__ import annotations
 
 from collections.abc import Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime, timezone
+import hashlib
+import math
 from typing import Any, Dict, List, Optional
 
 from system.contracts.action_truth_v1 import normalize_action_truth_record
@@ -113,8 +115,9 @@ def _float_or_none(value: Any) -> float | None:
     if value is None or value == "":
         return None
     try:
-        return float(value)
-    except (TypeError, ValueError):
+        result = float(value)
+        return result if math.isfinite(result) else None
+    except (OverflowError, TypeError, ValueError):
         return None
 
 
@@ -123,8 +126,18 @@ def _int_or_none(value: Any) -> int | None:
         return None
     try:
         return int(value)
-    except (TypeError, ValueError):
+    except (OverflowError, TypeError, ValueError):
         return None
+
+
+def _int_or_default(value: Any, default: int) -> int:
+    result = _int_or_none(value)
+    return default if result is None else result
+
+
+def _float_or_default(value: Any, default: float) -> float:
+    result = _float_or_none(value)
+    return default if result is None else result
 
 
 @dataclass(frozen=True)
@@ -157,17 +170,17 @@ class MultiAgentRuntimeLimits:
     def from_dict(cls, value: Any) -> "MultiAgentRuntimeLimits":
         source = _dict(value)
         return cls(
-            max_children_total=max(0, int(source.get("max_children_total", 3) or 3)),
-            max_children_active=max(1, int(source.get("max_children_active", 2) or 2)),
+            max_children_total=max(0, _int_or_default(source.get("max_children_total"), 3)),
+            max_children_active=max(1, _int_or_default(source.get("max_children_active"), 2)),
             max_reviewer_children=max(
-                0, int(source.get("max_reviewer_children", 1) or 1)
+                0, _int_or_default(source.get("max_reviewer_children"), 1)
             ),
             max_spawn_depth=1,
             max_graph_iterations=max(
-                1, int(source.get("max_graph_iterations", 1) or 1)
+                1, _int_or_default(source.get("max_graph_iterations"), 1)
             ),
             max_wall_time_seconds=_int_or_none(source.get("max_wall_time_seconds")),
-            max_model_calls=_int_or_none(source.get("max_model_calls")),
+            max_model_calls=_int_or_none(source.get("max_model_calls", 8)),
             max_tool_calls=_int_or_none(source.get("max_tool_calls")),
             max_cost_usd=_float_or_none(source.get("max_cost_usd")),
         )
@@ -192,9 +205,9 @@ class MultiAgentBudget:
     def from_dict(cls, value: Any) -> "MultiAgentBudget":
         source = _dict(value)
         return cls(
-            model_calls_used=max(0, int(source.get("model_calls_used", 0) or 0)),
-            tool_calls_used=max(0, int(source.get("tool_calls_used", 0) or 0)),
-            cost_used_usd=max(0.0, float(source.get("cost_used_usd", 0.0) or 0.0)),
+            model_calls_used=max(0, _int_or_default(source.get("model_calls_used"), 0)),
+            tool_calls_used=max(0, _int_or_default(source.get("tool_calls_used"), 0)),
+            cost_used_usd=max(0.0, _float_or_default(source.get("cost_used_usd"), 0.0)),
             blocked_reason=_text(source.get("blocked_reason")) or None,
         )
 
@@ -218,7 +231,7 @@ class ChildBudgetSlice:
     def from_dict(cls, value: Any) -> "ChildBudgetSlice":
         source = _dict(value)
         return cls(
-            max_model_calls=max(1, int(source.get("max_model_calls", 1) or 1)),
+            max_model_calls=max(1, _int_or_default(source.get("max_model_calls"), 1)),
             max_tool_calls=_int_or_none(source.get("max_tool_calls")),
             max_cost_usd=_float_or_none(source.get("max_cost_usd")),
             max_wall_time_seconds=_int_or_none(source.get("max_wall_time_seconds")),
@@ -251,7 +264,7 @@ class GuildPreset:
         preset_id = _text(source.get("preset_id") or source.get("id"))
         heading = _text(source.get("heading") or source.get("name"))
         return cls(
-            preset_id=preset_id or f"guild.{abs(hash(heading))}",
+            preset_id=preset_id or f"guild.{hashlib.sha256(heading.encode()).hexdigest()[:12]}",
             heading=heading or "Guild Hint",
             model_token=_text(source.get("model_token") or source.get("model")) or None,
             guidance=_text(source.get("guidance")) or None,
@@ -636,6 +649,15 @@ class MultiAgentRunGraph:
         source = _dict(value)
         owner = source.get("owner_agent")
         raw_synthesis = source.get("synthesis")
+        guild_presets: List[GuildPreset] = []
+        seen_preset_ids: set[str] = set()
+        for item in _list(source.get("guild_presets")):
+            if not isinstance(item, Mapping):
+                continue
+            preset = GuildPreset.from_dict(item)
+            if preset.preset_id not in seen_preset_ids:
+                seen_preset_ids.add(preset.preset_id)
+                guild_presets.append(preset)
         return cls(
             run_id=_text(source.get("run_id")),
             user_id=_text(source.get("user_id")),
@@ -644,17 +666,16 @@ class MultiAgentRunGraph:
             turn_id=_text(source.get("turn_id")) or None,
             nonstop_run_id=_text(source.get("nonstop_run_id")) or None,
             status=_status(source.get("status"), MULTI_AGENT_RUN_STATUSES, "pending"),
-            owner_agent=MultiAgentNode.from_dict(owner if isinstance(owner, Mapping) else {}),
+            owner_agent=replace(
+                MultiAgentNode.from_dict(owner if isinstance(owner, Mapping) else {}),
+                role="owner",
+            ),
             children=[
                 MultiAgentNode.from_dict(item)
                 for item in _list(source.get("children"))
                 if isinstance(item, Mapping)
             ],
-            guild_presets=[
-                GuildPreset.from_dict(item)
-                for item in _list(source.get("guild_presets"))
-                if isinstance(item, Mapping)
-            ],
+            guild_presets=guild_presets,
             runtime_limits=MultiAgentRuntimeLimits.from_dict(
                 source.get("runtime_limits")
             ),

@@ -33,7 +33,8 @@ class BaseRegistry(Generic[T]):
         return self._items.get(token)
 
     def has(self, name: str) -> bool:
-        return self.get(name) is not None
+        token = str(name).strip()
+        return bool(token) and token in self._items
 
     def list_names(self) -> List[str]:
         return sorted(self._items.keys())

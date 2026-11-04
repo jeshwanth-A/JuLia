@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { Settings as SettingsIcon } from "lucide-react";
 
 import { FilesPanel } from "./FilesPanel";
@@ -61,10 +61,26 @@ export function ContextPanel({ onCollapse: _onCollapse }: ContextPanelProps) {
     );
   }, [resourceSubTab]);
 
+  const handleTabKeyDown = (event: ReactKeyboardEvent<HTMLButtonElement>) => {
+    if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) {
+      return;
+    }
+    event.preventDefault();
+    const currentIndex = RESOURCE_TABS.findIndex((tab) => tab.id === resourceSubTab);
+    const nextIndex = event.key === "Home"
+      ? 0
+      : event.key === "End"
+        ? RESOURCE_TABS.length - 1
+        : (currentIndex + (event.key === "ArrowRight" ? 1 : -1) + RESOURCE_TABS.length) % RESOURCE_TABS.length;
+    const nextTab = RESOURCE_TABS[nextIndex];
+    setResourceSubTab(nextTab.id);
+    document.getElementById(`context-tab-${nextTab.id}`)?.focus();
+  };
+
   return (
     <div className="context-tabs-shell" data-active-tab={resourceSubTab}>
       <div className="context-panel-nav-stack">
-        <div className="context-panel-launch-row context-panel-launch-row--top">
+        <div className="context-panel-launch-row context-panel-launch-row--top" role="tablist" aria-label="Workspace views">
           {TOP_RESOURCE_TABS.map((tab) => {
             const isActive = resourceSubTab === tab.id;
             return (
@@ -75,8 +91,10 @@ export function ContextPanel({ onCollapse: _onCollapse }: ContextPanelProps) {
                 className={`sidebar-nav-btn context-panel-nav-btn${isActive ? " sidebar-nav-btn--active" : ""}`}
                 id={`context-tab-${tab.id}`}
                 onClick={() => setResourceSubTab(tab.id)}
+                onKeyDown={handleTabKeyDown}
                 role="tab"
-                tabIndex={isActive ? 0 : -1}
+                tabIndex={isActive || (!TOP_RESOURCE_TABS.some((item) => item.id === resourceSubTab) && tab === TOP_RESOURCE_TABS[0]) ? 0 : -1}
+                data-tab-id={tab.id}
                 type="button"
               >
                 <span className="sidebar-nav-label">{tab.label}</span>
@@ -106,12 +124,12 @@ export function ContextPanel({ onCollapse: _onCollapse }: ContextPanelProps) {
               type="button"
             >
               <CloseIcon />
-              <span>Close</span>
+              <span>Collapse</span>
             </button>
           </div>
         ) : null}
 
-        <div className="context-panel-launch-row context-panel-launch-row--bottom">
+        <div className="context-panel-launch-row context-panel-launch-row--bottom" role="tablist" aria-label="Workspace resources">
           {BOTTOM_RESOURCE_TABS.map((tab) => {
             const isActive = resourceSubTab === tab.id;
             return (
@@ -122,8 +140,10 @@ export function ContextPanel({ onCollapse: _onCollapse }: ContextPanelProps) {
                 className={`sidebar-nav-btn context-panel-nav-btn${isActive ? " sidebar-nav-btn--active" : ""}`}
                 id={`context-tab-${tab.id}`}
                 onClick={() => setResourceSubTab(tab.id)}
+                onKeyDown={handleTabKeyDown}
                 role="tab"
-                tabIndex={isActive ? 0 : -1}
+                tabIndex={isActive || (!BOTTOM_RESOURCE_TABS.some((item) => item.id === resourceSubTab) && tab === BOTTOM_RESOURCE_TABS[0]) ? 0 : -1}
+                data-tab-id={tab.id}
                 type="button"
               >
                 <span className="sidebar-nav-label">{tab.label}</span>
@@ -134,87 +154,77 @@ export function ContextPanel({ onCollapse: _onCollapse }: ContextPanelProps) {
       </div>
 
       <div className="context-tabs-content">
-        {mountedTabs.files && (
-          <div
-            aria-labelledby="context-tab-files"
-            className="context-tabs-panel"
-            hidden={resourceSubTab !== "files"}
-            id="context-panel-files"
-            role="tabpanel"
-          >
-            <FilesPanel projectId={currentProjectId} />
-          </div>
-        )}
-        {mountedTabs.tools && (
-          <div
-            aria-labelledby="context-tab-tools"
-            className="context-tabs-panel"
-            hidden={resourceSubTab !== "tools"}
-            id="context-panel-tools"
-            role="tabpanel"
-          >
-            <ToolsTab />
-          </div>
-        )}
-        {mountedTabs.plugins && (
-          <div
-            aria-labelledby="context-tab-plugins"
-            className="context-tabs-panel"
-            hidden={resourceSubTab !== "plugins"}
-            id="context-panel-plugins"
-            role="tabpanel"
-          >
-            <PluginsTab />
-          </div>
-        )}
-        {mountedTabs.skills && (
-          <div
-            aria-labelledby="context-tab-skills"
-            className="context-tabs-panel"
-            hidden={resourceSubTab !== "skills"}
-            id="context-panel-skills"
-            role="tabpanel"
-          >
-            <SkillsTab />
-          </div>
-        )}
-        {mountedTabs.programs && (
-          <div
-            aria-labelledby="context-tab-programs"
-            className="context-tabs-panel"
-            hidden={resourceSubTab !== "programs"}
-            id="context-panel-programs"
-            role="tabpanel"
-          >
-            <RunsPanel projectId={currentProjectId} />
-          </div>
-        )}
-        {mountedTabs.models && (
-          <div
-            aria-labelledby="context-tab-models"
-            className="context-tabs-panel"
-            hidden={resourceSubTab !== "models"}
-            id="context-panel-models"
-            role="tabpanel"
-          >
+        <div
+          aria-labelledby="context-tab-files"
+          className="context-tabs-panel"
+          hidden={resourceSubTab !== "files"}
+          id="context-panel-files"
+          role="tabpanel"
+        >
+          {(mountedTabs.files || resourceSubTab === "files") && <FilesPanel projectId={currentProjectId} />}
+        </div>
+        <div
+          aria-labelledby="context-tab-tools"
+          className="context-tabs-panel"
+          hidden={resourceSubTab !== "tools"}
+          id="context-panel-tools"
+          role="tabpanel"
+        >
+          {(mountedTabs.tools || resourceSubTab === "tools") && <ToolsTab />}
+        </div>
+        <div
+          aria-labelledby="context-tab-plugins"
+          className="context-tabs-panel"
+          hidden={resourceSubTab !== "plugins"}
+          id="context-panel-plugins"
+          role="tabpanel"
+        >
+          {(mountedTabs.plugins || resourceSubTab === "plugins") && <PluginsTab />}
+        </div>
+        <div
+          aria-labelledby="context-tab-skills"
+          className="context-tabs-panel"
+          hidden={resourceSubTab !== "skills"}
+          id="context-panel-skills"
+          role="tabpanel"
+        >
+          {(mountedTabs.skills || resourceSubTab === "skills") && <SkillsTab />}
+        </div>
+        <div
+          aria-labelledby="context-tab-programs"
+          className="context-tabs-panel"
+          hidden={resourceSubTab !== "programs"}
+          id="context-panel-programs"
+          role="tabpanel"
+        >
+          {(mountedTabs.programs || resourceSubTab === "programs") && <RunsPanel projectId={currentProjectId} />}
+        </div>
+        <div
+          aria-labelledby="context-tab-models"
+          className="context-tabs-panel"
+          hidden={resourceSubTab !== "models"}
+          id="context-panel-models"
+          role="tabpanel"
+        >
+          {(mountedTabs.models || resourceSubTab === "models") && (
             <div className="context-tab-scroll-wrap">
               <SettingsTab surface="models" />
             </div>
-          </div>
-        )}
-        {mountedTabs.agent && (
-          <div
-            aria-labelledby="context-tab-agent"
-            className="context-tabs-panel"
-            hidden={resourceSubTab !== "agent"}
-            id="context-panel-agent"
-            role="tabpanel"
-          >
+          )}
+        </div>
+        <div
+          aria-labelledby="context-tab-agent"
+          className="context-tabs-panel"
+          hidden={resourceSubTab !== "agent"}
+          id="context-panel-agent"
+          role="tabpanel"
+        >
+          {(mountedTabs.agent || resourceSubTab === "agent") && (
             <div className="context-tab-scroll-wrap">
               <SettingsTab surface="forge" />
             </div>
-          </div>
-        )}
+          )}
+        </div>
       </div>
     </div>
   );
