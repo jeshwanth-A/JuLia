@@ -1,34 +1,17 @@
-import { render, screen } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
-vi.mock("@/lib/api", () => ({
-  getPlatformHealth: vi.fn(),
+const redirectMock = vi.hoisted(() => vi.fn());
+
+vi.mock("next/navigation", () => ({
+  redirect: (...args: unknown[]) => redirectMock(...args),
 }));
 
-import * as api from "@/lib/api";
+import AdminPage from "./page";
 
-import AdminDashboardPage from "./page";
-
-describe("AdminDashboardPage", () => {
-  beforeEach(() => {
-    vi.mocked(api.getPlatformHealth).mockResolvedValue({
-      submission_backlog: 4,
-      abuse_cases: 3,
-      payout_failures: 2,
-      pending_refunds: 5,
-      open_disputes: 1,
-      open_review_reports: 6,
-    } as never);
-  });
-
-  it("renders platform health cards from the release-gate health payload", async () => {
-    render(<AdminDashboardPage />);
-
-    expect(await screen.findByText("4")).toBeInTheDocument();
-    expect(screen.getByText("3")).toBeInTheDocument();
-    expect(screen.getByText("2")).toBeInTheDocument();
-    expect(screen.getByText("5")).toBeInTheDocument();
-    expect(screen.getByText("1")).toBeInTheDocument();
-    expect(screen.getByText("6")).toBeInTheDocument();
+describe("AdminPage", () => {
+  it("redirects the removed marketplace admin to the workspace", () => {
+    AdminPage();
+    expect(redirectMock).toHaveBeenCalledTimes(1);
+    expect(redirectMock).toHaveBeenCalledWith("/workspace");
   });
 });

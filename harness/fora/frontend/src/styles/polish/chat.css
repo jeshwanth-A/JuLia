@@ -544,11 +544,12 @@
   max-width: 100%;
 }
 
+/* No overflow clip here: the model, thinking, slash and @ menus open out of
+   the query bar, and a clip cut them down to a few pixels. */
 :root .workspace-command-deck__composer .query-bar {
   min-width: 0;
   max-width: 100%;
   box-sizing: border-box;
-  overflow: hidden;
 }
 
 :root .workspace-command-deck__composer .query-toolbar-controls {

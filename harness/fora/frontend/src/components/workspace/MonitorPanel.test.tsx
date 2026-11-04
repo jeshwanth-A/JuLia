@@ -7,12 +7,16 @@ const getBrainStatusMock = vi.hoisted(() => vi.fn());
 const getMonitorSnapshotMock = vi.hoisted(() => vi.fn());
 const getApiBaseUrlMock = vi.hoisted(() => vi.fn(() => "http://127.0.0.1:8000"));
 const getActiveForgeRuntimeModeMock = vi.hoisted(() => vi.fn(() => "dev"));
+const getDevStackMock = vi.hoisted(() => vi.fn());
+const postDevStackMock = vi.hoisted(() => vi.fn());
 
 vi.mock("@/lib/api", () => ({
   getApiBaseUrl: () => getApiBaseUrlMock(),
   getAgentBudget: (...args: unknown[]) => getAgentBudgetMock(...args),
   getBrainStatus: (...args: unknown[]) => getBrainStatusMock(...args),
   getMonitorSnapshot: (...args: unknown[]) => getMonitorSnapshotMock(...args),
+  getDevStack: (...args: unknown[]) => getDevStackMock(...args),
+  postDevStack: (...args: unknown[]) => postDevStackMock(...args),
 }));
 
 vi.mock("@/lib/forgeRuntimeMode", () => ({
@@ -103,6 +107,12 @@ describe("MonitorPanel", () => {
     getAgentBudgetMock.mockRejectedValue(new Error("auth"));
     getBrainStatusMock.mockRejectedValue(new Error("missing"));
     getMonitorSnapshotMock.mockResolvedValue(snapshot);
+    getDevStackMock.mockResolvedValue({
+      agents: [{ id: "forge", title: "Forge" }],
+      engines: [{ id: "opencode", title: "OpenCode" }],
+      selected: { agent_id: "forge", engine_id: "opencode" },
+    });
+    postDevStackMock.mockResolvedValue({});
     vi.stubGlobal(
       "fetch",
       vi.fn(async (input: RequestInfo | URL) => {
@@ -144,6 +154,8 @@ describe("MonitorPanel", () => {
     expect(screen.getByText("App storage", { selector: ".monitor-metric__label" })).toBeInTheDocument();
     expect(screen.getByText("System disk", { selector: ".monitor-metric__label" })).toBeInTheDocument();
     expect(screen.getByText("System RAM", { selector: ".monitor-metric__label" })).toBeInTheDocument();
+    expect(getDevStackMock).toHaveBeenCalled();
+    expect(screen.getByRole("region", { name: "Agent and engine stack" })).toBeInTheDocument();
   });
 
   it("shows app storage roots and shell modes on App tab", async () => {

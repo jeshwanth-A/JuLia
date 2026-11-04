@@ -1,7 +1,7 @@
 import React from "react";
 import { render, screen, fireEvent } from "@testing-library/react";
 import { describe, it, expect } from "vitest";
-import { ToolPartCard } from "./ToolPartCard";
+import { ToolPartCard, type ToolPartCardProps } from "./ToolPartCard";
 
 describe("ToolPartCard", () => {
   it("renders list_dir with structured tree and entry counts", () => {
@@ -32,7 +32,9 @@ describe("ToolPartCard", () => {
       },
     };
 
-    render(<ToolPartCard part={part} />);
+    // Fora's list_dir delivers a structured object as output; the SDK type only
+    // models string output, so cast to the prop type the card really accepts.
+    render(<ToolPartCard part={part as unknown as ToolPartCardProps["part"]} />);
 
     // Click to expand
     fireEvent.click(screen.getByText("list_dir"));

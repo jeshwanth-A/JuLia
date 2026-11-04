@@ -6,7 +6,7 @@ export const forgeIconMetadata = {
 } satisfies Metadata["icons"];
 
 export const metadata: Metadata = {
-  title: "Forge — AI Workspace",
+  title: "Fora — AI Workspace",
   description: "Collaborative workspace powered by conversational AI",
   icons: forgeIconMetadata,
 };

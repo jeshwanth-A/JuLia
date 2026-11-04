@@ -140,7 +140,7 @@ export default function VerifyEmailCodePage() {
           <span aria-hidden className="auth-brand-mark">
             F
           </span>
-          <span className="auth-brand-name">Forge</span>
+          <span className="auth-brand-name">Fora</span>
         </Link>
         <h1 className="route-card-title" style={{ marginBottom: 4 }}>
           Verify your email

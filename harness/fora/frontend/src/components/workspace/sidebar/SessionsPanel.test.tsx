@@ -1,13 +1,14 @@
 import React from "react";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { FocusListResponse } from "@/lib/api";
 
 const selectSessionMock = vi.hoisted(() => vi.fn(async () => {}));
 const createSessionMock = vi.hoisted(() => vi.fn(async () => ({ id: "session-new", title: "New session" })));
 const deleteSessionMock = vi.hoisted(() => vi.fn(async () => {}));
 const updateSessionTitleMock = vi.hoisted(() => vi.fn(async () => {}));
 const refreshSessionsMock = vi.hoisted(() => vi.fn(async () => []));
-const listFocusesMock = vi.hoisted(() => vi.fn(async () => ({ focuses: [] })));
+const listFocusesMock = vi.hoisted(() => vi.fn(async (): Promise<FocusListResponse> => ({ focuses: [] })));
 const createFocusMock = vi.hoisted(() => vi.fn());
 const assignSessionToFocusMock = vi.hoisted(() => vi.fn());
 const unassignSessionFromFocusMock = vi.hoisted(() => vi.fn());

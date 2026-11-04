@@ -40,12 +40,12 @@ function createMockPlugin(overrides: Partial<PluginRecord> = {}): PluginRecord {
     name: "GitHub",
     version: "0.1.0",
     description: "GitHub repositories, issues, pull requests and code search via personal access token.",
-    entrypoint: "github.main:create_plugin",
+    author: "Fora",
+    type: "integration",
+    entry: "github.main:create_plugin",
+    installed: true,
     enabled: true,
     loaded: true,
-    created_at: "2026-09-15T00:00:00Z",
-    updated_at: "2026-09-15T00:00:00Z",
-    settings_schema: [],
     ...overrides,
   };
 }
@@ -53,15 +53,18 @@ function createMockPlugin(overrides: Partial<PluginRecord> = {}): PluginRecord {
 const mockSchemaGroup: PluginSettingsSchemaGroup = {
   plugin_id: "github",
   plugin_name: "GitHub",
+  plugin_type: "integration",
+  namespace: "github",
   schema: [
     {
+      key: "token",
       path: "plugin.github.token",
       label: "GitHub Personal Access Token",
       type: "string",
-      secret: true,
       default: "",
     },
     {
+      key: "default_owner",
       path: "plugin.github.default_owner",
       label: "Default Owner",
       type: "string",

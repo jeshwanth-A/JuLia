@@ -33,6 +33,7 @@ type MockSettingsResponse = {
       memory_scope?: string;
       query_mode?: string;
       routing_headings?: MockRoutingHeading[];
+      model_availability?: Record<string, unknown>;
     };
     tools: {
       capability_selection?: string[];
@@ -137,7 +138,7 @@ const deleteSavedContextNoteMock = vi.hoisted(() => vi.fn(async () => undefined)
 const runtimeModeMock = vi.hoisted(() => ({ mode: "dev" as "dev" | "publish" }));
 const requestMock = vi.hoisted(() => vi.fn(async () => ({})));
 const postSessionReportMock = vi.hoisted(() =>
-  vi.fn(async () => ({
+  vi.fn(async (_payload?: Record<string, unknown>) => ({
     filename: "report.md",
     path: "/tmp/report.md",
     relative_path: "reports/inbox/report.md",
@@ -1894,7 +1895,10 @@ describe("AgentChatPanel", () => {
     });
   });
 
-  it("recovers gracefully and creates a new session if createSession throws for /new", async () => {
+  it("shows the error and binds no phantom session if createSession throws for /new", async () => {
+    // The session provider already falls back to a local session when the
+    // engine is offline; a throw that still reaches /new is a real failure, so
+    // the controller must not invent a second, unbound session id.
     workspaceStateMock.currentProjectId = "project-123";
     openCodeContextMock.createSession.mockRejectedValueOnce(new Error("Engine offline"));
 
@@ -1904,11 +1908,12 @@ describe("AgentChatPanel", () => {
 
     await waitFor(() => {
       expect(openCodeContextMock.createSession).toHaveBeenCalledTimes(1);
-      expect(bindSessionToProjectMock).toHaveBeenCalledWith("project-123", expect.stringMatching(/^ses_/));
-      expect(setLastSessionForProjectMock).toHaveBeenCalledWith("project-123", expect.stringMatching(/^ses_/));
-      expect(juliaAgentMock.clearConversation).not.toHaveBeenCalled();
-      expect(toastMock.success).toHaveBeenCalledWith("New session started.");
+      expect(toastMock.error).toHaveBeenCalledWith("Engine offline");
     });
+    expect(bindSessionToProjectMock).not.toHaveBeenCalled();
+    expect(setLastSessionForProjectMock).not.toHaveBeenCalled();
+    expect(juliaAgentMock.clearConversation).not.toHaveBeenCalled();
+    expect(toastMock.success).not.toHaveBeenCalledWith("New session started.");
   });
 
   it("does not cancel query when submitting slash commands or bare slash while streaming", async () => {

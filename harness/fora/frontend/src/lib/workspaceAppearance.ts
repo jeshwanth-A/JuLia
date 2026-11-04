@@ -260,7 +260,7 @@ function resolveFontFamily(
   return FONT_STACK_BY_VALUE.get(normalized.toLowerCase()) || normalized;
 }
 
-export function normalizeFontSize(value: unknown, fallback = WORKSPACE_APPEARANCE_DEFAULTS.fontSize): number {
+export function normalizeFontSize(value: unknown, fallback: number = WORKSPACE_APPEARANCE_DEFAULTS.fontSize): number {
   const numeric = Math.round(Number(value));
   if (!Number.isFinite(numeric)) {
     return fallback;

@@ -44,6 +44,22 @@ export interface SearchableDropdownProps extends Omit<HTMLAttributes<HTMLDivElem
   openRequestKey?: number;
 }
 
+const MENU_MAX_WIDTH = 500;
+const CLIPPING_OVERFLOW = new Set(["hidden", "auto", "scroll", "clip"]);
+
+/** Right edge of the tightest ancestor that clips horizontally (else the viewport). */
+function clipRightEdge(container: HTMLElement): number {
+  let right = window.innerWidth;
+  let node = container.parentElement;
+  while (node && node !== document.body) {
+    if (CLIPPING_OVERFLOW.has(window.getComputedStyle(node).overflowX)) {
+      right = Math.min(right, node.getBoundingClientRect().right);
+    }
+    node = node.parentElement;
+  }
+  return right;
+}
+
 export function SearchableDropdown({
   className,
   style,
@@ -71,6 +87,7 @@ export function SearchableDropdown({
   const [searchQuery, setSearchQuery] = useState("");
   const [activeIndex, setActiveIndex] = useState(0);
   const [openUpward, setOpenUpward] = useState(preferUpward);
+  const [menuMaxWidth, setMenuMaxWidth] = useState<number | null>(null);
   const [contextMenu, setContextMenu] = useState<{
     x: number;
     y: number;
@@ -110,6 +127,10 @@ export function SearchableDropdown({
     const rect = containerRef.current.getBoundingClientRect();
     const spaceBelow = window.innerHeight - rect.bottom;
     const spaceAbove = rect.top;
+    // Keep the menu inside the column it opens in: a wider menu is cut off by
+    // the column's overflow clip. Labels ellipsize, so narrower is safe.
+    const room = clipRightEdge(containerRef.current) - rect.left - 8;
+    setMenuMaxWidth(Math.max(rect.width, Math.min(MENU_MAX_WIDTH, room)));
     // Open upward if not enough space below (need 280px) or preferUpward is set
     if (preferUpward && spaceAbove > 200) {
       setOpenUpward(true);
@@ -251,7 +272,7 @@ export function SearchableDropdown({
     left: 0,
     minWidth: "100%",
     width: "max-content",
-    maxWidth: "500px",
+    maxWidth: menuMaxWidth !== null && menuMaxWidth > 0 ? `${Math.floor(menuMaxWidth)}px` : `${MENU_MAX_WIDTH}px`,
     zIndex: 99999,
     background: "var(--app-bg-base, var(--app-surface))",
     border: "1px solid var(--app-border-strong, var(--app-border))",
@@ -299,6 +320,9 @@ export function SearchableDropdown({
           fontSize: "0.87rem",
           fontWeight: 600,
           width: "100%",
+          // Let the grid track shrink to the field so a long label ellipsizes
+          // instead of pushing the trigger past its column.
+          minWidth: 0,
           transition: "border-color 150ms ease",
           textAlign: "left",
         }}

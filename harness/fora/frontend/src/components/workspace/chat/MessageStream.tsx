@@ -99,8 +99,8 @@ function EmptyTranscriptState({
   const copy = needsModel
     ? "Open Models, connect a provider, then send the first request from the composer."
     : hasProject
-      ? "Send the first request to start a session. Forge will keep the response, files, and follow-ups tied to this project."
-      : "Choose or create a project so Forge can keep sessions and files together.";
+      ? "Send the first request to start a session. Fora will keep the response, files, and follow-ups tied to this project."
+      : "Choose or create a project so Fora can keep sessions and files together.";
   const chips = needsModel
     ? ["Models", "Provider connection", "First response"]
     : ["Project session", "Files", "Follow-ups"];

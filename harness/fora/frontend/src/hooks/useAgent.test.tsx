@@ -7,7 +7,7 @@ const getAgentBudgetMock = vi.hoisted(() => vi.fn(async () => null));
 const getAgentWebSocketUrlMock = vi.hoisted(() => vi.fn(async () => "ws://localhost/ws/agent"));
 const resetAgentMock = vi.hoisted(() => vi.fn(async () => ({})));
 const runAgentToolMock = vi.hoisted(() => vi.fn(async () => ({ result: null })));
-const requestMock = vi.hoisted(() => vi.fn(async () => ({})));
+const requestMock = vi.hoisted(() => vi.fn(async (..._args: unknown[]): Promise<unknown> => ({})));
 const getProjectConversationMock = vi.hoisted(() =>
   vi.fn<(...args: unknown[]) => Promise<{ conversation?: { messages: Array<Record<string, unknown>> } }>>(),
 );
@@ -514,12 +514,13 @@ describe("useAgent", () => {
       ]);
     });
 
-    let truncated: {
+    // Assigned inside act(); the cast keeps TS from narrowing it to null.
+    let truncated = null as {
       text: string;
       queryId: number;
       remainingMessages: unknown[];
       remainingSteps: unknown[];
-    } | null = null;
+    } | null;
     act(() => {
       truncated = result.current.truncateLastUserTurn();
     });

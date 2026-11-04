@@ -5741,7 +5741,9 @@ textarea:focus-visible,
   width: 100%;
   overflow-x: clip;
   overflow-y: hidden;
-  contain: paint;
+  /* No `contain: paint`: it made this box the containing block of every
+     position:fixed child, so session/project context menus opened offset
+     from the cursor and were cut off at the sidebar edge. */
 }
 
 .sidebar-shell {

@@ -139,13 +139,13 @@ export default function OAuthCallbackPage() {
           <span aria-hidden className="auth-brand-mark">
             F
           </span>
-          <span className="auth-brand-name">Forge</span>
+          <span className="auth-brand-name">Fora</span>
         </div>
         <h1 className="route-card-title" style={{ marginBottom: 4 }}>
           Completing sign-in
         </h1>
         <p className="route-empty">
-          {error ?? "Finalizing your Google session and taking you into Forge."}
+          {error ?? "Finalizing your Google session and taking you into Fora."}
         </p>
       </header>
     </div>
