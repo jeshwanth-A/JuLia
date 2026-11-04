@@ -1196,6 +1196,10 @@ def apply_ops(
             run["ask_prompt"] = text
             options = raw.get("options") if isinstance(raw.get("options"), list) else []
             run["ask_options"] = options
+            if actor_id == ROOT_CODE:
+                # Only the top asks the human. decide turns this into an
+                # ask_human ask (the harness's IRB); fresh human input clears it.
+                run["asking_human"] = True
             continue
         if op == "done":
             _set_node(run, actor_id, status="idle", summary="done")
@@ -2019,6 +2023,19 @@ def build_prompt(run: Mapping[str, Any], actor_id: str, user_text: str) -> str:
         '{"op":"delete","to":"n0.1"},'
         '{"op":"up","text":"...","speech":"...","done":true}]\n'
         "```\n"
+        f"{_irb_ask_line(run) if is_top else ''}"
+    )
+
+
+def _irb_ask_line(run: Mapping[str, Any]) -> str:
+    """Teach the top the `ask` op only when the harness shows asks as an IRB form."""
+    if str((run or {}).get("response_surface_mode") or "") != "irb":
+        return ""
+    return (
+        "To get a decision from U0, ask instead of up: "
+        '{"op":"ask","text":"Which stack?","options":["Python","Rust"]}. '
+        "The harness shows it as a form with those choices and the turn waits for the "
+        "answer, which arrives as U0's next letter. Ask only for a real decision.\n"
     )
 
 

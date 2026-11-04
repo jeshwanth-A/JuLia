@@ -830,6 +830,20 @@ def _decide_with_engine(
     else:
         said = [item for item in said_to_human_this_turn(run) if not _is_engine_failure(item)]
         work_text = said[-1] if said else ""
+    if run is not None and run.get("asking_human"):
+        # The top used the `ask` op: hand the harness an ask_human (its IRB,
+        # or plain text on a simple surface) and wait for human_answered.
+        # A question written as a plain `up` stays a letter and the turn ends.
+        human = _ask_human_payload(run, work_text)
+        return make_ask(
+            agent_id="forge",
+            harness_id=harness_id,
+            runtime_id=runtime_id,
+            asks=[human],
+            runtime=store.snapshot(runtime_id),
+            public_text=work_text or str(human.get("prompt") or ""),
+            speech_text=_speech_digest(run, speech),
+        )
     if unfinished_worker_ids(run):
         closing = work_text or "Work is still running in the tree. Open view work."
         return make_ask(

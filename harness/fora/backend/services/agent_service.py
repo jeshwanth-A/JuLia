@@ -412,6 +412,20 @@ def _normalize_work_mode(value: Any) -> str:
     return token if token in _WORK_MODES else "build"
 
 
+def _surface_was_named(context: Mapping[str, Any]) -> bool:
+    """True when the request itself picks Simple or IRB (any of the places it may)."""
+    ctx = context if isinstance(context, Mapping) else {}
+    for bag in (
+        ctx,
+        ctx.get("session_overrides"),
+        ctx.get("forge_captured_turn_context_v1"),
+        ctx.get("captured_turn_context"),
+    ):
+        if isinstance(bag, Mapping) and str(bag.get("response_surface_mode") or "").strip():
+            return True
+    return False
+
+
 def _truthy_flag(value: Any) -> bool:
     if isinstance(value, str):
         return value.strip().lower() in {"1", "true", "yes", "on"}
@@ -3844,7 +3858,11 @@ class AgentService:
             resolve_thinking,
             resolve_ultimate_access,
         )
-        from harness.fora.host_irb import canvas_from_letter_ask
+        from harness.fora.host_irb import (
+            answer_text_from_irb,
+            canvas_from_letter_ask,
+            options_as_text,
+        )
         from harness.fora.host_letter import make_brief, mint_runtime_id
         from harness.fora.session_runtime import (
             load_session_runtime,
@@ -3872,6 +3890,11 @@ class AgentService:
         stored = load_session_runtime(project_id, session_id)
         runtime_id = ctx.get("runtime_id") or stored.get("runtime_id")
         latest_kind = str(ctx.get("latest_kind") or "user_said").strip() or "user_said"
+        open_irb = stored.get("open_irb") if isinstance(stored.get("open_irb"), dict) else None
+        if latest_kind == "human_answered" and open_irb and not _surface_was_named(ctx):
+            # Answering an IRB form: the human is on the IRB surface even when
+            # the answer post names no surface (the form's own POST does not).
+            surface = "irb"
         if ctx.get("force_compact"):
             latest_kind = "you_may_continue"
             if not runtime_id:
@@ -3884,6 +3907,9 @@ class AgentService:
                     "steps": [],
                 }
         if latest_kind == "human_answered":
+            # The UI sends the button label as text and the pick only in
+            # state; Forge reads text, so name the pick in words.
+            text = answer_text_from_irb(open_irb, ctx.get("state"), text)
             latest = {
                 "kind": "human_answered",
                 "body": {
@@ -4324,10 +4350,15 @@ class AgentService:
                 ).strip()
                 if prompt and prompt not in public:
                     public = f"{public}\n\n{prompt}".strip() if public else prompt
+                choices = options_as_text(item.get("options"))
+                if choices and choices not in public:
+                    public = f"{public}\n\n{choices}".strip() if public else choices
         final_snapshot = {
             "runtime_id": ask.get("runtime_id"),
             "runtime": runtime,
             "irb_count": sequence if canvas else int(stored.get("irb_count") or 0),
+            # The open form, so its answer can be read back as words.
+            **({"open_irb": canvas} if canvas else {}),
         }
         if isinstance(cancel_event, threading.Event) and cancel_event.is_set():
             # The stop path may already hold a later snapshot of this tree.
