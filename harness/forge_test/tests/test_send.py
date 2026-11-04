@@ -38,7 +38,7 @@ def test_session_send_first_brief_null_runtime_then_echo(tmp_path: Path):
         return handle_letter(letter, {})
 
     shaped = god.send("tree please", post_god, mode="god", thinking="high", model_token="openai/gpt-5")
-    assert shaped["brief"]["underway"]["mode"] == "god"
+    assert shaped["brief"]["underway"]["mode"] == "multi"  # "god" normalizes to the wire value
     assert shaped["brief"]["world"]["thinking"] == "high"
     assert shaped["brief"]["world"]["model_token"] == "openai/gpt-5"
 

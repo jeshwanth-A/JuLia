@@ -103,10 +103,15 @@ class HarnessHandler(SimpleHTTPRequestHandler):
             self._send_json(400, {"error": str(exc)})
             return
         if path == "/api/stack":
-            snap = STATE.supervisor.apply_and_start(
-                data.get("agent_id"),
-                data.get("engine_id"),
-            )
+            try:
+                snap = STATE.supervisor.apply_and_start(
+                    data.get("agent_id"),
+                    data.get("engine_id"),
+                )
+            except (OSError, ValueError, TypeError) as exc:
+                # bad manifest or a start command that will not launch
+                self._send_json(502, {"error": f"stack start failed: {exc}"})
+                return
             STATE.session.agent_id = STATE.supervisor.agent_id
             self._send_json(200, snap)
             return
@@ -123,13 +128,25 @@ class HarnessHandler(SimpleHTTPRequestHandler):
             return
         if path == "/api/layout":
             nodes = data.get("nodes") or []
-            width = int(data.get("width") or 960)
-            height = int(data.get("height") or 640)
+            try:
+                width = int(data.get("width") or 960)
+                height = int(data.get("height") or 640)
+            except (TypeError, ValueError):
+                self._send_json(400, {"error": "width and height must be integers"})
+                return
+            if not isinstance(nodes, list):
+                self._send_json(400, {"error": "nodes must be a list"})
+                return
             self._send_json(200, layout_graph(nodes, width=width, height=height))
             return
         if path == "/api/hit":
             layout = data.get("layout") or STATE.session.last_layout or {}
-            node = hit_test(layout, float(data.get("x") or 0), float(data.get("y") or 0))
+            try:
+                px, py = float(data.get("x") or 0), float(data.get("y") or 0)
+            except (TypeError, ValueError):
+                self._send_json(400, {"error": "x and y must be numbers"})
+                return
+            node = hit_test(layout, px, py)
             self._send_json(200, {"node": node_detail(node) if node else None})
             return
         if path == "/api/view/toggle":
@@ -148,7 +165,7 @@ class HarnessHandler(SimpleHTTPRequestHandler):
                         "layout": remembered["layout"],
                     },
                 )
-            except RuntimeError as exc:
+            except (RuntimeError, ValueError) as exc:
                 self._send_json(502, {"error": str(exc)})
             return
         self._send_json(404, {"error": "not_found"})
@@ -161,8 +178,12 @@ class HarnessHandler(SimpleHTTPRequestHandler):
         model_token = str(data.get("model_token") or "")
         mode = str(data.get("mode") or "")
         thinking = str(data.get("thinking") or "")
-        pane_w = int(data.get("width") or 960)
-        pane_h = int(data.get("height") or 640)
+        try:
+            pane_w = int(data.get("width") or 960)
+            pane_h = int(data.get("height") or 640)
+        except (TypeError, ValueError):
+            self._send_json(400, {"error": "width and height must be integers"})
+            return
         if data.get("agent_id"):
             STATE.session.agent_id = str(data["agent_id"])
         try:

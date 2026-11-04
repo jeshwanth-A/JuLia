@@ -86,7 +86,7 @@ def test_apply_ask_public_text_and_runtime_nodes():
     ids = {node["id"] for node in applied["nodes"]}
     assert ids == {"n_god", "n_child"}
     assert [item["op"] for item in applied["activations"]] == ["letter", "create"]
-    assert applied["mode"] == "god"
+    assert applied["mode"] == "multi"  # wire vocabulary: single|multi, "god" is an alias
     assert applied["status"] == "done"
     assert applied["done"] is True
 
@@ -108,3 +108,33 @@ def test_apply_ask_surfaces_other_kinds_without_executing():
     kinds = {item["kind"] for item in applied["other_asks"]}
     assert kinds == {"run_tool", "ask_human", "more_world", "blocked"}
     assert applied["done"] is False
+
+
+def test_ask_carries_speech_text_like_the_forge_contract():
+    ask = make_ask(
+        agent_id="forge",
+        harness_id="forge_test",
+        runtime_id=mint_runtime_id(),
+        asks=[{"kind": "done"}],
+        public_text="shown",
+        speech_text="spoken",
+    )
+    assert ask["speech_text"] == "spoken"
+    assert apply_ask(ask)["speech_text"] == "spoken"
+    # an ask from an older agent without the field still parses
+    bare = {k: v for k, v in ask.items() if k != "speech_text"}
+    assert parse_letter(bare)["speech_text"] == ""
+
+
+def test_abort_brief_is_a_valid_you_may_continue():
+    letter = make_brief(
+        harness_id="forge_test",
+        agent_id="forge",
+        runtime_id="rt_abc",
+        who={},
+        underway={"process": "chat_turn", "mode": "god"},
+        world={},
+        latest={"kind": "you_may_continue", "body": {"op": "abort"}},
+    )
+    assert letter["latest"] == {"kind": "you_may_continue", "body": {"op": "abort"}}
+    assert letter["underway"]["mode"] == "multi"

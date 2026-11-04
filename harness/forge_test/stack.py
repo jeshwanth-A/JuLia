@@ -239,6 +239,7 @@ class StackSupervisor:
             env[port_env] = str(port)
         if extra_env:
             env.update(extra_env)
+        self._procs = [p for p in self._procs if p.poll() is None]  # drop exited children
         proc = subprocess.Popen(  # noqa: S603 — manifest-defined start
             command,
             cwd=str(cwd),
@@ -275,4 +276,10 @@ class StackSupervisor:
         for proc in self._procs:
             if proc.poll() is None:
                 proc.terminate()
+        for proc in self._procs:
+            try:
+                proc.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+                proc.wait()
         self._procs.clear()

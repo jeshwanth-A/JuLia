@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import http.client
 import json
 import urllib.error
 import urllib.request
@@ -151,8 +152,11 @@ def post_letter_http(agent_base: str, letter: dict, timeout: float = 180) -> dic
     except urllib.error.HTTPError as exc:
         detail = exc.read().decode("utf-8", errors="replace")
         raise RuntimeError(f"agent letter failed: {exc.code} {detail}") from exc
-    except urllib.error.URLError as exc:
+    except (urllib.error.URLError, http.client.HTTPException, OSError) as exc:
+        # OSError covers a read timeout and a connection reset mid-reply.
         raise RuntimeError(f"agent letter failed: {exc}") from exc
+    except ValueError as exc:  # JSONDecodeError / UnicodeDecodeError
+        raise RuntimeError(f"agent letter was not JSON: {exc}") from exc
     if not isinstance(body, dict):
         raise RuntimeError("agent letter did not return an object")
     return body
@@ -245,7 +249,7 @@ def get_models_http(agent_base: str, timeout: float = 8) -> dict:
     try:
         with urllib.request.urlopen(url, timeout=timeout) as response:
             body = json.loads(response.read().decode("utf-8") or "{}")
-    except (urllib.error.URLError, TimeoutError, json.JSONDecodeError, OSError):
+    except (urllib.error.URLError, http.client.HTTPException, ValueError, OSError):
         return {"models": [], "error": "agent_unavailable"}
     if not isinstance(body, dict):
         return {"models": flatten_model_catalog(body)}
