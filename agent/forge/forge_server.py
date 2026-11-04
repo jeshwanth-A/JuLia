@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import json
 import os
+import select
+import socket
 import sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -27,6 +29,9 @@ from agent.forge.runtime.run_store import RunStore, default_runtime_root  # noqa
 
 STORE = RunStore(root=default_runtime_root())
 ENGINE_URL = default_engine_url()
+# A brief carries tool outputs (Fora caps each at 64 KB) and the tool kit;
+# anything past this is not a letter.
+MAX_BODY_BYTES = 64 * 1024 * 1024
 
 
 def bind_engine(url: str) -> str:
@@ -35,8 +40,8 @@ def bind_engine(url: str) -> str:
     return ENGINE_URL
 
 
-def handle_letter(payload: Dict[str, Any]) -> Dict[str, Any]:
-    return decide_letter(payload, store=STORE, engine_url=ENGINE_URL)
+def handle_letter(payload: Dict[str, Any], *, should_stop: Any = None) -> Dict[str, Any]:
+    return decide_letter(payload, store=STORE, engine_url=ENGINE_URL, should_stop=should_stop)
 
 
 def health_payload() -> Dict[str, Any]:
@@ -61,22 +66,53 @@ class ForgeHandler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def _read_json(self) -> Dict[str, Any]:
-        length = int(self.headers.get("Content-Length") or 0)
+        try:
+            length = int(self.headers.get("Content-Length") or 0)
+        except (TypeError, ValueError):
+            raise ValueError("bad Content-Length") from None
+        if length < 0 or length > MAX_BODY_BYTES:
+            raise ValueError(f"body must be 0..{MAX_BODY_BYTES} bytes")
         raw = self.rfile.read(length) if length else b"{}"
         data = json.loads(raw.decode("utf-8") or "{}")
         if not isinstance(data, dict):
             raise ValueError("JSON object required")
         return data
 
+    def _client_gone(self) -> bool:
+        """True once the harness closed this request's connection.
+
+        The harness only reads after sending its letter, so a readable
+        socket that peeks empty means it hung up (process died, request
+        timed out). The run then stops instead of calling the model for
+        nobody.
+        """
+        try:
+            readable, _, _ = select.select([self.connection], [], [], 0)
+            if not readable:
+                return False
+            return self.connection.recv(1, socket.MSG_PEEK) == b""
+        except (OSError, ValueError):
+            return True
+
+    def _fail(self, exc: BaseException) -> None:
+        """Answer an unexpected error as JSON instead of dropping the connection."""
+        try:
+            self._send(500, {"error": f"forge internal error: {exc.__class__.__name__}: {exc}"})
+        except OSError:
+            pass  # the harness is already gone
+
     def do_GET(self) -> None:  # noqa: N802
         path = urlparse(self.path).path
-        if path == "/health":
-            self._send(200, health_payload())
-            return
-        if path == "/v1/models":
-            self._send(200, list_models(ENGINE_URL))
-            return
-        self._send(404, {"error": "not_found"})
+        try:
+            if path == "/health":
+                self._send(200, health_payload())
+                return
+            if path == "/v1/models":
+                self._send(200, list_models(ENGINE_URL))
+                return
+            self._send(404, {"error": "not_found"})
+        except Exception as exc:  # noqa: BLE001
+            self._fail(exc)
 
     def do_POST(self) -> None:  # noqa: N802
         path = urlparse(self.path).path
@@ -85,18 +121,23 @@ class ForgeHandler(BaseHTTPRequestHandler):
         except (ValueError, json.JSONDecodeError) as exc:
             self._send(400, {"error": str(exc)})
             return
-        if path == "/v1/engine/bind":
-            url = str(data.get("engine_url") or "")
-            self._send(200, {"engine_url": bind_engine(url)})
-            return
-        if path == "/v1/letter":
-            try:
-                parse_letter(data)
-                self._send(200, handle_letter(data))
-            except ValueError as exc:
-                self._send(400, {"error": str(exc)})
-            return
-        self._send(404, {"error": "not_found"})
+        try:
+            if path == "/v1/engine/bind":
+                url = str(data.get("engine_url") or "")
+                self._send(200, {"engine_url": bind_engine(url)})
+                return
+            if path == "/v1/letter":
+                try:
+                    parse_letter(data)
+                    reply = handle_letter(data, should_stop=self._client_gone)
+                except ValueError as exc:
+                    self._send(400, {"error": str(exc)})
+                    return
+                self._send(200, reply)
+                return
+            self._send(404, {"error": "not_found"})
+        except Exception as exc:  # noqa: BLE001
+            self._fail(exc)
 
 
 def _init_sentry() -> None:

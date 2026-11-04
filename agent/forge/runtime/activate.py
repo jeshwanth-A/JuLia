@@ -43,6 +43,10 @@ MAX_PULSES_PER_NODE = 16
 # Don't Stop re-pulses of a failing top node, per human turn (not per
 # harness hop: every `tool_finished` used to restart the budget).
 TOP_TRANSIENT_RETRY_LIMIT = 3
+# An empty reply gets one re-pulse (with a nudge) per turn, not three: a
+# provider filter (Gemini `finish_reason: recitation`) blocks the identical
+# prompt every time, so repeats only burn minutes (live 2026-11-04).
+EMPTY_REPULSE_LIMIT = 1
 # A worker whose pulses fail this many times in one human turn is down
 # until the next turn; letters to it are refused with a note to its boss.
 NODE_FAILURE_LIMIT = 3
@@ -163,10 +167,144 @@ def _extract_json_value(blob: str) -> Any | None:
     return None
 
 
-def parse_activation(text: str, *, fallback: bool = True) -> List[Dict[str, Any]]:
-    blob = str(text or "").strip()
-    if not blob:
+_OP_ALIASES = {
+    "create_node": "create",
+    "write": "letter",
+    "send": "letter",
+    "report": "up",
+    "halt": "delete",
+    "retire": "delete",
+    "stop": "delete",
+    "ask_human": "ask",
+    "question": "ask",
+}
+_KNOWN_OPS = {"create", "letter", "up", "delete", "stop", "done", "ask"}
+# ```activation blocks that carried no op: never shown to the human.
+_DEAD_ACTIVATION_BLOCK = re.compile(r"```activation\b[^\n]*\n?(.*?)(?:```|\Z)", re.IGNORECASE | re.DOTALL)
+# A `Speech: …` / `**Speech:** …` line the model wrote into its text instead
+# of the activation's `speech` field.
+_SPEECH_HEAD = re.compile(
+    r"^\s*(?:\*\*|__|\*|_)?\s*speech\s*(?:\*\*|__|\*|_)?\s*:\s*(?:\*\*|__|\*|_)?\s*",
+    re.IGNORECASE,
+)
+_FIELD_KEYS = "op|kind|text|body|task|prompt|speech|speech_text|done|to|heading|name|model|thinking|role|options"
+_FIELD_END = re.compile(r'\s*(?:,\s*"(?:' + _FIELD_KEYS + r')"\s*:|\}\s*(?:,|\]|$))')
+
+
+def split_speech(text: str) -> Tuple[str, str]:
+    """(reply, spoken digest): a trailing `Speech:` paragraph moves to speech.
+
+    Only the last paragraph counts, so a document that merely mentions
+    "Speech:" mid-text is left alone.
+    """
+    body = str(text or "").rstrip()
+    lines = body.split("\n")
+    for index in range(len(lines) - 1, -1, -1):
+        if not lines[index].strip():
+            break  # left the last paragraph without finding a speech line
+        if _SPEECH_HEAD.match(lines[index]):
+            spoken = " ".join(
+                [_SPEECH_HEAD.sub("", lines[index], count=1).strip()]
+                + [line.strip() for line in lines[index + 1 :]]
+            ).strip()
+            spoken = re.sub(r"(?:\*\*|__)\s*$", "", spoken).strip()
+            reply = "\n".join(lines[:index]).strip()
+            if not spoken:
+                return body.strip(), ""
+            return (reply or spoken), spoken
+    return body.strip(), ""
+
+
+def _with_split_speech(rec: Dict[str, Any]) -> Dict[str, Any]:
+    if rec.get("op") != "up":
+        return rec
+    reply, spoken = split_speech(str(rec.get("text") or ""))
+    if spoken:
+        rec["text"] = reply
+        if not str(rec.get("speech") or "").strip():
+            rec["speech"] = spoken
+    return rec
+
+
+def _lenient_string(inner: str, key: str) -> str:
+    """A string field from activation JSON that is not valid JSON.
+
+    Models put raw quotes inside `text` (`Why "Living on Their Own" Is…`),
+    which broke the whole block, so the human got raw JSON. The value ends at
+    the first quote that is followed by the next field or the object's end.
+    """
+    found = re.search(r'"%s"\s*:\s*"' % re.escape(key), inner)
+    if not found:
+        return ""
+    begin = pos = found.end()
+    raw = ""
+    while True:
+        quote = inner.find('"', pos)
+        if quote < 0:
+            return ""
+        slashes, back = 0, quote - 1
+        while back >= begin and inner[back] == "\\":
+            slashes += 1
+            back -= 1
+        if slashes % 2 == 0 and _FIELD_END.match(inner, quote + 1):
+            raw = inner[begin:quote]
+            break
+        pos = quote + 1
+    for candidate in (raw, re.sub(r'(?<!\\)"', r'\\"', raw)):
+        try:
+            value = json.loads(f'"{candidate}"', strict=False)
+        except json.JSONDecodeError:
+            continue
+        if isinstance(value, str):
+            return value
+    return raw.replace("\\n", "\n").replace('\\"', '"')
+
+
+def _salvage_up(blob: str) -> List[Dict[str, Any]]:
+    """Recover the `up` from an activation block whose JSON does not parse."""
+    match = _FENCE_OPEN.search(blob)
+    inner = blob[match.end() :] if match else blob
+    if match:
+        close = inner.rfind("```")
+        if close >= 0:
+            inner = inner[:close]
+    if not re.search(r'"(?:op|kind)"\s*:\s*"(?:up|report)"', inner):
         return []
+    text = _lenient_string(inner, "text").strip()
+    if not text:
+        return []
+    rec: Dict[str, Any] = {
+        "op": "up",
+        "role": "",
+        "heading": "",
+        "to": "",
+        "text": text,
+        "speech": _lenient_string(inner, "speech").strip(),
+        "model": "",
+        "thinking": "",
+        "options": [],
+    }
+    if re.search(r'"done"\s*:\s*true', inner):
+        rec["done"] = True
+    return [_with_split_speech(rec)]
+
+
+def _fallback_up(blob: str) -> List[Dict[str, Any]]:
+    """Plain text is the message — minus dead activation blocks and Speech: lines."""
+    cleaned = _DEAD_ACTIVATION_BLOCK.sub("", blob)
+    cleaned = re.sub(r"^(?:activation|json)\s*\n+", "", cleaned.strip(), flags=re.IGNORECASE).strip()
+    if not cleaned:
+        return []  # an empty ```activation block on its own says nothing
+    reply, spoken = split_speech(cleaned)
+    rec: Dict[str, Any] = {"op": "up", "text": reply or cleaned}
+    if spoken:
+        rec["speech"] = spoken
+    return [rec]
+
+
+def _activation_ops(blob: str) -> Tuple[List[Dict[str, Any]], bool]:
+    """(ops, parsed): ops from the activation JSON; parsed is False when no
+    JSON value could be read at all."""
     raw = blob
     match = _FENCE_OPEN.search(blob)
     if match:
@@ -177,44 +315,27 @@ def parse_activation(text: str, *, fallback: bool = True) -> List[Dict[str, Any]
         header_match = re.match(r"^(?:activation|json)\s*\n+", raw, re.IGNORECASE)
         if header_match:
             raw = raw[header_match.end() :]
-
     parsed: Any = _extract_json_value(raw)
     if parsed is None and raw is not blob:
         parsed = _extract_json_value(blob)
     if parsed is None:
-        up_match = re.search(r'["\']op["\']\s*:\s*["\']up["\']\s*,\s*["\']text["\']\s*:\s*["\'](.*?)["\']\s*(?:}|\n|,)', blob, re.DOTALL)
-        if up_match:
-            return [{"op": "up", "text": up_match.group(1).replace("\\n", "\n")}]
-        if not fallback:
-            return []
-        cleaned_blob = re.sub(r"^(?:activation|json)\s*\n+", "", blob, flags=re.IGNORECASE).strip()
-        return [{"op": "up", "text": cleaned_blob}]
+        return [], False
     if isinstance(parsed, dict):
         if isinstance(parsed.get("actions") or parsed.get("ops"), list):
             parsed = parsed.get("actions") or parsed.get("ops")
         elif parsed.get("op") or parsed.get("kind"):
             parsed = [parsed]
         else:
-            return [] if not fallback else [{"op": "up", "text": blob}]
+            return [], True
     if not isinstance(parsed, list):
-        return [] if not fallback else [{"op": "up", "text": blob}]
+        return [], True
     ops: List[Dict[str, Any]] = []
     for item in parsed:
         if not isinstance(item, Mapping):
             continue
         op = str(item.get("op") or item.get("kind") or "").strip().lower()
-        op = {
-            "create_node": "create",
-            "write": "letter",
-            "send": "letter",
-            "report": "up",
-            "halt": "delete",
-            "retire": "delete",
-            "stop": "delete",
-            "ask_human": "ask",
-            "question": "ask",
-        }.get(op, op)
-        if op not in {"create", "letter", "up", "delete", "stop", "done", "ask"}:
+        op = _OP_ALIASES.get(op, op)
+        if op not in _KNOWN_OPS:
             continue
         rec = {
             "op": op,
@@ -238,9 +359,30 @@ def parse_activation(text: str, *, fallback: bool = True) -> List[Dict[str, Any]
         if "done" in item:
             rec["done"] = item.get("done")
         ops.append(rec)
+    return ops, True
+
+
+def parse_activation(text: str, *, fallback: bool = True) -> List[Dict[str, Any]]:
+    """Ops from a model reply.
+
+    Valid activation JSON gives its ops. Broken JSON still yields its `up`
+    text. With ``fallback``, plain text is an `up` — without empty
+    ```activation blocks or a trailing `Speech:` line, which used to reach
+    the human verbatim (live 2026-10-08).
+    """
+    blob = str(text or "").strip()
+    if not blob:
+        return []
+    ops, parsed = _activation_ops(blob)
     if ops:
-        return ops
-    return [] if not fallback else [{"op": "up", "text": blob}]
+        return [_with_split_speech(rec) for rec in ops]
+    if not parsed:
+        salvaged = _salvage_up(blob)
+        if salvaged:
+            return salvaged
+    if not fallback:
+        return []
+    return _fallback_up(blob)
 
 
 def op_done_flag(raw: Mapping[str, Any] | None) -> bool:
@@ -1898,8 +2040,10 @@ def explain_engine_error(msg: str, model: str = "") -> str:
     if is_empty_response_error(text):
         who = f"The model {model}" if model else "The model"
         return (
-            f"{who} sent back an empty reply (no text and no tool call), "
-            f"{EMPTY_RESPONSE_ATTEMPTS} times in a row."
+            f"{who} sent back an empty reply (no text and no tool call), even when asked "
+            f"again ({EMPTY_RESPONSE_ATTEMPTS} tries per think). Providers do this when a "
+            "safety or recitation filter blocks the answer (Gemini blocks text that matches "
+            "a known source), or when the model has nothing to add."
         )
     return text
 
@@ -2142,7 +2286,8 @@ def run_activations(
         explained = explain_engine_error(msg, model)
         if boss == HARNESS_CODE:
             used = int(run.get("top_engine_retries") or 0)
-            if uncapped and is_transient_complete_error(msg) and used < TOP_TRANSIENT_RETRY_LIMIT:
+            limit = EMPTY_REPULSE_LIMIT if is_empty_response_error(msg) else TOP_TRANSIENT_RETRY_LIMIT
+            if uncapped and is_transient_complete_error(msg) and used < limit:
                 run["top_engine_retries"] = used + 1
                 _set_node(run, actor_id, status="idle", summary=f"engine blip, re-pulse {used + 1}")
                 _log(run, src=actor_id, op="up", to=boss, text=f"{msg} — dont_stop re-pulse {used + 1}")
@@ -2153,7 +2298,9 @@ def run_activations(
                 queue.append(actor_id)
                 return None
             user_msg = explained
-            if is_transient_complete_error(msg):
+            if is_empty_response_error(msg):
+                user_msg = f"{explained} I stopped retrying. Rephrase the request, or pick another model."
+            elif is_transient_complete_error(msg):
                 tries = f" after {used} re-tries this turn" if used else ""
                 user_msg = (
                     f"{explained} I stopped retrying{tries}. Send your message again, "

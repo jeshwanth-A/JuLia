@@ -380,7 +380,14 @@ def decide_letter(
     store: RunStore,
     engine_url: str = "",
     complete_fn: Callable[..., Dict[str, Any]] | None = None,
+    should_stop: Callable[[], bool] | None = None,
 ) -> Dict[str, Any]:
+    """Answer one harness brief.
+
+    ``should_stop`` reports that the harness side of this exchange is gone
+    (its HTTP request closed); the run then stops like a Stop instead of
+    calling the model for nobody.
+    """
     brief = parse_letter(payload)
     if brief["direction"] != "brief":
         raise ValueError("agent only accepts brief letters")
@@ -460,6 +467,9 @@ def decide_letter(
             run["ask_options"] = []
             run["last_speech"] = ""
             run["abort_requested"] = False
+            run.pop("abort_reason", None)
+            # Retry / refusal budgets are per human turn, not per harness hop.
+            reset_turn_budgets(run)
 
     if latest["kind"] == "tool_finished":
         body = latest.get("body") or {}
@@ -603,6 +613,7 @@ def decide_letter(
                 user_text=user_text,
                 model_token=model_token,
                 mode=mode,
+                should_stop=should_stop,
             )
 
     # No engine: still a valid agent turn (Task 2 stub / offline).
@@ -629,6 +640,7 @@ def _decide_with_engine(
     user_text: str,
     model_token: str,
     mode: str,
+    should_stop: Callable[[], bool] | None = None,
 ) -> Dict[str, Any]:
     """One exchange with the engine. Caller holds this run's live mark."""
     from agent.forge.contract.host_letter_v1 import make_ask
@@ -697,26 +709,30 @@ def _decide_with_engine(
         _append_mail_fn(run, src=HARNESS_CODE, dst=ROOT_CODE, text=user_text or "(nudge)")
         _append_user_turn_fn(run, ROOT_CODE, user_text or "(nudge)")
         resume = True
-    try:
-        result = run_activations(
-            run,
-            engine_url=engine_url,
-            complete_fn=completer,
-            start_id=start_id,
-            user_text=user_text,
-            model_token=model_token,
-            resume=resume,
-        )
-    except RuntimeError as exc:
-        return make_ask(
-            agent_id="forge",
-            harness_id=harness_id,
-            runtime_id=runtime_id,
-            asks=[{"kind": "blocked", "reason": str(exc)}],
-            runtime=store.snapshot(runtime_id),
-            public_text=str(exc),
-            error=str(exc),
-        )
+    def _pulse(start: str, resumed: bool) -> Dict[str, Any]:
+        """One pass of the pulse loop. Any failure comes back as an honest error.
+
+        Only RuntimeError used to be caught; anything else escaped, the
+        handler thread died and the harness saw a dropped connection.
+        """
+        try:
+            return run_activations(
+                run,
+                engine_url=engine_url,
+                complete_fn=completer,
+                start_id=start,
+                user_text=user_text,
+                model_token=model_token,
+                resume=resumed,
+                should_stop=should_stop,
+            )
+        except Exception as exc:  # noqa: BLE001
+            msg = str(exc) if isinstance(exc, RuntimeError) and str(exc) else (
+                f"Forge failed while running the tree: {exc.__class__.__name__}: {exc}"
+            )
+            return {"public_text": "", "speech_text": "", "tool_calls": [], "error": msg, "error_public": msg}
+
+    result = _pulse(start_id, resume)
     if result.get("aborted"):
         return _stopped(result)
     calls = list(result.get("tool_calls") or [])
@@ -727,15 +743,7 @@ def _decide_with_engine(
         kicks = 0
         while leftover and kicks < 8:
             run["queue"] = leftover[1:]
-            result = run_activations(
-                run,
-                engine_url=engine_url,
-                complete_fn=completer,
-                start_id=leftover[0],
-                user_text=user_text,
-                model_token=model_token,
-                resume=True,
-            )
+            result = _pulse(leftover[0], True)
             if result.get("aborted"):
                 return _stopped(result)
             extra = str(result.get("public_text") or "").strip()
@@ -762,15 +770,7 @@ def _decide_with_engine(
             # Do not poke the top node for a second user letter.
             and (not spoken or tree_work_this_turn(run))
         ):
-            result = run_activations(
-                run,
-                engine_url=engine_url,
-                complete_fn=completer,
-                start_id=top_code(mode),
-                user_text=user_text,
-                model_token=model_token,
-                resume=True,
-            )
+            result = _pulse(top_code(mode), True)
             if result.get("aborted"):
                 return _stopped(result)
             extra = str(result.get("public_text") or "").strip()
@@ -820,25 +820,18 @@ def _decide_with_engine(
             error=err,
         )
 
-    def _is_engine_failure(token: str) -> bool:
-        return "engine complete failed" in token.lower()
-
     # Prefer everything spoken to the harness this exchange (all top-node
-    # ups, joined in order). last_public only holds the newest up, so
-    # leading with it dropped every earlier speech from the chat surface.
+    # ups, joined in order). Failing that, the newest thing said to the human
+    # *this turn* — never a previous turn's answer, never a worker's report
+    # to its boss (that used to end a node-capped run as the "reply").
     fresh = str(text or "").strip()
     if fresh and fresh.lower() != "ok" and not _is_engine_failure(fresh):
         work_text = fresh
     else:
-        work_text = str((run or {}).get("last_public") or "").strip()
-        if not work_text or _is_engine_failure(work_text):
-            work_text = _user_facing_text(run, text)
-        if work_text.lower() == "ok" or _is_engine_failure(work_text):
-            work_text = text
+        said = [item for item in said_to_human_this_turn(run) if not _is_engine_failure(item)]
+        work_text = said[-1] if said else ""
     if unfinished_worker_ids(run):
         closing = work_text or "Work is still running in the tree. Open view work."
-        if closing.lower() == "ok":
-            closing = "Work is still running in the tree. Open view work."
         return make_ask(
             agent_id="forge",
             harness_id=harness_id,
@@ -848,7 +841,7 @@ def _decide_with_engine(
             public_text=closing,
             speech_text=_speech_digest(run, speech),
         )
-    closing = work_text
+    closing = work_text or _no_reply_text(run)
     asks = [{"kind": "public_text", "text": closing}, {"kind": "done"}]
     return make_ask(
         agent_id="forge",
