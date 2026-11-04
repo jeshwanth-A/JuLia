@@ -12,8 +12,9 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import time
-from typing import Any, Dict, List, Optional
+from typing import IO, Any, Dict, List, Optional
 
 from system.kernel.paths import USER_CACHE_ROOT, ensure_canonical_roots
 
@@ -89,6 +90,73 @@ def local_execution_profile_status(
 RESULT_PREFIX = "JULIA_RESULT:"
 LEGACY_RESULT_PREFIX = "VFORGE_RESULT:"
 logger = logging.getLogger(__name__)
+
+# Bytes of each output stream kept in memory (half head, half tail). A script
+# that printed 60 MB used to be held whole, copied by splitlines(), deep-copied
+# into the observation record and JSON-dumped again; the letter wire keeps 64 KB.
+STREAM_CAPTURE_CAP = 1_000_000
+_PIPE_READ_BYTES = 64 * 1024
+_PIPE_DRAIN_JOIN_SECONDS = 3.0
+
+
+class _BoundedPipe:
+    """Drain a byte pipe on a thread; keep its head and tail, count the rest."""
+
+    def __init__(self, pipe: Optional[IO[bytes]], cap_bytes: int = STREAM_CAPTURE_CAP) -> None:
+        self._pipe = pipe
+        self._half = max(1, int(cap_bytes) // 2)
+        self._head = bytearray()
+        self._tail = bytearray()
+        self._dropped = 0
+        self._lock = threading.Lock()
+        self._thread = threading.Thread(target=self._drain, daemon=True)
+        if pipe is not None:
+            self._thread.start()
+
+    def _drain(self) -> None:
+        pipe = self._pipe
+        if pipe is None:
+            return
+        reader = getattr(pipe, "read1", None) or pipe.read
+        try:
+            while True:
+                chunk = reader(_PIPE_READ_BYTES)
+                if not chunk:
+                    break
+                with self._lock:
+                    room = self._half - len(self._head)
+                    if room > 0:
+                        self._head.extend(chunk[:room])
+                        chunk = chunk[room:]
+                    if chunk:
+                        self._tail.extend(chunk)
+                        extra = len(self._tail) - self._half
+                        if extra > 0:
+                            del self._tail[:extra]
+                            self._dropped += extra
+        except (OSError, ValueError):
+            pass
+        finally:
+            try:
+                pipe.close()
+            except (OSError, ValueError):
+                pass
+
+    def join(self, timeout: float) -> None:
+        if self._thread.is_alive():
+            self._thread.join(timeout)
+
+    def text(self) -> str:
+        with self._lock:
+            head = bytes(self._head)
+            tail = bytes(self._tail)
+            dropped = self._dropped
+        out = head.decode("utf-8", errors="replace")
+        if dropped:
+            out += f"\n… [{dropped} bytes of output dropped by the sandbox] …\n"
+        out += tail.decode("utf-8", errors="replace")
+        # Same newline handling as the text-mode pipes this replaced.
+        return out.replace("\r\n", "\n").replace("\r", "\n")
 
 
 @dataclass
@@ -301,7 +369,7 @@ class SandboxManager:
 
         preexec_fn = self._build_posix_limits(max_memory, timeout)
 
-        proc: Optional[subprocess.Popen[str]] = None
+        proc: Optional[subprocess.Popen[bytes]] = None
         job_handle = None
         try:
             proc = subprocess.Popen(
@@ -310,9 +378,6 @@ class SandboxManager:
                 env=child_env,
                 stdout=subprocess.PIPE,
                 stderr=subprocess.PIPE,
-                text=True,
-                encoding="utf-8",
-                errors="replace",
                 creationflags=creationflags,
                 preexec_fn=preexec_fn,
             )
@@ -320,12 +385,25 @@ class SandboxManager:
             if os.name == "nt":
                 job_handle = self._apply_windows_memory_limit(proc.pid, max_memory)
 
+            # Bounded capture: drain both pipes so the child never blocks on a
+            # full pipe, but keep only head + tail of each in memory.
+            out_pipe = _BoundedPipe(proc.stdout)
+            err_pipe = _BoundedPipe(proc.stderr)
             try:
-                stdout, stderr = proc.communicate(timeout=timeout)
+                proc.wait(timeout=timeout)
             except subprocess.TimeoutExpired:
                 timed_out = True
                 proc.kill()
-                stdout, stderr = proc.communicate(timeout=3)
+                try:
+                    proc.wait(timeout=3)
+                except subprocess.TimeoutExpired:
+                    pass
+            # A grandchild can keep a pipe open after the child exits; stop
+            # waiting after a short drain (the daemon reader keeps it bounded).
+            out_pipe.join(_PIPE_DRAIN_JOIN_SECONDS)
+            err_pipe.join(_PIPE_DRAIN_JOIN_SECONDS)
+            stdout = out_pipe.text()
+            stderr = err_pipe.text()
 
             exit_code = int(proc.returncode if proc.returncode is not None else 1)
             if timed_out and exit_code == 0:

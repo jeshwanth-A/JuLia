@@ -16,6 +16,7 @@ from system.contracts.task_graph_v1 import (
     TaskNodeType,
 )
 from system.kernel.paths import USER_SESSIONS_ROOT, ensure_canonical_roots
+from system.storage._recent import newest_paths
 from system.storage.turn_state_store import _safe_fs_token, _session_token
 
 
@@ -64,20 +65,15 @@ class TaskGraphStore:
         graphs_dir = self._graphs_dir(session_id)
         if not graphs_dir.exists():
             return []
-        entries = []
-        for path in graphs_dir.glob("*.json"):
-            try:
-                entries.append((path.stat().st_mtime, path))
-            except OSError:
-                continue
-        entries.sort(key=lambda entry: entry[0], reverse=True)
         rows: List[TaskGraph] = []
-        for _, path in entries:
+        wanted = limit if limit is not None and limit >= 0 else None
+        # Newest first by file time; stop parsing once `limit` rows are found.
+        for path in newest_paths(graphs_dir.glob("*.json")):
+            if wanted is not None and len(rows) >= wanted:
+                break
             record = self._load_path(path)
             if record is not None:
                 rows.append(record)
-        if limit is not None and limit >= 0:
-            rows = rows[:limit]
         return rows
 
     def list_for_turn(

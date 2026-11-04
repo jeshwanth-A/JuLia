@@ -10,6 +10,7 @@ from typing import List, Optional
 
 from system.contracts.proposal_selection_v1 import ProposalSelection, ProposalState
 from system.kernel.paths import USER_SESSIONS_ROOT, ensure_canonical_roots
+from system.storage._recent import newest_paths
 from system.storage.turn_state_store import _safe_fs_token, _session_token
 
 
@@ -51,19 +52,15 @@ class ProposalStore:
         proposals_dir = self._proposals_dir(session_id)
         if not proposals_dir.exists():
             return []
-        entries: List[tuple[float, Path]] = []
-        for path in proposals_dir.glob("*.json"):
-            try:
-                entries.append((path.stat().st_mtime, path))
-            except OSError:
-                continue
         rows: List[ProposalSelection] = []
-        for _mtime, path in sorted(entries, key=lambda item: item[0], reverse=True):
+        wanted = limit if limit is not None and limit >= 0 else None
+        # Newest first by file time; stop parsing once `limit` rows are found.
+        for path in newest_paths(proposals_dir.glob("*.json")):
+            if wanted is not None and len(rows) >= wanted:
+                break
             record = self._load_path(path)
             if record is not None:
                 rows.append(record)
-        if limit is not None and limit >= 0:
-            rows = rows[:limit]
         return rows
 
     def list_for_turn(

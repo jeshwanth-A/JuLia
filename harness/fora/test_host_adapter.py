@@ -681,7 +681,19 @@ def test_exchange_stops_posting_once_cancelled():
         return "late"
 
     def post_fn(_url, letter):
-        posts.append((letter.get("latest") or {}).get("kind"))
+        latest = letter.get("latest") or {}
+        posts.append(latest.get("kind"))
+        if latest.get("kind") == "you_may_continue":
+            assert (latest.get("body") or {}).get("op") == "abort"
+            assert letter.get("runtime_id") == rid
+            return make_ask(
+                agent_id="forge",
+                harness_id="fora",
+                runtime_id=rid,
+                asks=[{"kind": "done"}],
+                runtime={"status": "stopped", "nodes": [{"id": "n0", "tokens": 42}]},
+                public_text="Stopped.",
+            )
         return make_ask(
             agent_id="forge",
             harness_id="fora",
@@ -691,7 +703,7 @@ def test_exchange_stops_posting_once_cancelled():
 
     threading.Timer(0.05, cancel.set).start()
     t0 = time.time()
-    exchange(
+    final = exchange(
         agent_url="http://agent.test",
         brief=make_brief(
             harness_id="fora",
@@ -706,7 +718,10 @@ def test_exchange_stops_posting_once_cancelled():
         post_fn=post_fn,
         cancel_event=cancel,
     )
-    assert posts == ["user_said"]
+    # No tool results after stop; the tree is told to abort instead, and the
+    # settled tree (with its token usage) is what the exchange hands back.
+    assert posts == ["user_said", "you_may_continue"]
+    assert final["runtime"]["nodes"][0]["tokens"] == 42
     assert time.time() - t0 < 1.0
 
 

@@ -155,6 +155,8 @@ class _ActiveWsQuery:
         # Stop must reach the worker thread: cancelling the asyncio task
         # alone leaves `exchange` running tools and posting to the agent.
         self.cancel_event = threading.Event()
+        # Set once the agent was told to abort this query's tree.
+        self.aborted = False
         # Set when the letter exchange returns; after that a follow-up can
         # no longer ride n0's train (nobody would pulse it).
         self.exchange_done = threading.Event()
@@ -237,6 +239,13 @@ async def agent_ws_endpoint(websocket: WebSocket) -> None:
                 except WebSocketDisconnect:
                     await incoming.put({"__control__": "disconnect"})
                     return
+                except RuntimeError:
+                    # Starlette raises this once the socket is gone (a failed
+                    # send marks it disconnected). It fails before awaiting, so
+                    # treating it as a bad payload spun this loop forever and
+                    # the disconnect (and the abort) never happened.
+                    await incoming.put({"__control__": "disconnect"})
+                    return
                 except Exception:
                     await incoming.put({"__control__": "invalid_payload"})
                     continue
@@ -248,7 +257,14 @@ async def agent_ws_endpoint(websocket: WebSocket) -> None:
             """Stop the letter tree for real: worker thread + agent tree."""
             nonlocal agent_service
             query.cancel_event.set()
+            if query.aborted:
+                return
+            query.aborted = True
             run_id = str(query.hierarchy_run_id or "").strip()
+            if not run_id:
+                # Named by Fora before the first pulse, so a tree whose first
+                # ask has not come back yet can still be stopped.
+                run_id = str(query.context.get("letter_runtime_id") or "").strip()
             if not run_id:
                 try:
                     from harness.fora.session_runtime import load_session_runtime
@@ -886,10 +902,23 @@ async def agent_ws_endpoint(websocket: WebSocket) -> None:
                     )
         finally:
             reader_stop.set()
-            for q in list(active_queries_by_id.values()):
-                if q.task and not q.task.done():
-                    q.cancel_event.set()
-                    q.task.cancel()
+            still_running = [
+                q
+                for q in list(active_queries_by_id.values())
+                if q.task and not q.task.done()
+            ]
+            for q in still_running:
+                q.cancel_event.set()
+                q.task.cancel()
+            # Any other way out (error, idle close, server shutdown): the
+            # agent tree must not keep calling the model for nobody.
+            for q in still_running:
+                if q.aborted:
+                    continue
+                try:
+                    await _abort_letter_run(q)
+                except (asyncio.CancelledError, Exception):
+                    pass
             if not reader_task.done():
                 reader_task.cancel()
                 try:

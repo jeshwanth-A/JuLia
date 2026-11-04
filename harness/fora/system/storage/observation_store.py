@@ -14,6 +14,7 @@ from system.contracts.observation_record_v1 import (
 )
 from system.contracts.visibility import VisibilityTier
 from system.kernel.paths import USER_SESSIONS_ROOT, ensure_canonical_roots
+from system.storage._recent import newest_paths, read_window
 
 
 _SAFE_FS_TOKEN_RE = re.compile(r"[^A-Za-z0-9._-]+")
@@ -97,8 +98,12 @@ class ObservationStore:
         session_root = self.root / _session_token(session_id) / "observations"
         if not session_root.exists():
             return []
+        paths = list(session_root.glob("*/*.json"))
+        if limit is not None and limit >= 0:
+            # Each file holds a whole tool result; parse only the newest.
+            paths = newest_paths(paths, read_window(limit))
         rows: List[ObservationRecord] = []
-        for path in session_root.glob("*/*.json"):
+        for path in paths:
             record = self._load_path(path)
             if record is not None:
                 rows.append(record)
@@ -115,6 +120,14 @@ class ObservationStore:
         token = str(observation_id or "").strip()
         if not token:
             return None
+        # The file name is derived from the id, so look it up directly before
+        # falling back to a full scan (records written under another name).
+        session_root = self.root / _session_token(session_id) / "observations"
+        if session_root.exists():
+            for path in session_root.glob(f"*/{_observation_token(token)}.json"):
+                record = self._load_path(path)
+                if record is not None and record.observation_id == token:
+                    return record
         for record in self.list_for_session(session_id):
             if record.observation_id == token:
                 return record

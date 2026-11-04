@@ -226,6 +226,20 @@ MAX_HOPS = 24
 STOP_KINDS = {"ask_human", "blocked", "more_world"}
 HARNESS_CODE = "U0"
 CANCEL_POLL_SECONDS = 0.25
+ABORT_POST_TIMEOUT_SECONDS = 5.0
+
+
+def abort_letter(brief: Mapping[str, Any], runtime_id: str) -> Dict[str, Any]:
+    """`you_may_continue {op: abort}` for a tree: the human stopped or left."""
+    return make_brief(
+        harness_id=str((brief.get("from") or {}).get("id") or "fora"),
+        agent_id=str((brief.get("to") or {}).get("id") or "forge"),
+        runtime_id=runtime_id,
+        who=dict(brief.get("who") or {}),
+        underway=dict(brief.get("underway") or {}),
+        world={},
+        latest={"kind": "you_may_continue", "body": {"op": "abort"}},
+    )
 # The agent keeps at most ~8 KB of a result for the model. Posting more only
 # bloats the letter: one raw grep over a build dir once sent 121 MB.
 TOOL_OUTPUT_POST_CAP = 64_000
@@ -319,8 +333,10 @@ def exchange(
     Every tool this exchange started is delivered, even after the agent
     answers ``more_world`` / ``blocked`` / ``ask_human`` — a sibling node
     stays ``waiting`` until its result lands. Only ``cancel_event`` (the
-    human pressed stop) or the hop ceiling ends the exchange with tools
-    still running.
+    human pressed stop or the client went away) or the hop ceiling ends the
+    exchange with tools still running. On cancel the agent is told to abort
+    and its settled tree is returned, so every model call that did happen is
+    in the snapshot the harness saves (token usage).
     """
     world0 = brief.get("world") if isinstance(brief.get("world"), dict) else {}
     wait: float | None
@@ -329,10 +345,28 @@ def exchange(
     else:
         wait = letter_wait_seconds(resolve_complete_timeout_seconds(world0))
     sender = post_fn or (lambda url, letter, _wait=wait: post_letter(url, letter, timeout=_wait))
+    abort_sender = post_fn or (
+        lambda url, letter: post_letter(url, letter, timeout=ABORT_POST_TIMEOUT_SECONDS)
+    )
     current = parse_letter(brief)
     ask = parse_letter(sender(agent_url, current))
     if on_letter:
         on_letter(ask)
+
+    def _settle_cancelled(last: Dict[str, Any]) -> Dict[str, Any]:
+        runtime_id = str(last.get("runtime_id") or brief.get("runtime_id") or "").strip()
+        if not runtime_id:
+            return last
+        try:
+            reply = parse_letter(abort_sender(agent_url, abort_letter(brief, runtime_id)))
+        except Exception:  # noqa: BLE001 — agent down: keep the last tree we saw
+            return last
+        if on_letter:
+            try:
+                on_letter(reply)
+            except Exception:  # noqa: BLE001
+                pass
+        return reply
     hops = 0
     resolved_hops = resolve_max_tool_hops(brief.get("world")) if max_hops is None else max_hops
     limit: int | None
@@ -389,7 +423,9 @@ def exchange(
         return bool(cancel_event is not None and cancel_event.is_set())
 
     try:
-        if _cancelled() or _ask_kinds(ask) & STOP_KINDS:
+        if _cancelled():
+            return _settle_cancelled(ask)
+        if _ask_kinds(ask) & STOP_KINDS:
             return ask
         _spawn(ask)
         if not inflight:
@@ -397,7 +433,7 @@ def exchange(
         while inflight and (limit is None or hops < limit):
             wait_futures(tuple(inflight), timeout=CANCEL_POLL_SECONDS, return_when=FIRST_COMPLETED)
             if _cancelled():
-                return ask
+                return _settle_cancelled(ask)
             results: List[Dict[str, Any]] = []
             for fut in list(inflight):
                 if not fut.done():
@@ -416,7 +452,7 @@ def exchange(
                 continue
             ask = _deliver(results)
             if _cancelled():
-                return ask
+                return _settle_cancelled(ask)
             if _ask_kinds(ask) & STOP_KINDS:
                 # The agent paused, but tools other nodes asked for are still
                 # running here. Keep delivering them (their nodes sit in

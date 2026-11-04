@@ -10,6 +10,7 @@ from typing import List, Optional
 
 from system.contracts.execution_scope_v1 import ExecutionScope
 from system.kernel.paths import USER_SESSIONS_ROOT, ensure_canonical_roots
+from system.storage._recent import newest_paths
 from system.storage.turn_state_store import _safe_fs_token, _session_token
 
 
@@ -60,16 +61,14 @@ class ExecutionScopeStore:
         if not scopes_dir.exists():
             return []
         rows: List[ExecutionScope] = []
-        for path in sorted(
-            scopes_dir.glob("*.json"),
-            key=lambda item: item.stat().st_mtime,
-            reverse=True,
-        ):
+        wanted = limit if limit is not None and limit >= 0 else None
+        # Newest first by file time; stop parsing once `limit` rows are found.
+        for path in newest_paths(scopes_dir.glob("*.json")):
+            if wanted is not None and len(rows) >= wanted:
+                break
             record = self._load_path(path)
             if record is not None:
                 rows.append(record)
-        if limit is not None and limit >= 0:
-            rows = rows[:limit]
         return rows
 
     def list_for_turn(

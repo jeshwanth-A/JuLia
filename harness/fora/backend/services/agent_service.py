@@ -52,7 +52,7 @@ from system.kernel.presentation_composer import PresentationComposer
 from system.kernel.proposal_manager import ProposalManager
 from system.kernel.query_scope import normalize_access_scope, normalize_memory_scope
 from system.kernel.task_graph_service import TaskGraphService
-from system.kernel.turn_kernel import TurnKernel
+from system.kernel.turn_kernel import TurnKernel, bounded_record_copy
 from system.kernel.turn_orchestrator import TurnOrchestrator
 from system.storage.context_store import (
     ContextStore,
@@ -3845,8 +3845,12 @@ class AgentService:
             resolve_ultimate_access,
         )
         from harness.fora.host_irb import canvas_from_letter_ask
-        from harness.fora.host_letter import make_brief
-        from harness.fora.session_runtime import load_session_runtime, save_session_runtime
+        from harness.fora.host_letter import make_brief, mint_runtime_id
+        from harness.fora.session_runtime import (
+            load_session_runtime,
+            save_session_runtime,
+            save_session_runtime_if_newer,
+        )
 
         ctx = enrich_query_context_with_attachment_parts(dict(context or {}))
         user_id = str(ctx.get("user_id") or "")
@@ -3896,6 +3900,14 @@ class AgentService:
             }
         else:
             latest = {"kind": "user_said", "body": {"text": text}}
+        if not runtime_id and latest.get("kind") == "user_said":
+            # Name a new tree here (Forge accepts a harness id on user_said) so
+            # Stop or a closed tab can abort it while the first pulse runs;
+            # Forge only answers with its own id when that pulse yields.
+            runtime_id = mint_runtime_id()
+        if isinstance(context, dict) and runtime_id:
+            # The WS layer reads this to abort the live tree on cancel/close.
+            context["letter_runtime_id"] = str(runtime_id)
 
         drawings_note = _drawings_world_note(
             user_id=user_id,
@@ -4178,6 +4190,8 @@ class AgentService:
             },
             latest=latest,
         )
+        # Public step per finished tool (240-char preview). Keeping the raw
+        # rows held every full tool output for the whole turn.
         tool_hops: list[Dict[str, Any]] = []
         progress_cb = ctx.get("hierarchy_progress_callback")
 
@@ -4226,12 +4240,28 @@ class AgentService:
 
         cancel_event = ctx.get("cancel_event")
         exchange_done = ctx.get("letter_exchange_done")
+        if isinstance(cancel_event, threading.Event) and cancel_event.is_set():
+            # Stopped (or the client left) before anything reached the agent.
+            if isinstance(exchange_done, threading.Event):
+                exchange_done.set()
+            return {
+                "public_text": "Generation stopped.",
+                "response": "Generation stopped.",
+                "speech_text": "",
+                "runtime_id": stored.get("runtime_id"),
+                "runtime": stored.get("runtime") or {},
+                "status": "cancelled",
+                "cancelled": True,
+                "via": "agent",
+                "public_steps": [],
+                "steps": [],
+            }
         try:
             ask = exchange(
                 agent_url=agent_url,
                 brief=brief,
                 run_tool=run_tool,
-                on_tools=lambda rows: tool_hops.extend(rows),
+                on_tools=lambda rows: tool_hops.extend(_public_step(row) for row in rows),
                 on_letter=_on_letter,
                 refresh_world=_refresh_world,
                 cancel_event=cancel_event if isinstance(cancel_event, threading.Event) else None,
@@ -4294,21 +4324,22 @@ class AgentService:
                 ).strip()
                 if prompt and prompt not in public:
                     public = f"{public}\n\n{prompt}".strip() if public else prompt
-        save_session_runtime(
-            project_id,
-            session_id,
-            {
-                "runtime_id": ask.get("runtime_id"),
-                "runtime": runtime,
-                "irb_count": sequence if canvas else int(stored.get("irb_count") or 0),
-            },
-        )
+        final_snapshot = {
+            "runtime_id": ask.get("runtime_id"),
+            "runtime": runtime,
+            "irb_count": sequence if canvas else int(stored.get("irb_count") or 0),
+        }
+        if isinstance(cancel_event, threading.Event) and cancel_event.is_set():
+            # The stop path may already hold a later snapshot of this tree.
+            save_session_runtime_if_newer(project_id, session_id, final_snapshot)
+        else:
+            save_session_runtime(project_id, session_id, final_snapshot)
         blocked = any(
             isinstance(item, dict) and str(item.get("kind") or "") == "blocked"
             for item in list(ask.get("asks") or [])
         )
         status = "waiting" if canvas else "blocked" if blocked else "complete"
-        public_steps = [_public_step(row) for row in tool_hops]
+        public_steps = list(tool_hops)
         return {
             "public_text": public,
             "response": public,
@@ -4378,33 +4409,57 @@ class AgentService:
         runtime_id: str,
         context: Dict[str, Any] | None = None,
     ) -> bool:
-        """Tell the agent the human pressed stop: settle the tree, drop late results."""
+        """Tell the agent the human pressed stop (or left): settle the tree.
+
+        The reply carries the settled tree; it is saved for the session when it
+        is not behind what is stored, so model calls made before the stop stay
+        in token usage even if the exchange thread is still blocked.
+        """
         import os
 
-        from harness.fora.host_adapter import post_letter
+        from harness.fora.host_adapter import ABORT_POST_TIMEOUT_SECONDS, post_letter
         from harness.fora.host_letter import make_brief
+        from harness.fora.session_runtime import save_session_runtime_if_newer
 
         agent_url = str(os.environ.get("FORA_AGENT_URL") or os.environ.get("FORGE_AGENT_URL") or "").strip()
         if not agent_url or not str(runtime_id or "").strip():
             return False
         ctx = dict(context or {})
+        project_id = str(ctx.get("project_id") or "")
+        session_id = str(ctx.get("session_id") or "")
         brief = make_brief(
             harness_id="fora",
             agent_id="forge",
             runtime_id=str(runtime_id).strip(),
             who={
                 "user_id": str(ctx.get("user_id") or ""),
-                "project_id": str(ctx.get("project_id") or ""),
-                "session_id": str(ctx.get("session_id") or ""),
+                "project_id": project_id,
+                "session_id": session_id,
             },
             underway={"process": "chat_turn", "mode": str(ctx.get("taskation_mode") or "multi")},
             world={},
             latest={"kind": "you_may_continue", "body": {"op": "abort"}},
         )
         try:
-            post_letter(agent_url, brief, timeout=5.0)
+            reply = post_letter(agent_url, brief, timeout=ABORT_POST_TIMEOUT_SECONDS)
         except Exception:
             return False
+        runtime_bag = reply.get("runtime") if isinstance(reply, dict) else None
+        if (
+            project_id
+            and session_id
+            and isinstance(runtime_bag, dict)
+            and runtime_bag.get("nodes")
+            and not reply.get("error")
+        ):
+            try:
+                save_session_runtime_if_newer(
+                    project_id,
+                    session_id,
+                    {"runtime_id": reply.get("runtime_id"), "runtime": runtime_bag},
+                )
+            except Exception:
+                pass
         return True
 
     def query(self, text: str, context: Dict[str, Any] | None = None) -> Dict[str, Any]:
@@ -5435,8 +5490,12 @@ class AgentService:
         runtime = self._runtime(user_id=user_token, project_id=project_token)
         self._bind_runtime_spine(runtime)
         turn_kernel = self._turn_kernel_for_runtime(runtime)
+        # Every direct tool call of every project shares this pseudo-session;
+        # reading its history per call scanned 13k+ files (seconds + hundreds
+        # of MB each). Each call is a standalone audit record.
         started_turn = turn_kernel.start_turn(
             session_id="session.direct_tool_api",
+            continuity=False,
             intent_frame={
                 "entrypoint": "run_tool",
                 "user_id": user_token,
@@ -5444,7 +5503,8 @@ class AgentService:
                 "access_scope": access_scope_token,
                 "tool_call": {
                     "name": tool_name,
-                    "arguments": dict(payload),
+                    # Audit copy only: a write_file body can be megabytes.
+                    "arguments": bounded_record_copy(dict(payload)),
                 },
             },
         )

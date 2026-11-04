@@ -12,6 +12,7 @@ from typing import List, Optional
 from system.contracts.turn_state_v1 import TurnState, TurnStatus
 from system.contracts.visibility import VisibilityTier
 from system.kernel.paths import USER_SESSIONS_ROOT, ensure_canonical_roots
+from system.storage._recent import newest_paths, read_window
 
 
 _SAFE_FS_TOKEN_RE = re.compile(r"[^A-Za-z0-9._-]+")
@@ -68,8 +69,12 @@ class TurnStateStore:
         turns_dir = self._turns_dir(session_id)
         if not turns_dir.exists():
             return []
+        paths = list(turns_dir.glob("*.json"))
+        if limit is not None and limit >= 0:
+            # Parse only the newest files; a long-lived session has thousands.
+            paths = newest_paths(paths, read_window(limit))
         rows: List[TurnState] = []
-        for path in turns_dir.glob("*.json"):
+        for path in paths:
             record = self._load_path(path)
             if record is not None:
                 rows.append(record)

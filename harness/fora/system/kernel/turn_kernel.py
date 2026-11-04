@@ -35,6 +35,43 @@ def _utc_now() -> str:
     return datetime.now(timezone.utc).replace(microsecond=0).isoformat()
 
 
+# Observation records are an audit trail on disk, not the tool result itself.
+# Unbounded copies stored a 60 MB `run_script` stdout per file and deep-copied
+# it twice in memory on every call. Same text cap as the letter wire.
+RECORD_TEXT_CAP = 64_000
+RECORD_LIST_CAP = 2_000
+_RECORD_DEPTH_CAP = 32
+
+
+def bounded_record_copy(value: Any, *, _depth: int = 0) -> Any:
+    """JSON-ish copy with long strings and lists cut, for persisted records."""
+    if isinstance(value, str):
+        if len(value) <= RECORD_TEXT_CAP:
+            return value
+        dropped = len(value) - RECORD_TEXT_CAP
+        return value[:RECORD_TEXT_CAP] + f"\n… [{dropped} chars truncated in record]"
+    if isinstance(value, (bytes, bytearray, memoryview)):
+        return f"<{len(value)} bytes not stored>"
+    if value is None or isinstance(value, (bool, int, float)):
+        return value
+    if _depth >= _RECORD_DEPTH_CAP:
+        return bounded_record_copy(str(value), _depth=_depth)
+    if isinstance(value, Mapping):
+        return {
+            key: bounded_record_copy(item, _depth=_depth + 1)
+            for key, item in value.items()
+        }
+    if isinstance(value, (list, tuple)):
+        items = [
+            bounded_record_copy(item, _depth=_depth + 1)
+            for item in list(value)[:RECORD_LIST_CAP]
+        ]
+        if len(value) > RECORD_LIST_CAP:
+            items.append(f"… [{len(value) - RECORD_LIST_CAP} items truncated in record]")
+        return items
+    return deepcopy(value)
+
+
 def _deep_merge(base: Mapping[str, Any], patch: Mapping[str, Any]) -> Dict[str, Any]:
     merged: Dict[str, Any] = deepcopy(dict(base))
     for raw_key, raw_value in patch.items():
@@ -69,14 +106,17 @@ class TurnKernel:
         intent_frame: Mapping[str, Any] | None = None,
         proposal_ref: str | None = None,
         execution_scope_ref: str | None = None,
+        continuity: bool = True,
     ) -> TurnState:
+        """Open a turn. ``continuity=False`` skips reading earlier turns (a
+        standalone record such as one direct tool call)."""
         session_token = _normalize_session_id(session_id)
         resolved_turn_id = str(turn_id or "").strip() or f"turn.{uuid4().hex[:12]}"
         existing = self.turn_state_store.get(session_token, resolved_turn_id)
         if existing is not None:
             return existing
 
-        continuity = self.build_turn_continuity(session_token)
+        continuity = self.build_turn_continuity(session_token) if continuity else {}
         seed_intent = dict(intent_frame or {})
         if continuity:
             seed_intent = _deep_merge(
@@ -177,9 +217,9 @@ class TurnKernel:
             ),
             turn_id=str(turn_id or "").strip(),
             tool_name=str(tool_name or "").strip(),
-            input_summary=dict(input_summary or {}),
-            output_summary=dict(output_summary or {}),
-            raw_output=dict(raw_output or {}),
+            input_summary=bounded_record_copy(dict(input_summary or {})),
+            output_summary=bounded_record_copy(dict(output_summary or {})),
+            raw_output=bounded_record_copy(dict(raw_output or {})),
             completeness=completeness,
             cursor=str(cursor or "").strip() or None,
         )
@@ -345,7 +385,7 @@ class TurnKernel:
 
     def _normalize_input_summary(self, value: Any) -> Dict[str, Any]:
         if isinstance(value, Mapping):
-            return deepcopy(dict(value))
+            return bounded_record_copy(dict(value))
         return {}
 
     def _build_output_summary(
@@ -414,9 +454,9 @@ class TurnKernel:
         observation_index: int,
     ) -> Dict[str, Any]:
         if isinstance(result, Mapping):
-            payload = deepcopy(dict(result))
+            payload = bounded_record_copy(dict(result))
         else:
-            payload = {"value": result}
+            payload = {"value": bounded_record_copy(result)}
         payload["success"] = bool(success)
         payload["step_index"] = int(step_index)
         payload["observation_index"] = int(observation_index)
@@ -457,4 +497,4 @@ class TurnKernel:
         return Completeness.COMPLETE, None
 
 
-__all__ = ["TurnKernel"]
+__all__ = ["RECORD_LIST_CAP", "RECORD_TEXT_CAP", "TurnKernel", "bounded_record_copy"]
