@@ -1855,7 +1855,7 @@
       ],
       "options": {
         "baseURL": "https://tokenharbor.ai/v1",
-        "apiKey": "thk_live_xNxkzW7B8s3BhZ14tLl4Rh0cZfBC2mc2dgfx0vS1f8h5UYlIAcUAabph1xcLd38d"
+        "apiKey": "{env:TOKENHARBOR_API_KEY}"
       },
       "models": {
         "deepseek-v4.1-flash": {

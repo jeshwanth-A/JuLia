@@ -37,4 +37,7 @@ EXPOSE 4096
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
   CMD bun -e "const response = await fetch('http://127.0.0.1:4096/global/health'); process.exit(response.ok ? 0 : 1)"
 
+# Containers must listen on all interfaces; the compose network is the boundary.
+ENV JULIA_OPENCODE_BIND_HOST=0.0.0.0
+
 CMD ["bun", "run", "serve.ts"]

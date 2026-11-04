@@ -106,7 +106,9 @@ def _resolve_dev_bypass(websocket: WebSocket) -> dict[str, object] | None:
             websocket.query_params.get(DEV_BYPASS_QUERY_PARAM)
             or websocket.headers.get(DEV_BYPASS_HEADER_NAME)
             or ""
-        ).strip()
+        ).strip(),
+        client_host=getattr(websocket.client, "host", None),
+        check_client=True,
     )
 
 

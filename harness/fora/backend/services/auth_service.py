@@ -8,6 +8,7 @@ from datetime import datetime, timezone
 import hashlib
 import httpx
 import hmac
+import ipaddress
 import json
 import os
 import smtplib
@@ -163,8 +164,39 @@ def is_dev_bypass_enabled() -> bool:
     return is_dev_mode_enabled() or _auth_mode() == "mock"
 
 
-def resolve_dev_bypass_user(flag: str | None) -> Dict[str, Any] | None:
+def is_loopback_client(host: str | None) -> bool:
+    """True for a client that connected from this machine.
+
+    ``testclient`` is Starlette's synthetic peer name; a real socket always
+    reports an IP address, so it cannot be spoofed over the network.
+    """
+    token = str(host or "").strip().lower()
+    if not token:
+        return False
+    if token in {"localhost", "testclient"}:
+        return True
+    try:
+        return ipaddress.ip_address(token.split("%", 1)[0]).is_loopback
+    except ValueError:
+        return False
+
+
+def _dev_bypass_remote_allowed() -> bool:
+    # Explicit opt-in for LAN use of a dev stack (e.g. docker compose dev).
+    return _is_truthy_flag(os.getenv("JULIA_DEV_BYPASS_ALLOW_REMOTE"))
+
+
+def dev_bypass_client_allowed(client_host: str | None) -> bool:
+    """The bypass needs no secret, so only this machine may use it."""
+    return is_loopback_client(client_host) or _dev_bypass_remote_allowed()
+
+
+def resolve_dev_bypass_user(
+    flag: str | None, *, client_host: str | None = None, check_client: bool = False
+) -> Dict[str, Any] | None:
     if not is_dev_bypass_enabled():
+        return None
+    if check_client and not dev_bypass_client_allowed(client_host):
         return None
     persona = _normalize_dev_bypass_persona(flag)
     if persona is None:

@@ -120,7 +120,12 @@ class ErrorHandlingRoute(APIRoute):
 def resolve_request_dev_bypass_user(request: Request) -> Dict[str, Any] | None:
     if is_production_mode():
         return None
-    return resolve_dev_bypass_user(request.headers.get(DEV_BYPASS_HEADER_NAME))
+    client = getattr(request, "client", None)
+    return resolve_dev_bypass_user(
+        request.headers.get(DEV_BYPASS_HEADER_NAME),
+        client_host=getattr(client, "host", None),
+        check_client=True,
+    )
 
 
 def get_current_user(

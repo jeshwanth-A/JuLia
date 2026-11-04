@@ -38,6 +38,10 @@ def _int_env(*names: str, default: int) -> int:
 FRONTEND_PORT = _int_env("FORGE_FRONTEND_PORT", "JULIA_FRONTEND_PORT", default=3000)
 BACKEND_PORT = _int_env("FORGE_BACKEND_PORT", "JULIA_BACKEND_PORT", default=8000)
 ENGINE_PORT = _int_env("FORGE_ENGINE_PORT", "JULIA_OPENCODE_PORT", default=4096)
+# Loopback by default: the API (JULIA_AUTH_MODE=none / dev bypass), the Next dev
+# server and the engine have no real auth in dev, so they must not listen on the
+# LAN. Set JULIA_DEV_BIND_HOST=0.0.0.0 on purpose to reach the stack from a phone.
+BIND_HOST = os.environ.get("JULIA_DEV_BIND_HOST", "").strip() or "127.0.0.1"
 DEFAULT_FRONTEND_ENV = {
     "NEXT_PUBLIC_API_BASE_URL": f"http://localhost:{BACKEND_PORT}",
     "NEXT_PUBLIC_API_URL": f"http://localhost:{BACKEND_PORT}",
@@ -475,7 +479,7 @@ def _api_command_spec(*, label: str = "Start JuLia API", extra_env: dict[str, st
             "harness.fora.backend.main:app",
             *reload_args,
             "--host",
-            "0.0.0.0",
+            BIND_HOST,
             "--port",
             str(BACKEND_PORT),
         ),
@@ -486,7 +490,7 @@ def _api_command_spec(*, label: str = "Start JuLia API", extra_env: dict[str, st
             "harness.fora.backend.main:app",
             *_backend_reload_args(),
             "--host",
-            "0.0.0.0",
+            BIND_HOST,
             "--port",
             str(BACKEND_PORT),
         ),
@@ -505,7 +509,7 @@ def _web_command_spec(*, label: str = "Start JuLia web app", extra_env: dict[str
             "dev",
             "--",
             "--hostname",
-            "0.0.0.0",
+            BIND_HOST,
             "--port",
             str(FRONTEND_PORT),
         ),
@@ -515,7 +519,7 @@ def _web_command_spec(*, label: str = "Start JuLia web app", extra_env: dict[str
             "dev",
             "--",
             "--hostname",
-            "0.0.0.0",
+            BIND_HOST,
             "--port",
             str(FRONTEND_PORT),
         ),

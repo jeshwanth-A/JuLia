@@ -1,5 +1,6 @@
 import fs from "fs"
 import { Server } from "./src/server/server"
+import { healthProbeHost, isLoopbackHost, resolveBindHost } from "./serve-host"
 
 function loadFallbackSecrets() {
   if (!process.env.TOKENHARBOR_API_KEY?.trim()) {
@@ -33,9 +34,9 @@ function resolvePort() {
   return Number.isFinite(parsed) && parsed > 0 ? parsed : DEFAULT_PORT
 }
 
-async function hasHealthyRuntime(port: number) {
+async function hasHealthyRuntime(host: string, port: number) {
   try {
-    const response = await fetch(`http://127.0.0.1:${port}/global/health`)
+    const response = await fetch(`http://${healthProbeHost(host)}:${port}/global/health`)
     return response.ok
   } catch {
     return false
@@ -43,15 +44,22 @@ async function hasHealthyRuntime(port: number) {
 }
 
 const port = resolvePort()
+const hostname = resolveBindHost(Bun.env)
 
-if (await hasHealthyRuntime(port)) {
-  console.log(`opencode server already listening on http://127.0.0.1:${port}`)
+if (await hasHealthyRuntime(hostname, port)) {
+  console.log(`opencode server already listening on http://${healthProbeHost(hostname)}:${port}`)
   process.exit(0)
+}
+
+if (!isLoopbackHost(hostname) && !Bun.env.OPENCODE_SERVER_PASSWORD) {
+  console.warn(
+    `WARNING: engine bound to ${hostname} without OPENCODE_SERVER_PASSWORD; any host that can reach it can run shell commands.`,
+  )
 }
 
 const server = Server.listen({
   port,
-  hostname: "0.0.0.0",
+  hostname,
   cors: [
     "http://localhost:3000",
     "http://127.0.0.1:3000",
