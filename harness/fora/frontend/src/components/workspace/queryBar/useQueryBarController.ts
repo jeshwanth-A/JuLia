@@ -70,6 +70,7 @@ import {
 } from "@/components/workspace/queryBar/queryBarUtils";
 import {
   DEFAULT_QUERY_KEYBOARD_SHORTCUTS,
+  isBrowserReservedShortcut,
   keyboardEventMatchesShortcut,
   loadQueryKeyboardShortcuts,
   normalizeKeyboardShortcut,
@@ -1162,7 +1163,7 @@ export function useQueryBarController({
 
   const setKeyboardShortcut = useCallback((action: QueryKeyboardShortcutAction, shortcut: string) => {
     const normalized = normalizeKeyboardShortcut(shortcut);
-    if (!normalized) return;
+    if (!normalized || isBrowserReservedShortcut(normalized)) return;
     setKeyboardShortcutsState((current) => {
       const next = { ...current, [action]: normalized };
       saveQueryKeyboardShortcuts(next);

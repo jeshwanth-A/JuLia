@@ -134,6 +134,7 @@ import {
 import {
   PROJECT_SESSION_BINDINGS_EVENT,
   bindSessionToProject,
+  getLastSessionForProject,
   getProjectForSession,
   getSessionIdsForProject,
   setLastSessionForProject,
@@ -145,7 +146,7 @@ import { useWorkspaceState } from "../WorkspaceStateContext";
 import type { Message, Part } from "@/types/opencode";
 import { toast } from "@/lib/toast";
 import { filterWorkItemsForProject } from "@/lib/workItemScope";
-import { asSessionIrbCanvas, letterHumanContext } from "./sessionChrome";
+import { asSessionIrbCanvas, irbAnswerText, letterHumanContext } from "./sessionChrome";
 import { normalizeLetterRuntime } from "../work/letterRuntime";
 import {
   readSessionModel,
@@ -158,6 +159,13 @@ import {
 
 const SESSION_TITLE_MAX_LENGTH = 64;
 const MEMORY_SCOPE_STORAGE_KEY = "forge.workspace.memoryReadScope";
+
+export interface ChatAlert {
+  key: string;
+  tone: "info" | "error";
+  text: string;
+  action?: { label: string; busy?: boolean; onClick: () => void };
+}
 
 interface WorkspaceLoopScope {
   projectId: string | null;
@@ -237,13 +245,21 @@ function isRawFetchFailure(message: string): boolean {
   );
 }
 
+/** The backend's raw "agent letter failed: <urlopen error ...>" when the agent process is not listening. */
+function isAgentConnectionFailure(message: string): boolean {
+  return /^agent letter failed: <urlopen error/i.test(message.trim());
+}
+
 function formatWorkspaceAlertText(message: string): string {
   const trimmed = message.trim();
   if (!trimmed) {
-    return "Forge needs attention before it can continue.";
+    return "Fora needs attention before it can continue.";
   }
   if (isRawFetchFailure(trimmed)) {
-    return "Forge runtime connection is retrying. Check that the local API is running, then refresh the workspace or open Models to reconnect a provider.";
+    return "Fora's connection to its local API is retrying. Check that the API is running, then refresh the workspace.";
+  }
+  if (isAgentConnectionFailure(trimmed)) {
+    return "The agent didn't answer, so the message was not sent. Start the agent, then use Redo.";
   }
   return trimmed;
 }
@@ -520,12 +536,17 @@ export function useAgentChatController({
   const [nonstopBusyAction, setNonstopBusyAction] = useState<string | null>(null);
   const [nonstopError, setNonstopError] = useState<string | null>(null);
   const [savedChatMemoryEntries, setSavedChatMemoryEntries] = useState<SavedChatMemoryEntry[]>([]);
+  const [agentRetryBusy, setAgentRetryBusy] = useState(false);
 
   const lastIrbRef = useRef<ForgeIrbCanvas | null>(null);
+  // IRB answers go through the normal send (WebSocket, full turn context);
+  // handleSubmit is declared after handleIrbAction, so reach it by ref.
+  const submitQueryRef = useRef<((value: string) => Promise<void>) | null>(null);
   const activeScopeRef = useRef<{ projectId: string | null; sessionId: string | null } | null>(null);
 
   const {
     state: opencode,
+    retryAgentConnection,
     sendCommand,
     sendShell,
     searchFiles,
@@ -561,6 +582,26 @@ export function useAgentChatController({
       }),
     );
   }, [currentProjectId]);
+
+  // Open the project's last session when the active one is not in this project. This used to live in the
+  // sidebar's SessionsPanel, which narrow windows do not mount, so the chat showed an empty project there.
+  useEffect(() => {
+    if (!currentProjectId) {
+      return;
+    }
+    const projectSessionIds = getSessionIdsForProject(currentProjectId);
+    if (projectSessionIds.length === 0) {
+      return;
+    }
+    if (opencode.session?.id && projectSessionIds.includes(opencode.session.id)) {
+      return;
+    }
+    const preferredSessionId = getLastSessionForProject(currentProjectId) ?? projectSessionIds[0];
+    if (!preferredSessionId || !opencode.sessions.some((session) => session.id === preferredSessionId)) {
+      return;
+    }
+    void selectSession(preferredSessionId);
+  }, [bindingsVersion, currentProjectId, opencode.session?.id, opencode.sessions, selectSession]);
 
   const activeProjectSessionId = useMemo(() => {
     const activeSessionId = String(opencode.session?.id ?? "").trim();
@@ -1052,10 +1093,14 @@ export function useAgentChatController({
   const isGenerating = opencode.streaming || juliaAgent.isStreaming || Boolean(nonstopBusyAction);
   const juliaError = submitError ?? juliaAgent.error;
   const activeError = juliaError ?? opencode.error;
-  const modelOptions = useMemo(
-    () => opencode.supportedModels.map((entry) => `${entry.providerID}/${entry.id}`),
-    [opencode.supportedModels],
-  );
+  const modelOptions = useMemo(() => {
+    const options = opencode.supportedModels.map((entry) => `${entry.providerID}/${entry.id}`);
+    // Agent down with no catalog yet (cold start): still show the chosen model instead of "Select model".
+    if (opencode.agentUnavailable && opencode.currentModel && !options.includes(opencode.currentModel)) {
+      options.unshift(opencode.currentModel);
+    }
+    return options;
+  }, [opencode.agentUnavailable, opencode.currentModel, opencode.supportedModels]);
   const defaultChatModel = useMemo(() => {
     if (modelOptions.includes(opencode.currentModel || "")) {
       return opencode.currentModel;
@@ -1723,6 +1768,18 @@ export function useAgentChatController({
 
       lastIrbRef.current = canvas;
 
+      if (juliaAgent.runtimeId && submitQueryRef.current) {
+        // Letter path: send the answer like a typed message (WebSocket, the
+        // session's model / surface / limits, Stop works, the turn is saved)
+        // with the pick in words. handleSubmit reads the canvas + state from
+        // lastIrbRef and marks the letter human_answered.
+        lastIrbRef.current = { ...canvas, state };
+        await submitQueryRef.current(
+          irbAnswerText(canvas, state, extra && typeof extra.note === "string" ? extra.note : action.label),
+        );
+        return;
+      }
+
       if (juliaAgent.runtimeId) {
         const follow = letterHumanContext({
           runtimeId: juliaAgent.runtimeId,
@@ -2048,7 +2105,7 @@ export function useAgentChatController({
         }
 
         if (juliaAgent.connectionState !== "connected") {
-          setSubmitError("Forge is offline. Ensure the Forge backend is running and refresh the workspace.");
+          setSubmitError("Fora isn't connected to its local API. Check that the API is running, then refresh the workspace.");
           return;
         }
 
@@ -2286,6 +2343,10 @@ export function useAgentChatController({
     ],
   );
 
+  useEffect(() => {
+    submitQueryRef.current = (value: string) => handleSubmit(value);
+  }, [handleSubmit]);
+
   const handleRedo = useCallback(async () => {
     setSubmitError(null);
     if (juliaAgent.isStreaming) {
@@ -2421,7 +2482,24 @@ export function useAgentChatController({
   }, [handleSubmit, registerSubmitHandler]);
 
   const showProviderSetupDialog =
-    opencode.connected && opencode.needsProviderSetup && !providerDialogDismissed;
+    opencode.connected && !opencode.agentUnavailable && opencode.needsProviderSetup && !providerDialogDismissed;
+
+  // A send that failed because the agent is down: refresh the agent check now so the Retry banner shows
+  // instead of waiting for the next catalog read.
+  useEffect(() => {
+    if (activeError && isAgentConnectionFailure(activeError) && !opencode.agentUnavailable) {
+      void retryAgentConnection();
+    }
+  }, [activeError, opencode.agentUnavailable, retryAgentConnection]);
+
+  const handleRetryAgent = useCallback(async () => {
+    setAgentRetryBusy(true);
+    try {
+      await retryAgentConnection();
+    } finally {
+      setAgentRetryBusy(false);
+    }
+  }, [retryAgentConnection]);
 
   const juliaModelWarning =
     juliaModelSelection?.supported === false
@@ -2430,16 +2508,31 @@ export function useAgentChatController({
   const generatingDetail = opencode.streaming
     ? JULIA_RUNTIME_COPY.runtimeGeneratingDetail
     : (juliaAgent.generatingDetail || juliaAgent.statusText || JULIA_RUNTIME_COPY.agentAnalyzingDetail);
-  const alerts = [
+  const alerts: ChatAlert[] = ([
+    opencode.agentUnavailable
+      ? {
+          key: "agent-unavailable",
+          tone: "error",
+          text: opencode.agentUnavailable.message,
+          action: {
+            label: agentRetryBusy ? "Retrying…" : "Retry",
+            busy: agentRetryBusy,
+            onClick: () => {
+              void handleRetryAgent();
+            },
+          },
+        }
+      : null,
     projectLoading ? { key: "project-loading", tone: "info", text: "Loading the selected project into the workspace." } : null,
     workspaceError ? { key: "workspace-error", tone: "error", text: formatWorkspaceAlertText(workspaceError) } : null,
     juliaModelWarning
       ? { key: "julia-model-warning", tone: "error", text: juliaModelWarning }
       : null,
     activeError && activeError !== juliaModelWarning
+      && !(opencode.agentUnavailable && isAgentConnectionFailure(activeError))
       ? { key: "agent-error", tone: "error", text: formatWorkspaceAlertText(activeError) }
       : null,
-  ].filter((entry): entry is { key: string; tone: "info" | "error"; text: string } => Boolean(entry));
+  ] as Array<ChatAlert | null>).filter((entry): entry is ChatAlert => Boolean(entry));
 
   const handleModelChange = useCallback((model: string) => {
     setCurrentModel(model);

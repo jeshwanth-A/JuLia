@@ -457,13 +457,10 @@ function WorkspaceShellInner() {
 
   useGlobalShortcuts({
     queryInputId: "workspace-query-input",
-    onOpenCommandPalette: () => {},
-    onRedo: () => {},
     onSave: () => {
       void handleSaveCurrentProject();
     },
     onToggleChat: handleToggleChat,
-    onUndo: () => {},
   });
 
   if (!isMounted) {
@@ -477,9 +474,11 @@ function WorkspaceShellInner() {
     minWidth: isChatVisible ? MIN_CHAT_WIDTH : 0,
     opacity: isChatVisible ? 1 : 0,
   } as const;
+  // With the chat hidden, the context panel takes the free width instead of leaving an empty band.
+  const contextFills = isContextVisible && !isChatVisible;
   const contextPanelStyle = {
-    flex: isContextVisible ? `0 0 ${contextPanelWidth}px` : "0 0 0",
-    width: isContextVisible ? contextPanelWidth : 0,
+    flex: contextFills ? "1 1 0" : isContextVisible ? `0 0 ${contextPanelWidth}px` : "0 0 0",
+    width: contextFills ? undefined : isContextVisible ? contextPanelWidth : 0,
     minWidth: isContextVisible ? MIN_CONTEXT_PANEL : 0,
     opacity: isContextVisible ? 1 : 0,
     transition: isResizingContext ? "none" : "width 150ms cubic-bezier(0.2, 0.8, 0.2, 1), opacity 150ms ease",
@@ -647,6 +646,8 @@ function WorkspaceShellInner() {
           aria-label="Chat panel"
           className={`workspace-side workspace-side--chat-left${!isChatVisible ? " workspace-side--collapsed" : ""}`}
           id="workspace-chat"
+          // Hidden chat: its query box must not take focus or swallow typing while nobody can see it.
+          inert={!isChatVisible}
           style={chatPanelStyle}
           tabIndex={-1}
         >
@@ -712,7 +713,11 @@ function WorkspaceShellInner() {
             <button
               aria-label="Collapse context panel"
               className="context-edge-toggle context-edge-toggle--open"
-              onClick={() => setContextOpen(false)}
+              onClick={() => {
+                // Never leave both main panels closed: collapsing the context with the chat hidden brings the chat back.
+                if (!isChatVisible) setChatOpen(true);
+                setContextOpen(false);
+              }}
               onPointerDown={(event) => {
                 event.preventDefault();
                 event.stopPropagation();
@@ -723,6 +728,23 @@ function WorkspaceShellInner() {
               <CollapseRightIcon />
             </button>
           )}
+          {isContextVisible && !isChatVisible && (
+            // The chat sat on this edge: its open button lives here too, under the collapse arrow,
+            // instead of floating over the context panel's tab row.
+            <button
+              aria-controls="workspace-chat"
+              aria-expanded={false}
+              aria-label="Open chat panel"
+              className="context-edge-toggle context-edge-toggle--open-chat"
+              onClick={handleToggleChat}
+              title="Open chat panel"
+              type="button"
+            >
+              <svg aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+              </svg>
+            </button>
+          )}
           <div className="workspace-side__content">
             <ErrorBoundary fallbackDescription="Context panel crashed while rendering.">
               <ContextPanel />
@@ -730,7 +752,7 @@ function WorkspaceShellInner() {
           </div>
         </aside>
 
-        {!isChatVisible && (
+        {!isChatVisible && !isContextVisible && (
           <button
             aria-label="Open chat panel"
             aria-controls="workspace-chat"

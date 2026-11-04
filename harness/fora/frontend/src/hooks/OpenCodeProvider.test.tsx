@@ -244,6 +244,104 @@ describe("OpenCodeProvider session scoping", () => {
     });
   });
 
+  function renderProbe() {
+    let latestContext: OpenCodeContextValue | null = null;
+    render(
+      <OpenCodeProvider directory="test-runtime" initialModel="openai/gpt-5">
+        <Probe onContext={(context) => { latestContext = context; }} />
+      </OpenCodeProvider>,
+    );
+    return () => {
+      if (!latestContext) {
+        throw new Error("OpenCode context was not rendered.");
+      }
+      return latestContext;
+    };
+  }
+
+  const catalog = {
+    all: [
+      {
+        id: "openai",
+        name: "OpenAI",
+        env: [],
+        models: { "gpt-5": { id: "gpt-5", providerID: "openai" } },
+      },
+    ],
+    connected: ["openai"],
+    default: {},
+  };
+
+  it.each([
+    [
+      "old shape: 200 with error agent_unavailable",
+      async () => ({ all: [], connected: [], default: {}, models: [], error: "agent_unavailable", source: "agent", agent_url: "http://127.0.0.1:7201" }),
+    ],
+    [
+      "new shape: 503 whose detail names the agent",
+      async () => {
+        throw new Error(JSON.stringify({ detail: { error: "agent_unavailable", agent_url: "http://127.0.0.1:7201" } }));
+      },
+    ],
+  ])("keeps the chosen model and reports the agent as unreachable (%s)", async (_label, agentModels) => {
+    let agentDown = false;
+    requestMock.mockImplementation(async (path: string) => {
+      if (path === "/api/runtime/opencode/health") return { ok: true };
+      if (path === "/api/agent/models") return agentDown ? agentModels() : catalog;
+      return {};
+    });
+    const getContext = renderProbe();
+
+    await waitFor(() => {
+      expect(getContext().state.connected).toBe(true);
+      expect(getContext().state.currentModel).toBe("openai/gpt-5");
+      expect(getContext().state.supportedModels.length).toBe(1);
+    });
+
+    agentDown = true;
+    let answered = true;
+    await act(async () => {
+      answered = await getContext().retryAgentConnection();
+    });
+
+    expect(answered).toBe(false);
+    const state = getContext().state;
+    expect(state.agentUnavailable?.code).toBe("agent_unavailable");
+    expect(state.agentUnavailable?.message).toContain("http://127.0.0.1:7201");
+    expect(state.needsProviderSetup).toBe(false);
+    expect(state.currentModel).toBe("openai/gpt-5");
+    expect(state.supportedModels.map((model) => model.id)).toEqual(["gpt-5"]);
+    expect(state.connected).toBe(true);
+    expect(state.sessions.map((entry) => entry.id)).toEqual(["session-a", "session-z"]);
+
+    agentDown = false;
+    await act(async () => {
+      answered = await getContext().retryAgentConnection();
+    });
+    expect(answered).toBe(true);
+    expect(getContext().state.agentUnavailable).toBeNull();
+    expect(getContext().state.currentModel).toBe("openai/gpt-5");
+  });
+
+  it("loads sessions and keeps the stored model when the agent is down from the start", async () => {
+    requestMock.mockImplementation(async (path: string) => {
+      if (path === "/api/runtime/opencode/health") return { ok: true };
+      if (path === "/api/agent/models") {
+        return { all: [], connected: [], default: {}, error: "agent_unavailable", agent_url: "http://127.0.0.1:7201" };
+      }
+      return {};
+    });
+    const getContext = renderProbe();
+
+    await waitFor(() => {
+      expect(getContext().state.connected).toBe(true);
+      expect(getContext().state.agentUnavailable?.code).toBe("agent_unavailable");
+    });
+    expect(getContext().state.needsProviderSetup).toBe(false);
+    expect(getContext().state.currentModel).toBe("openai/gpt-5");
+    expect(getContext().state.sessions.length).toBe(2);
+  });
+
   it("clears a transient runtime stream error when the event stream reconnects", async () => {
     let capturedSseInput: OpenCodeSseInput | null = null;
     openCodeMocks.sseConnect.mockImplementation((input: OpenCodeSseInput) => {

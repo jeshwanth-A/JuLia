@@ -9,10 +9,35 @@ export interface QueryKeyboardShortcuts {
 
 export const QUERY_KEYBOARD_SHORTCUT_STORAGE_KEY = "julia.workspace.queryKeyboardShortcuts.v1";
 
+// Ctrl+E ("effort"): the old default Ctrl+T never reached the page in a browser tab, because Chrome keeps it
+// for "new tab" (see BROWSER_RESERVED_SHORTCUTS).
 export const DEFAULT_QUERY_KEYBOARD_SHORTCUTS: QueryKeyboardShortcuts = {
-  cycleThinking: "Ctrl+T",
+  cycleThinking: "Ctrl+E",
   cycleFavoriteModels: "Ctrl+M",
 };
+
+/** Chords a browser tab never receives: Chrome handles them before the page (new/close/reopen tab or window). */
+export const BROWSER_RESERVED_SHORTCUTS = new Set([
+  "Ctrl+N",
+  "Ctrl+T",
+  "Ctrl+W",
+  "Ctrl+Tab",
+  "Ctrl+Shift+N",
+  "Ctrl+Shift+Q",
+  "Ctrl+Shift+T",
+  "Ctrl+Shift+W",
+  "Ctrl+Shift+Tab",
+]);
+
+function runsInsideElectron(): boolean {
+  return typeof navigator !== "undefined" && /electron/i.test(navigator.userAgent || "");
+}
+
+/** True when the page would never see this chord (a browser tab; the Electron shell gets every key). */
+export function isBrowserReservedShortcut(shortcut: string): boolean {
+  if (runsInsideElectron()) return false;
+  return BROWSER_RESERVED_SHORTCUTS.has(normalizeKeyboardShortcut(shortcut));
+}
 
 type KeyboardShortcutEvent = Pick<KeyboardEvent, "altKey" | "ctrlKey" | "key" | "metaKey" | "shiftKey">;
 
@@ -87,9 +112,13 @@ export function loadQueryKeyboardShortcuts(): QueryKeyboardShortcuts {
     const raw = window.localStorage.getItem(QUERY_KEYBOARD_SHORTCUT_STORAGE_KEY);
     if (!raw) return DEFAULT_QUERY_KEYBOARD_SHORTCUTS;
     const parsed = JSON.parse(raw) as Partial<QueryKeyboardShortcuts>;
+    const usable = (value: unknown, fallback: string) => {
+      const normalized = normalizeKeyboardShortcut(String(value ?? ""));
+      return normalized && !isBrowserReservedShortcut(normalized) ? normalized : fallback;
+    };
     return {
-      cycleThinking: normalizeKeyboardShortcut(String(parsed.cycleThinking ?? "")) || DEFAULT_QUERY_KEYBOARD_SHORTCUTS.cycleThinking,
-      cycleFavoriteModels: normalizeKeyboardShortcut(String(parsed.cycleFavoriteModels ?? "")) || DEFAULT_QUERY_KEYBOARD_SHORTCUTS.cycleFavoriteModels,
+      cycleThinking: usable(parsed.cycleThinking, DEFAULT_QUERY_KEYBOARD_SHORTCUTS.cycleThinking),
+      cycleFavoriteModels: usable(parsed.cycleFavoriteModels, DEFAULT_QUERY_KEYBOARD_SHORTCUTS.cycleFavoriteModels),
     };
   } catch {
     return DEFAULT_QUERY_KEYBOARD_SHORTCUTS;

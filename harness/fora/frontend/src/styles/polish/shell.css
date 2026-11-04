@@ -69,6 +69,11 @@ html body .context-edge-toggle:hover {
   transform: translateY(-50%) scale(1.08);
 }
 
+/* Chat hidden: its open button sits on the same edge, one step below the collapse arrow. */
+html body .context-edge-toggle--open-chat {
+  top: calc(50% + 40px);
+}
+
 /* Modal: header sticks, body scrolls inside the dialog with bottom padding */
 html body .ui-modal {
   padding: 1.2rem 1.2rem 0 !important;
@@ -392,5 +397,32 @@ html body .query-options-toggle-list .query-options-row {
 
   html body .ui-button:active:not(:disabled):not([aria-disabled="true"]) {
     transform: none;
+  }
+}
+
+/* Phone-width windows: the four view tabs + "full screen" were wider than the bar and ran into each
+   other ("monitofull screen"). Tighter tabs, and the view tabs scroll sideways if still too wide. */
+@media (max-width: 560px) {
+  html body .workspace-runtime-chrome__modes {
+    flex: 1 1 auto;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  html body .workspace-runtime-chrome__modes::-webkit-scrollbar {
+    display: none;
+  }
+
+  html body .workspace-runtime-chrome__tab {
+    min-width: 0;
+    padding: 0 10px;
+  }
+
+  html body .workspace-runtime-chrome__rest {
+    display: none;
+  }
+
+  html body .workspace-runtime-chrome__fullscreen {
+    min-width: 0;
   }
 }

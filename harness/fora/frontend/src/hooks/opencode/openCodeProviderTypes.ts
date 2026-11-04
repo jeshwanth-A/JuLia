@@ -10,6 +10,7 @@ import type {
   SessionStatusInfo,
 } from "@/hooks/useOpenCode";
 import type { Agent, Message, Model, Part, Permission, Session, Todo } from "@/types/opencode";
+import type { AgentUnavailableInfo } from "@/hooks/opencode/openCodeProviderUtils";
 
 export interface OpenCodeState {
   connected: boolean;
@@ -30,6 +31,8 @@ export interface OpenCodeState {
   supportedModels: Model[];
   todos: Todo[];
   error: string | null;
+  /** Set while `GET /api/agent/models` says the agent is down; the last catalog and chosen model are kept. */
+  agentUnavailable: AgentUnavailableInfo | null;
 }
 
 export interface OpenCodeProviderDirectoryItem {
@@ -64,6 +67,8 @@ export interface OpenCodeContextValue {
   state: OpenCodeState;
   refreshRuntimeConnection: () => Promise<boolean>;
   refreshCatalog: () => Promise<void>;
+  /** Asks the agent for its model list now; resolves true when it answered. */
+  retryAgentConnection: () => Promise<boolean>;
   listAvailableProviders: () => Promise<OpenCodeProviderDirectory>;
   listProviderAuthMethods: () => Promise<Record<string, OpenCodeProviderAuthMethod[]>>;
   connectProviderApiKey: (providerID: string, apiKey: string) => Promise<void>;

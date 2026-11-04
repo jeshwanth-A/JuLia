@@ -3,6 +3,7 @@ import { buildSyntheticJuliaMessage } from "./agentChatHelpers";
 import {
   collectSessionIrbs,
   formatIrbChipLabel,
+  irbAnswerText,
   letterHumanContext,
   nextChipGesture,
   sessionExportFilename,
@@ -89,5 +90,27 @@ describe("sessionChrome", () => {
       state: { choices: { x: "1" } },
       text: "use dark theme",
     });
+  });
+
+  it("answers an IRB with the picked label, not the button label", () => {
+    const canvas = {
+      blocks: [
+        { block_id: "prompt", block_type: "text", text: "Which stack?" },
+        {
+          block_id: "choice",
+          block_type: "choose",
+          options: [
+            { option_id: "py", label: "Python 3.13", value: "py" },
+            { option_id: "rust", label: "Rust", value: "Rust" },
+          ],
+        },
+      ],
+    };
+    expect(irbAnswerText(canvas, { choices: { choice: "py" } }, "Continue")).toBe("Python 3.13");
+    expect(irbAnswerText(canvas, { choices: { choice: ["py", "Rust"] } }, "Submit")).toBe("Python 3.13, Rust");
+    expect(irbAnswerText(canvas, { choices: { choice: "py" } }, "go fast")).toBe("go fast (picked: Python 3.13)");
+    expect(irbAnswerText(canvas, { choices: {} }, "Continue")).toBe("Continue");
+    expect(irbAnswerText(null, {}, "")).toBe("answered");
+    expect(irbAnswerText(null, { choices: { c: "/reset" } }, "")).toBe("Picked: /reset");
   });
 });

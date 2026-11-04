@@ -132,6 +132,20 @@ describe("api auth redirect guardrails", () => {
     expect(window.localStorage.getItem("julia_dev_bypass")).toBe("developer");
   });
 
+  it("reports a voice failure once with its reason instead of re-sending the recording", async () => {
+    process.env.NEXT_PUBLIC_JULIA_DEV_MODE = "true";
+    setWindowLocation("/workspace");
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValue(new Response(JSON.stringify({ detail: "Groq is not reachable." }), { status: 503 }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const { transcribeVoiceAudio } = await import("./api");
+
+    await expect(transcribeVoiceAudio({ audio: "AAAA", mime: "audio/webm" })).rejects.toThrow("Groq is not reachable.");
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
   it("does not retry aborted requests", async () => {
     process.env.NEXT_PUBLIC_JULIA_DEV_MODE = "true";
     setWindowLocation("/workspace");

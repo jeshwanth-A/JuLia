@@ -1410,7 +1410,7 @@ describe("QueryBar", () => {
     expect(onChangeThinking).toHaveBeenCalledWith("high");
   });
 
-  it("cycles model thinking with Ctrl+T and exposes editable shortcuts in Options", async () => {
+  it("cycles model thinking with Ctrl+E and exposes editable shortcuts in Options", async () => {
     const onChangeThinking = vi.fn();
     render(
       <QueryBar
@@ -1423,14 +1423,14 @@ describe("QueryBar", () => {
 
     await waitFor(() => expect(mockedListTools).toHaveBeenCalled());
 
-    fireEvent.keyDown(window, { key: "t", ctrlKey: true });
+    fireEvent.keyDown(window, { key: "e", ctrlKey: true });
     expect(onChangeThinking).toHaveBeenCalledWith("high");
 
     fireEvent.click(screen.getByRole("button", { name: "Options" }));
     fireEvent.click(screen.getByRole("tab", { name: /Keyboard Shortcuts/i }));
 
     const shortcutInput = screen.getByLabelText("workspace-query-input-shortcut-cycleThinking");
-    expect(shortcutInput).toHaveValue("Ctrl+T");
+    expect(shortcutInput).toHaveValue("Ctrl+E");
     expect(screen.getByLabelText("workspace-query-input-shortcut-cycleFavoriteModels")).toHaveValue("Ctrl+M");
 
     fireEvent.keyDown(shortcutInput, { key: "y", ctrlKey: true, shiftKey: true });
@@ -1441,11 +1441,38 @@ describe("QueryBar", () => {
     });
 
     onChangeThinking.mockClear();
-    fireEvent.keyDown(window, { key: "t", ctrlKey: true });
+    fireEvent.keyDown(window, { key: "e", ctrlKey: true });
     expect(onChangeThinking).not.toHaveBeenCalled();
 
     fireEvent.keyDown(window, { key: "y", ctrlKey: true, shiftKey: true });
     expect(onChangeThinking).toHaveBeenCalledWith("high");
+  });
+
+  it("never keeps a chord the browser reserves (a stored Ctrl+T falls back to the default)", async () => {
+    window.localStorage.setItem(
+      QUERY_KEYBOARD_SHORTCUT_STORAGE_KEY,
+      JSON.stringify({ cycleThinking: "Ctrl+T", cycleFavoriteModels: "Ctrl+M" }),
+    );
+    const onChangeThinking = vi.fn();
+    render(
+      <QueryBar
+        thinking="medium"
+        thinkingOptions={["low", "medium", "high"]}
+        onChangeThinking={onChangeThinking}
+        onSubmit={vi.fn()}
+      />,
+    );
+    await waitFor(() => expect(mockedListTools).toHaveBeenCalled());
+
+    fireEvent.keyDown(window, { key: "e", ctrlKey: true });
+    expect(onChangeThinking).toHaveBeenCalledWith("high");
+
+    fireEvent.click(screen.getByRole("button", { name: "Options" }));
+    fireEvent.click(screen.getByRole("tab", { name: /Keyboard Shortcuts/i }));
+    const shortcutInput = screen.getByLabelText("workspace-query-input-shortcut-cycleThinking");
+    expect(shortcutInput).toHaveValue("Ctrl+E");
+    fireEvent.keyDown(shortcutInput, { key: "w", ctrlKey: true });
+    expect(shortcutInput).toHaveValue("Ctrl+E");
   });
 
   it("executes non-local active slash suggestions on enter without requiring a second submit", async () => {

@@ -39,9 +39,13 @@ import type {
   OpenCodeState,
 } from "@/hooks/opencode/openCodeProviderTypes";
 import {
+  AGENT_RETRY_DELAY_MS,
   PART_COALESCE_MS,
   PREFERRED_AGENT_ORDER,
   RUNTIME_RETRY_DELAY_MS,
+  agentUnavailableFromDirectory,
+  agentUnavailableFromError,
+  type AgentUnavailableInfo,
   enrichModelsReasoningVariants,
   getModelVariants,
   pickPreferredVariant,
@@ -129,12 +133,15 @@ export function OpenCodeProvider({
   const [supportedModels, setSupportedModels] = useState<Model[]>([]);
   const [todos, setTodos] = useState<Todo[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const [agentUnavailable, setAgentUnavailable] = useState<AgentUnavailableInfo | null>(null);
 
   const activeSessionIdRef = useRef<string | null>(null);
   const partQueueRef = useRef<Part[]>([]);
   const partTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const runtimeInitRef = useRef<Promise<boolean> | null>(null);
   const runtimeRetryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const agentRetryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const refreshCatalogRef = useRef<() => Promise<boolean>>(async () => false);
   const messageLoadSeqRef = useRef(0);
   const sessionStatusesRef = useRef<Record<string, SessionStatusInfo>>({});
 
@@ -534,15 +541,64 @@ export function OpenCodeProvider({
     if (!payload) {
       throw new Error(JULIA_RUNTIME_COPY.providersListFailed);
     }
+    const down = agentUnavailableFromDirectory(payload);
+    if (down) {
+      throw new Error(down.message);
+    }
     return payload;
   }, []);
 
-  const refreshCatalog = useCallback(async () => {
-    const [nextAgents, providerDirectory, nextTools] = await Promise.all([
+  /** One read of the agent's catalog: the directory, or why the agent can't give one. */
+  const readAgentCatalog = useCallback(async (): Promise<
+    { directory: OpenCodeProviderDirectory; down: null } | { directory: null; down: AgentUnavailableInfo }
+  > => {
+    let payload: unknown;
+    try {
+      payload = await request<OpenCodeProviderDirectory>("/api/agent/models");
+    } catch (cause) {
+      return { directory: null, down: agentUnavailableFromError(cause) };
+    }
+    const down = agentUnavailableFromDirectory(payload);
+    if (down) {
+      return { directory: null, down };
+    }
+    return { directory: payload as OpenCodeProviderDirectory, down: null };
+  }, []);
+
+  const scheduleAgentRetry = useCallback(() => {
+    if (agentRetryTimerRef.current) {
+      clearTimeout(agentRetryTimerRef.current);
+    }
+    agentRetryTimerRef.current = setTimeout(() => {
+      agentRetryTimerRef.current = null;
+      void refreshCatalogRef.current().catch(() => {});
+    }, AGENT_RETRY_DELAY_MS);
+  }, []);
+
+  /**
+   * Resolves true when the agent answered with a catalog. While the agent is down, the last catalog and the
+   * chosen model + thinking stay as they are (an empty answer is not "no provider connected"), and a retry
+   * is scheduled.
+   */
+  const refreshCatalog = useCallback(async (): Promise<boolean> => {
+    const [nextAgents, catalog, nextTools] = await Promise.all([
       opencode.agents.list(),
-      readProviderDirectory(),
+      readAgentCatalog(),
       opencode.tools.ids(),
     ]);
+    setAgents(nextAgents);
+    setTools(nextTools);
+    if (!catalog.directory) {
+      setAgentUnavailable(catalog.down);
+      scheduleAgentRetry();
+      return false;
+    }
+    if (agentRetryTimerRef.current) {
+      clearTimeout(agentRetryTimerRef.current);
+      agentRetryTimerRef.current = null;
+    }
+    setAgentUnavailable(null);
+    const providerDirectory = catalog.directory;
     const connectedProviderIDs = new Set(providerDirectory.connected ?? []);
     // The 'opencode' and 'opencode-go' providers offer free, keyless
     // models built into the engine.  The engine may not report them as
@@ -571,10 +627,8 @@ export function OpenCodeProvider({
       ? availablePreferredAgents
       : nextAgents.map((agent) => agent.name);
 
-    setAgents(nextAgents);
     setModels(nextModels);
     setSupportedModels(nextSupportedModels);
-    setTools(nextTools);
     setNeedsProviderSetup(supportedModelIDs.length === 0);
     if (modelIDs.length === 0) {
       if (currentModel) {
@@ -617,7 +671,33 @@ export function OpenCodeProvider({
     } else if (!currentAgent || !nextAgentPool.includes(currentAgent)) {
       setCurrentAgent(nextAgentPool[0] ?? JULIA_DEFAULT_AGENT);
     }
-  }, [currentAgent, currentModel, currentVariant, opencode.agents, opencode.tools, readProviderDirectory]);
+    return true;
+  }, [currentAgent, currentModel, currentVariant, opencode.agents, opencode.tools, readAgentCatalog, scheduleAgentRetry]);
+
+  useEffect(() => {
+    refreshCatalogRef.current = refreshCatalog;
+  }, [refreshCatalog]);
+
+  useEffect(() => () => {
+    if (agentRetryTimerRef.current) {
+      clearTimeout(agentRetryTimerRef.current);
+      agentRetryTimerRef.current = null;
+    }
+  }, []);
+
+  const retryAgentConnection = useCallback(async (): Promise<boolean> => {
+    if (agentRetryTimerRef.current) {
+      clearTimeout(agentRetryTimerRef.current);
+      agentRetryTimerRef.current = null;
+    }
+    try {
+      return await refreshCatalogRef.current();
+    } catch (cause) {
+      setAgentUnavailable(agentUnavailableFromError(cause));
+      scheduleAgentRetry();
+      return false;
+    }
+  }, [scheduleAgentRetry]);
 
   const listAvailableProviders = readProviderDirectory;
 
@@ -627,6 +707,10 @@ export function OpenCodeProvider({
 
   const refreshProviderCatalog = useCallback(async (providerID: string): Promise<void> => {
     await request<boolean>("/api/runtime/opencode/instance/dispose", { method: "POST" });
+    await refreshCatalog();
+  }, [refreshCatalog]);
+
+  const refreshCatalogForContext = useCallback(async (): Promise<void> => {
     await refreshCatalog();
   }, [refreshCatalog]);
 
@@ -1029,8 +1113,10 @@ export function OpenCodeProvider({
       supportedModels,
       todos,
       error,
+      agentUnavailable,
     }),
     [
+      agentUnavailable,
       agents,
       connected,
       currentAgent,
@@ -1056,7 +1142,8 @@ export function OpenCodeProvider({
     () => ({
       state,
       refreshRuntimeConnection,
-      refreshCatalog,
+      refreshCatalog: refreshCatalogForContext,
+      retryAgentConnection,
       listAvailableProviders,
       listProviderAuthMethods,
       connectProviderApiKey,
@@ -1102,7 +1189,8 @@ export function OpenCodeProvider({
       updateCurrentModel,
       updateCurrentVariant,
       refreshRuntimeConnection,
-      refreshCatalog,
+      refreshCatalogForContext,
+      retryAgentConnection,
       listAvailableProviders,
       listProviderAuthMethods,
       connectProviderApiKey,

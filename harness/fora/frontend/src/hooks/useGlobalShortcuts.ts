@@ -42,9 +42,10 @@ export function useGlobalShortcuts({
         return;
       }
 
-      if (key === "k" && !inEditable) {
+      // Only take a chord from the browser when something handles it (a no-op handler used to eat Ctrl+K).
+      if (key === "k" && !inEditable && onOpenCommandPalette) {
         event.preventDefault();
-        onOpenCommandPalette?.();
+        onOpenCommandPalette();
         return;
       }
 
@@ -54,7 +55,7 @@ export function useGlobalShortcuts({
         return;
       }
 
-      if (key === "z" && !inEditable) {
+      if (key === "z" && !inEditable && (onUndo || onRedo)) {
         event.preventDefault();
         if (event.shiftKey) {
           onRedo?.();

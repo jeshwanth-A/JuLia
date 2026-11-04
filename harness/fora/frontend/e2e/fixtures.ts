@@ -18,6 +18,7 @@ interface MockState {
     continuation_mode: string | null;
     received_at: string;
   }>;
+  agent_cancels: Array<{ request_id: string; received_at: string }>;
   project_sensitive_requests: {
     tools: Array<{ project_id: string | null; path: string }>;
     work_items: Array<{ project_id: string | null; path: string }>;
@@ -99,8 +100,8 @@ export const test = base.extend<Fixtures>({
   },
   waitForWorkspaceChrome: async ({ page }, use) => {
     await use(async (targetPage = page) => {
-      // Left rail: stacked Projects + Sessions headings (not tab nav).
-      await expect(targetPage.getByRole("heading", { name: "Projects" })).toBeVisible();
+      // Left rail: a Projects region (project picker) above the Sessions list (not tab nav).
+      await expect(targetPage.getByRole("region", { name: "Projects" })).toBeVisible();
       await expect(targetPage.getByRole("heading", { name: "Sessions" })).toBeVisible();
       await expect(targetPage.getByRole("tab", { name: "Items" })).toHaveCount(0);
       await expect(targetPage.getByLabel("Projects and sessions")).toBeVisible();

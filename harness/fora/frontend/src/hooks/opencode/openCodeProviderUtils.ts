@@ -150,3 +150,69 @@ export function pickPreferredVariant(variantKeys: string[], currentVariant: stri
 export function getModelVariants(model?: Model): Record<string, unknown> {
   return model?.variants ?? {};
 }
+
+/** How long Fora waits before asking the agent for its model list again while it is down. */
+export const AGENT_RETRY_DELAY_MS = 10_000;
+
+export interface AgentUnavailableInfo {
+  /** Machine code from the backend, e.g. "agent_unavailable". */
+  code: string;
+  /** Plain sentence for the chat alert. */
+  message: string;
+  agentUrl: string | null;
+}
+
+function readRecord(value: unknown): Record<string, unknown> | null {
+  return typeof value === "object" && value !== null && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : null;
+}
+
+function readString(record: Record<string, unknown> | null, key: string): string {
+  const value = record?.[key];
+  return typeof value === "string" ? value.trim() : "";
+}
+
+export function describeAgentUnavailable(code: string, agentUrl: string | null): string {
+  const where = agentUrl ? ` at ${agentUrl}` : "";
+  if (code === "bad_agent_payload") {
+    return `The agent${where} answered, but its model list could not be read. Your model is kept; retrying every ${Math.round(AGENT_RETRY_DELAY_MS / 1000)} s.`;
+  }
+  return `Can't reach the agent${where}. Your model is kept; retrying every ${Math.round(AGENT_RETRY_DELAY_MS / 1000)} s.`;
+}
+
+/**
+ * Reads `GET /api/agent/models` for an agent-down answer. The backend answers 200 with empty lists and
+ * `error: "agent_unavailable" | "bad_agent_payload"`; since 2026-11-04 it also sends `agent_reachable: false`.
+ * Returns null when the payload is a real catalog.
+ */
+export function agentUnavailableFromDirectory(payload: unknown): AgentUnavailableInfo | null {
+  const record = readRecord(payload);
+  if (!record) {
+    return { code: "bad_agent_payload", message: describeAgentUnavailable("bad_agent_payload", null), agentUrl: null };
+  }
+  const code = readString(record, "error") || (record.agent_reachable === false ? "agent_unavailable" : "");
+  if (!code) {
+    return null;
+  }
+  const agentUrl = readString(record, "agent_url") || null;
+  return { code, message: describeAgentUnavailable(code, agentUrl), agentUrl };
+}
+
+/**
+ * New backend shape: a non-2xx answer (e.g. 503) that `request()` turned into an Error. Its message is the
+ * `detail` string, or the raw body when `detail` is an object such as `{ error, agent_url, message }`.
+ */
+export function agentUnavailableFromError(cause: unknown): AgentUnavailableInfo {
+  const raw = cause instanceof Error ? cause.message : typeof cause === "string" ? cause : "";
+  let parsed: Record<string, unknown> | null = null;
+  try {
+    parsed = readRecord(JSON.parse(raw));
+  } catch {
+    parsed = null;
+  }
+  const body = readRecord(parsed?.detail) ?? readRecord(parsed?.error) ?? parsed;
+  const code = readString(body, "error") || readString(body, "code") || "agent_unavailable";
+  const agentUrl = readString(body, "agent_url") || readString(parsed, "agent_url") || null;
+  return { code, message: describeAgentUnavailable(code, agentUrl), agentUrl };
+}

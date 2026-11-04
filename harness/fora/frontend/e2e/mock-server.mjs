@@ -81,7 +81,9 @@ function applyCors(req, res) {
   res.setHeader("Access-Control-Allow-Credentials", "true");
   res.setHeader(
     "Access-Control-Allow-Headers",
-    "Content-Type, Authorization, X-Julia-Dev-Bypass, X-OpenCode-Directory, Last-Event-ID",
+    // Same custom headers the real API allows (src/lib/api.ts adds the runtime-mode ones to every call);
+    // a missing one fails the CORS preflight and every request reads "Failed to fetch".
+    "Content-Type, Authorization, X-Julia-Dev-Bypass, X-OpenCode-Directory, X-Forge-Runtime-Mode, X-Forgefora-Self-Dev, Last-Event-ID",
   );
   res.setHeader("Access-Control-Allow-Methods", "GET, POST, PATCH, DELETE, OPTIONS");
 }
@@ -321,6 +323,7 @@ function createState() {
     nonstopRuns: new Map(),
     superRuns: new Map(),
     agentQueries: [],
+    agentCancels: [],
     projectLoads: [],
     projectSensitiveRequests: {
       tools: [],
@@ -536,6 +539,7 @@ function buildDebugState() {
       work_items: clone(state.projectSensitiveRequests.workItems),
     },
     agent_queries: clone(state.agentQueries),
+    agent_cancels: clone(state.agentCancels),
     users: Object.fromEntries(
       [...state.users.entries()].map(([email, user]) => [
         email,
@@ -1601,10 +1605,18 @@ const server = createServer(async (req, res) => {
       return;
     }
 
-    if (pathname === "/api/runtime/opencode/provider" && req.method === "GET") {
+    if (
+      (pathname === "/api/runtime/opencode/provider" || pathname === "/api/agent/models")
+      && req.method === "GET"
+    ) {
       const auth = requireAuth(req, res, pathname);
       if (!auth) return;
+      // `/api/agent/models` is the catalog the chat reads (via the agent); same shape plus the agent fields.
+      const agentFields = pathname === "/api/agent/models"
+        ? { agent_reachable: true, source: "agent", agent_url: "http://127.0.0.1:7201" }
+        : {};
       writeJson(res, 200, {
+        ...agentFields,
         all: [
           {
             id: "openai",
@@ -2184,6 +2196,7 @@ const server = createServer(async (req, res) => {
 });
 
 const wss = new WebSocketServer({ noServer: true });
+const pendingAgentReplies = new Map();
 
 wss.on("connection", (socket, request) => {
   state.counters.agent_ws_connect += 1;
@@ -2203,6 +2216,16 @@ wss.on("connection", (socket, request) => {
         socket.send(JSON.stringify({ type: "pong", timestamp: Date.now() }));
         return;
       }
+      if (String(payload.type ?? "").trim().toLowerCase() === "cancel") {
+        const requestId = String(payload.request_id ?? "");
+        state.agentCancels.push({ request_id: requestId, received_at: isoNow() });
+        const pending = pendingAgentReplies.get(requestId);
+        if (pending) {
+          pending.forEach((timer) => clearTimeout(timer));
+          pendingAgentReplies.delete(requestId);
+        }
+        return;
+      }
       if (String(payload.type ?? "").trim().toLowerCase() === "query") {
         const requestId = String(payload.request_id ?? "");
         const context = payload.context && typeof payload.context === "object" ? payload.context : {};
@@ -2217,6 +2240,27 @@ wss.on("connection", (socket, request) => {
           continuation_mode: context.continuation_mode ?? null,
           received_at: isoNow(),
         });
+        // "[chat]" prompts play a plain chat turn the way the real backend does: status lines while
+        // the agent works, then one response. "[slow]" holds the response for 60 s so a test can Stop it.
+        const chatTurn = /^\[(chat|slow)\]/i.exec(String(payload.text ?? "").trim());
+        if (chatTurn) {
+          const slow = chatTurn[1].toLowerCase() === "slow";
+          const timers = [];
+          const later = (ms, message) => {
+            timers.push(setTimeout(() => {
+              if (socket.readyState === 1) socket.send(JSON.stringify({ request_id: requestId, ...message }));
+            }, ms));
+          };
+          later(20, { type: "status", text: "Reading the project..." });
+          later(400, { type: "status", text: "Writing the reply..." });
+          const reply = `Mock reply to: ${String(payload.text ?? "").replace(/^\[(chat|slow)\]\s*/i, "")}`;
+          later(slow ? 60_000 : 900, {
+            type: "response",
+            output: { public_text: reply, response: reply, public_steps: [] },
+          });
+          pendingAgentReplies.set(requestId, timers);
+          return;
+        }
         const graph = buildSuperMultiAgentGateGraph({
           projectId: String(payload.project_id ?? "project-space"),
           sessionId: String(payload.session_id ?? "session-1"),

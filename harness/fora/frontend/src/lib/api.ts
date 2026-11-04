@@ -1595,8 +1595,11 @@ export async function request<T>(path: ApiPath | string, init: RequestInit = {})
   const devBypassPersona = applyApiAuthHeaders(headers);
 
   let unauthorizedRetried = false;
+  // Voice calls carry a whole recording (or a TTS text) to a paid provider and the backend already
+  // retries the provider itself: one failure is reported to the user, never re-sent four times.
+  const retryLimit = pathToken.startsWith("/api/voice/") ? 0 : REQUEST_RETRY_LIMIT;
 
-  for (let attempt = 0; attempt <= REQUEST_RETRY_LIMIT; attempt += 1) {
+  for (let attempt = 0; attempt <= retryLimit; attempt += 1) {
     let response: Response;
     try {
       response = await fetchWithAbort(`${API_BASE_URL}${pathToken}`, {
@@ -1609,7 +1612,7 @@ export async function request<T>(path: ApiPath | string, init: RequestInit = {})
       if (isAbortError(cause)) {
         throw cause;
       }
-      if (attempt < REQUEST_RETRY_LIMIT) {
+      if (attempt < retryLimit) {
         await waitFor(nextRetryDelayMs(attempt + 1));
         continue;
       }
@@ -1628,7 +1631,7 @@ export async function request<T>(path: ApiPath | string, init: RequestInit = {})
       continue;
     }
 
-    if (response.status >= 500 && attempt < REQUEST_RETRY_LIMIT) {
+    if (response.status >= 500 && attempt < retryLimit) {
       await waitFor(nextRetryDelayMs(attempt + 1));
       continue;
     }

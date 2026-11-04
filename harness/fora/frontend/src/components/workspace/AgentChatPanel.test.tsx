@@ -390,7 +390,9 @@ const openCodeContextMock = vi.hoisted(() => ({
     sessions: [] as Array<{ id: string; title?: string }>,
     sessionStatuses: {} as Record<string, { type: string }>,
     session: { id: "session-test", title: "" },
+    agentUnavailable: null as { code: string; message: string; agentUrl: string | null } | null,
   },
+  retryAgentConnection: vi.fn(async () => false),
   sendCommand: vi.fn(),
   sendShell: vi.fn(),
   searchFiles: vi.fn(async () => []),
@@ -1087,6 +1089,8 @@ describe("AgentChatPanel", () => {
     openCodeContextMock.state.error = null;
     openCodeContextMock.state.connected = true;
     openCodeContextMock.state.needsProviderSetup = false;
+    openCodeContextMock.state.agentUnavailable = null;
+    openCodeContextMock.retryAgentConnection.mockClear();
     openCodeContextMock.state.agents = [{ name: "build" }, { name: "plan" }];
     openCodeContextMock.state.supportedModels = [
       { id: "gpt-5", providerID: "openai" },
@@ -1462,13 +1466,59 @@ describe("AgentChatPanel", () => {
     expect(openContext).toHaveBeenCalledTimes(1);
   });
 
+  it("says the agent is unreachable, keeps the model and retries on demand", async () => {
+    openCodeContextMock.state.agentUnavailable = {
+      code: "agent_unavailable",
+      message: "Can't reach the agent at http://127.0.0.1:7201. Your model is kept; retrying every 10 s.",
+      agentUrl: "http://127.0.0.1:7201",
+    };
+    openCodeContextMock.state.needsProviderSetup = false;
+    openCodeContextMock.state.error = "agent letter failed: <urlopen error [Errno 111] Connection refused>";
+
+    render(<AgentChatPanel />);
+
+    const alerts = await screen.findAllByRole("alert");
+    expect(alerts).toHaveLength(1);
+    expect(alerts[0]).toHaveTextContent("Can't reach the agent at http://127.0.0.1:7201");
+    expect(screen.queryByText(/Connect a Fora model connection/)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    await waitFor(() => expect(openCodeContextMock.retryAgentConnection).toHaveBeenCalled());
+  });
+
+  it("opens the project's session from the chat alone (no sidebar mounted, as in narrow windows)", async () => {
+    workspaceStateMock.currentProjectId = "project-narrow";
+    openCodeContextMock.state.session = { id: "session-elsewhere", title: "" };
+    openCodeContextMock.state.sessions = [
+      { id: "session-elsewhere", title: "" },
+      { id: "session-of-project", title: "Mine" },
+    ];
+    getSessionIdsForProjectMock.mockReturnValue(["session-of-project"]);
+    getProjectForSessionMock.mockReturnValue(null);
+    openCodeContextMock.selectSession.mockClear();
+
+    render(<AgentChatPanel />);
+
+    await waitFor(() => expect(openCodeContextMock.selectSession).toHaveBeenCalledWith("session-of-project"));
+  });
+
+  it("rewrites a raw agent connection failure into plain words", async () => {
+    openCodeContextMock.state.error = "agent letter failed: <urlopen error [Errno 111] Connection refused>";
+
+    render(<AgentChatPanel />);
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "The agent didn't answer, so the message was not sent. Start the agent, then use Redo.",
+    );
+    await waitFor(() => expect(openCodeContextMock.retryAgentConnection).toHaveBeenCalled());
+  });
+
   it("renders raw runtime fetch failures as an actionable workspace alert", async () => {
     openCodeContextMock.state.error = "Failed to fetch";
 
     render(<AgentChatPanel />);
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      "Forge runtime connection is retrying. Check that the local API is running, then refresh the workspace or open Models to reconnect a provider.",
+      "Fora's connection to its local API is retrying. Check that the API is running, then refresh the workspace.",
     );
     expect(screen.queryByText("Failed to fetch")).not.toBeInTheDocument();
   });
@@ -2451,6 +2501,34 @@ describe("AgentChatPanel", () => {
         irb: null,
       });
     });
+  });
+
+  it("sends a letter-path IRB answer over the normal send with the pick in words", async () => {
+    // 8 Oct live fault 8: the answer went out as a bare HTTP post with the
+    // button label as its only words and none of the session's settings.
+    openCodeContextMock.state.session = { id: "session-interaction", title: "" };
+    juliaAgentMock.runtimeId = "rt_letter";
+
+    render(<AgentChatPanel />);
+
+    await screen.findByText("hidden:expanded");
+    fireEvent.click(screen.getByLabelText("continue-interaction"));
+
+    await waitFor(() => {
+      expect(juliaAgentMock.sendQuery).toHaveBeenCalledWith(
+        "Continue interaction (picked: recovery)",
+        expect.objectContaining({
+          latest_kind: "human_answered",
+          runtime_id: "rt_letter",
+          irb_id: "irb-interaction",
+          text: "Continue interaction (picked: recovery)",
+          state: expect.objectContaining({ choices: { selected_route_id: "recovery" } }),
+          persist_session_exchange: true,
+          session_overrides: expect.objectContaining({ selected_model_token: expect.any(String) }),
+        }),
+      );
+    });
+    expect(applyIrbActionMock).not.toHaveBeenCalled();
   });
 
   it("ignores stale IRB continuations after switching project sessions", async () => {

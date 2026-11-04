@@ -483,7 +483,17 @@ export function AgentChatPanel(props: AgentChatPanelProps) {
                     className={`workspace-chat-alert workspace-chat-alert--${alert.tone}`}
                     role={alert.tone === "error" ? "alert" : "status"}
                   >
-                    {alert.text}
+                    <span className="workspace-chat-alert__text">{alert.text}</span>
+                    {alert.action ? (
+                      <button
+                        className="workspace-chat-alert__action"
+                        disabled={alert.action.busy}
+                        onClick={alert.action.onClick}
+                        type="button"
+                      >
+                        {alert.action.label}
+                      </button>
+                    ) : null}
                   </div>
                 ))}
               </div>

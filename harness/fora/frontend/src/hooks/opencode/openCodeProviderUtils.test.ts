@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  agentUnavailableFromDirectory,
+  agentUnavailableFromError,
   enrichModelReasoningVariants,
   pickPreferredVariant,
   reasoningEffortsForModelId,
@@ -69,5 +71,36 @@ describe("reasoningEffortsForModelId", () => {
       "high",
       "max",
     ]);
+  });
+});
+
+describe("agent-down answers from GET /api/agent/models", () => {
+  it("treats a real catalog as reachable", () => {
+    expect(agentUnavailableFromDirectory({ all: [], connected: [], default: {}, agent_reachable: true })).toBeNull();
+    expect(agentUnavailableFromDirectory({ all: [], connected: [], default: {} })).toBeNull();
+  });
+
+  it("reads the 200 + error shape, with and without agent_reachable", () => {
+    const down = agentUnavailableFromDirectory({
+      all: [],
+      connected: [],
+      error: "agent_unavailable",
+      agent_url: "http://127.0.0.1:7201",
+    });
+    expect(down?.code).toBe("agent_unavailable");
+    expect(down?.agentUrl).toBe("http://127.0.0.1:7201");
+    expect(down?.message).toContain("Can't reach the agent at http://127.0.0.1:7201");
+    expect(agentUnavailableFromDirectory({ all: [], connected: [], agent_reachable: false })?.code).toBe("agent_unavailable");
+    expect(agentUnavailableFromDirectory({ agent_reachable: false, error: "bad_agent_payload" })?.message).toContain(
+      "could not be read",
+    );
+  });
+
+  it("reads a thrown non-2xx answer with a string or object detail", () => {
+    expect(agentUnavailableFromError(new Error("Service Unavailable")).code).toBe("agent_unavailable");
+    const parsed = agentUnavailableFromError(
+      new Error(JSON.stringify({ detail: { error: "agent_unavailable", agent_url: "http://127.0.0.1:7201" } })),
+    );
+    expect(parsed.agentUrl).toBe("http://127.0.0.1:7201");
   });
 });

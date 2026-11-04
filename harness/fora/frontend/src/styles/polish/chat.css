@@ -539,6 +539,44 @@
   color: var(--app-text);
 }
 
+/* An alert that carries its own fix (e.g. Retry when the agent is down): text left, button right. */
+:root .workspace-chat-alert:has(.workspace-chat-alert__action) {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+:root .workspace-chat-alert__text {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+:root .workspace-chat-alert__action {
+  flex: 0 0 auto;
+  padding: 3px 10px;
+  border: 1px solid var(--app-border);
+  border-radius: 6px;
+  background: var(--app-surface-raised);
+  color: var(--app-text);
+  font: inherit;
+  cursor: pointer;
+}
+
+:root .workspace-chat-alert__action:hover:not(:disabled) {
+  border-color: var(--app-accent);
+}
+
+:root .workspace-chat-alert__action:focus-visible {
+  outline: 2px solid var(--app-accent);
+  outline-offset: 1px;
+}
+
+:root .workspace-chat-alert__action:disabled {
+  opacity: 0.6;
+  cursor: progress;
+}
+
 :root .workspace-command-deck__composer {
   min-width: 0;
   max-width: 100%;

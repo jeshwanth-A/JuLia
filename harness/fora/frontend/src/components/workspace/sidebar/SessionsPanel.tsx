@@ -264,23 +264,8 @@ export function SessionsPanel() {
     setDropTarget(null);
   }, [currentProjectId]);
 
-  useEffect(() => {
-    if (!currentProjectId) {
-      return;
-    }
-    const projectSessionIds = getSessionIdsForProject(currentProjectId);
-    if (projectSessionIds.length === 0) {
-      return;
-    }
-    if (opencode.session?.id && projectSessionIds.includes(opencode.session.id)) {
-      return;
-    }
-    const preferredSessionId = getLastSessionForProject(currentProjectId) ?? projectSessionIds[0];
-    if (!preferredSessionId || !opencode.sessions.some((session) => session.id === preferredSessionId)) {
-      return;
-    }
-    void selectSession(preferredSessionId);
-  }, [bindingsVersion, currentProjectId, opencode.session?.id, opencode.sessions, selectSession]);
+  // Restoring the project's last session lives in useAgentChatController: the chat is always mounted, this
+  // panel is not (narrow windows show it only on the Workspace tab, and the chat came up empty there).
 
   useEffect(() => {
     const handleClick = () => {
