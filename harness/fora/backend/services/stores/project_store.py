@@ -7,6 +7,17 @@ from __future__ import annotations
 from harness.fora.backend.services.stores._base import *  # noqa: F401,F403
 
 
+# Striped locks: a conversation always maps to the same lock, and the table
+# stays a fixed size however many conversations exist.
+_APPEND_LOCKS = tuple(RLock() for _ in range(64))
+
+
+def _conversation_append_lock(user_id: str, conversation_id: str) -> RLock:
+    """Lock for read-merge-write appends to one conversation (this process)."""
+    key = f"{user_id}\0{str(conversation_id).strip()}"
+    return _APPEND_LOCKS[hash(key) % len(_APPEND_LOCKS)]
+
+
 class ProjectStore(StoreBase):
     def list_projects(
         self, user_id: str, include_archived: bool = False
@@ -373,35 +384,38 @@ class ProjectStore(StoreBase):
         messages: List[Dict[str, Any]],
         summary: str | None = None,
     ) -> Dict[str, Any]:
-        current = self.get_conversation(user_id, conversation_id)
-        merged_messages = current["messages"] + _messages(messages)
-        payload: Dict[str, Any] = {"messages": merged_messages}
-        if summary is not None:
-            payload["summary"] = str(summary)
+        # Read-merge-write must be one step per conversation, or two writers
+        # that read the same list each write back only their own addition.
+        with _conversation_append_lock(user_id, conversation_id):
+            current = self.get_conversation(user_id, conversation_id)
+            merged_messages = current["messages"] + _messages(messages)
+            payload: Dict[str, Any] = {"messages": merged_messages}
+            if summary is not None:
+                payload["summary"] = str(summary)
 
-        if self._client is None:
-            with _LOCAL_LOCK:
-                row = _LOCAL_CONVERSATIONS.get(user_id, {}).get(current["id"])
-                if row is None:
-                    raise KeyError(f"Unknown conversation '{conversation_id}'")
-                row.update(payload)
-                _persist_local_state()
-                return deepcopy(_normalize_conversation(row))
+            if self._client is None:
+                with _LOCAL_LOCK:
+                    row = _LOCAL_CONVERSATIONS.get(user_id, {}).get(current["id"])
+                    if row is None:
+                        raise KeyError(f"Unknown conversation '{conversation_id}'")
+                    row.update(payload)
+                    _persist_local_state()
+                    return deepcopy(_normalize_conversation(row))
 
-        try:
-            response = (
-                self._client.table("conversations")
-                .update(payload)
-                .eq("id", current["id"])
-                .eq("user_id", user_id)
-                .execute()
-            )
-        except Exception as exc:
-            raise RuntimeError(f"Failed to update conversation: {exc}") from exc
-        rows = response.data or []
-        if rows:
-            return _normalize_conversation(rows[0])
-        return self.get_conversation(user_id, current["id"])
+            try:
+                response = (
+                    self._client.table("conversations")
+                    .update(payload)
+                    .eq("id", current["id"])
+                    .eq("user_id", user_id)
+                    .execute()
+                )
+            except Exception as exc:
+                raise RuntimeError(f"Failed to update conversation: {exc}") from exc
+            rows = response.data or []
+            if rows:
+                return _normalize_conversation(rows[0])
+            return self.get_conversation(user_id, current["id"])
 
     def get_marketplace_project_settings(
         self,

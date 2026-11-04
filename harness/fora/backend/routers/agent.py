@@ -482,11 +482,22 @@ def get_letter_runtime(
     project_id: str = Query(""),
     session_id: str = Query(""),
     current_user: Dict[str, Any] = Depends(get_current_user),
+    project_service: ProjectServicePort = Depends(get_project_service),
 ) -> Dict[str, Any]:
-    """Last letter runtime snapshot for view work. Fora persist, not Forge."""
-    del current_user
+    """Last letter runtime snapshot for view work. Fora persist, not Forge.
+
+    The snapshot is stored by project id alone, so the project must belong to
+    the caller (404 otherwise): one user must not read another's runtime.
+    """
     from harness.fora.session_runtime import load_session_runtime
 
+    if str(project_id or "").strip():
+        try:
+            project_service.get_project(current_user["id"], project_id.strip())
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
     stored = load_session_runtime(project_id, session_id)
     return {
         "runtime_id": stored.get("runtime_id"),

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor
 from concurrent.futures import wait as wait_futures
+from http.client import HTTPException
 import json
 import threading
 from typing import Any, Callable, Dict, List, Mapping
@@ -124,15 +125,31 @@ def as_provider_directory(payload: Dict[str, Any] | None) -> Dict[str, Any]:
 
 
 def fetch_models(agent_url: str, *, timeout: float = 10.0) -> Dict[str, Any]:
+    """Provider directory from the agent's ``/v1/models``.
+
+    Contract (read by ``GET /api/agent/models``): the shape is always the same.
+    ``agent_reachable`` is True only when the agent answered with a usable
+    catalog; otherwise it is False, ``all``/``connected`` are empty and
+    ``error`` is ``agent_unavailable`` or ``bad_agent_payload``. Callers must
+    check ``agent_reachable`` and not read empty lists as "nothing connected".
+    """
     try:
         with urlopen(agent_url.rstrip("/") + "/v1/models", timeout=timeout) as response:
             data = json.loads(response.read().decode("utf-8") or "{}")
-    except (URLError, TimeoutError, OSError, json.JSONDecodeError, ValueError):
-        return as_provider_directory({"models": [], "error": "agent_unavailable", "source": "agent"})
+    except (URLError, TimeoutError, OSError, json.JSONDecodeError, ValueError, HTTPException):
+        return _unreachable_directory("agent_unavailable")
     if not isinstance(data, dict):
-        return as_provider_directory({"models": [], "error": "bad_agent_payload", "source": "agent"})
+        return _unreachable_directory("bad_agent_payload")
     data.setdefault("source", "agent")
-    return as_provider_directory(data)
+    directory = as_provider_directory(data)
+    directory["agent_reachable"] = True
+    return directory
+
+
+def _unreachable_directory(error: str) -> Dict[str, Any]:
+    directory = as_provider_directory({"models": [], "error": error, "source": "agent"})
+    directory["agent_reachable"] = False
+    return directory
 
 
 def _run_tool_item(

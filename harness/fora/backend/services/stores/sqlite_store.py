@@ -1139,10 +1139,13 @@ class SQLitePersistenceStore(StoreBase):
         summary: str | None = None,
     ) -> dict[str, Any]:
         current = self.get_conversation(user_id, conversation_id)
-        metadata = {"summary": current.get("summary", "")}
-        if summary is not None:
-            metadata["summary"] = str(summary)
         with self._transaction() as conn:
+            # Re-read the summary inside the transaction so a concurrent summary
+            # update is not overwritten with the value read before the lock.
+            latest = self.get_conversation(user_id, current["id"])
+            metadata = {"summary": latest.get("summary", "")}
+            if summary is not None:
+                metadata["summary"] = str(summary)
             self._append_messages_in_transaction(conn, current["id"], user_id, messages)
             conn.execute(
                 "UPDATE sessions SET metadata_json = ?, updated_at = ? WHERE id = ?",

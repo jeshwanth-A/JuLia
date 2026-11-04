@@ -178,7 +178,8 @@ def test_opencode_block_uses_session_and_high_variants(tmp_path: Path, monkeypat
         client_version="0.2.101",
     )
     assert block is not None
-    assert block["options"]["apiKey"] == "session-token"
+    assert block["options"]["apiKey"] == "{env:GROK_BUILD_SESSION_TOKEN}"  # the token itself is never written (fix sweep 2026-11-04)
+    assert "session-token" not in json.dumps(block)
     assert block["options"]["baseURL"].startswith("https://cli-chat-proxy.grok.com")
     assert block["options"]["headers"]["X-XAI-Token-Auth"] == "xai-grok-cli"
     assert "high" in block["models"][GROK_BUILD_DEFAULT_MODEL]["variants"]

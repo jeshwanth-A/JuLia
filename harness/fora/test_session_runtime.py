@@ -32,6 +32,12 @@ def test_letter_runtime_route_returns_stored_snapshot(tmp_path, monkeypatch):
             },
         },
     )
-    payload = agent_router.get_letter_runtime(project_id="p1", session_id="s1", current_user={"id": "u1"})
+    class _Projects:
+        def get_project(self, user_id, project_id):
+            return {"id": project_id}
+
+    payload = agent_router.get_letter_runtime(
+        project_id="p1", session_id="s1", current_user={"id": "u1"}, project_service=_Projects()
+    )
     assert payload["runtime_id"] == "rt_9"
     assert [node["id"] for node in payload["runtime"]["nodes"]] == ["U0", "n0"]
