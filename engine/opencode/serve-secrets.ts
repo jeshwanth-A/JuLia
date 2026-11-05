@@ -104,3 +104,56 @@ export function loadEngineSecrets(
   for (const name of [TOKENHARBOR_ENV, GROK_ENV, CLIPROXY_ENV]) status[name] = isSet(env, name) ? "set" : "missing"
   return status
 }
+
+type FetchFn = (input: any, init?: any) => Promise<Response>
+
+/** Re-read the Grok token from auth.json; when it is a different non-empty value, store it in `env`. Returns the fresh token, or "" if there is none or it did not change. */
+export function refreshGrokToken(env: Env, read: Reader = readText, home = os.homedir()): string {
+  const fresh = grokTokenFromAuthJson(read(grokAuthJsonPath(env, home)))
+  if (!fresh || fresh === (env[GROK_ENV] || "").trim()) return ""
+  env[GROK_ENV] = fresh
+  return fresh
+}
+
+function bearerOf(headers: Headers): string {
+  const match = (headers.get("authorization") || "").match(/^Bearer\s+(\S+)/i)
+  return match ? match[1] : ""
+}
+
+/**
+ * Wrap a fetch so the Grok session token (which expires after about 6 hours) heals itself.
+ * The token is baked into the provider SDK at first use, so: when a request that carries the Grok token comes
+ * back 401, re-read auth.json once; if it holds a different token, retry that request once with it (no loop),
+ * and send the new token on later requests too. Requests with any other Authorization are never touched.
+ * Create one wrapper per SDK instance: it remembers which stale tokens were replaced.
+ */
+export function withGrokTokenRefresh(
+  base: FetchFn,
+  env: Env = process.env,
+  read: Reader = readText,
+  home = os.homedir(),
+): FetchFn {
+  const replaced = new Map<string, string>() // stale token -> token that replaced it
+  const latest = (token: string) => {
+    for (let hops = 0; hops < 8 && replaced.has(token); hops++) token = replaced.get(token)!
+    return token
+  }
+  return async (input, init) => {
+    const source = input instanceof Request ? input : undefined
+    const headers = new Headers(init?.headers ?? source?.headers)
+    const sent = bearerOf(headers)
+    if (!sent) return base(input, init)
+    const isGrok = sent === (env[GROK_ENV] || "").trim() || replaced.has(sent)
+    if (!isGrok) return base(input, init)
+    const current = latest(sent)
+    headers.set("authorization", `Bearer ${current}`)
+    const retrySource = source?.clone()
+    const response = await base(source ?? input, { ...init, headers })
+    if (response.status !== 401) return response
+    const fresh = refreshGrokToken(env, read, home)
+    if (!fresh) return response
+    replaced.set(current, fresh)
+    headers.set("authorization", `Bearer ${fresh}`)
+    return base(retrySource ?? input, { ...init, headers })
+  }
+}

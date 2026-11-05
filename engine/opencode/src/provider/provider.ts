@@ -15,6 +15,7 @@ import { Instance } from "../project/instance"
 import { Flag } from "../flag/flag"
 import { iife } from "@/util/iife"
 import { Global } from "../global"
+import { withGrokTokenRefresh } from "../../serve-secrets"
 import path from "path"
 import { Filesystem } from "../util/filesystem"
 
@@ -1271,10 +1272,12 @@ export namespace Provider {
       if (existing) return existing
 
       const customFetch = options["fetch"]
+      // Grok Build session tokens expire (~6 h) while the SDK keeps the one it started with: re-read auth.json on a 401.
+      const baseFetch = withGrokTokenRefresh(customFetch ?? fetch)
 
       options["fetch"] = async (input: any, init?: BunFetchRequestInit) => {
         // Preserve custom fetch if it exists, wrap it with timeout logic
-        const fetchFn = customFetch ?? fetch
+        const fetchFn = baseFetch
         const opts = init ?? {}
 
         if (options["timeout"] !== undefined && options["timeout"] !== null) {

@@ -1,4 +1,7 @@
 import { expect, test } from "bun:test"
+import fs from "fs"
+import os from "os"
+import path from "path"
 import {
   CLIPROXY_ENV,
   GROK_ENV,
@@ -8,6 +11,7 @@ import {
   grokTokenFromAuthJson,
   loadEngineSecrets,
 } from "./serve-secrets"
+import * as secrets from "./serve-secrets"
 
 const files = (map: Record<string, string>) => (file: string) => map[file]
 
@@ -51,4 +55,87 @@ test("a missing grok session reports missing, not an empty string set", () => {
   const status = loadEngineSecrets(env, () => undefined, "/h")
   expect(status[GROK_ENV]).toBe("missing")
   expect(GROK_ENV in env).toBe(false)
+})
+
+// Grok session tokens expire after ~6 h; the engine must pick up a re-login without a restart.
+function grokFixture(token: string) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "grok-auth-"))
+  const file = path.join(dir, "auth.json")
+  const write = (key: string) => fs.writeFileSync(file, JSON.stringify({ session: { key } }))
+  write(token)
+  const env: Record<string, string | undefined> = { GROK_BUILD_AUTH_JSON: file }
+  loadEngineSecrets(env, undefined, dir)
+  return { dir, write, env }
+}
+
+// Fake upstream: accepts only `valid`, records the bearer of every call. No network.
+function fakeUpstream(valid: () => string) {
+  const calls: string[] = []
+  const fetchFn = async (_url: any, init?: any) => {
+    const bearer = new Headers(init?.headers).get("authorization") || ""
+    calls.push(bearer.replace(/^Bearer /, ""))
+    return new Response("{}", { status: bearer === `Bearer ${valid()}` ? 200 : 401 })
+  }
+  return { calls, fetchFn }
+}
+
+const call = (fetchFn: (u: any, i?: any) => Promise<Response>, token: string) =>
+  fetchFn("https://upstream.invalid/v1/chat", { method: "POST", headers: { Authorization: `Bearer ${token}` }, body: "{}" })
+
+test("a 401 re-reads auth.json and retries once with the new grok token", async () => {
+  const { dir, write, env } = grokFixture("tok-old")
+  try {
+    expect(env[GROK_ENV]).toBe("tok-old")
+    let valid = "tok-old"
+    const up = fakeUpstream(() => valid)
+    const guarded = secrets.withGrokTokenRefresh(up.fetchFn, env, undefined, dir)
+
+    expect((await call(guarded, "tok-old")).status).toBe(200)
+
+    valid = "tok-new" // token expired upstream; user logged in again, auth.json now holds the new one
+    write("tok-new")
+    const res = await call(guarded, "tok-old")
+    expect(res.status).toBe(200)
+    expect(env[GROK_ENV]).toBe("tok-new")
+    expect(up.calls).toEqual(["tok-old", "tok-old", "tok-new"])
+
+    // The SDK still holds the stale key: later calls go out with the new token straight away.
+    up.calls.length = 0
+    expect((await call(guarded, "tok-old")).status).toBe(200)
+    expect(up.calls).toEqual(["tok-new"])
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test("401 refresh never loops: unchanged file or still-401 gives up after one retry", async () => {
+  const { dir, write, env } = grokFixture("tok-old")
+  try {
+    const up = fakeUpstream(() => "never")
+    const guarded = secrets.withGrokTokenRefresh(up.fetchFn, env, undefined, dir)
+
+    expect((await call(guarded, "tok-old")).status).toBe(401)
+    expect(up.calls).toEqual(["tok-old"]) // file unchanged: no retry
+
+    up.calls.length = 0
+    write("tok-new") // changed, but upstream still rejects it
+    expect((await call(guarded, "tok-old")).status).toBe(401)
+    expect(up.calls).toEqual(["tok-old", "tok-new"]) // exactly one retry
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test("401 refresh leaves other providers' keys alone", async () => {
+  const { dir, write, env } = grokFixture("tok-old")
+  try {
+    const up = fakeUpstream(() => "other-valid")
+    const guarded = secrets.withGrokTokenRefresh(up.fetchFn, env, undefined, dir)
+    write("tok-new")
+    expect((await call(guarded, "some-other-key")).status).toBe(401)
+    expect(up.calls).toEqual(["some-other-key"])
+    expect(env[GROK_ENV]).toBe("tok-old")
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
 })
