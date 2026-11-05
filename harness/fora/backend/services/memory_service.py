@@ -398,6 +398,10 @@ class MemoryStore:
         self.root = Path(root).expanduser().resolve()
         self._lock = RLock()
 
+    def locked(self) -> RLock:
+        """The store lock (re-entrant), for callers that need read-then-write atomicity."""
+        return self._lock
+
     def _user_root(self, user_id: str) -> Path:
         return self.root / "users" / _safe_segment(user_id)
 
@@ -2266,6 +2270,13 @@ class MemoryService:
         return {"count": len(rows), "records": rows}
 
     def accept_candidate(self, user_id: str, candidate_id: str) -> Dict[str, Any]:
+        # Hold the store lock from the "already accepted?" check to the write
+        # that marks it accepted, so a double click (two threads) makes one
+        # memory: the second call sees the accepted candidate and returns it.
+        with self.store.locked():
+            return self._accept_candidate_locked(user_id, candidate_id)
+
+    def _accept_candidate_locked(self, user_id: str, candidate_id: str) -> Dict[str, Any]:
         candidate = self.store.read_candidate(user_id, candidate_id)
         if candidate is None or candidate.get("status") == "deleted":
             raise KeyError(f"Unknown memory candidate '{candidate_id}'")
