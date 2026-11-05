@@ -11,6 +11,7 @@
 | Folder | `JuLia/harness/fora/` |
 | Kind / Product | harness / Fora |
 | Primary run | From JuLia root: `python harness/fora/scripts/dev.py dev` (tasks: `dev`, `publish`, `api`, `web`, `engine`, `doctor`, `clean-web`, `clean-api`, `verify`; `--dry-run` prints the commands) |
+| Workspace design tokens | `frontend/src/styles/tokens.css` holds the `--fx-*` tokens (colour, type scale, spacing, radius) for chat, sessions sidebar and query bar, dark + light via `html[data-theme]` (theme preference itself is still pinned to dark). Applied in `frontend/src/styles/polish/workspace.css` (imported last). Tailwind v4 mapping via `@theme inline` (`fx-*` colours); `tailwind.config.ts` mirrors it but is not loaded (no `@config`). |
 | Last audited | 2026-11-04 (fix sweep) |
 | Latest change | **Backend fix sweep (2026-11-04)**: hermetic tests, abort-on-disconnect, memory caps, models-route `agent_reachable`, safer memory/conversation writes, scope restore, no memory resurrection. Details under Known Risks. |
 

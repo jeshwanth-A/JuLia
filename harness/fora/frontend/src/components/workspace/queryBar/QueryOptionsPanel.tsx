@@ -361,7 +361,7 @@ function VoiceOptionsSection({
 
         <div className="route-field">
           <span className="route-label">
-            Groq API Key {groqKeyConfigured ? <span style={{ color: "var(--success, #10b981)", fontSize: "0.78rem" }}>(configured)</span> : null}
+            Groq API Key {groqKeyConfigured ? <span style={{ color: "var(--fx-success)", fontSize: "0.78rem" }}>(configured)</span> : null}
           </span>
           <div className="query-shortcut-row">
             <input
@@ -428,7 +428,7 @@ function VoiceOptionsSection({
 
         <div className="route-field">
           <span className="route-label">
-            Deepgram API Key {openrouterKeyConfigured ? <span style={{ color: "var(--success, #10b981)", fontSize: "0.78rem" }}>(configured)</span> : null}
+            Deepgram API Key {openrouterKeyConfigured ? <span style={{ color: "var(--fx-success)", fontSize: "0.78rem" }}>(configured)</span> : null}
           </span>
           <div className="query-shortcut-row">
             <input

@@ -25,3 +25,100 @@
   --font-content: var(--content-font-family, var(--font-roboto-mono), "Roboto Mono", monospace);
   --font-mono: var(--code-font-family, var(--font-roboto-mono), "Roboto Mono", monospace);
 }
+
+/*
+ * Fora workspace design tokens (--fx-*).
+ * One set for the main workspace (chat, sessions sidebar, query bar).
+ * Colours derive from the existing --app-* theme layer, so the core theme
+ * tint (data-core-theme) and the user accent (workspaceAppearance) still apply.
+ * Theme switch: the existing html[data-theme] attribute ("dark" | "light").
+ * Font roles: UI font (--workspace-font-family), Content font
+ * (--content-font-family), Code font (--code-font-family); sizes follow the
+ * appearance settings (18px default via --workspace-font-size).
+ */
+:root {
+  /* colour */
+  --fx-bg: var(--app-bg);
+  --fx-surface: var(--app-surface);
+  --fx-surface-2: var(--app-surface-raised);
+  --fx-surface-hover: color-mix(in srgb, var(--fx-text) 6%, transparent);
+  --fx-surface-active: color-mix(in srgb, var(--fx-accent) 16%, transparent);
+  --fx-border: color-mix(in srgb, var(--fx-text) 10%, transparent);
+  --fx-border-strong: color-mix(in srgb, var(--fx-text) 18%, transparent);
+  --fx-text: var(--app-text);
+  --fx-text-muted: var(--app-text-muted);
+  --fx-text-faint: color-mix(in srgb, var(--app-text-muted) 70%, transparent);
+  --fx-accent: var(--app-accent);
+  --fx-accent-soft: color-mix(in srgb, var(--fx-accent) 14%, transparent);
+  --fx-on-accent: #ffffff;
+  --fx-user-bubble: color-mix(in srgb, var(--fx-accent) 12%, var(--fx-surface-2));
+  --fx-danger: var(--danger);
+  --fx-success: var(--success);
+  --fx-warning: var(--warning);
+  --fx-focus: var(--app-focus);
+  --fx-shadow: 0 1px 2px rgba(0, 0, 0, 0.18), 0 8px 24px rgba(0, 0, 0, 0.18);
+
+  /* type (font roles + scale relative to the 18px default) */
+  --fx-font-ui: var(--workspace-font-family);
+  --fx-font-content: var(--content-font-family);
+  --fx-font-code: var(--code-font-family);
+  --fx-text-xs: 0.72rem;
+  --fx-text-sm: 0.83rem;
+  --fx-text-md: 1rem;
+  --fx-text-lg: 1.17rem;
+  --fx-text-query: var(--query-bar-font-size);
+  --fx-text-response: var(--response-font-size);
+  --fx-leading: 1.55;
+
+  /* spacing */
+  --fx-space-1: 4px;
+  --fx-space-2: 8px;
+  --fx-space-3: 12px;
+  --fx-space-4: 16px;
+  --fx-space-5: 24px;
+  --fx-space-6: 32px;
+
+  /* radius */
+  --fx-radius-sm: 6px;
+  --fx-radius-md: 10px;
+  --fx-radius-lg: 14px;
+  --fx-radius-full: 999px;
+}
+
+/* Light theme: re-points the base --app-* layer, so --fx-* (and the rest of the app) follow. */
+:root[data-theme="light"] {
+  color-scheme: light;
+  --app-bg-base: #f6f7f9;
+  --app-surface-base: #ffffff;
+  --app-surface-muted-base: #eef0f4;
+  --app-bg: color-mix(in srgb, var(--app-bg-base) 96%, var(--theme-surface-tint) 4%);
+  --app-surface: var(--app-surface-base);
+  --app-surface-muted: color-mix(in srgb, var(--app-surface-muted-base) 94%, var(--theme-surface-tint) 6%);
+  --app-surface-raised: color-mix(in srgb, var(--app-surface-base) 70%, var(--app-surface-muted-base) 30%);
+  --app-surface-panel: color-mix(in srgb, var(--app-surface-base) 86%, var(--app-surface-muted-base) 14%);
+  --app-surface-overlay: var(--app-surface-base);
+  --app-bg-inset: var(--app-surface-muted);
+  --app-border: rgba(15, 23, 42, 0.12);
+  --app-border-subtle: rgba(15, 23, 42, 0.06);
+  --app-border-strong: rgba(15, 23, 42, 0.2);
+  --app-text: #161a24;
+  --app-text-muted: #5b6375;
+  --app-text-dim: #303746;
+  --theme-shell-glow-1: transparent;
+  --theme-shell-glow-2: transparent;
+  --fx-shadow: 0 1px 2px rgba(15, 23, 42, 0.06), 0 8px 24px rgba(15, 23, 42, 0.08);
+}
+
+/* Tailwind v4 mapping (the CSS-first equivalent of tailwind.config.ts theme.extend). */
+@theme inline {
+  --color-fx-bg: var(--fx-bg);
+  --color-fx-surface: var(--fx-surface);
+  --color-fx-surface-2: var(--fx-surface-2);
+  --color-fx-border: var(--fx-border);
+  --color-fx-text: var(--fx-text);
+  --color-fx-muted: var(--fx-text-muted);
+  --color-fx-accent: var(--fx-accent);
+  --color-fx-danger: var(--fx-danger);
+  --color-fx-success: var(--fx-success);
+  --color-fx-warning: var(--fx-warning);
+}

@@ -5,11 +5,11 @@ import { JULIA_RUNTIME_COPY, formatModelLabelWithToolCapability } from "@/lib/ju
 import { useWorkspaceState } from "../WorkspaceStateContext";
 
 const BRAIN_STATE_STYLES: Record<string, { dot: string; label: string }> = {
-  connected: { dot: "bg-green-500 shadow-[0_0_8px_rgba(34,197,94,0.4)]", label: "Connected" },
-  degraded: { dot: "bg-amber-500 shadow-[0_0_8px_rgba(245,158,11,0.35)]", label: "Degraded" },
-  misconfigured: { dot: "bg-red-500 shadow-[0_0_8px_rgba(239,68,68,0.35)]", label: "Misconfigured" },
-  unauthorized: { dot: "bg-red-500 shadow-[0_0_8px_rgba(239,68,68,0.35)]", label: "Unauthorized" },
-  disconnected: { dot: "bg-slate-400", label: "Disconnected" },
+  connected: { dot: "fx-status-dot--ok", label: "Connected" },
+  degraded: { dot: "fx-status-dot--warn", label: "Degraded" },
+  misconfigured: { dot: "fx-status-dot--error", label: "Misconfigured" },
+  unauthorized: { dot: "fx-status-dot--error", label: "Unauthorized" },
+  disconnected: { dot: "bg-[var(--fx-text-faint)]", label: "Disconnected" },
 };
 
 export function AgentStatusBar() {
@@ -29,7 +29,7 @@ export function AgentStatusBar() {
   const { setActionLogsOverlayOpen } = useWorkspaceState();
   const connectionState = (brainStatus?.connection_state || "").toLowerCase().trim();
   const brainStyle = BRAIN_STATE_STYLES[connectionState] ?? {
-    dot: "bg-slate-400",
+    dot: "bg-[var(--fx-text-faint)]",
     label: connectionState || "Unknown",
   };
   const brainLabel = brainStatus?.label || brainStatus?.brain_id || (brainStatusLoading ? "Loading…" : "No active brain");
@@ -97,7 +97,7 @@ export function AgentStatusBar() {
       <div className="flex flex-wrap items-center gap-3">
         <span className="flex items-center gap-2 font-medium">
           <span
-            className={`w-2 h-2 rounded-full ${opencode.connected ? "bg-green-500 shadow-[0_0_8px_rgba(34,197,94,0.4)]" : "bg-red-500"}`}
+            className={`w-2 h-2 rounded-full ${opencode.connected ? "fx-status-dot--ok" : "fx-status-dot--error"}`}
           />
           {opencode.connected ? JULIA_RUNTIME_COPY.runtimeConnected : JULIA_RUNTIME_COPY.runtimeDisconnected}
         </span>

@@ -1,0 +1,273 @@
+/*
+ * polish: workspace — main workspace redesign (chat, sessions sidebar, query bar).
+ * Uses only the --fx-* design tokens from src/styles/tokens.css.
+ * Imported last so it is the single source of truth for these three surfaces.
+ */
+
+/* ── Shell surfaces ─────────────────────────────────────────────── */
+
+html body .sidebar-shell,
+html body .workspace-chat-frame {
+  background: var(--fx-surface) !important;
+  border-color: var(--fx-border) !important;
+  border-radius: var(--fx-radius-lg) !important;
+  color: var(--fx-text);
+  font-family: var(--fx-font-ui);
+}
+
+/* ── Sessions sidebar ───────────────────────────────────────────── */
+
+html body .sidebar-brand-title {
+  font-size: var(--fx-text-md);
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  color: var(--fx-text);
+}
+
+html body .sidebar-panel-header {
+  padding-block: var(--fx-space-2);
+}
+
+html body .sidebar-panel-title {
+  font-size: var(--fx-text-sm);
+  font-weight: 650;
+  color: var(--fx-text);
+}
+
+html body .sidebar-icon-btn {
+  border-radius: var(--fx-radius-sm) !important;
+  color: var(--fx-text-muted);
+}
+
+html body .sidebar-icon-btn:hover {
+  background: var(--fx-surface-hover) !important;
+  color: var(--fx-text);
+}
+
+html body .sidebar-list-item-btn {
+  padding: var(--fx-space-2) var(--fx-space-2) var(--fx-space-2) var(--fx-space-3);
+  gap: var(--fx-space-2);
+  border-radius: var(--fx-radius-sm);
+}
+
+html body .sidebar-list-item-btn:hover {
+  background: var(--fx-surface-hover);
+}
+
+html body .sidebar-list-item--active,
+html body .sidebar-list-item--active .sidebar-list-item-btn {
+  background: var(--fx-surface-active) !important;
+  border-color: transparent !important;
+}
+
+html body .sidebar-list-item--active .sidebar-list-item-title {
+  color: var(--fx-text);
+  font-weight: 650;
+}
+
+html body .sidebar-list-item-title {
+  font-size: var(--fx-text-sm);
+  color: var(--fx-text);
+}
+
+html body .sidebar-list-item-meta {
+  font-size: var(--fx-text-xs);
+  color: var(--fx-text-muted);
+}
+
+html body .sidebar-list-item-current-badge {
+  background: var(--fx-accent-soft) !important;
+  color: var(--fx-accent) !important;
+  border-radius: var(--fx-radius-full) !important;
+  font-size: var(--fx-text-xs);
+}
+
+html body .sidebar-rename-input {
+  background: var(--fx-surface-2);
+  border: 1px solid var(--fx-border-strong);
+  border-radius: var(--fx-radius-sm);
+  color: var(--fx-text);
+}
+
+html body .sidebar-empty {
+  color: var(--fx-text-muted);
+}
+
+html body .sidebar-empty__copy {
+  font-size: var(--fx-text-sm);
+  color: var(--fx-text-muted);
+}
+
+/* ── Chat ───────────────────────────────────────────────────────── */
+
+html body .workspace-message-list {
+  gap: var(--fx-space-3);
+  padding: var(--fx-space-4) var(--fx-space-5) var(--fx-space-5);
+}
+
+html body .workspace-message-card {
+  padding: var(--fx-space-3) var(--fx-space-4);
+  border: 1px solid transparent;
+  border-radius: var(--fx-radius-md);
+  background: transparent;
+  color: var(--fx-text);
+  font-family: var(--fx-font-content);
+  font-size: var(--fx-text-response);
+  line-height: var(--fx-leading);
+}
+
+html body .workspace-message-card:hover {
+  border-color: var(--fx-border);
+}
+
+html body .workspace-message-card--user {
+  background: var(--fx-user-bubble);
+  border-color: var(--fx-border);
+}
+
+html body .workspace-message-card--assistant {
+  background: transparent;
+}
+
+html body .workspace-message-card--focused {
+  border-color: var(--fx-accent);
+  box-shadow: 0 0 0 1px var(--fx-accent-soft);
+}
+
+html body .workspace-message-card__author,
+html body .workspace-message-card__time,
+html body .workspace-session-tokens__label,
+html body .workspace-token-usage__unit {
+  font-family: var(--fx-font-ui);
+  font-size: var(--fx-text-xs);
+  color: var(--fx-text-muted);
+}
+
+html body .workspace-message-card pre,
+html body .workspace-message-card code {
+  font-family: var(--fx-font-code);
+}
+
+html body .workspace-session-tokens {
+  border-color: var(--fx-border) !important;
+}
+
+html body .workspace-chat-alert {
+  border-radius: var(--fx-radius-sm);
+  font-size: var(--fx-text-sm);
+}
+
+html body .workspace-chat-alert--error,
+html body .workspace-chat-alert--danger {
+  border-color: color-mix(in srgb, var(--fx-danger) 40%, transparent);
+  background: color-mix(in srgb, var(--fx-danger) 10%, var(--fx-surface));
+}
+
+html body .workspace-chat-live__dot,
+html body .workspace-overlay-generating__dot {
+  background: var(--fx-accent);
+}
+
+/* ── Query bar ──────────────────────────────────────────────────── */
+
+html body .workspace-command-deck__composer {
+  background: transparent !important;
+  border-color: transparent !important;
+}
+
+html body .query-bar {
+  background: var(--fx-surface-2) !important;
+  border: 1px solid var(--fx-border-strong) !important;
+  border-radius: var(--fx-radius-lg) !important;
+  box-shadow: var(--fx-shadow) !important;
+  padding: var(--fx-space-2) var(--fx-space-3);
+}
+
+html body .query-bar:focus-within {
+  border-color: color-mix(in srgb, var(--fx-accent) 60%, transparent) !important;
+  box-shadow: 0 0 0 3px var(--fx-accent-soft), var(--fx-shadow) !important;
+}
+
+html body .query-bar--drag-over {
+  border-color: var(--fx-accent) !important;
+  background: color-mix(in srgb, var(--fx-accent) 6%, var(--fx-surface-2)) !important;
+}
+
+html body .query-shell {
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+}
+
+html body .query-toolbar {
+  background: transparent !important;
+}
+
+html body .query-input {
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  color: var(--fx-text);
+  font-family: var(--fx-font-ui);
+  font-size: var(--fx-text-query);
+  line-height: 1.45;
+}
+
+html body .query-input::placeholder {
+  color: var(--fx-text-faint);
+}
+
+html body .query-toolbar .sdd-trigger,
+html body .query-inline-select {
+  background: transparent !important;
+  border: 1px solid var(--fx-border) !important;
+  border-radius: var(--fx-radius-sm) !important;
+  color: var(--fx-text) !important;
+  font-size: var(--fx-text-sm);
+}
+
+html body .query-toolbar .sdd-trigger:hover,
+html body .query-inline-select:hover {
+  background: var(--fx-surface-hover) !important;
+}
+
+html body .query-mode-active-btn {
+  border-radius: var(--fx-radius-sm) !important;
+  font-size: var(--fx-text-sm);
+}
+
+html body .query-bar__send {
+  background: var(--fx-accent) !important;
+  border-color: var(--fx-accent) !important;
+  color: var(--fx-on-accent) !important;
+  border-radius: var(--fx-radius-sm) !important;
+}
+
+html body .query-bar__send:disabled {
+  background: var(--fx-surface-hover) !important;
+  border-color: var(--fx-border) !important;
+  color: var(--fx-text-faint) !important;
+}
+
+html body .query-drop-notice {
+  border-radius: var(--fx-radius-sm);
+  font-size: var(--fx-text-xs);
+  color: var(--fx-text-muted);
+}
+
+/* ── Status dots (AgentStatusBar) ───────────────────────────────── */
+
+html body .fx-status-dot--ok {
+  background: var(--fx-success);
+  box-shadow: 0 0 8px color-mix(in srgb, var(--fx-success) 40%, transparent);
+}
+
+html body .fx-status-dot--warn {
+  background: var(--fx-warning);
+  box-shadow: 0 0 8px color-mix(in srgb, var(--fx-warning) 35%, transparent);
+}
+
+html body .fx-status-dot--error {
+  background: var(--fx-danger);
+  box-shadow: 0 0 8px color-mix(in srgb, var(--fx-danger) 35%, transparent);
+}

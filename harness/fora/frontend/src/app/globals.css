@@ -14,6 +14,7 @@
 @import "../styles/polish/misc1.css";
 @import "../styles/polish/pages.css";
 @import "../styles/polish/auth.css";
+@import "../styles/polish/workspace.css";
 
 :root {
   color-scheme: dark;
