@@ -19,7 +19,8 @@ function xdgPath(envKey: string, fallbackParts: string[]) {
   if (explicit && explicit.trim()) {
     return explicit.trim()
   }
-  return path.join(Global.Path.home, ...fallbackParts)
+  // Not Global.Path.home: this runs at module load, before the Global namespace below is initialised.
+  return path.join(process.env.OPENCODE_TEST_HOME || os.homedir(), ...fallbackParts)
 }
 
 const defaultData = localProfileAvailable
