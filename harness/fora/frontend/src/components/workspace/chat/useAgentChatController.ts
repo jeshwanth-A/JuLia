@@ -245,9 +245,16 @@ function isRawFetchFailure(message: string): boolean {
   );
 }
 
-/** The backend's raw "agent letter failed: <urlopen error ...>" when the agent process is not listening. */
+/**
+ * The backend's "agent isn't reachable" sentence when the agent process is not listening.
+ * Older backends sent the raw "agent letter failed: <urlopen error ...>" text; both count.
+ */
 function isAgentConnectionFailure(message: string): boolean {
-  return /^agent letter failed: <urlopen error/i.test(message.trim());
+  const trimmed = message.trim();
+  return (
+    /^the agent isn't reachable right now/i.test(trimmed) ||
+    /^agent letter failed: <urlopen error/i.test(trimmed)
+  );
 }
 
 function formatWorkspaceAlertText(message: string): string {

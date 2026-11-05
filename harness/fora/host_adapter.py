@@ -6,6 +6,7 @@ from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor
 from concurrent.futures import wait as wait_futures
 from http.client import HTTPException
 import json
+import logging
 import threading
 from typing import Any, Callable, Dict, List, Mapping
 from urllib.error import HTTPError, URLError
@@ -19,6 +20,18 @@ from harness.fora.host_context import (
     resolve_tool_timeout_seconds,
 )
 from harness.fora.host_letter import make_brief, parse_letter
+
+logger = logging.getLogger(__name__)
+
+AGENT_UNREACHABLE_MESSAGE = (
+    "The agent isn't reachable right now. Check that it's running and try again."
+)
+AGENT_ERROR_MESSAGE = (
+    "The agent couldn't complete that request. Check the agent and try again."
+)
+AGENT_TIMEOUT_MESSAGE = (
+    "The agent took too long to answer. Check that it's running and try again."
+)
 
 
 def post_letter(agent_url: str, letter: Dict[str, Any], *, timeout: float | None = 600.0) -> Dict[str, Any]:
@@ -34,9 +47,17 @@ def post_letter(agent_url: str, letter: Dict[str, Any], *, timeout: float | None
             payload = json.loads(response.read().decode("utf-8") or "{}")
     except HTTPError as exc:
         detail = exc.read().decode("utf-8", errors="replace") if exc.fp else str(exc)
-        raise RuntimeError(f"agent letter failed HTTP {exc.code}: {detail}") from exc
+        # Technical detail stays in the log; the chat gets a plain sentence.
+        logger.warning("agent letter failed HTTP %s at %s: %s", exc.code, agent_url, detail)
+        raise RuntimeError(AGENT_ERROR_MESSAGE) from exc
     except (URLError, TimeoutError, OSError, json.JSONDecodeError) as exc:
-        raise RuntimeError(f"agent letter failed: {exc}") from exc
+        logger.warning("agent letter failed at %s: %s", agent_url, exc)
+        timed_out = isinstance(exc, TimeoutError) or isinstance(
+            getattr(exc, "reason", None), TimeoutError
+        )
+        if isinstance(exc, json.JSONDecodeError):
+            raise RuntimeError(AGENT_ERROR_MESSAGE) from exc
+        raise RuntimeError(AGENT_TIMEOUT_MESSAGE if timed_out else AGENT_UNREACHABLE_MESSAGE) from exc
     return parse_letter(payload)
 
 

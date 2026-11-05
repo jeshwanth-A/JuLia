@@ -1512,6 +1512,17 @@ describe("AgentChatPanel", () => {
     await waitFor(() => expect(openCodeContextMock.retryAgentConnection).toHaveBeenCalled());
   });
 
+  it("treats the backend's plain 'agent isn't reachable' sentence as an agent connection failure", async () => {
+    openCodeContextMock.state.error = "The agent isn't reachable right now. Check that it's running and try again.";
+
+    render(<AgentChatPanel />);
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "The agent didn't answer, so the message was not sent. Start the agent, then use Redo.",
+    );
+    await waitFor(() => expect(openCodeContextMock.retryAgentConnection).toHaveBeenCalled());
+  });
+
   it("renders raw runtime fetch failures as an actionable workspace alert", async () => {
     openCodeContextMock.state.error = "Failed to fetch";
 
