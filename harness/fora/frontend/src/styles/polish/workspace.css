@@ -271,3 +271,160 @@ html body .fx-status-dot--error {
   background: var(--fx-danger);
   box-shadow: 0 0 8px color-mix(in srgb, var(--fx-danger) 35%, transparent);
 }
+
+/* ── Polish: motion, depth, focus, type (tokens only) ───────────── */
+
+/* Crisp type on the three surfaces. */
+html body .sidebar-shell,
+html body .workspace-chat-frame,
+html body .query-bar {
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}
+
+/* Subtle depth on the shells. */
+html body .sidebar-shell,
+html body .workspace-chat-frame {
+  box-shadow: var(--fx-shadow-sm) !important;
+}
+
+/* Numbers that update in place stay steady. */
+html body .sidebar-list-item-meta,
+html body .workspace-message-card__time,
+html body .workspace-session-tokens,
+html body .workspace-token-usage__unit {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Soft transitions on every interactive piece. */
+html body .sidebar-icon-btn,
+html body .sidebar-list-item,
+html body .sidebar-list-item-btn,
+html body .sidebar-rename-input,
+html body .workspace-message-card,
+html body .query-bar,
+html body .query-toolbar .sdd-trigger,
+html body .query-inline-select,
+html body .query-mode-active-btn,
+html body .query-bar__send {
+  transition: var(--fx-transition);
+}
+
+/* Sessions sidebar */
+html body .sidebar-list-item--active .sidebar-list-item-btn {
+  box-shadow: inset 2px 0 0 var(--fx-accent);
+}
+
+html body .sidebar-list-item-btn:active,
+html body .sidebar-icon-btn:active {
+  transform: scale(0.98);
+}
+
+html body .sidebar-rename-input:focus {
+  outline: none;
+  border-color: color-mix(in srgb, var(--fx-accent) 60%, transparent);
+  box-shadow: 0 0 0 3px var(--fx-accent-soft);
+}
+
+/* Chat */
+html body .workspace-message-card {
+  animation: fx-rise var(--fx-dur) var(--fx-ease) backwards;
+}
+
+html body .workspace-message-card--assistant:hover {
+  border-color: color-mix(in srgb, var(--fx-text) 6%, transparent);
+}
+
+html body .workspace-message-card--user {
+  box-shadow: var(--fx-shadow-sm);
+}
+
+html body .workspace-message-card--focused {
+  box-shadow: 0 0 0 3px var(--fx-accent-soft);
+}
+
+html body .workspace-message-card ::selection,
+html body .query-input::selection {
+  background: color-mix(in srgb, var(--fx-accent) 28%, transparent);
+}
+
+html body .workspace-message-card pre {
+  border: 1px solid var(--fx-border);
+  border-radius: var(--fx-radius-sm);
+}
+
+html body .workspace-message-list,
+html body .sidebar-shell {
+  scrollbar-width: thin;
+  scrollbar-color: var(--fx-border-strong) transparent;
+}
+
+/* Query bar */
+html body .query-bar:hover:not(:focus-within) {
+  border-color: color-mix(in srgb, var(--fx-text) 24%, transparent) !important;
+}
+
+html body .query-bar:focus-within {
+  box-shadow: 0 0 0 3px var(--fx-accent-soft), var(--fx-shadow-lg) !important;
+}
+
+html body .query-input:focus,
+html body .query-input:focus-visible {
+  outline: none !important;
+}
+
+html body .query-bar__send:not(:disabled):hover {
+  background: color-mix(in srgb, var(--fx-accent) 88%, var(--fx-on-accent)) !important;
+  box-shadow: var(--fx-shadow-sm);
+}
+
+html body .query-bar__send:not(:disabled):active,
+html body .query-mode-active-btn:active,
+html body .query-toolbar .sdd-trigger:active {
+  transform: scale(0.97);
+}
+
+html body .query-bar__send:disabled {
+  cursor: not-allowed;
+}
+
+/* Clear keyboard focus rings (mouse clicks stay quiet). */
+html body .sidebar-icon-btn:focus-visible,
+html body .sidebar-list-item-btn:focus-visible,
+html body .query-toolbar .sdd-trigger:focus-visible,
+html body .query-inline-select:focus-visible,
+html body .query-mode-active-btn:focus-visible,
+html body .query-bar__send:focus-visible {
+  outline: none !important;
+  box-shadow: var(--fx-ring) !important;
+}
+
+@keyframes fx-rise {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html body .sidebar-shell *,
+  html body .workspace-chat-frame *,
+  html body .query-bar,
+  html body .query-bar * {
+    animation: none !important;
+    transition: none !important;
+  }
+
+  html body .sidebar-list-item-btn:active,
+  html body .sidebar-icon-btn:active,
+  html body .query-bar__send:active,
+  html body .query-mode-active-btn:active,
+  html body .query-toolbar .sdd-trigger:active {
+    transform: none;
+  }
+}
