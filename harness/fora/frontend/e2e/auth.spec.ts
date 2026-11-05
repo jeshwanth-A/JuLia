@@ -30,18 +30,50 @@ test("signup, verify email, and finish forge setup", async ({ page, waitForWorks
   await waitForWorkspaceChrome();
 });
 
-test("login and logout through settings", async ({ page }) => {
+test("password login without a challenge, then sign out through settings", async ({ page }) => {
   await page.goto("/login?next=%2Fsettings");
 
   await page.getByLabel("Email").fill("buyer@example.com");
   await page.getByLabel("Password").fill("Password123!");
-  await page.getByRole("button", { name: "Sign in" }).click();
+  await page.getByRole("button", { name: "Continue with email OTP" }).click();
 
   await expect(page).toHaveURL(/\/settings$/);
-  await expect(page.getByRole("button", { name: "Log out" })).toBeVisible();
-  await page.getByRole("button", { name: "Log out" }).click();
+  await expect(page.getByRole("button", { name: "Sign out" })).toBeVisible();
+  await page.getByRole("button", { name: "Sign out" }).click();
 
-  await expect(page).toHaveURL(/\/login\?next=%2Fsettings$/);
+  // Signing out keeps you on Settings, whose Account section turns back into the sign-in form.
+  await expect(page).toHaveURL(/\/settings$/);
+  await expect(page.getByText(/Signed in as/)).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Email + OTP", level: 3 })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Continue with Google" })).toBeVisible();
+});
+
+test("login with an email one-time code, then sign out through settings", async ({ page }) => {
+  // otp@example.com is answered with an email-code challenge by the mock (the current Fora login path).
+  await page.goto("/login?next=%2Fsettings");
+
+  await page.getByLabel("Email").fill("otp@example.com");
+  await page.getByLabel("Password").fill("Password123!");
+  await page.getByRole("button", { name: "Continue with email OTP" }).click();
+
+  await expect(page).toHaveURL(/\/auth\/verify-email-code\?mode=login/);
+  const debugCode = extractDebugCode(await page.getByText(/Debug code:/).textContent());
+  await page.getByLabel("Verification code").fill("000000");
+  await page.getByRole("button", { name: "Verify code" }).click();
+  await expect(page.getByText("Invalid verification code.")).toBeVisible();
+
+  await page.getByLabel("Verification code").fill(debugCode);
+  await page.getByRole("button", { name: "Verify code" }).click();
+
+  await expect(page).toHaveURL(/\/settings$/);
+  await expect(page.getByText("Signed in as", { exact: true })).toBeVisible();
+  await expect(page.getByText("otp@example.com", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Sign out" }).click();
+  // Signing out keeps you on Settings, whose Account section turns back into the sign-in form.
+  await expect(page).toHaveURL(/\/settings$/);
+  await expect(page.getByText(/Signed in as/)).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Email + OTP", level: 3 })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Continue with Google" })).toBeVisible();
 });
 
 test("refreshes the session and survives a browser reload", async ({
@@ -53,7 +85,7 @@ test("refreshes the session and survives a browser reload", async ({
 
   await page.getByLabel("Email").fill("refresh@example.com");
   await page.getByLabel("Password").fill("Password123!");
-  await page.getByRole("button", { name: "Sign in" }).click();
+  await page.getByRole("button", { name: "Continue with email OTP" }).click();
 
   await expect(page).toHaveURL(/\/workspace/);
   await waitForWorkspaceChrome();
@@ -73,10 +105,17 @@ test("password reset issues a token, updates the password, and logs in with it",
   await page.goto("/forgot-password");
 
   await page.getByLabel("Email").fill("buyer@example.com");
+  const forgotResponse = page.waitForResponse(
+    (response) => response.url().endsWith("/api/auth/forgot-password") && response.request().method() === "POST",
+  );
   await page.getByRole("button", { name: "Send reset link" }).click();
   await expect(page.getByText("If the account exists, a reset email has been sent.")).toBeVisible();
 
-  await page.getByRole("link", { name: "Continue reset" }).click();
+  // The page only shows a "Continue reset" dev link when dev mode is on (this suite runs with it off, like production),
+  // so follow the link a real reset email would carry: the token comes from the API response.
+  const { reset_token: resetToken } = await (await forgotResponse).json();
+  expect(resetToken).toBeTruthy();
+  await page.goto(`/reset-password?token=${encodeURIComponent(resetToken)}`);
   await expect(page).toHaveURL(/\/reset-password\?token=/);
 
   await page.getByLabel("New password").fill("UpdatedPassword123!");
@@ -86,7 +125,7 @@ test("password reset issues a token, updates the password, and logs in with it",
   await expect(page).toHaveURL(/\/login$/);
   await page.getByLabel("Email").fill("buyer@example.com");
   await page.getByLabel("Password").fill("UpdatedPassword123!");
-  await page.getByRole("button", { name: "Sign in" }).click();
+  await page.getByRole("button", { name: "Continue with email OTP" }).click();
 
   await expect(page).toHaveURL(/\/workspace/);
   await waitForWorkspaceChrome();

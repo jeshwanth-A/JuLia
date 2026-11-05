@@ -167,6 +167,16 @@ const seedUsers = () => [
     memberNumber: 103,
   }),
   buildSeedUser({
+    // Password login for this user answers with an email one-time-code challenge (the current Fora login path).
+    email: "otp@example.com",
+    password: "Password123!",
+    name: "Otp",
+    username: "otp",
+    forgeName: "otp-room",
+    roles: ["buyer"],
+    memberNumber: 120,
+  }),
+  buildSeedUser({
     email: "refresh@example.com",
     password: "Password123!",
     name: "Refresh",
@@ -1253,6 +1263,21 @@ const server = createServer(async (req, res) => {
         writeJson(res, 401, { detail: "Invalid email or password." });
         return;
       }
+      if (user.email === "otp@example.com") {
+        const challenge = createChallenge("login", user.email);
+        writeJson(res, 200, {
+          access_token: "",
+          refresh_token: "",
+          token_type: "bearer",
+          challenge_id: challenge.id,
+          challenge_mode: "login",
+          challenge_email: challenge.email,
+          challenge_email_hint: maskEmail(challenge.email),
+          email_otp_required: true,
+          debug_email_code: challenge.code,
+        });
+        return;
+      }
       const session = buildSession(user, {
         provider: "password",
         forceProtectedRefresh: user.email === "refresh@example.com",
@@ -1723,6 +1748,30 @@ const server = createServer(async (req, res) => {
         line_count: file.preview.split("\n").length,
         error: null,
       });
+      return;
+    }
+
+    // Run panel: saved terminal commands (the "runs" registry that replaced runnable files). One seeded run.
+    if (pathname === "/api/runtime/runs" && req.method === "GET") {
+      const auth = requireAuth(req, res, pathname);
+      if (!auth) return;
+      const projectId = searchParams.get("project_id") || "project-space";
+      const runs = [
+        {
+          schema: "forge_run_v1",
+          run_id: "run-e2e-hello",
+          project_id: projectId,
+          name: "Hello run",
+          command: "python src/main.py",
+          launch_type: "terminal",
+          setup: "",
+          on_setup: "auto",
+          created_at: isoNow(),
+          updated_at: isoNow(),
+          last_execution: null,
+        },
+      ];
+      writeJson(res, 200, { schema: "forge_runs_v1", project_id: projectId, count: runs.length, runs });
       return;
     }
 

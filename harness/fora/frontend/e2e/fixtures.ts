@@ -1,7 +1,7 @@
 import { expect, test as base, type APIRequestContext, type BrowserContext, type Page } from "@playwright/test";
 
-export const APP_URL = "http://127.0.0.1:3100";
-export const API_URL = "http://127.0.0.1:4100";
+export const APP_URL = `http://127.0.0.1:${process.env.E2E_APP_PORT ?? 3100}`;
+export const API_URL = `http://127.0.0.1:${process.env.E2E_MOCK_PORT ?? 4100}`;
 
 interface MockState {
   counters: Record<string, number>;

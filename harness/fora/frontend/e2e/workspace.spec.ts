@@ -1,4 +1,4 @@
-import { expect, test } from "./fixtures";
+import { API_URL, expect, test } from "./fixtures";
 
 test("workspace boot opens runtime scope, SSE, and agent websocket without a hidden session", async ({
   page,
@@ -15,7 +15,8 @@ test("workspace boot opens runtime scope, SSE, and agent websocket without a hid
   await expect(page.getByText("No sessions for this project yet")).toBeVisible();
 
   await page.getByRole("button", { name: "New session" }).click();
-  await expect(page.getByRole("button", { name: "Session Workspace Session 1" })).toBeVisible();
+  // The mock numbers sessions across the run, so match any number; exactly one session must exist (no hidden one).
+  await expect(page.getByRole("button", { name: /^Session Workspace Session \d+$/ })).toHaveCount(1);
 
   await expect
     .poll(async () => (await readMockState()).counters.opencode_session_create)
@@ -23,9 +24,9 @@ test("workspace boot opens runtime scope, SSE, and agent websocket without a hid
   await expect
     .poll(async () => (await readMockState()).counters.opencode_event_subscribe)
     .toBeGreaterThan(0);
-  const browserSocketConnected = await page.evaluate(async () => {
+  const browserSocketConnected = await page.evaluate(async (wsBase) => {
     return await new Promise<boolean>((resolve) => {
-      const socket = new WebSocket("ws://127.0.0.1:4100/ws/agent?protocol=1.1");
+      const socket = new WebSocket(`${wsBase}/ws/agent?protocol=1.1`);
       const timer = window.setTimeout(() => {
         socket.close();
         resolve(false);
@@ -43,7 +44,7 @@ test("workspace boot opens runtime scope, SSE, and agent websocket without a hid
         resolve(false);
       });
     });
-  });
+  }, API_URL.replace(/^http/, "ws"));
   expect(browserSocketConnected).toBeTruthy();
   await expect
     .poll(async () => (await readMockState()).counters.agent_ws_connect)
@@ -81,8 +82,14 @@ test("switching projects loads the selected workspace project", async ({
   await page.goto("/workspace");
   await waitForWorkspaceChrome();
 
-  const alphaProject = page.getByRole("button", { name: "Project Alpha Launch" });
-  await expect(alphaProject).toBeVisible();
+  // The project picker is a dropdown now: the current project is the trigger, the others are its options.
+  const projectsRegion = page.getByRole("region", { name: "Projects" });
+  const alphaProject = projectsRegion.getByRole("button", { name: "Project Alpha Launch" });
+  const projectTrigger = projectsRegion.getByRole("button", { name: /^Project (?!Alpha)/ }).first();
+  await expect(async () => {
+    if (!(await alphaProject.isVisible())) await projectTrigger.click();
+    await expect(alphaProject).toBeVisible({ timeout: 1_500 });
+  }).toPass({ timeout: 15_000 });
   await alphaProject.click();
 
   await expect(page.getByRole("heading", { name: "Sessions" })).toBeVisible();
@@ -112,12 +119,13 @@ test("workspace resources expose Files, runnable Run panel, and Options controls
   await fileOverview.getByRole("button", { name: "Close" }).click();
   await expect(fileOverview).toBeHidden();
 
+  // The Run panel is now a registry of saved terminal commands (it replaced the runnable-files list).
   await page.getByRole("tab", { name: "Run" }).click();
   const runPanel = page.getByRole("tabpanel", { name: "Run" });
-  await expect(runPanel.getByRole("button", { name: /Open main\.py/i })).toBeVisible();
-  await runPanel.getByRole("button", { name: /Run main\.py/i }).click();
-  const runOverview = page.getByRole("dialog", { name: "Run overview" });
-  await expect(runOverview.locator("pre").filter({ hasText: "hello from Forge" })).toBeVisible();
+  await expect(runPanel.getByRole("button", { name: "Add run" })).toBeVisible();
+  await expect(runPanel.getByRole("searchbox", { name: "Filter runs" })).toBeVisible();
+  await expect(runPanel.getByText("Hello run", { exact: true }).first()).toBeVisible();
+  await expect(runPanel.getByText("python src/main.py").first()).toBeVisible();
 
   await page.getByRole("button", { name: "Options" }).click();
   const optionsDialog = page.getByRole("dialog", { name: "Options" });
