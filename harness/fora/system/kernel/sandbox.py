@@ -97,6 +97,9 @@ logger = logging.getLogger(__name__)
 STREAM_CAPTURE_CAP = 1_000_000
 _PIPE_READ_BYTES = 64 * 1024
 _PIPE_DRAIN_JOIN_SECONDS = 3.0
+# A result line longer than this is not tracked (it could not be kept whole).
+_RESULT_LINE_MAX_BYTES = 1_000_000
+_RESULT_MARKERS = (b"JULIA_RESULT:", b"VFORGE_RESULT:")
 
 
 class _BoundedPipe:
@@ -108,6 +111,11 @@ class _BoundedPipe:
         self._head = bytearray()
         self._tail = bytearray()
         self._dropped = 0
+        # The last complete line carrying a result marker, kept whole even when
+        # truncation drops the middle of the stream (it is usually the final line).
+        self._line = bytearray()
+        self._line_over = False
+        self._result_line: Optional[bytes] = None
         self._lock = threading.Lock()
         self._thread = threading.Thread(target=self._drain, daemon=True)
         if pipe is not None:
@@ -124,6 +132,7 @@ class _BoundedPipe:
                 if not chunk:
                     break
                 with self._lock:
+                    self._scan_lines(chunk)
                     room = self._half - len(self._head)
                     if room > 0:
                         self._head.extend(chunk[:room])
@@ -137,10 +146,35 @@ class _BoundedPipe:
         except (OSError, ValueError):
             pass
         finally:
+            with self._lock:
+                self._end_line()
             try:
                 pipe.close()
             except (OSError, ValueError):
                 pass
+
+    def _end_line(self) -> None:
+        if not self._line_over:
+            line = bytes(self._line).rstrip(b"\r")
+            if any(marker in line for marker in _RESULT_MARKERS):
+                self._result_line = line
+        self._line.clear()
+        self._line_over = False
+
+    def _scan_lines(self, data: bytes) -> None:
+        start = 0
+        while True:
+            newline = data.find(b"\n", start)
+            end = len(data) if newline < 0 else newline
+            if not self._line_over:
+                self._line.extend(data[start:end])
+                if len(self._line) > _RESULT_LINE_MAX_BYTES:
+                    self._line.clear()
+                    self._line_over = True
+            if newline < 0:
+                return
+            self._end_line()
+            start = newline + 1
 
     def join(self, timeout: float) -> None:
         if self._thread.is_alive():
@@ -151,10 +185,14 @@ class _BoundedPipe:
             head = bytes(self._head)
             tail = bytes(self._tail)
             dropped = self._dropped
+            result_line = self._result_line
         out = head.decode("utf-8", errors="replace")
         if dropped:
             out += f"\n… [{dropped} bytes of output dropped by the sandbox] …\n"
         out += tail.decode("utf-8", errors="replace")
+        if dropped and result_line is not None and result_line not in tail:
+            # Truncation cut through the result line: put it back, whole, last.
+            out += "\n" + result_line.decode("utf-8", errors="replace") + "\n"
         # Same newline handling as the text-mode pipes this replaced.
         return out.replace("\r\n", "\n").replace("\r", "\n")
 
