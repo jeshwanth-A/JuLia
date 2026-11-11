@@ -68,6 +68,19 @@ EMPTY_REPLY_NUDGE = (
     "tool, letter your parent or U0 with what you have, or say plainly what you are "
     "waiting for."
 )
+# Don't Stop: how many times per human turn n0 is told to keep going after it
+# went quiet without done:true.
+CONTINUE_NUDGE_LIMIT = 40
+# Nudges in a row with no tool call or new work from n0: it is not going to
+# move, so the turn ends (its words stand as the reply).
+IDLE_NUDGE_LIMIT = 3
+CONTINUE_NUDGE = (
+    "(Forge) Don't Stop is on and you did not send done:true, so the run continues. "
+    "If the task is finished and verified, reply with only "
+    '```activation\n[{"op":"done"}]\n``` (do not repeat your answer). '
+    "Otherwise keep working now: call the next tool or letter a child. If you are "
+    "blocked on the human, ask them."
+)
 COMPACT_SUMMARY_PROMPT = (
     "You compress an AI agent's earlier work log so it can keep working with a short "
     "context. Write plain notes, at most 600 words, under these headings: Goal; Done so "
@@ -1893,6 +1906,7 @@ def role_work_guidance(
     *,
     mode: str = "multi",
     is_top: bool = False,
+    dont_stop: bool = False,
 ) -> str:
     models = selected_role_tokens(availability, "")
     model_list = display_role_models(models, query_bar_model)
@@ -1925,8 +1939,16 @@ def role_work_guidance(
             "`up` / letter to U0 is the user message. It does not wait for a reply; "
             "the tree keeps going or goes idle. Frame a question as a letter; IRB is only how "
             "the harness may display it. "
-            "When the subtree is idle with no tools, the run is done.\n"
-            "Keep text as the full output (Markdown is fine). Also give speech: a short "
+            + (
+                "DON'T STOP IS ON: the run continues until you send done:true. Work the task "
+                "through to the end without waiting for the human: plan, do, verify, repeat. "
+                "Progress notes to U0 use done:false. Only when everything asked for is done "
+                "and verified, send the final up with done:true. If you truly need the human, "
+                "ask (or end your up on the question).\n"
+                if dont_stop
+                else "When the subtree is idle with no tools, the run is done.\n"
+            )
+            + "Keep text as the full output (Markdown is fine). Also give speech: a short "
             "read-aloud version of the same answer, 2-4 plain sentences, no Markdown, "
             "headings, tables, code, file paths, URLs, or tool names, under 500 characters.\n"
         )
@@ -2074,7 +2096,7 @@ def build_prompt(run: Mapping[str, Any], actor_id: str, user_text: str) -> str:
         "Native tool calls, or:\n"
         "TOOL_CALLS:\n"
         '[{"name":"search_replace","arguments":{"path":"index.html","old_string":"old","new_string":"new"}}]\n'
-        f"{role_work_guidance(role, run.get('model_availability'), query_bar_model=query_bar_model, mode=mode, is_top=is_top)}"
+        f"{role_work_guidance(role, run.get('model_availability'), query_bar_model=query_bar_model, mode=mode, is_top=is_top, dont_stop=bool(run.get('dont_stop')))}"
         "Format up text cleanly using structured Markdown (headings, bullet lists, tables, or tree/code blocks). "
         "Do not put unescaped markdown fences that break the activation JSON string syntax.\n"
         "A pulse may include tools AND an activation fence:\n"
@@ -2171,6 +2193,8 @@ def reset_turn_budgets(run: Dict[str, Any]) -> None:
     run["refusal_repulses"] = {}
     run["turn_limits"] = {}
     run["repeat_guard"] = {}
+    run["continue_nudges"] = 0
+    run["idle_nudges"] = 0
 
 
 def _turn_mail(run: Mapping[str, Any]) -> List[Dict[str, Any]]:
@@ -2350,7 +2374,46 @@ def run_activations(
         failures = run.get("node_failures") if isinstance(run.get("node_failures"), dict) else {}
         return ident != ROOT_CODE and int(failures.get(ident) or 0) >= NODE_FAILURE_LIMIT
 
+    def _keep_top_working(actor_id: str, ops: List[Dict[str, Any]], applied: Mapping[str, Any]) -> bool:
+        """Don't Stop: n0 going quiet without done:true is not the end of the run.
+
+        A progress note ("next I'll edit 12 files") used to end hours of work
+        after one batch of tools. Re-pulse n0 with a nudge instead, unless it
+        said done, asked the human, or ended on a question.
+        """
+        if actor_id != ROOT_CODE or not uncapped:
+            return False
+        if any(op_done_flag(op) or str(op.get("op") or "") == "ask" for op in ops):
+            return False
+        if run.get("asking_human"):
+            return False
+        last_up = ""
+        for op in ops:
+            if str(op.get("op") or "") == "up" and str(op.get("to") or HARNESS_CODE) in {HARNESS_CODE, ""}:
+                last_up = str(op.get("text") or "")
+        if "?" in last_up.strip()[-240:]:
+            return False
+        if [w for w in unfinished_worker_ids(run) if w != ROOT_CODE] or train_peek(run, actor_id):
+            return False  # workers or letters will wake n0 again
+        if _node_inflight_count(run, actor_id):
+            return False
+        if applied.get("enqueue"):
+            run["idle_nudges"] = 0  # it handed out work: that is progress
+        idle = int(run.get("idle_nudges") or 0)
+        used = int(run.get("continue_nudges") or 0)
+        if used >= CONTINUE_NUDGE_LIMIT or idle >= IDLE_NUDGE_LIMIT:
+            return False
+        run["continue_nudges"] = used + 1
+        run["idle_nudges"] = idle + 1
+        _append_user_turn(run, actor_id, CONTINUE_NUDGE, with_audio=False)
+        _set_node(run, actor_id, status="queued", summary=f"keep working ({used + 1})")
+        if actor_id not in queue:
+            queue.append(actor_id)
+        return True
+
     def _finish_actor(actor_id: str, ops: List[Dict[str, Any]], applied: Dict[str, Any]) -> None:
+        if _keep_top_working(actor_id, ops, applied):
+            return
         last = ops[-1]["op"] if ops else "up"
         summary = str(ops[-1].get("text") or last)[:160] if ops else "activated"
         inbox = run.get("inbox_this_pulse")
@@ -2825,6 +2888,8 @@ def run_activations(
                     # the train / resume).
                     _finish_actor(actor_id, ops, applied)
                 else:
+                    if actor_id == ROOT_CODE:
+                        run["idle_nudges"] = 0  # real work: the nudge streak resets
                     _set_node(run, actor_id, status="waiting", summary="asked for a tool")
                     if actor_id not in new_waiting:
                         new_waiting.append(actor_id)

@@ -115,3 +115,61 @@ def test_old_tool_results_are_cleared_but_paired():
     assert clear_old_tool_results(rows, keep=6) == 4
     assert rows[1]["content"].startswith("[cleared old result") and rows[1]["tool_call_id"] == "c0"
     assert rows[-1]["content"] == "y" * 5000
+
+
+def _act(ops):
+    import json as _j
+
+    return {"text": "```activation\n" + _j.dumps(ops) + "\n```"}
+
+
+def test_dont_stop_progress_note_does_not_end_the_run():
+    store = RunStore()
+    run = store.create("rt_keep", mode="single")
+    run["dont_stop"] = True
+    replies = [
+        _act([{"op": "up", "text": "Read the files. Next I'll edit the parser."}]),
+        {"toolCalls": [{"id": "c1", "name": "write_file", "arguments": {"path": "p.py"}}]},
+    ]
+    step = {"n": 0}
+
+    def complete(**_kw):
+        step["n"] += 1
+        return replies[min(step["n"] - 1, len(replies) - 1)]
+
+    out = run_activations(run, engine_url=ENGINE, complete_fn=complete, start_id="n0", user_text="port it")
+    assert step["n"] == 2 and out["tool_calls"], "n0 was re-pulsed and kept working"
+
+
+def test_dont_stop_ends_on_done_or_question():
+    for final in (
+        [{"op": "up", "text": "All done and verified.", "done": True}],
+        [{"op": "up", "text": "Which database should I use?"}],
+    ):
+        store = RunStore()
+        run = store.create("rt_end", mode="single")
+        run["dont_stop"] = True
+        step = {"n": 0}
+
+        def complete(**_kw):
+            step["n"] += 1
+            return _act(final)
+
+        run_activations(run, engine_url=ENGINE, complete_fn=complete, start_id="n0", user_text="go")
+        assert step["n"] == 1
+
+
+def test_dont_stop_idle_nudges_are_bounded():
+    from agent.forge.runtime.activate import IDLE_NUDGE_LIMIT
+
+    store = RunStore()
+    run = store.create("rt_idle", mode="single")
+    run["dont_stop"] = True
+    step = {"n": 0}
+
+    def complete(**_kw):
+        step["n"] += 1
+        return _act([{"op": "up", "text": f"thinking {step['n']}"}])
+
+    run_activations(run, engine_url=ENGINE, complete_fn=complete, start_id="n0", user_text="go")
+    assert step["n"] == 1 + IDLE_NUDGE_LIMIT
