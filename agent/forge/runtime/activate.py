@@ -54,6 +54,15 @@ NODE_FAILURE_LIMIT = 3
 # bad target), per node per human turn.
 REFUSAL_REPULSE_LIMIT = 2
 ABORT_POLL_SECONDS = 0.25
+# Repeat guard: the same node calling the same tool with the same arguments
+# this many times in a row is stuck (a live worker read one file 886 times,
+# 2026-09-19). The call is answered "[repeat blocked]" instead of run; after
+# REPEAT_GIVE_UP blocked tries the node is stopped and its boss told.
+# Status/poll tools get a looser limit: polling a run is legitimate.
+REPEAT_LIMIT = 3
+REPEAT_POLL_LIMIT = 12
+REPEAT_GIVE_UP = 3
+_POLL_HINTS = ("status", "state", "poll", "wait", "logs", "list_runs", "tail")
 EMPTY_REPLY_NUDGE = (
     "(Forge) Your last reply was empty: no text and no tool call. Reply now: call a "
     "tool, letter your parent or U0 with what you have, or say plainly what you are "
@@ -534,7 +543,7 @@ def train_push_tool(run: Dict[str, Any], node_id: str, row: Mapping[str, Any]) -
                 "kind": "tool",
                 "call_id": str(row.get("call_id") or ""),
                 "name": str(row.get("name") or "tool"),
-                "output": _tool_output_text(row.get("output"))[:TRAIN_TOOL_OUTPUT_CAP],
+                "output": _clip_middle(_tool_output_text(row.get("output")), TRAIN_TOOL_OUTPUT_CAP, 3000),
                 "ok": bool(row.get("ok", True)),
             }
         )
@@ -563,6 +572,28 @@ def _tool_identity_key(actor: str, name: str, args: Any) -> str:
     blob = _canonical_tool_args(args).encode("utf-8", errors="replace")
     digest = hashlib.sha256(blob).hexdigest()[:16]
     return f"{actor.strip()}|{name.strip()}|{digest}"
+
+
+def _repeat_limit(name: str) -> int:
+    low = name.lower()
+    return REPEAT_POLL_LIMIT if any(h in low for h in _POLL_HINTS) else REPEAT_LIMIT
+
+
+def repeat_guard_note(run: Dict[str, Any], actor: str, name: str, args: Any) -> Tuple[int, int]:
+    """Count consecutive identical calls by ``actor``.
+
+    Returns ``(count, blocked)``: how many times in a row this exact call has
+    now been asked for, and how many of those were over the limit (0 = run it).
+    Any different call by the same actor resets the streak.
+    """
+    guard = run.get("repeat_guard") if isinstance(run.get("repeat_guard"), dict) else {}
+    run["repeat_guard"] = guard
+    key = _tool_identity_key(actor, name, args)
+    row = guard.get(actor) if isinstance(guard.get(actor), dict) else {}
+    count = int(row.get("count") or 0) + 1 if row.get("key") == key else 1
+    guard[actor] = {"key": key, "count": count}
+    over = count - _repeat_limit(name)
+    return count, max(0, over)
 
 
 def _summarize_tool_args(args: Any) -> str:
@@ -1405,13 +1436,36 @@ def _tool_arg_names(item: Mapping[str, Any]) -> str:
     return ""
 
 
+TOOL_OUTPUT_CAP = 12000
+TOOL_OUTPUT_TAIL = 5000
+_BASE64_BLOB = re.compile(r"data:[\w/+.-]+;base64,[A-Za-z0-9+/=\s]{200,}")
+
+
+def _clip_middle(text: str, cap: int = TOOL_OUTPUT_CAP, tail: int = TOOL_OUTPUT_TAIL) -> str:
+    """Keep the head and the tail: errors and test summaries print last."""
+    if len(text) <= cap:
+        return text
+    head = cap - tail
+    cut = len(text) - head - tail
+    return (
+        text[:head]
+        + f"\n… [{cut} chars cut from the middle; re-run with a narrower command or read "
+        "a smaller range to see them] …\n"
+        + text[-tail:]
+    )
+
+
 def _tool_output_text(value: Any) -> str:
     if isinstance(value, (dict, list)):
         try:
-            return json.dumps(value, ensure_ascii=False)[:8000]
+            text = json.dumps(value, ensure_ascii=False)
         except (TypeError, ValueError):
-            return str(value)[:8000]
-    return str(value or "")[:8000]
+            text = str(value)
+    else:
+        text = str(value or "")
+    if "base64," in text:
+        text = _BASE64_BLOB.sub(lambda m: f"[base64 data, {len(m.group(0))} chars, not shown]", text)
+    return _clip_middle(text)
 
 
 def _tools_for_engine(run: Mapping[str, Any], role: str = "") -> list[Dict[str, Any]]:
@@ -2109,6 +2163,7 @@ def reset_turn_budgets(run: Dict[str, Any]) -> None:
     run["node_failures"] = {}
     run["refusal_repulses"] = {}
     run["turn_limits"] = {}
+    run["repeat_guard"] = {}
 
 
 def _turn_mail(run: Mapping[str, Any]) -> List[Dict[str, Any]]:
@@ -2400,6 +2455,26 @@ def run_activations(
         _enqueue_boss_if_settled(run, actor_id, queue)
         return None
 
+    def _stop_looping_actor(actor_id: str, node: Mapping[str, Any]) -> None:
+        boss = str((node or {}).get("boss_id") or HARNESS_CODE)
+        note = (
+            f"{actor_id} was stopped: it kept asking for the same tool call after being told "
+            "it was looping."
+        )
+        if boss == HARNESS_CODE:
+            public.append(note + " Tell me how to proceed, or send the request again.")
+            _set_node(run, actor_id, status="idle", summary="stopped: repeating one tool call")
+            _log(run, src=actor_id, op="up", to=boss, text=note)
+            return
+        failures = run.get("node_failures") if isinstance(run.get("node_failures"), dict) else {}
+        failures[actor_id] = NODE_FAILURE_LIMIT
+        run["node_failures"] = failures
+        note += " It is down for this turn: do its task another way or create a new node."
+        _set_node(run, actor_id, status="error", summary="down: repeating one tool call")
+        _append_mail(run, src=actor_id, dst=boss, text=note)
+        _log(run, src=actor_id, op="up", to=boss, text=note)
+        _enqueue_boss_if_settled(run, actor_id, queue)
+
     from agent.forge.runtime.compact import apply_node_usage, compact_run, usage_tokens
 
     # Re-emits of tools still running elsewhere in the tree must not execute
@@ -2644,6 +2719,8 @@ def run_activations(
             elif not calls:
                 _finish_actor(actor_id, [], applied)
             fresh: List[Dict[str, Any]] = []
+            repeat_blocked = 0
+            repeat_worst = 0
             if calls:
                 for call in calls:
                     tagged = _tag_tool_call(actor_id, call)
@@ -2653,6 +2730,31 @@ def run_activations(
                         tagged.get("args"),
                     )
                     cid = str(call.get("call_id") or "")
+                    count, blocked = repeat_guard_note(
+                        run, actor_id, str(call.get("name") or ""), call.get("args")
+                    )
+                    if blocked:
+                        repeat_blocked += 1
+                        repeat_worst = max(repeat_worst, blocked)
+                        detail = _call_detail(str(call.get("name") or "tool"), call.get("args"))
+                        messages.append(
+                            {
+                                "role": "tool",
+                                "name": str(call.get("name") or "tool"),
+                                "tool_call_id": cid,
+                                "content": (
+                                    f"[repeat blocked] You have asked for the same {detail} "
+                                    f"{count} times in a row; it was not run again and its "
+                                    "result has not changed. You are looping. Do something "
+                                    "different: use the result you already have, change the "
+                                    "arguments, try another tool, or report what you have "
+                                    "(up / done) and say what is blocking you."
+                                ),
+                                FORGE_NOTE: "repeat_blocked",
+                            }
+                        )
+                        _log(run, src=actor_id, op="repeat_blocked", to="", text=detail[:300])
+                        continue
                     if ident in seen_tool_identities:
                         # Same call already running: answer it in place so the
                         # turn stays paired; the original's result will land.
@@ -2674,7 +2776,15 @@ def run_activations(
                         continue
                     seen_tool_identities[ident] = cid
                     fresh.append(tagged)
-                if not fresh:
+                if not fresh and repeat_blocked and repeat_worst > REPEAT_GIVE_UP:
+                    # Still repeating after being told: stop the node.
+                    _stop_looping_actor(actor_id, node)
+                elif not fresh and repeat_blocked:
+                    # Let it react to the block note at once.
+                    _set_node(run, actor_id, status="queued", summary="repeat blocked; re-thinking")
+                    if actor_id not in queue:
+                        queue.append(actor_id)
+                elif not fresh:
                     # Every call this pulse is already running elsewhere: the
                     # node has nothing new to wait on (its results arrive via
                     # the train / resume).
