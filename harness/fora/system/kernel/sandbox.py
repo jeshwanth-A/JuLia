@@ -197,6 +197,22 @@ class _BoundedPipe:
         return out.replace("\r\n", "\n").replace("\r", "\n")
 
 
+def _kill_process_tree(proc: "subprocess.Popen[bytes]", own_session: bool) -> None:
+    """Kill the script and, when it leads its own session, every process in it."""
+    if own_session and os.name != "nt":
+        import signal
+
+        try:
+            os.killpg(proc.pid, signal.SIGKILL)
+            return
+        except (ProcessLookupError, PermissionError, OSError):
+            pass
+    try:
+        proc.kill()
+    except OSError:
+        pass
+
+
 @dataclass
 class ExecutionResult:
     """Result payload returned by SandboxManager.execute."""
@@ -259,8 +275,16 @@ class SandboxManager:
         compute: Optional[Dict[str, Any]] = None,
         inherit_env: bool = True,
         cwd: Optional[Path] = None,
+        resource_limits: bool = True,
     ) -> ExecutionResult:
-        """Run code in an isolated subprocess and return structured execution output."""
+        """Run code in an isolated subprocess and return structured execution output.
+
+        The script runs in its own session (process group); on timeout the whole
+        group is killed, so a shell script's children (a test runner, a server it
+        started) die with it. ``resource_limits=False`` skips the POSIX
+        address-space and CPU rlimits (a 512 MB RLIMIT_AS crashes node and numpy);
+        the wall-clock timeout always applies.
+        """
         started = time.perf_counter()
 
         source = str(code or "")
@@ -338,7 +362,7 @@ class SandboxManager:
             "run_dir": str(run_dir),
             "cwd": str(execution_cwd),
             "timeout_seconds": timeout,
-            "max_memory_mb": max_memory,
+            "max_memory_mb": max_memory if resource_limits else None,
             "network_enabled": bool(network_on),
             "allowed_paths": [str(path) for path in allowed],
             "execution_profile": local_execution_profile_status(
@@ -405,7 +429,10 @@ class SandboxManager:
         if os.name == "nt":
             creationflags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 
-        preexec_fn = self._build_posix_limits(max_memory, timeout)
+        preexec_fn = (
+            self._build_posix_limits(max_memory, timeout) if resource_limits else None
+        )
+        new_session = os.name != "nt"
 
         proc: Optional[subprocess.Popen[bytes]] = None
         job_handle = None
@@ -418,6 +445,7 @@ class SandboxManager:
                 stderr=subprocess.PIPE,
                 creationflags=creationflags,
                 preexec_fn=preexec_fn,
+                start_new_session=new_session,
             )
 
             if os.name == "nt":
@@ -431,7 +459,7 @@ class SandboxManager:
                 proc.wait(timeout=timeout)
             except subprocess.TimeoutExpired:
                 timed_out = True
-                proc.kill()
+                _kill_process_tree(proc, new_session)
                 try:
                     proc.wait(timeout=3)
                 except subprocess.TimeoutExpired:

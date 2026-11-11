@@ -77,6 +77,7 @@ from .inventory_tools_v2 import (
 )
 from .tool_authority import is_reserved_project_tool_name
 from .tool_persistence import ToolPersistence
+from .tool_confirmation import DONT_STOP_AUTO_APPROVED_TOOLS
 
 
 SAFE_PACKAGE_NAME_PATTERN = re.compile(r"^[a-zA-Z0-9][a-zA-Z0-9._-]*$")
@@ -270,6 +271,160 @@ def _compat_validate_http_url(url: str):
     validator = getattr(manager_module, "validate_http_url", validate_http_url)
     return validator(url)
 
+# Must match host_context.DEFAULT_TOOL_TIMEOUT_SECONDS (the host's per-tool
+# wall clock when the letter does not name one).
+DEFAULT_HARNESS_TOOL_TIMEOUT_SECONDS = 120
+RUN_SCRIPT_TIMEOUT_MARGIN_SECONDS = 5
+RUN_SCRIPT_DEFAULT_TIMEOUT_SECONDS = 30
+
+READ_FILE_DEFAULT_LIMIT = 2000
+READ_FILE_DEFAULT_MAX_CHARS = 40000
+READ_FILE_MAX_CHARS_CEILING = 200000
+READ_FILE_LINE_MAX_CHARS = 2000
+
+
+def _int_arg(value: Any, default: int) -> int:
+    try:
+        return int(value) if value not in (None, "") else int(default)
+    except (TypeError, ValueError):
+        return int(default)
+
+
+def _truthy_arg(value: Any) -> bool:
+    if isinstance(value, bool):
+        return value
+    return str(value or "").strip().lower() in {"1", "true", "yes", "on"}
+
+
+def _atomic_write_text(target: Path, text: str) -> None:
+    """Write next to the file, then rename over it: a reader (or a crash)
+    never sees a half-written file. Keeps the file's permission bits."""
+    import tempfile
+
+    try:
+        mode = target.stat().st_mode & 0o7777
+    except OSError:
+        mode = None
+    fd, tmp_name = tempfile.mkstemp(prefix=f".{target.name}.", suffix=".tmp", dir=str(target.parent))
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8", newline="") as handle:
+            handle.write(text)
+            handle.flush()
+            os.fsync(handle.fileno())
+        if mode is not None:
+            os.chmod(tmp_name, mode)
+        os.replace(tmp_name, target)
+    except BaseException:
+        try:
+            os.unlink(tmp_name)
+        except OSError:
+            pass
+        raise
+
+
+def _ripgrep_json_hits(output: str, limit: int, context: int) -> List[Dict[str, Any]]:
+    """Matches from `rg --json -C n` with their before/after context lines."""
+    hits: List[Dict[str, Any]] = []
+    pending: List[tuple[str, int, str]] = []  # context lines seen before a match
+    for raw in output.splitlines():
+        try:
+            event = json.loads(raw)
+        except ValueError:
+            continue
+        kind = event.get("type")
+        data = event.get("data") or {}
+        if kind not in {"match", "context"}:
+            if kind == "begin":
+                pending = []
+            continue
+        path_text = str(((data.get("path") or {}).get("text")) or "")
+        number = int(data.get("line_number") or 0)
+        text = str(((data.get("lines") or {}).get("text")) or "").rstrip("\n")[:400]
+        if kind == "context":
+            if hits and hits[-1]["path"] == path_text and 0 < number - hits[-1]["line"] <= context:
+                hits[-1]["after"].append(text)
+            pending.append((path_text, number, text))
+            pending = pending[-context:]
+            continue
+        if len(hits) >= limit:
+            break
+        before = [
+            item[2]
+            for item in pending
+            if item[0] == path_text and 0 < number - item[1] <= context
+        ]
+        hits.append(
+            {"path": path_text, "line": number, "text": text, "before": before, "after": []}
+        )
+        pending = []
+    return hits
+
+
+def _page_text_lines(
+    content: str,
+    *,
+    path: str,
+    size_bytes: int,
+    offset: int,
+    limit: int,
+    max_chars: int,
+    numbered: bool,
+) -> Dict[str, Any]:
+    """One page of a text file: whole lines, paging facts first, content last.
+
+    The paging keys come before `content` so a reader (or a cap that cuts the
+    serialized result) sees `truncated` / `next_offset` even when the content
+    itself is cut off.
+    """
+    lines = content.splitlines()
+    total = len(lines)
+    start = min(offset, total + 1)
+    width = max(4, len(str(total)))
+    out: List[str] = []
+    used = 0
+    index = start - 1
+    long_lines = 0
+    while index < total and len(out) < limit:
+        line = lines[index]
+        if len(line) > READ_FILE_LINE_MAX_CHARS:
+            line = line[:READ_FILE_LINE_MAX_CHARS] + f" … [line cut at {READ_FILE_LINE_MAX_CHARS} chars]"
+            long_lines += 1
+        text = f"{index + 1:>{width}}\t{line}" if numbered else line
+        cost = len(text) + 1
+        if out and used + cost > max_chars:
+            break
+        out.append(text)
+        used += cost
+        index += 1
+    end = start + len(out) - 1
+    truncated = index < total
+    result: Dict[str, Any] = {
+        "path": path,
+        "total_lines": total,
+        "offset": start,
+        "end_line": max(end, start - 1),
+        "truncated": truncated,
+    }
+    if truncated:
+        result["next_offset"] = index + 1
+        result["note"] = (
+            f"Showing lines {start}-{end} of {total}. Call read_file with "
+            f"offset={index + 1} to read the next page."
+        )
+    elif start > total and total:
+        result["note"] = f"offset {offset} is past the end of the file ({total} lines)."
+    if long_lines:
+        result["long_lines_cut"] = long_lines
+    result["size_bytes"] = size_bytes
+    result["line_numbers"] = numbered
+    if not numbered and start == 1 and not truncated and not long_lines:
+        # Whole file, raw: hand back the exact text (trailing newline, CRLF).
+        result["content"] = content
+    else:
+        result["content"] = "\n".join(out)
+    return result
+
+
 class ToolExecutionMixin:
     def _execute_unguarded(self, name: str, args: Dict[str, Any]) -> Any:
         tool = self._registry.get(name)
@@ -290,6 +445,10 @@ class ToolExecutionMixin:
             or payload.pop("_cost_approved", False)
             or payload.pop("__approved__", False)
         )
+        if bool(payload.pop("_dont_stop_approved", False)) and (
+            name in DONT_STOP_AUTO_APPROVED_TOOLS
+        ):
+            approved_override = True
         ultimate_active = bool(
             getattr(self, "is_ultimate_access_active", lambda: False)()
         )
@@ -404,17 +563,38 @@ class ToolExecutionMixin:
         self.register(
             ToolDefinition(
                 name="read_file",
-                description="Read a file from workspace. Handles text files and PDFs (auto-extracts text from PDF pages).",
+                description=(
+                    "Read a text file (or a PDF's text) from the workspace, one page of "
+                    f"lines at a time: up to {READ_FILE_DEFAULT_LIMIT} lines and "
+                    f"{READ_FILE_DEFAULT_MAX_CHARS} characters per call. The result "
+                    "gives total_lines, truncated and next_offset before the content; "
+                    "when truncated is true, call again with offset=next_offset to read "
+                    "the next page. Lines in content are numbered (\"  12\\t...\"); the "
+                    "number and tab are not part of the file."
+                ),
                 parameters={
                     "path": ParamSchema(
                         type="string",
                         description="Absolute or workspace-relative file path",
                         required=True,
                     ),
+                    "offset": ParamSchema(
+                        type="integer",
+                        description="First line to return (1-based). Default 1.",
+                        default=1,
+                    ),
+                    "limit": ParamSchema(
+                        type="integer",
+                        description=f"Maximum lines to return. Default {READ_FILE_DEFAULT_LIMIT}.",
+                        default=READ_FILE_DEFAULT_LIMIT,
+                    ),
                     "max_chars": ParamSchema(
                         type="integer",
-                        description="Maximum characters to return",
-                        default=12000,
+                        description=(
+                            "Maximum characters of content per call (whole lines; "
+                            f"default {READ_FILE_DEFAULT_MAX_CHARS})"
+                        ),
+                        default=READ_FILE_DEFAULT_MAX_CHARS,
                     ),
                 },
                 handler=self._handle_read_file,
@@ -512,8 +692,43 @@ class ToolExecutionMixin:
                         description="Maximum matching lines to return",
                         default=50,
                     ),
+                    "context": ParamSchema(
+                        type="integer",
+                        description="Lines of context to show before and after each match (0 to 10). Default 0.",
+                        default=0,
+                    ),
                 },
                 handler=self._handle_grep,
+                category="filesystem",
+            )
+        )
+
+        self.register(
+            ToolDefinition(
+                name="find_files",
+                description=(
+                    "Find files by glob pattern, e.g. **/*.py or src/**/test_*.ts. "
+                    "Returns matching file paths, newest first. Skips .git, "
+                    "node_modules and __pycache__."
+                ),
+                parameters={
+                    "pattern": ParamSchema(
+                        type="string",
+                        description="Glob pattern relative to path; ** matches any depth",
+                        required=True,
+                    ),
+                    "path": ParamSchema(
+                        type="string",
+                        description="Directory to search from. Default is the workspace root.",
+                        default=".",
+                    ),
+                    "max_results": ParamSchema(
+                        type="integer",
+                        description="Maximum paths to return (1 to 1000)",
+                        default=200,
+                    ),
+                },
+                handler=self._handle_find_files,
                 category="filesystem",
             )
         )
@@ -525,7 +740,10 @@ class ToolExecutionMixin:
                     "Replace an exact text hunk in an existing file. "
                     "Prefer this over write_file when changing part of a file. "
                     "Fails if old_string is missing or occurs more than once, "
-                    "unless replace_all is true."
+                    "unless replace_all is true. For several changes to one file, "
+                    "pass edits=[{old_string, new_string, replace_all?}, ...]: they "
+                    "apply in order and all-or-nothing (if one fails, the file is "
+                    "left untouched). The file is written atomically."
                 ),
                 parameters={
                     "path": ParamSchema(
@@ -535,18 +753,20 @@ class ToolExecutionMixin:
                     ),
                     "old_string": ParamSchema(
                         type="string",
-                        description="Exact text to find. Include enough surrounding lines to be unique.",
-                        required=True,
+                        description="Exact text to find. Include enough surrounding lines to be unique. Not needed when edits is given.",
                     ),
                     "new_string": ParamSchema(
                         type="string",
                         description="Replacement text",
-                        required=True,
                     ),
                     "replace_all": ParamSchema(
                         type="boolean",
                         description="Replace every occurrence instead of requiring a unique match",
                         default=False,
+                    ),
+                    "edits": ParamSchema(
+                        type="array",
+                        description="Optional list of {old_string, new_string, replace_all} applied in order, all or nothing",
                     ),
                 },
                 handler=self._handle_search_replace,
@@ -557,11 +777,22 @@ class ToolExecutionMixin:
         self.register(
             ToolDefinition(
                 name="run_script",
-                description="Execute sandboxed script code",
+                description=(
+                    "Run a short script (python, shell or node) and return its exit code, "
+                    "stdout and stderr. Starts in the workspace root, or in cwd. Wall-clock "
+                    f"timeout: {RUN_SCRIPT_DEFAULT_TIMEOUT_SECONDS} s by default, never more "
+                    "than the host's tool timeout minus 5 s "
+                    f"({DEFAULT_HARNESS_TOOL_TIMEOUT_SECONDS - RUN_SCRIPT_TIMEOUT_MARGIN_SECONDS} s "
+                    "unless that was raised); on timeout the script and every process it "
+                    "started are killed. For a dev server, a watcher, a long build or a "
+                    "test suite that may outrun that, use create_run + start_run and poll "
+                    "get_run_status instead. Python scripts cannot start subprocesses; "
+                    "use language=shell for git, npm, pytest and other commands."
+                ),
                 parameters={
                     "code": ParamSchema(
                         type="string",
-                        description="Script code to execute",
+                        description="Script source (for shell: the commands to run)",
                         required=True,
                     ),
                     "language": ParamSchema(
@@ -570,19 +801,28 @@ class ToolExecutionMixin:
                         default="python",
                         description="Script language",
                     ),
+                    "cwd": ParamSchema(
+                        type="string",
+                        description="Working directory, absolute or workspace-relative; must be inside the workspace. Default the workspace root.",
+                    ),
+                    "env": ParamSchema(
+                        type="object",
+                        description="Extra environment variables for the script, e.g. {\"CI\": \"1\"}",
+                    ),
                     "timeout_seconds": ParamSchema(
                         type="integer",
-                        description="Execution timeout",
-                        default=30,
+                        description=(
+                            f"Wall-clock timeout in seconds (default {RUN_SCRIPT_DEFAULT_TIMEOUT_SECONDS}; "
+                            "capped at the host tool timeout minus 5 s)"
+                        ),
                     ),
                     "max_memory_mb": ParamSchema(
                         type="integer",
-                        description="Memory limit in MB",
-                        default=512,
+                        description="Optional address-space limit in MB. Off by default (node and numpy need more than a small cap).",
                     ),
                     "allow_network": ParamSchema(
                         type="boolean",
-                        description="Enable outbound network access",
+                        description="Enable outbound network access for python scripts",
                         default=False,
                     ),
                 },
@@ -2201,8 +2441,11 @@ class ToolExecutionMixin:
         raw_path = str(args.get("path", "")).strip()
         if not raw_path:
             raise ValueError("Missing required parameter: path")
-        max_chars = int(args.get("max_chars", 12000) or 12000)
-        max_chars = max(256, min(200000, max_chars))
+        max_chars = _int_arg(args.get("max_chars"), READ_FILE_DEFAULT_MAX_CHARS)
+        max_chars = max(256, min(READ_FILE_MAX_CHARS_CEILING, max_chars))
+        offset = max(1, _int_arg(args.get("offset"), 1))
+        limit = max(1, _int_arg(args.get("limit"), READ_FILE_DEFAULT_LIMIT))
+        numbered = bool(args.get("_line_numbers") or args.get("line_numbers"))
 
         target = self._resolve_workspace_path(raw_path)
         if not target.exists() or not target.is_file():
@@ -2219,21 +2462,20 @@ class ToolExecutionMixin:
             size = target.stat().st_size
             return {
                 "path": str(target),
-                "content": f"[Binary file, {size} bytes. Cannot read as text.]",
+                "binary": True,
                 "truncated": False,
                 "size_bytes": size,
-                "binary": True,
+                "content": f"[Binary file, {size} bytes. Cannot read as text.]",
             }
-
-        truncated = len(content) > max_chars
-        if truncated:
-            content = content[:max_chars] + "\n..."
-        return {
-            "path": str(target),
-            "content": content,
-            "truncated": truncated,
-            "size_bytes": target.stat().st_size,
-        }
+        return _page_text_lines(
+            content,
+            path=str(target),
+            size_bytes=target.stat().st_size,
+            offset=offset,
+            limit=limit,
+            max_chars=max_chars,
+            numbered=numbered,
+        )
     def _read_pdf_file(self, target: Path, max_chars: int) -> Dict[str, Any]:
         """Extract text from a PDF file."""
         pages_text: List[str] = []
@@ -2479,17 +2721,61 @@ class ToolExecutionMixin:
         except (TypeError, ValueError):
             limit = 50
         limit = max(1, min(200, limit))
+        context = max(0, min(10, _int_arg(args.get("context"), 0)))
         target = self._resolve_workspace_path(raw_path)
         if not target.exists():
             raise FileNotFoundError(f"Path not found: {target}")
-        hits = self._grep_with_ripgrep(target, pattern, glob, limit)
+        hits = self._grep_with_ripgrep(target, pattern, glob, limit, context)
         if hits is None:
-            hits = self._grep_with_python(target, pattern, glob, limit)
+            hits = self._grep_with_python(target, pattern, glob, limit, context)
         return {
             "path": str(target),
             "pattern": pattern,
-            "hits": hits,
             "count": len(hits),
+            "hits": hits,
+        }
+
+    def _handle_find_files(self, args: Dict[str, Any]) -> Dict[str, Any]:
+        pattern = str(args.get("pattern") or "").strip()
+        if not pattern:
+            raise ValueError("Missing required parameter: pattern")
+        if Path(pattern).is_absolute() or ".." in Path(pattern).parts:
+            raise ValueError("pattern must be relative to path and must not contain '..'")
+        raw_path = str(args.get("path") or ".").strip() or "."
+        limit = max(1, min(1000, _int_arg(args.get("max_results"), 200)))
+        base = self._resolve_workspace_path(raw_path)
+        if not base.is_dir():
+            raise NotADirectoryError(f"Not a directory: {base}")
+        scope_root = self._access_scope_root()
+        found: List[tuple[float, str]] = []
+        scanned = 0
+        for path in base.glob(pattern):
+            scanned += 1
+            if scanned > 50000:
+                break
+            if any(part in self._SKIP_DIR_NAMES for part in path.relative_to(base).parts):
+                continue
+            if not path.is_file():
+                continue
+            try:
+                resolved = path.resolve()
+            except OSError:
+                continue
+            if not _is_relative_to(resolved, scope_root):
+                continue
+            try:
+                mtime = path.stat().st_mtime
+            except OSError:
+                mtime = 0.0
+            found.append((mtime, str(path)))
+        found.sort(key=lambda item: item[0], reverse=True)
+        truncated = len(found) > limit
+        return {
+            "path": str(base),
+            "pattern": pattern,
+            "count": min(len(found), limit),
+            "truncated": truncated,
+            "paths": [item[1] for item in found[:limit]],
         }
 
     def _grep_with_ripgrep(
@@ -2498,6 +2784,7 @@ class ToolExecutionMixin:
         pattern: str,
         glob: str,
         limit: int,
+        context: int = 0,
     ) -> Optional[List[Dict[str, Any]]]:
         import shutil
 
@@ -2521,6 +2808,8 @@ class ToolExecutionMixin:
         ]
         if glob:
             command.extend(["--glob", glob])
+        if context:
+            command.extend(["--json", "--context", str(context)])
         command.extend(["--", pattern, str(target)])
         try:
             completed = subprocess.run(
@@ -2532,8 +2821,14 @@ class ToolExecutionMixin:
             )
         except (OSError, subprocess.TimeoutExpired):
             return None
-        if completed.returncode not in {0, 1}:
+        # rg exits 2 on any error, including one unreadable file among many
+        # matches; keep the matches it did print. A bad pattern prints none.
+        if completed.returncode not in {0, 1} and not (completed.stdout or "").strip():
+            if completed.returncode == 2 and "regex parse error" in (completed.stderr or ""):
+                raise ValueError(f"Invalid pattern: {(completed.stderr or '').strip()[:400]}")
             return None
+        if context:
+            return _ripgrep_json_hits(completed.stdout or "", limit, context)
         hits: List[Dict[str, Any]] = []
         for line in (completed.stdout or "").splitlines():
             if len(hits) >= limit:
@@ -2561,6 +2856,7 @@ class ToolExecutionMixin:
         pattern: str,
         glob: str,
         limit: int,
+        context: int = 0,
     ) -> List[Dict[str, Any]]:
         import fnmatch
 
@@ -2588,15 +2884,20 @@ class ToolExecutionMixin:
                 content = path.read_text(encoding="utf-8", errors="replace")
             except OSError:
                 continue
-            for index, line in enumerate(content.splitlines(), 1):
+            lines = content.splitlines()
+            for index, line in enumerate(lines, 1):
                 if regex.search(line):
-                    hits.append(
-                        {
-                            "path": str(path),
-                            "line": index,
-                            "text": line[:400],
-                        }
-                    )
+                    hit: Dict[str, Any] = {
+                        "path": str(path),
+                        "line": index,
+                        "text": line[:400],
+                    }
+                    if context:
+                        hit["before"] = [
+                            item[:400] for item in lines[max(0, index - 1 - context) : index - 1]
+                        ]
+                        hit["after"] = [item[:400] for item in lines[index : index + context]]
+                    hits.append(hit)
                     if len(hits) >= limit:
                         return hits
         return hits
@@ -2605,11 +2906,21 @@ class ToolExecutionMixin:
         raw_path = str(args.get("path") or "").strip()
         if not raw_path:
             raise ValueError("Missing required parameter: path")
-        old = str(args.get("old_string") if "old_string" in args else "")
-        if not old:
-            raise ValueError("Missing required parameter: old_string")
-        new = str(args.get("new_string") if "new_string" in args else "")
-        replace_all = bool(args.get("replace_all"))
+        raw_edits = args.get("edits")
+        edits: List[Dict[str, Any]] = []
+        if isinstance(raw_edits, list) and raw_edits:
+            for index, item in enumerate(raw_edits, 1):
+                if not isinstance(item, dict):
+                    raise ValueError(f"edits[{index}] must be an object with old_string and new_string")
+                edits.append(dict(item))
+        else:
+            edits.append(
+                {
+                    "old_string": args.get("old_string") if "old_string" in args else "",
+                    "new_string": args.get("new_string") if "new_string" in args else "",
+                    "replace_all": args.get("replace_all"),
+                }
+            )
         target = self._resolve_workspace_path(raw_path)
         if not target.exists() or not target.is_file():
             raise FileNotFoundError(f"File not found: {target}")
@@ -2617,44 +2928,67 @@ class ToolExecutionMixin:
             content = target.read_text(encoding="utf-8")
         except UnicodeDecodeError as exc:
             raise ValueError(f"File is not UTF-8 text: {target}") from exc
-        count = content.count(old)
-        if count == 0:
-            raise ValueError("old_string was not found in the file.")
-        if count > 1 and not replace_all:
-            raise ValueError(
-                f"old_string occurs {count} times. Pass replace_all=true "
-                "or include more surrounding text so the hunk is unique."
-            )
-        updated = content.replace(old, new) if replace_all else content.replace(old, new, 1)
-        target.write_text(updated, encoding="utf-8")
-        replaced = count if replace_all else 1
-        return {
+        updated = content
+        replaced_total = 0
+        many = len(edits) > 1
+        for index, edit in enumerate(edits, 1):
+            label = f"edits[{index}]: " if many else ""
+            old = str(edit.get("old_string") or "")
+            if not old:
+                raise ValueError(f"{label}Missing required parameter: old_string")
+            new = str(edit.get("new_string") if edit.get("new_string") is not None else "")
+            replace_all = _truthy_arg(edit.get("replace_all"))
+            count = updated.count(old)
+            if count == 0:
+                raise ValueError(
+                    f"{label}old_string was not found in the file."
+                    + (" No edit was applied." if many else "")
+                )
+            if count > 1 and not replace_all:
+                raise ValueError(
+                    f"{label}old_string occurs {count} times. Pass replace_all=true "
+                    "or include more surrounding text so the hunk is unique."
+                    + (" No edit was applied." if many else "")
+                )
+            updated = updated.replace(old, new) if replace_all else updated.replace(old, new, 1)
+            replaced_total += count if replace_all else 1
+        _atomic_write_text(target, updated)
+        result: Dict[str, Any] = {
             "path": str(target),
-            "replaced": replaced,
+            "replaced": replaced_total,
             "size_bytes": len(updated.encode("utf-8")),
             "written": True,
         }
-
+        if many:
+            result["edits_applied"] = len(edits)
+        return result
     def _handle_run_script(self, args: Dict[str, Any]) -> Dict[str, Any]:
         code = str(args.get("code", ""))
         if not code.strip():
             raise ValueError("Missing required parameter: code")
 
         language = str(args.get("language", "python")).strip().lower() or "python"
-        timeout = int(
-            args.get("timeout_seconds", self.default_sandbox_timeout)
-            or self.default_sandbox_timeout
+        requested = _int_arg(
+            args.get("timeout_seconds"),
+            RUN_SCRIPT_DEFAULT_TIMEOUT_SECONDS,
         )
-        memory_mb = int(
-            args.get("max_memory_mb", self.default_sandbox_memory_mb)
-            or self.default_sandbox_memory_mb
+        # The host stops waiting after its tool timeout; the script must be
+        # dead before that, or it keeps running with nobody reading it.
+        harness_timeout = _int_arg(
+            args.get("_harness_tool_timeout_seconds"),
+            DEFAULT_HARNESS_TOOL_TIMEOUT_SECONDS,
         )
+        ceiling = max(1, harness_timeout - RUN_SCRIPT_TIMEOUT_MARGIN_SECONDS)
+        timeout = max(1, min(requested, ceiling))
+        raw_memory = args.get("max_memory_mb")
+        memory_mb = _int_arg(raw_memory, 0) if raw_memory not in (None, "") else 0
         allow_network = bool(
             args.get("allow_network", self.sandbox.allow_network_default)
         )
 
         raw_allowed = args.get("allowed_paths")
-        allowed_paths: List[Path] = [self._access_scope_root()]
+        scope_root = self._access_scope_root()
+        allowed_paths: List[Path] = [scope_root]
         if isinstance(raw_allowed, list):
             for item in raw_allowed:
                 token = str(item).strip()
@@ -2664,17 +2998,43 @@ class ToolExecutionMixin:
                 if resolved not in allowed_paths:
                     allowed_paths.append(resolved)
 
+        cwd = scope_root
+        raw_cwd = str(args.get("cwd") or "").strip()
+        if raw_cwd:
+            cwd = self._resolve_workspace_path(raw_cwd)
+            if not cwd.is_dir():
+                raise NotADirectoryError(f"cwd is not a directory: {cwd}")
+
+        raw_env = args.get("env")
+        env = (
+            {str(key): str(value) for key, value in raw_env.items()}
+            if isinstance(raw_env, dict)
+            else {}
+        )
+
         result = self.sandbox.execute(
             code=code,
             language=language,
-            timeout_seconds=max(1, timeout),
-            max_memory_mb=max(32, memory_mb),
+            timeout_seconds=timeout,
+            max_memory_mb=max(32, memory_mb) if memory_mb else 0,
             allowed_paths=allowed_paths,
-            env=args.get("env") if isinstance(args.get("env"), dict) else {},
+            env=env,
             network_enabled=allow_network,
-            cwd=self._access_scope_root(),
+            cwd=cwd,
+            resource_limits=bool(memory_mb),
         )
-        return result.to_dict()
+        payload = result.to_dict()
+        if timeout < requested:
+            payload.setdefault("metadata", {})["timeout_capped"] = {
+                "requested_seconds": requested,
+                "used_seconds": timeout,
+                "reason": (
+                    f"host tool timeout is {harness_timeout} s; scripts stop "
+                    f"{RUN_SCRIPT_TIMEOUT_MARGIN_SECONDS} s before it. Use "
+                    "create_run/start_run for longer work."
+                ),
+            }
+        return payload
     def _handle_install_package(self, args: Dict[str, Any]) -> Dict[str, Any]:
         package_name = str(args.get("name", "")).strip()
         if not package_name:

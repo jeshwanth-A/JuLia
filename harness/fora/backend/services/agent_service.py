@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
+from contextlib import ExitStack, nullcontext
 from dataclasses import asdict, is_dataclass
 from datetime import datetime, timezone
 import re
@@ -57,6 +58,27 @@ from system.kernel.turn_orchestrator import TurnOrchestrator
 from system.storage.context_store import (
     ContextStore,
     extract_project_id_from_storage_ref,
+)
+
+# Tools that may run side by side within one project: they touch only the
+# files they name, the network, or a run's own process. Every other tool
+# (inventory, visions, settings, plugins, agents...) writes shared JSON stores
+# and still runs one at a time per project (runtime.serial_tool_lock).
+PARALLEL_SAFE_TOOLS = frozenset(
+    {
+        "read_file",
+        "list_dir",
+        "find_files",
+        "search_code",
+        "search_replace",
+        "write_file",
+        "run_script",
+        "web_search",
+        "read_url",
+        "get_run_status",
+        "list_runs",
+        "self_read",
+    }
 )
 
 _MODEL_MUTATING_TOOLS = {
@@ -336,36 +358,36 @@ def build_abilities_note(
         if plugin_lines:
             lines.append("- Plugins you can use without mentioning them:")
             lines.extend(plugin_lines)
-    if enabled_skills or True:
-        from harness.fora.backend.services.builtin_skills_registry import (
-            builtin_skill_names,
-            builtin_trigger_overrides,
-        )
-        overrides = builtin_trigger_overrides()
-        project_names = {
-            str(skill.get("name") or "").strip() for skill in (enabled_skills or [])
-        }
-        skill_lines: list[str] = []
-        for skill in enabled_skills or []:
-            trigger = str(skill.get("trigger_description") or "").strip()
-            name = str(skill.get("name") or "").strip()
-            if not name:
-                continue
-            if trigger:
-                skill_lines.append(f"- Skill #{name} is available: {trigger} (mention #{name} to load it).")
-            else:
-                skill_lines.append(f"- Skill #{name} is available.")
-        for name in builtin_skill_names():
-            if name in project_names:
-                continue  # project row overrides the builtin
-            trigger = overrides.get(name, "")
-            if trigger:
-                skill_lines.append(f"- Skill #{name} is available: {trigger} (mention #{name} to load it).")
-            else:
-                skill_lines.append(f"- Skill #{name} is available.")
-        if skill_lines:
-            lines.append("- Skills you can invoke:")
-            lines.extend(skill_lines)
+    # Builtin skills are always listed (with or without project rows).
+    from harness.fora.backend.services.builtin_skills_registry import (
+        builtin_skill_names,
+        builtin_trigger_overrides,
+    )
+    overrides = builtin_trigger_overrides()
+    project_names = {
+        str(skill.get("name") or "").strip() for skill in (enabled_skills or [])
+    }
+    skill_lines: list[str] = []
+    for skill in enabled_skills or []:
+        trigger = str(skill.get("trigger_description") or "").strip()
+        name = str(skill.get("name") or "").strip()
+        if not name:
+            continue
+        if trigger:
+            skill_lines.append(f"- Skill #{name} is available: {trigger} (mention #{name} to load it).")
+        else:
+            skill_lines.append(f"- Skill #{name} is available.")
+    for name in builtin_skill_names():
+        if name in project_names:
+            continue  # project row overrides the builtin
+        trigger = overrides.get(name, "")
+        if trigger:
+            skill_lines.append(f"- Skill #{name} is available: {trigger} (mention #{name} to load it).")
+        else:
+            skill_lines.append(f"- Skill #{name} is available.")
+    if skill_lines:
+        lines.append("- Skills you can invoke:")
+        lines.extend(skill_lines)
     lines.append(
         "- You maintain your own mission: call update_focus_instructions "
         "with project_goals to sharpen the plan (never shrink it) and "
@@ -508,13 +530,19 @@ def _drawings_world_note(
     session_id: str,
     access_scope: str,
     context: Mapping[str, Any] | None = None,
+    text: str = "",
 ) -> str:
-    """Compact drawing catalog so the agent sees session/project/workspace tabs."""
+    """Compact drawing catalog, only for a turn that attaches or names a drawing.
+
+    It used to ride on every user letter (tokens on every turn of a coding
+    run that never touches a drawing); the drawing tools still list them.
+    """
     try:
         from harness.fora.backend.services.drawings_service import (
             DrawingsService,
             format_drawings_catalog,
             parse_mention_token,
+            text_mentions_drawing,
         )
     except Exception:
         return ""
@@ -531,6 +559,8 @@ def _drawings_world_note(
             drawing_id = parse_mention_token(item)
         if drawing_id:
             attached.append(drawing_id)
+    if not attached and not text_mentions_drawing(text):
+        return ""
     try:
         service = DrawingsService()
         listed = service.list_drawings(
@@ -3750,7 +3780,9 @@ class AgentService:
             gate_self_read_schemas,
             letter_tool_kit,
             resolve_capability_selection,
+            resolve_coding_kit,
             resolve_enabled_plugin_ids,
+            resolve_kit_create_tools,
             resolve_selected_tool_ids,
             resolve_tool_schemas,
             resolve_unlimited_kit,
@@ -3759,6 +3791,7 @@ class AgentService:
         ctx = dict(context or {})
         selected = resolve_selected_tool_ids(ctx)
         unlimited = resolve_unlimited_kit(ctx)
+        coding_kit = resolve_coding_kit(ctx)
         plugin_ids = resolve_enabled_plugin_ids(ctx)
         loader = getattr(self, "_runtime", None)
         if callable(loader):
@@ -3822,6 +3855,8 @@ class AgentService:
                                     selected_ids=selected,
                                     unlimited=unlimited,
                                     plugin_ids=plugin_ids,
+                                    coding_kit=coding_kit,
+                                    create_tools=resolve_kit_create_tools(ctx),
                                 ),
                                 ctx,
                             ),
@@ -3856,8 +3891,11 @@ class AgentService:
             resolve_model_token,
             resolve_response_surface,
             resolve_thinking,
+            resolve_tool_timeout_seconds,
             resolve_ultimate_access,
+            prepare_letter_tool_args,
         )
+        from tools.runtime.tool_audit import agent_view_of_tool_result
         from harness.fora.host_irb import (
             answer_text_from_irb,
             canvas_from_letter_ask,
@@ -3884,6 +3922,7 @@ class AgentService:
         complete_timeout_seconds = resolve_complete_timeout_seconds(ctx)
         auto_compact_percent = resolve_auto_compact_percent(ctx)
         dont_stop = resolve_dont_stop(ctx) or resolve_ultimate_access(ctx)
+        tool_timeout_seconds = resolve_tool_timeout_seconds(ctx)
         max_tool_hops = resolve_max_tool_hops(ctx)
         max_pulses = resolve_max_pulses(ctx)
         max_nodes = resolve_max_nodes(ctx)
@@ -3941,6 +3980,7 @@ class AgentService:
             session_id=session_id,
             access_scope=access_scope,
             context=ctx,
+            text=text if latest.get("kind") == "user_said" else "",
         )
         if drawings_note:
             if latest.get("kind") == "user_said":
@@ -3956,20 +3996,28 @@ class AgentService:
             ensure_self_read_allowed(name, ctx)
             ensure_creator_context_allowed(name, ctx)
             scoped = bind_tool_scope(
-                args,
+                prepare_letter_tool_args(
+                    name,
+                    args,
+                    dont_stop=dont_stop,
+                    tool_timeout_seconds=tool_timeout_seconds,
+                ),
                 project_id=project_id,
                 access_scope=access_scope,
                 user_id=user_id,
                 session_id=session_id,
                 focus_id=focus_id,
             )
-            return self.run_tool(
+            result = self.run_tool(
                 name,
                 scoped,
                 user_id=user_id or None,
                 project_id=project_id or None,
                 access_scope=access_scope or None,
             )
+            # Audit keys (_cost, _action_log, _truth) stay in the audit records;
+            # the agent gets the tool's own answer.
+            return agent_view_of_tool_result(result)
 
         def _public_step(row: Dict[str, Any]) -> Dict[str, Any]:
             name = str(row.get("name") or "tool")
@@ -5539,31 +5587,48 @@ class AgentService:
                 },
             },
         )
-        with runtime.agent_lock:
-            try:
+        # agent_lock covers only entering and leaving the scope binding. The
+        # ToolManager keeps bound scope per thread, so the tool body runs
+        # outside it: parallel file / search / script / web calls of one
+        # project really run in parallel, and a tool the host stopped waiting
+        # for (timeout) no longer holds every later call behind it. Tools that
+        # write shared stores still go one at a time (serial_tool_lock).
+        binding = ExitStack()
+        try:
+            with runtime.agent_lock:
                 tool_manager = getattr(runtime, "tool_manager", None)
                 scope_binding = getattr(tool_manager, "access_scope_binding", None)
                 if callable(scope_binding):
-                    with scope_binding(
-                        access_scope=access_scope_token,
-                        project_id=project_token,
-                    ):
-                        result = runtime.agent_manager.run_tool(tool_name, payload)
-                else:
+                    binding.enter_context(
+                        scope_binding(
+                            access_scope=access_scope_token,
+                            project_id=project_token,
+                        )
+                    )
+            serial_lock = (
+                None
+                if tool_name.lower() in PARALLEL_SAFE_TOOLS
+                else getattr(runtime, "serial_tool_lock", None)
+            )
+            try:
+                with serial_lock if serial_lock is not None else nullcontext():
                     result = runtime.agent_manager.run_tool(tool_name, payload)
-            except Exception as exc:
-                turn_kernel.finish_turn(
-                    started_turn.turn_id,
-                    "session.direct_tool_api",
-                    status=TurnStatus.FAILED,
-                    intent_frame_patch={
-                        "turn_outcome": {
-                            "status": TurnStatus.FAILED.value,
-                            "error": str(exc),
-                        }
-                    },
-                )
-                raise
+            finally:
+                with runtime.agent_lock:
+                    binding.close()
+        except Exception as exc:
+            turn_kernel.finish_turn(
+                started_turn.turn_id,
+                "session.direct_tool_api",
+                status=TurnStatus.FAILED,
+                intent_frame_patch={
+                    "turn_outcome": {
+                        "status": TurnStatus.FAILED.value,
+                        "error": str(exc),
+                    }
+                },
+            )
+            raise
         step = [
             {
                 "tool_calls": [{"name": tool_name, "arguments": dict(payload)}],

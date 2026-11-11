@@ -437,6 +437,44 @@ CORE_TOOL_NAMES = (
     "web_search",
 )
 
+# Don't Stop / Ultimate kit: what a coding agent working alone for hours
+# uses. The full registry (~120 tools, ~70k chars) used to ride on every pulse.
+# Everything else stays registered and comes back when named with `#`
+# (a tool id or a plugin id such as #github).
+DONT_STOP_CORE_TOOL_NAMES = (
+    "read_file",
+    "list_dir",
+    "find_files",
+    "search_code",
+    "search_replace",
+    "write_file",
+    "run_script",
+    "create_run",
+    "start_run",
+    "get_run_status",
+    "list_runs",
+    "update_run",
+    "delete_run",
+    "web_search",
+    "read_url",
+    "update_focus_instructions",
+    "self_read",
+)
+
+# Create-tools / store: in the Don't Stop kit only when the capability
+# selection asks for them (Ultimate turns both on).
+CREATE_TOOL_NAMES = frozenset(
+    {
+        "register_tool",
+        "update_tool",
+        "delete_tool",
+        "test_tool",
+        "list_tools_v2",
+        "search_store",
+        "install_store_package",
+    }
+)
+
 # CRUD / create-tools / store. Never drop these from the letter kit.
 KEEP_TOOL_NAMES = frozenset(
     {
@@ -630,7 +668,21 @@ def resolve_ultimate_access(context: Mapping[str, Any] | None) -> bool:
 
 
 def resolve_unlimited_kit(context: Mapping[str, Any] | None) -> bool:
+    """No 20-tool cap. Under Don't Stop the kit is the coding kit, not the
+    whole registry (see resolve_coding_kit)."""
     if resolve_dont_stop(context) or resolve_ultimate_access(context):
+        return True
+    caps = {item.lower() for item in resolve_capability_selection(context)}
+    return "create_tools" in caps or "use_store" in caps
+
+
+def resolve_coding_kit(context: Mapping[str, Any] | None) -> bool:
+    """Don't Stop / Ultimate send DONT_STOP_CORE_TOOL_NAMES plus #-named tools."""
+    return resolve_dont_stop(context) or resolve_ultimate_access(context)
+
+
+def resolve_kit_create_tools(context: Mapping[str, Any] | None) -> bool:
+    if resolve_ultimate_access(context):
         return True
     caps = {item.lower() for item in resolve_capability_selection(context)}
     return "create_tools" in caps or "use_store" in caps
@@ -655,8 +707,15 @@ def letter_tool_kit(
     unlimited: bool = False,
     limit: int = 20,
     plugin_ids: Any = None,
+    coding_kit: bool = False,
+    create_tools: bool = False,
 ) -> list[Dict[str, Any]]:
-    """Rank work tools first, keep CRUD/create-tools, union #tool / #plugin ids."""
+    """Rank work tools first, keep CRUD/create-tools, union #tool / #plugin ids.
+
+    ``coding_kit`` (Don't Stop / Ultimate): only DONT_STOP_CORE_TOOL_NAMES,
+    the create-tools when ``create_tools``, and what the user named with `#`.
+    Enabled plugins are not held in that kit; `#github` brings them in.
+    """
     rows = [item for item in list(raw or []) if isinstance(item, Mapping)]
     by_name: Dict[str, Mapping[str, Any]] = {}
     order: list[str] = []
@@ -667,6 +726,14 @@ def letter_tool_kit(
         by_name[name] = item
         order.append(name)
     selected = _expand_selected_tool_ids(selected_ids, rows, by_name)
+    if coding_kit:
+        ranked = [name for name in DONT_STOP_CORE_TOOL_NAMES if name in by_name]
+        if create_tools:
+            ranked += [name for name in order if name in CREATE_TOOL_NAMES]
+        for name in selected:
+            if name not in ranked:
+                ranked.append(name)
+        return [_kit_entry(name, by_name[name]) for name in ranked]
     plugin_held = _expand_selected_tool_ids(plugin_ids, rows, by_name)
     core = [name for name in CORE_TOOL_NAMES if name in by_name]
     keep = [name for name in order if name in KEEP_TOOL_NAMES and name not in core]
@@ -758,8 +825,55 @@ def resolve_tool_schemas(context: Mapping[str, Any] | None) -> list[Dict[str, An
                 selected_ids=selected,
                 unlimited=unlimited,
                 plugin_ids=plugin_ids,
+                coding_kit=resolve_coding_kit(ctx),
+                create_tools=resolve_kit_create_tools(ctx),
             )
     return []
+
+
+# Private tool-call keys only the host may set. A model that writes one into
+# its args must not approve its own call, so the letter path drops them and
+# sets its own. The executor reads them in tools/runtime/tool_executor.py.
+LETTER_PRIVATE_TOOL_KEYS = (
+    "_permission_approved",
+    "_cost_approved",
+    "__approved__",
+    "_dont_stop_approved",
+    "_harness_tool_timeout_seconds",
+    "_line_numbers",
+)
+LETTER_TOOL_TIMEOUT_KEY = "_harness_tool_timeout_seconds"
+DONT_STOP_APPROVED_KEY = "_dont_stop_approved"
+LINE_NUMBERS_KEY = "_line_numbers"
+
+
+def prepare_letter_tool_args(
+    name: str,
+    args: Mapping[str, Any] | None,
+    *,
+    dont_stop: bool = False,
+    tool_timeout_seconds: int | None = None,
+) -> Dict[str, Any]:
+    """Model args for a letter `run_tool`, plus the host's own private keys.
+
+    - Don't Stop / Ultimate: mark the call so the executor skips the
+      confirmation gate for the tools it lists as autonomy-safe (run_script,
+      web_search, read_url, delete_run). Nobody can answer a confirmation
+      mid-run on the letter path, so without this those tools always failed.
+    - The harness tool timeout, so run_script ends its process before the
+      host gives up on the call.
+    - read_file numbers its lines for the agent.
+    """
+    payload = dict(args) if isinstance(args, Mapping) else {}
+    for key in LETTER_PRIVATE_TOOL_KEYS:
+        payload.pop(key, None)
+    if dont_stop:
+        payload[DONT_STOP_APPROVED_KEY] = True
+    if tool_timeout_seconds and _text(name) == "run_script":
+        payload[LETTER_TOOL_TIMEOUT_KEY] = int(tool_timeout_seconds)
+    if _text(name) == "read_file":
+        payload[LINE_NUMBERS_KEY] = True
+    return payload
 
 
 def bind_tool_scope(

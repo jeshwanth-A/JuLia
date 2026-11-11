@@ -109,6 +109,14 @@ def parse_mention_token(value: Any) -> str | None:
     return None
 
 
+_MENTION_PATTERN = re.compile(r"@" + re.escape(MENTION_PREFIX) + r"\S+|\bdrw_[A-Za-z0-9_-]+")
+
+
+def text_mentions_drawing(text: Any) -> bool:
+    """True when a query names a drawing (`@draw:<id>` or a bare `drw_` id)."""
+    return bool(_MENTION_PATTERN.search(_text(text)))
+
+
 def infer_scope(
     *,
     project_id: str | None = None,
@@ -915,6 +923,7 @@ __all__ = [
     "DrawingRecord",
     "DrawingsService",
     "format_drawings_catalog",
+    "text_mentions_drawing",
     "infer_scope",
     "mention_token",
     "normalize_shape",

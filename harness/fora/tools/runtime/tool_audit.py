@@ -250,6 +250,19 @@ class _FallbackBuilder:
 
 
 
+# Bookkeeping keys the executor adds to a dict result. They belong in the
+# audit records (action log, truth records, cost ledger), not in what the
+# agent reads: on every call they cost tokens and say nothing about the work.
+AUDIT_RESULT_KEYS = ("_cost", "_action_log", "_truth")
+
+
+def agent_view_of_tool_result(result: Any) -> Any:
+    """The copy of a tool result sent to the agent: audit keys removed."""
+    if not isinstance(result, dict) or not any(key in result for key in AUDIT_RESULT_KEYS):
+        return result
+    return {key: value for key, value in result.items() if key not in AUDIT_RESULT_KEYS}
+
+
 class ToolAuditMixin:
     def _normalize_audit_actor(self, actor: str) -> str:
         token = str(actor or "user").strip().lower()

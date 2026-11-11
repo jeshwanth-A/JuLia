@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import subprocess  # re-exported for compatibility with existing monkeypatch paths
+import threading
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
 
@@ -79,6 +80,47 @@ __all__ = [
 ]
 
 
+class _ThreadScoped:
+    """A ToolManager field whose bound value belongs to the thread that set it.
+
+    One ToolManager serves every tool call of a project, and the host runs
+    parallel tool calls on separate threads. The scope a call binds
+    (`access_scope_binding`, `execution_scope_binding`, the capability
+    envelope) must not leak into, or be undone by, a sibling call. Before the
+    first `_enable_thread_scoping()` (i.e. inside __init__) writes go to the
+    shared default; after it, a write lands only in the writing thread and a
+    thread that never wrote reads the shared default.
+    """
+
+    def __set_name__(self, owner: type, name: str) -> None:
+        self.name = name
+        self.default_key = f"_shared_default{name}"
+
+    def __get__(self, obj: Any, objtype: Any = None) -> Any:
+        if obj is None:
+            return self
+        local = obj.__dict__.get("_scope_local")
+        if local is not None:
+            values = getattr(local, "values", None)
+            if values is not None and self.name in values:
+                return values[self.name]
+        try:
+            return obj.__dict__[self.default_key]
+        except KeyError:
+            raise AttributeError(self.name) from None
+
+    def __set__(self, obj: Any, value: Any) -> None:
+        local = obj.__dict__.get("_scope_local")
+        if local is None:
+            obj.__dict__[self.default_key] = value
+            return
+        values = getattr(local, "values", None)
+        if values is None:
+            values = {}
+            local.values = values
+        values[self.name] = value
+
+
 class ToolManager(
     ToolRegistryMixin,
     ToolConfirmationMixin,
@@ -90,6 +132,14 @@ class ToolManager(
 
     default_sandbox_timeout: int
     default_sandbox_memory_mb: int
+
+    # Per-call scope: see _ThreadScoped. Parallel tool calls each see their own.
+    _bound_access_scope = _ThreadScoped()
+    _bound_project_id = _ThreadScoped()
+    _bound_project_settings = _ThreadScoped()
+    _bound_budget_policy = _ThreadScoped()
+    _execution_scope = _ThreadScoped()
+    _active_capability_envelope = _ThreadScoped()
 
     def __init__(
         self,
@@ -180,14 +230,18 @@ class ToolManager(
 
         self._registry: Dict[str, ToolDefinition] = {}
         self._execution_scope = None
-        self._bound_access_scope: Optional[str] = None
-        self._bound_project_id: Optional[str] = None
-        self._bound_project_settings: Dict[str, Any] = {}
-        self._bound_budget_policy: Dict[str, Any] = {}
+        self._bound_access_scope = None
+        self._bound_project_id = None
+        self._bound_project_settings = {}
+        self._bound_budget_policy = {}
+        self._enable_thread_scoping()
         if register_builtin:
             self.register_builtin_tools()
         self._load_persisted_dynamic_tools()
         self._load_store_installed_capabilities()
+    def _enable_thread_scoping(self) -> None:
+        """From here on, scope writes are per thread (shared values stay the default)."""
+        self.__dict__["_scope_local"] = threading.local()
     def set_builder(self, builder: Optional[UniversalCodeBuilder]) -> None:
         self.builder = builder
     def set_viewport_capturer(self, capturer: Optional[Callable[[], bytes]]) -> None:

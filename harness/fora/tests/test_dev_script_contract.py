@@ -19,7 +19,10 @@ def _load_dev_wrapper():
     return module
 
 
-def test_api_dev_reload_ignores_generated_runtime_and_package_paths() -> None:
+def test_api_dev_reload_ignores_generated_runtime_and_package_paths(monkeypatch) -> None:
+    # Reload is off by default (an agent editing the backend would kill its own
+    # run); this test checks the flags used when it is turned on.
+    monkeypatch.setenv("FORGE_API_RELOAD", "1")
     dev_wrapper = _load_dev_wrapper()
 
     reload_args = dev_wrapper.BACKEND_RELOAD_ARGS

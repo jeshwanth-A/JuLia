@@ -344,7 +344,11 @@ class APIRuntime:
         )
         self.test_results: List[Dict[str, Any]] = []
         self.lock = RLock()
+        # agent_lock guards scope binding and runtime state; tool bodies run
+        # outside it (see AgentService.run_tool). Tools outside
+        # PARALLEL_SAFE_TOOLS still take serial_tool_lock, one at a time.
         self.agent_lock = RLock()
+        self.serial_tool_lock = RLock()
         self.model_revision = 0
 
     def activate_model(self, model_id: str) -> Any:

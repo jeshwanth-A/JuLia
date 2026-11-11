@@ -134,6 +134,19 @@ _LOCAL_ROUTE_CLASS_HINTS = {
 }
 _READ_ONLY_TOOL_PREFIXES = ("get_", "list_", "read_", "search_", "summarize_")
 _ADMINISTRATIVE_TOOL_NAMES = {"spawn_agent"}
+# Don't Stop / Ultimate: tools a coding agent needs every few minutes and
+# that stay inside the bound project scope. On the letter path no human can
+# answer a confirmation mid-run, so the host marks the call
+# (`_dont_stop_approved`) and these skip the confirmation gate. A "deny"
+# permission still wins. Everything else keeps its normal gate.
+DONT_STOP_AUTO_APPROVED_TOOLS = frozenset(
+    {
+        "run_script",
+        "web_search",
+        "read_url",
+        "delete_run",
+    }
+)
 _PERMISSION_CONFIRMATION_TOOL_NAMES = {
     "delete_agent",
     "delete_file",

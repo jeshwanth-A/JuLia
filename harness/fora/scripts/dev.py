@@ -110,15 +110,17 @@ BACKEND_RELOAD_ARGS = (
 
 
 def _backend_reload_args() -> tuple[str, ...]:
-    """Uvicorn --reload flags, or empty when disabled.
+    """Uvicorn --reload flags, only when FORGE_API_RELOAD=1. Off by default.
 
-    Dual-boot / large JuLia trees can exhaust fs.inotify.max_user_watches
-    (watchfiles then crashes the API reloader). Hub sets FORGE_API_RELOAD=0.
+    With reload on, an agent that edits Fora's own backend (backend/, system/,
+    tools/) restarts the API under its own run and kills it. Large JuLia trees
+    can also exhaust fs.inotify.max_user_watches (watchfiles then crashes the
+    reloader). Set FORGE_API_RELOAD=1 while hand-editing the backend.
     """
-    raw = os.environ.get("FORGE_API_RELOAD", "1").strip().lower()
-    if raw in ("0", "false", "no", "off"):
-        return ()
-    return BACKEND_RELOAD_ARGS
+    raw = os.environ.get("FORGE_API_RELOAD", "0").strip().lower()
+    if raw in ("1", "true", "yes", "on"):
+        return BACKEND_RELOAD_ARGS
+    return ()
 
 
 @dataclass(frozen=True)
