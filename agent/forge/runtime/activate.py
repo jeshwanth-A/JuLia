@@ -248,7 +248,8 @@ _OP_ALIASES = {
     "ask_human": "ask",
     "question": "ask",
 }
-_KNOWN_OPS = {"create", "letter", "up", "delete", "stop", "done", "ask"}
+_KNOWN_OPS = {"create", "letter", "up", "delete", "stop", "done", "ask", "plan"}
+PLAN_MAX_CHARS = 4000
 # ```activation blocks that carried no op: never shown to the human.
 _DEAD_ACTIVATION_BLOCK = re.compile(r"```activation\b[^\n]*\n?(.*?)(?:```|\Z)", re.IGNORECASE | re.DOTALL)
 # A `Speech: …` / `**Speech:** …` line the model wrote into its text instead
@@ -1336,6 +1337,14 @@ def apply_ops(
                 # ask_human ask (the harness's IRB); fresh human input clears it.
                 run["asking_human"] = True
             continue
+        if op == "plan":
+            # The node's own living plan / progress list. Shown in its prompt
+            # every pulse, so it survives compaction and long runs.
+            text = str(raw.get("text") or "").strip()
+            if text:
+                _set_node(run, actor_id, plan=text[:PLAN_MAX_CHARS])
+                _log(run, src=actor_id, op="plan", to="", text=text[:500])
+            continue
         if op == "done":
             _set_node(run, actor_id, status="idle", summary="done")
             _log(run, src=actor_id, op="done", to="", text="")
@@ -1560,6 +1569,9 @@ def _clip_middle(text: str, cap: int = TOOL_OUTPUT_CAP, tail: int = TOOL_OUTPUT_
 
 
 def _tool_output_text(value: Any) -> str:
+    if isinstance(value, dict):
+        # Harness bookkeeping (`_cost`, `_action_log`, `_truth`) is not for the model.
+        value = {k: v for k, v in value.items() if not str(k).startswith("_")}
     if isinstance(value, (dict, list)):
         try:
             text = json.dumps(value, ensure_ascii=False)
@@ -2068,13 +2080,17 @@ def build_prompt(run: Mapping[str, Any], actor_id: str, user_text: str) -> str:
     outgoing = _mail_for(run, actor_id, incoming=False)
     _ = incoming, outgoing
     extras: list[str] = []
-    last_tools = list(run.get("last_tools") or [])
-    if last_tools:
-        extras.append("Last tool results:")
-        for row in last_tools:
-            if not isinstance(row, Mapping):
-                continue
-            extras.append(f"- {row.get('name') or 'tool'} => {row.get('output')}")
+    # Tool results live in the node's own transcript (paired with their
+    # calls); repeating the run-wide last batch here cost up to 8k chars per
+    # result in every node's system prompt, every pulse.
+    plan = str(actor.get("plan") or "").strip()
+    if plan:
+        extras.append("YOUR PLAN (yours to keep current with the plan op; it survives compaction):")
+        extras.append(plan)
+    charter = str(actor.get("charter") or "").strip()
+    if charter and actor_id != ROOT_CODE:
+        extras.append("YOUR CHARTER (the task your boss gave you when it created you):")
+        extras.append(charter[:PLAN_MAX_CHARS])
     last_human = run.get("last_human")
     if isinstance(last_human, Mapping) and last_human.get("text"):
         extras.append("Last human answer:")
@@ -2129,6 +2145,8 @@ def build_prompt(run: Mapping[str, Any], actor_id: str, user_text: str) -> str:
         if creator_name:
             parts.append(f"Creator: {creator_name}")
         child_context_line = f"{', '.join(parts)}\n"
+    if not is_top and project_instructions:
+        child_context_line += f"Project instructions (always on):\n{project_instructions[:4000]}\n"
     if is_top:
         model_lines = (
             f"You are n0. Use the query-bar model: {own_model}."
@@ -2190,6 +2208,10 @@ def build_prompt(run: Mapping[str, Any], actor_id: str, user_text: str) -> str:
         '{"op":"delete","to":"n0.1"},'
         '{"op":"up","text":"...","speech":"...","done":true}]\n'
         "```\n"
+        "For work longer than a few steps, keep a plan: "
+        '{"op":"plan","text":"1. [x] read parser  2. [ ] port lexer  3. [ ] run tests"}. '
+        "It replaces your previous plan, is shown to you every pulse and survives "
+        "compaction; update it as steps finish.\n"
         f"{_irb_ask_line(run) if is_top else ''}"
     )
 
@@ -2885,7 +2907,9 @@ def run_activations(
         # within ABORT_POLL_SECONDS instead of after the slowest complete
         # (up to the complete timeout). An abandoned call's late reply is
         # dropped; it never reaches the tree (its usage is still counted).
-        workers = len(prepared) if uncapped else min(8, len(prepared))
+        # Even under Don't Stop: a wide tree must not fire dozens of engine
+        # calls at once (429 storms). The rest wait for the next batch slot.
+        workers = min(8, len(prepared))
         pool = ThreadPoolExecutor(max_workers=max(1, workers))
         by_id: Dict[str, Tuple[str, Any, str]] = {}
         try:

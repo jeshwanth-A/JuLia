@@ -279,3 +279,24 @@ def test_broken_activation_shows_the_up_text_and_tells_the_node():
     run_activations(run, engine_url=ENGINE, complete_fn=complete, start_id="n0", user_text="go")
     notes = [r["content"] for r in run["transcripts"]["n0"] if r.get("role") == "user"]
     assert any("not valid JSON" in str(n) for n in notes)
+
+
+def test_plan_op_is_kept_and_shown_every_pulse():
+    from agent.forge.runtime.activate import build_prompt
+    from agent.forge.runtime.tree import get_node
+
+    store = RunStore()
+    run = store.create("rt_plan", mode="single")
+    out = run_activations(
+        run, engine_url=ENGINE, start_id="n0", user_text="go",
+        complete_fn=lambda **_k: _act([{"op": "plan", "text": "1. [ ] port lexer"},
+                                       {"op": "up", "text": "ok", "done": True}]),
+    )
+    assert out["public_text"] == "ok"
+    assert get_node(run["nodes"], "n0")["plan"] == "1. [ ] port lexer"
+    assert "1. [ ] port lexer" in build_prompt(run, "n0", "go")
+
+
+def test_harness_bookkeeping_is_not_sent_to_the_model():
+    text = _tool_output_text({"path": "a", "_cost": {"usd": 1}, "_truth": "x" * 900})
+    assert "_cost" not in text and "_truth" not in text and '"path"' in text
