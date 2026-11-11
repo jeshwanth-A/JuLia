@@ -36,7 +36,7 @@ Harnesses never import this as a library for production turns. HTTP: `POST /v1/l
    - **Question state resets on human input:** `asking_human` / `ask_prompt` clear at every `user_said` / `human_answered`, so an old prompt is never re-served.
 4. `GET /v1/models` flattens engine `/provider` into `[{id, name, provider, variants?}]` and keeps the raw `all` catalog.
 5. Unknown `runtime_id` + `tool_finished` → `blocked`.
-6. Engine `toolCalls` (or fallback `TOOL_CALLS` text) become `run_tool`. Prompts prefer `search_code` / `list_dir` / `search_replace` over whole-file rewrite. Fora injects a compact live schema list when the tool manager is available. Each node keeps a transcript across pulses. Gemini/CLIProxy reject a request that ends on a model turn, so a follow-up `user_said` is appended as a user row, `human_answered` is too, and a same-node re-pulse pads `Continue.` if the last row is still assistant.
+6. Engine `toolCalls` (or fallback `TOOL_CALLS` text) become `run_tool`. Each node keeps a transcript across pulses. Gemini/CLIProxy reject a request that ends on a model turn, so a follow-up `user_said` is appended as a user row, `human_answered` is too, and a same-node re-pulse pads `Continue.` if the last row is still assistant.
 
 ## Part 4b: Node lifecycle rules
 
