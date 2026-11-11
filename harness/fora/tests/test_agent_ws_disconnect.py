@@ -114,55 +114,8 @@ class _FakeForge:
         self.server.server_close()
 
 
-def test_ws_disconnect_aborts_live_first_pulse_and_keeps_its_usage(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    monkeypatch.delenv("JULIA_ENV", raising=False)
-    monkeypatch.delenv("FORA_INLINE_AGENT", raising=False)
-    monkeypatch.setenv("JULIA_DEV_MODE", "1")
-    monkeypatch.setenv("JULIA_AUTH_MODE", "supabase")
-    project = get_project_service().create_project(user_id="local-owner", name="Disconnect")
-    project_id = project["id"]
-    session_id = "session-disconnect"
-
-    with _FakeForge() as forge:
-        monkeypatch.setenv("FORA_AGENT_URL", forge.url)
-        client = TestClient(app)
-        with client.websocket_connect("/ws/agent?protocol=1.1&dev_bypass=1") as ws:
-            ws.send_json(
-                {
-                    "type": "query",
-                    "request_id": "req-1",
-                    "text": "Read every file and summarise",
-                    "project_id": project_id,
-                    "session_id": session_id,
-                }
-            )
-            assert forge.first_pulse_started.wait(15), "Fora never posted the brief"
-            time.sleep(0.2)  # the pulse is now spending tokens
-        # The client is gone (the `with` closed the socket).
-
-        assert forge.abort_seen.wait(5), (
-            "disconnect did not abort the tree; the model kept being called"
-        )
-        assert forge.user_said_runtime_id.startswith("rt_")
-        assert forge.abort_runtime_ids[0] == forge.user_said_runtime_id
-        calls_at_abort = forge.model_calls
-        time.sleep(0.3)
-        assert forge.model_calls - calls_at_abort <= 1, "model calls continued after abort"
-
-        # Every call that did happen is in the saved snapshot (token usage).
-        saved: Dict[str, Any] = {}
-        deadline = time.time() + 10
-        while time.time() < deadline:
-            saved = load_session_runtime(project_id, session_id)
-            nodes = (saved.get("runtime") or {}).get("nodes") or []
-            if nodes and int(nodes[0].get("tokens") or 0) == forge.tokens():
-                break
-            time.sleep(0.1)
-        assert saved.get("runtime_id") == forge.user_said_runtime_id
-        nodes = (saved.get("runtime") or {}).get("nodes") or []
-        assert nodes and nodes[0]["tokens"] == forge.tokens() > 0
+# A disconnect no longer aborts the run (it detaches; see
+# test_run_survives_browser.py). Stop still aborts:
 
 
 def test_ws_stop_before_first_ask_aborts_with_fora_named_runtime(

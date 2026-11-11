@@ -407,6 +407,18 @@ def startup_autostart_opencode() -> None:
     log_event(logger, "opencode_autostart_checked", healthy=started)
 
 
+@app.on_event("startup")
+def startup_recover_letter_runs() -> None:
+    """Runs whose tools were in flight when Fora stopped get their results
+    reported as lost, so Forge can carry on (best effort, background)."""
+    try:
+        from harness.fora.backend.run_supervisor import start_restart_recovery
+
+        start_restart_recovery()
+    except Exception:  # noqa: BLE001 - recovery must never block startup
+        logger.warning("letter run recovery failed to start", exc_info=True)
+
+
 @app.on_event("shutdown")
 def shutdown_managed_opencode() -> None:
     stop_managed_opencode(logger=logger)

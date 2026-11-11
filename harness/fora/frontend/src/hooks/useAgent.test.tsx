@@ -191,7 +191,9 @@ describe("useAgent", () => {
         session_id: "session-a",
       });
     });
-    const projectARequest = JSON.parse(socket.sent[0] ?? "{}") as { request_id?: string };
+    const projectARequest = JSON.parse(
+      socket.sent.find((frame) => JSON.parse(frame).type === "query") ?? "{}",
+    ) as { request_id?: string };
     expect(projectARequest.request_id).toMatch(/^agent-request-/);
 
     act(() => {
@@ -208,7 +210,9 @@ describe("useAgent", () => {
         session_id: "session-b",
       });
     });
-    const projectBRequest = JSON.parse(socket.sent[1] ?? "{}") as { request_id?: string };
+    const projectBRequest = JSON.parse(
+      socket.sent.filter((frame) => JSON.parse(frame).type === "query")[1] ?? "{}",
+    ) as { request_id?: string };
     expect(projectBRequest.request_id).toMatch(/^agent-request-/);
     expect(projectBRequest.request_id).not.toBe(projectARequest.request_id);
 
@@ -683,11 +687,10 @@ describe("useAgent", () => {
     });
 
     await waitFor(() => {
-      expect(result.current.error).toBe(
-        "Forge connection closed before the response finished. Check the backend/provider state and try again.",
-      );
-      expect(result.current.messages.map((message) => message.role)).toEqual(["user", "error"]);
-      expect(result.current.isStreaming).toBe(false);
+      // The run lives on the server: a dropped socket is not an error.
+      expect(result.current.error).toBeNull();
+      expect(result.current.messages.map((message) => message.role)).toEqual(["user"]);
+      expect(result.current.statusText).toContain("Reconnecting");
     });
   });
 
@@ -888,7 +891,7 @@ describe("useAgent", () => {
     });
     const requestId = latestRequestId(socket);
 
-    expect(socket.sent).toHaveLength(1);
+    expect(socket.sent.filter((frame) => JSON.parse(frame).type === "query")).toHaveLength(1);
 
     act(() => {
       socket.onmessage?.(

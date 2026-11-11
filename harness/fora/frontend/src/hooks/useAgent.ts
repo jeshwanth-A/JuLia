@@ -88,6 +88,10 @@ interface ActiveAgentRequest {
   projectId: string | null;
   sessionId: string | null;
   requestScopeKey: string;
+  /** Opened by this page to listen to a run started before it loaded. */
+  attachOnly?: boolean;
+  /** The server confirmed a run is going for it. */
+  live?: boolean;
 }
 
 interface ScopeRuntimeState {
@@ -147,6 +151,8 @@ export interface UseAgentResult {
 }
 
 interface AgentSocketEnvelope {
+  /** On a status reply to an attach: whether a run is being listened to. */
+  attached?: boolean;
   type?: unknown;
   request_id?: unknown;
   text?: unknown;
@@ -759,7 +765,12 @@ export function useAgent(options: UseAgentOptions = {}): UseAgentResult {
   const initialLoadDoneRef = useRef(false);
 
   const getActiveRequestForScope = useCallback((scopeKey: string) => {
-    return activeRequestsByScopeRef.current.get(scopeKey) ?? null;
+    const request = activeRequestsByScopeRef.current.get(scopeKey) ?? null;
+    // An attach probe counts as a run only once the server confirms one.
+    if (request?.attachOnly && !request.live) {
+      return null;
+    }
+    return request;
   }, []);
 
   const getActiveRequestById = useCallback((requestId: string) => {
@@ -790,6 +801,46 @@ export function useAgent(options: UseAgentOptions = {}): UseAgentResult {
     activeRequestsByScopeRef.current.clear();
     activeRequestsByIdRef.current.clear();
   }, []);
+
+  /** Listen to a run already going on the server for this session (if any). */
+  const attachToScope = useCallback(
+    (scopeKey: string) => {
+      const socket = wsRef.current;
+      if (!socket || socket.readyState !== WebSocket.OPEN) {
+        return;
+      }
+      if (activeRequestsByScopeRef.current.get(scopeKey)) {
+        return; // a run or a probe is already open for it
+      }
+      const { projectId: scopeProject, sessionId: scopeSession } = splitScopeKey(scopeKey);
+      if (!scopeProject || !scopeSession) {
+        return;
+      }
+      const queryId = latestQueryIdRef.current + 1;
+      latestQueryIdRef.current = queryId;
+      const request: ActiveAgentRequest = {
+        queryId,
+        requestId: makeId("agent-attach"),
+        projectId: scopeProject,
+        sessionId: scopeSession,
+        requestScopeKey: scopeKey,
+        attachOnly: true,
+      };
+      registerActiveRequest(request);
+      socket.send(
+        JSON.stringify({
+          type: "attach",
+          request_id: request.requestId,
+          project_id: scopeProject,
+          session_id: scopeSession,
+          only_running: true,
+        }),
+      );
+    },
+    [registerActiveRequest],
+  );
+  const attachToScopeRef = useRef(attachToScope);
+  attachToScopeRef.current = attachToScope;
 
   const [connectionState, setConnectionState] = useState<ConnectionState>("connecting");
   const [isReconnecting, setIsReconnecting] = useState(false);
@@ -1384,6 +1435,9 @@ export function useAgent(options: UseAgentOptions = {}): UseAgentResult {
       }
     }
     const resumed = getActiveRequestForScope(currentScopeKey);
+    if (!resumed) {
+      attachToScopeRef.current(currentScopeKey);
+    }
     activeQueryIdRef.current = resumed?.queryId ?? 0;
     lastResponseQueryIdRef.current = -1;
     setIsStreaming(Boolean(resumed));
@@ -1564,6 +1618,20 @@ export function useAgent(options: UseAgentOptions = {}): UseAgentResult {
           setStatusText("Agent connected.");
           startHeartbeat();
           void refreshBudget();
+          // Runs live on the server: listen again to every request that was
+          // open when the socket dropped, and to a run in the visible session
+          // that started before this page loaded.
+          for (const request of Array.from(activeRequestsByIdRef.current.values())) {
+            socket?.send(
+              JSON.stringify({
+                type: "attach",
+                request_id: request.requestId,
+                project_id: request.projectId ?? undefined,
+                session_id: request.sessionId ?? undefined,
+              }),
+            );
+          }
+          attachToScopeRef.current(visibleScopeKeyRef.current);
         };
 
         socket.onclose = (event) => {
@@ -1584,6 +1652,14 @@ export function useAgent(options: UseAgentOptions = {}): UseAgentResult {
             setStatusText("WebSocket protocol mismatch.");
             toast.error("Agent protocol mismatch. Please refresh.");
             clearAllActiveRequests();
+            return;
+          }
+          if (hadAnyActive && event.code !== 1000) {
+            // The run keeps going on the server; onopen re-attaches.
+            if (visibleRequest) {
+              setStatusText("Connection lost. The run keeps going on the server; reconnecting...");
+            }
+            scheduleReconnect("Connection lost; the run keeps going on the server. Reconnecting...");
             return;
           }
           if (hadAnyActive) {
@@ -1663,6 +1739,32 @@ export function useAgent(options: UseAgentOptions = {}): UseAgentResult {
           }
           const isVisible = activeRequest.requestScopeKey === visibleScopeKeyRef.current;
           const queryId = activeRequest.queryId;
+
+          if (type === "status" && envelope.attached === false) {
+            // Nothing to listen to (finished before this page loaded, or the
+            // server restarted). A request this page sent is reported lost;
+            // its reply, if any, is in the session history.
+            clearActiveRequest(activeRequest);
+            if (!activeRequest.attachOnly) {
+              const lost =
+                "Lost track of this run (the server may have restarted). Reload the session to see what it finished.";
+              if (isVisible) {
+                appendMessage("error", lost, queryId);
+                setIsStreaming(false);
+                setStatusText("Agent connected.");
+              }
+            }
+            return;
+          }
+
+          if (type === "status" && envelope.attached === true) {
+            activeRequest.live = true;
+          }
+          if (type === "status" && envelope.attached === true && isVisible) {
+            activeQueryIdRef.current = queryId;
+            setIsStreaming(true);
+            setError(null);
+          }
 
           if (type === "status") {
             updateScopeRuntime(activeRequest.requestScopeKey, {
