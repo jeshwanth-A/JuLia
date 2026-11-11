@@ -218,3 +218,40 @@ def test_context_overflow_compacts_and_retries_once():
 
     out = run_activations(run, engine_url=ENGINE, complete_fn=complete, start_id="n0", user_text="go")
     assert step["n"] == 2 and "ok" in out["public_text"]
+
+
+def test_human_letter_parked_mid_run_reaches_n0():
+    from agent.forge.contract.host_letter_v1 import make_brief
+    from agent.forge.runtime.decide import decide_letter
+
+    def brief(rid, latest):
+        return make_brief(harness_id="fora", agent_id="forge", runtime_id=rid, who={},
+                          underway={"process": "chat_turn", "mode": "multi"},
+                          world={"user_text": "x", "model_token": "cp/x"}, latest=latest)
+
+    calls = {"n0": 0, "i": 0}
+
+    def model(**kw):
+        calls["i"] += 1
+        if kw["messages"][0]["content"].startswith("You are n0,"):
+            calls["n0"] += 1
+            if calls["n0"] == 1:
+                return {"text": '```activation\n[{"op":"create","heading":"w","text":"edit files"}]\n```'}
+            return {"text": "ack"}
+        return {"toolCalls": [{"id": "c1", "name": "read_file", "arguments": {"path": f"f{calls['i']}.py"}}]}
+
+    store = RunStore()
+    ask = decide_letter(brief(None, {"kind": "user_said", "body": {"text": "big job"}}), store=store,
+                        engine_url=ENGINE, complete_fn=model)
+    rid = ask["runtime_id"]
+    for hop in range(8):
+        if hop == 2:
+            decide_letter(brief(rid, {"kind": "user_said", "body": {"text": "switch to g.py", "park": True}}),
+                          store=store, engine_url=ENGINE, complete_fn=model)
+        res = [{"call_id": c["call_id"], "name": c["name"], "ok": True, "output": "ok"}
+               for c in ask["asks"] if c.get("kind") == "run_tool"]
+        ask = decide_letter(brief(rid, {"kind": "tool_finished", "body": {"results": res}}), store=store,
+                            engine_url=ENGINE, complete_fn=model)
+    run = store.live(rid)
+    assert calls["n0"] >= 2
+    assert not run.get("trains", {}).get("n0")

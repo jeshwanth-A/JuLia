@@ -2657,6 +2657,21 @@ def run_activations(
                 model_token=str(item.get("node_model") or ""),
             )
 
+    def _wake_trained() -> None:
+        """An idle node with letters on its train is pulsed (a human message
+        sent mid-run used to sit unread while workers kept calling tools)."""
+        for item in list(run.get("nodes") or []):
+            if not isinstance(item, Mapping) or not is_agent_node(item):
+                continue
+            ident = str(item.get("id") or "")
+            if not ident or ident in queue or _is_down(ident):
+                continue
+            if str(item.get("status") or "idle") not in {"idle", "error"}:
+                continue
+            if train_peek(run, ident):
+                queue.append(ident)
+
+    _wake_trained()
     while queue and (max_pulses_limit is None or steps < max_pulses_limit):
         if _aborted():
             return _abort_result()
@@ -2952,6 +2967,7 @@ def run_activations(
                     keep_waiting.append(ident)
             _settle_after_batch(run, queue, held_waiting, keep_waiting, [])
             return fatal
+        _wake_trained()
         runnable = [
             ident
             for ident in queue
