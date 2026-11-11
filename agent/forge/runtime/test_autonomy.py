@@ -173,3 +173,48 @@ def test_dont_stop_idle_nudges_are_bounded():
 
     run_activations(run, engine_url=ENGINE, complete_fn=complete, start_id="n0", user_text="go")
     assert step["n"] == 1 + IDLE_NUDGE_LIMIT
+
+
+def test_engine_client_retries_503_and_unreachable_engine():
+    import io
+    from urllib.error import HTTPError, URLError
+
+    from agent.forge.engine_client import complete
+
+    script = [
+        HTTPError("u", 503, "busy", {}, io.BytesIO(b'{"message":"overloaded"}')),
+        URLError(ConnectionRefusedError(111, "refused")),
+    ]
+
+    class _Resp(io.BytesIO):
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+    def opener(_req, timeout=None):
+        if script:
+            raise script.pop(0)
+        return _Resp(b'{"text":"ok"}')
+
+    out = complete(
+        engine_url=ENGINE, messages=[{"role": "user", "content": "hi"}], model_token="cp/x",
+        opener=opener, sleeper=lambda _s: None,
+    )
+    assert out["text"] == "ok" and script == []
+
+
+def test_context_overflow_compacts_and_retries_once():
+    store = RunStore()
+    run = store.create("rt_over", mode="single")
+    step = {"n": 0}
+
+    def complete(**_kw):
+        step["n"] += 1
+        if step["n"] == 1:
+            raise RuntimeError('engine complete failed HTTP 400: {"message":"prompt is too long: 250000 tokens"}')
+        return _act([{"op": "up", "text": "ok", "done": True}])
+
+    out = run_activations(run, engine_url=ENGINE, complete_fn=complete, start_id="n0", user_text="go")
+    assert step["n"] == 2 and "ok" in out["public_text"]

@@ -6,6 +6,7 @@ from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait as wait
 import json
 import re
 import threading
+import time
 from typing import Any, Callable, Dict, List, Mapping, Tuple
 
 from agent.forge.engine_client import (
@@ -42,7 +43,11 @@ MAX_PULSES = 24
 MAX_PULSES_PER_NODE = 16
 # Don't Stop re-pulses of a failing top node, per human turn (not per
 # harness hop: every `tool_finished` used to restart the budget).
-TOP_TRANSIENT_RETRY_LIMIT = 3
+TOP_TRANSIENT_RETRY_LIMIT = 8
+# Wait before each Don't Stop re-pulse of a failing n0 (the engine client
+# already backed off ~53 s inside each call). Together they ride out about
+# half an hour of provider or engine outage. Stop-aware.
+TOP_REPULSE_BACKOFF_SECONDS = (0, 0, 0, 60, 120, 300, 600, 600)
 # An empty reply gets one re-pulse (with a nudge) per turn, not three: a
 # provider filter (Gemini `finish_reason: recitation`) blocks the identical
 # prompt every time, so repeats only burn minutes (live 2026-11-04).
@@ -2461,7 +2466,23 @@ def run_activations(
         actor_id: str, node: Mapping[str, Any], msg: str, model: str
     ) -> Dict[str, Any] | None:
         boss = str((node or {}).get("boss_id") or HARNESS_CODE)
-        from agent.forge.engine_client import is_empty_response_error, is_transient_complete_error
+        from agent.forge.engine_client import (
+            is_context_overflow_error,
+            is_empty_response_error,
+            is_transient_complete_error,
+        )
+
+        overflow = run.get("overflow_retries") if isinstance(run.get("overflow_retries"), dict) else {}
+        if is_context_overflow_error(msg) and int(overflow.get(actor_id) or 0) < 1:
+            # Too long for the model: fold this node's transcript now, try once more.
+            overflow[actor_id] = int(overflow.get(actor_id) or 0) + 1
+            run["overflow_retries"] = overflow
+            compact_run(run, actor_id=actor_id, force=True)
+            _set_node(run, actor_id, status="queued", summary="context too long; compacted, retrying")
+            _log(run, src=actor_id, op="compact", to="", text=f"context overflow: {msg[:200]}")
+            if actor_id not in queue:
+                queue.append(actor_id)
+            return None
 
         explained = explain_engine_error(msg, model)
         if boss == HARNESS_CODE:
@@ -2472,6 +2493,10 @@ def run_activations(
             used = int(run.get(key) or 0)
             limit = EMPTY_REPULSE_LIMIT if is_empty_response_error(msg) else TOP_TRANSIENT_RETRY_LIMIT
             if uncapped and is_transient_complete_error(msg) and used < limit:
+                if not is_empty_response_error(msg):
+                    _backoff_wait(TOP_REPULSE_BACKOFF_SECONDS[min(used, len(TOP_REPULSE_BACKOFF_SECONDS) - 1)])
+                    if _aborted():
+                        return _abort_result()
                 run[key] = used + 1
                 _set_node(run, actor_id, status="idle", summary=f"engine blip, re-pulse {used + 1}")
                 _log(run, src=actor_id, op="up", to=boss, text=f"{msg} — dont_stop re-pulse {used + 1}")
@@ -2524,6 +2549,11 @@ def run_activations(
         _log(run, src=actor_id, op="up", to=boss, text=note)
         _enqueue_boss_if_settled(run, actor_id, queue)
         return None
+
+    def _backoff_wait(seconds: float) -> None:
+        end = time.monotonic() + float(seconds)
+        while time.monotonic() < end and not _aborted():
+            time.sleep(min(ABORT_POLL_SECONDS, max(0.0, end - time.monotonic())))
 
     def _make_summarizer(model: str, timeout_seconds: int) -> Callable[[List[Mapping[str, Any]]], str]:
         def _summarize(rows: List[Mapping[str, Any]]) -> str:
@@ -2797,6 +2827,13 @@ def run_activations(
             text = str((result or {}).get("text") or (result or {}).get("content") or "")
             if str((node or {}).get("boss_id") or HARNESS_CODE) == HARNESS_CODE:
                 run["top_engine_retries"] = 0  # a good pulse ends the error streak
+            elif isinstance(run.get("node_failures"), dict) and run["node_failures"].get(actor_id):
+                # Only a streak takes a worker down; a good pulse clears it
+                # (hours-long turns used to bank sporadic failures).
+                if int(run["node_failures"][actor_id]) < NODE_FAILURE_LIMIT:
+                    run["node_failures"][actor_id] = 0
+            if isinstance(run.get("overflow_retries"), dict):
+                run["overflow_retries"].pop(actor_id, None)
             calls = parse_native_tool_calls(result) or parse_tool_calls(text)
             ops = parse_activation(text, fallback=not bool(calls))
             messages = item.get("messages") or []
@@ -2890,6 +2927,7 @@ def run_activations(
                 else:
                     if actor_id == ROOT_CODE:
                         run["idle_nudges"] = 0  # real work: the nudge streak resets
+                        run["top_empty_retries"] = 0  # and a later empty reply gets its re-pulse
                     _set_node(run, actor_id, status="waiting", summary="asked for a tool")
                     if actor_id not in new_waiting:
                         new_waiting.append(actor_id)

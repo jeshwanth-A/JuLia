@@ -992,6 +992,8 @@ def test_top_transient_failure_requeues_in_dont_stop():
 
 
 def test_top_transient_failure_caps_out_and_surfaces():
+    from agent.forge.runtime.activate import TOP_TRANSIENT_RETRY_LIMIT
+
     store = RunStore()
     run = store.create("rt_top_cap", mode="multi")
     run["nodes"] = seed_tree("multi")
@@ -1012,7 +1014,7 @@ def test_top_transient_failure_caps_out_and_surfaces():
         user_text="build it",
     )
     assert result.get("error")
-    assert calls["n"] == 3 + 1
+    assert calls["n"] == TOP_TRANSIENT_RETRY_LIMIT + 1
 
 
 def test_complete_error_does_not_leave_node_activating():

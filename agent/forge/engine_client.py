@@ -23,6 +23,13 @@ _TRANSIENT_COMPLETE_PATTERNS = (
     "provider returned error",
     "temporarily rate-limited",
     "rate limit exceeded",
+    "temporarily unavailable",
+    "overloaded",
+    "failed http 500",
+    "failed http 502",
+    "failed http 503",
+    "failed http 504",
+    "failed http 529",
 )
 _HARD_AUTH_PATTERNS = (
     "failed authentication",
@@ -44,6 +51,26 @@ _EMPTY_RESPONSE_PATTERN = "returned an empty response"
 # Variant keys that mean "no explicit thinking level" (provider default).
 _NO_VARIANT_TOKENS = {"", "default", "auto", "__none__", "__self__"}
 STOP_POLL_SECONDS = 0.25
+
+
+# Server-side failures that usually pass: an engine restart, an overloaded
+# upstream. Retried like a 429 (a long Don't Stop run must survive them).
+_TRANSIENT_HTTP_CODES = {500, 502, 503, 504, 529}
+_CONTEXT_OVERFLOW_PATTERNS = (
+    "context length",
+    "context_length",
+    "maximum context",
+    "prompt is too long",
+    "too many tokens",
+    "input is too long",
+    "exceeds the context window",
+    "request too large",
+)
+
+
+def is_context_overflow_error(message: str) -> bool:
+    lowered = str(message or "").lower()
+    return any(pattern in lowered for pattern in _CONTEXT_OVERFLOW_PATTERNS)
 
 
 class CompleteStopped(RuntimeError):
@@ -192,16 +219,25 @@ def complete(
         except HTTPError as exc:
             detail = exc.read().decode("utf-8", errors="replace") if exc.fp else str(exc)
             last_error = RuntimeError(f"engine complete failed HTTP {exc.code}: {detail}")
-            if is_hard_auth_error(str(last_error)):
+            if is_hard_auth_error(str(last_error)) or is_context_overflow_error(str(last_error)):
                 raise last_error from exc
-            if exc.code != 429 and not is_transient_complete_error(str(last_error)):
+            if (
+                exc.code != 429
+                and exc.code not in _TRANSIENT_HTTP_CODES
+                and not is_transient_complete_error(str(last_error))
+            ):
                 raise last_error from exc
             if is_empty_response_error(str(last_error)):
                 empty_failures += 1
                 if empty_failures >= EMPTY_RESPONSE_ATTEMPTS:
                     raise last_error from exc
             continue
-        except (URLError, TimeoutError, OSError, ValueError, http.client.HTTPException) as exc:
+        except (URLError, ConnectionError) as exc:
+            # Engine restarting / not up yet: retry with backoff (the
+            # transient wording below lets the pulse loop re-pulse too).
+            last_error = RuntimeError(f"engine complete failed: engine unreachable ({exc}); temporarily unavailable")
+            continue
+        except (TimeoutError, OSError, ValueError, http.client.HTTPException) as exc:
             # ValueError covers JSONDecodeError and UnicodeDecodeError;
             # HTTPException covers a body cut off mid-read (IncompleteRead).
             raise RuntimeError(f"engine complete failed: {exc}") from exc
