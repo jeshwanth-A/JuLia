@@ -10,6 +10,19 @@ MIN_AUTO_COMPACT_PERCENT = 50
 MAX_AUTO_COMPACT_PERCENT = 95
 DEFAULT_CONTEXT_WINDOW = 128_000
 KEEP_TAIL = 8
+# Quality drops and cost climbs long before a 1M window is full ("context
+# rot"); a node re-sends its whole transcript every pulse. Fold at this many
+# prompt tokens even when 80% of the window is far higher. Override with
+# world.compact_at_tokens.
+COMPACT_TOKEN_CEILING = 160_000
+# Lighter first step: past this share of the fold threshold, old tool results
+# (all but the last KEEP_RESULTS) are cleared to a short stub.
+CLEAR_RESULTS_SHARE = 0.5
+KEEP_RESULTS = 6
+CLEARED_PREVIEW = 300
+TASK_KEEP_CHARS = 6000
+FOLD_LINES = 60
+CLEARED_MARK = "[cleared old result"
 
 
 def clamp_auto_compact_percent(value: Any) -> int:
@@ -129,39 +142,116 @@ def apply_node_usage(
     run["nodes"] = nodes
 
 
+def _content_text(value: Any) -> str:
+    if isinstance(value, str):
+        return value
+    if isinstance(value, list):
+        return " ".join(
+            str(part.get("text") or "") if isinstance(part, Mapping) else str(part) for part in value
+        )
+    return str(value or "")
+
+
+def _args_brief(args: Any) -> str:
+    if isinstance(args, str):
+        try:
+            args = json.loads(args)
+        except ValueError:
+            return args[:120]
+    if not isinstance(args, Mapping):
+        return ""
+    for key in ("path", "file_path", "command", "cmd", "pattern", "query", "url", "run_id"):
+        if args.get(key):
+            return f"{key}={str(args.get(key))[:120]}"
+    blob = json.dumps(args, ensure_ascii=False, default=str)
+    return blob[:120]
+
+
 def _fold_text(rows: List[Mapping[str, Any]]) -> str:
     lines: list[str] = []
     for item in rows:
         role = str(item.get("role") or "")
         if role == "tool":
             name = str(item.get("name") or "tool")
-            body = str(item.get("content") or "").replace("\n", " ")
-            lines.append(f"- {name}: {body[:240]}")
+            body = _content_text(item.get("content")).replace("\n", " ")
+            lines.append(f"- {name} result: {body[:240]}")
             continue
         if role == "assistant":
             calls = item.get("tool_calls")
-            if isinstance(calls, list) and calls:
-                names = [
-                    str(call.get("name") or "")
-                    for call in calls
-                    if isinstance(call, Mapping)
-                ]
-                names = [name for name in names if name]
-                if names:
-                    lines.append(f"- asked {', '.join(names)}")
-                    continue
-            text = str(item.get("content") or "").replace("\n", " ").strip()
+            text = _content_text(item.get("content")).replace("\n", " ").strip()
             if text:
-                lines.append(f"- said: {text[:240]}")
+                lines.append(f"- said: {text[:400]}")
+            if isinstance(calls, list) and calls:
+                for call in calls:
+                    if isinstance(call, Mapping) and call.get("name"):
+                        lines.append(f"- called {call.get('name')}({_args_brief(call.get('arguments'))})")
+            continue
+        if role == "user":
+            text = _content_text(item.get("content")).replace("\n", " ").strip()
+            if text and text != "Continue.":
+                lines.append(f"- message: {text[:400]}")
     if not lines:
         return f"{len(rows)} earlier messages folded."
-    return "\n".join(lines[:40])
+    if len(lines) > FOLD_LINES:
+        # The most recent work matters most; say how much older work there was.
+        dropped = len(lines) - FOLD_LINES
+        lines = [f"- ({dropped} older steps not listed)"] + lines[-FOLD_LINES:]
+    return "\n".join(lines)
+
+
+def log_for_summary(rows: List[Mapping[str, Any]], budget: int = 80_000) -> str:
+    """A fuller log than the fold (each row up to 2,000 chars), newest kept first."""
+    parts: list[str] = []
+    for item in rows:
+        role = str(item.get("role") or "")
+        text = _content_text(item.get("content")).strip()
+        calls = item.get("tool_calls") if role == "assistant" else None
+        if isinstance(calls, list):
+            for call in calls:
+                if isinstance(call, Mapping):
+                    text += f"\n-> {call.get('name')}({_args_brief(call.get('arguments'))})"
+        if not text or text == "Continue.":
+            continue
+        if len(text) > 2000:
+            text = text[:1400] + " … " + text[-600:]
+        parts.append(f"[{role}] {text}")
+    out: list[str] = []
+    used = 0
+    for part in reversed(parts):
+        if used + len(part) > budget:
+            out.append("[older log entries omitted]")
+            break
+        out.append(part)
+        used += len(part)
+    return "\n\n".join(reversed(out))
+
+
+def clear_old_tool_results(rows: List[Dict[str, Any]], keep: int = KEEP_RESULTS) -> int:
+    """Replace all but the last ``keep`` tool results with a short stub.
+
+    Pairing stays intact (the row and its id remain); only the body shrinks.
+    Returns the number of rows cleared.
+    """
+    tool_idx = [i for i, row in enumerate(rows) if str(row.get("role") or "") == "tool"]
+    cleared = 0
+    for i in tool_idx[: max(0, len(tool_idx) - keep)]:
+        body = _content_text(rows[i].get("content"))
+        if len(body) <= CLEARED_PREVIEW * 2 or body.startswith(CLEARED_MARK):
+            continue
+        rows[i] = dict(rows[i])
+        rows[i]["content"] = (
+            f"{CLEARED_MARK}, {len(body)} chars; call the tool again if you need it] "
+            + body[:CLEARED_PREVIEW]
+        )
+        cleared += 1
+    return cleared
 
 
 def compact_messages(
     messages: List[Any],
     *,
     keep_tail: int = KEEP_TAIL,
+    summarize: Any = None,
 ) -> tuple[list[Dict[str, Any]], Dict[str, int]]:
     rows = [dict(item) for item in messages if isinstance(item, Mapping)]
     before = estimate_tokens(rows)
@@ -182,12 +272,43 @@ def compact_messages(
     folded: list[Dict[str, Any]] = []
     if system is not None:
         folded.append(system)
-    folded.append(
-        {
-            "role": "user",
-            "content": "[compacted earlier work]\n" + _fold_text(head),
-        }
-    )
+    # The task itself (the node's first user message) is never folded away.
+    task = ""
+    prior = ""
+    rest = head
+    for idx, row in enumerate(head):
+        if str(row.get("role") or "") == "user":
+            text = _content_text(row.get("content")).strip()
+            if text.startswith("[compacted earlier work]"):
+                marker = "\n[task, kept verbatim]\n"
+                after = text.split(marker, 1)[1] if marker in text else text
+                if marker in text:
+                    task = after.split("\n[work so far]\n", 1)[0]
+                if "\n[work so far]\n" in after:
+                    prior = after.split("\n[work so far]\n", 1)[1]
+                rest = head[idx + 1 :]
+            else:
+                task = text
+            break
+    if prior and len(prior) > TASK_KEEP_CHARS:
+        prior = "…" + prior[-TASK_KEEP_CHARS:]
+    digest = ""
+    if callable(summarize):
+        try:
+            digest = str(summarize(head) or "").strip()
+        except Exception:  # noqa: BLE001 - a failed summary falls back to the fold
+            digest = ""
+    if not digest:
+        digest = _fold_text(rest)
+        if prior:
+            digest = prior + "\n" + digest
+    body = "[compacted earlier work]"
+    if task:
+        if len(task) > TASK_KEEP_CHARS:
+            task = task[:TASK_KEEP_CHARS] + " …[task text cut]"
+        body += "\n[task, kept verbatim]\n" + task
+    body += "\n[work so far]\n" + digest
+    folded.append({"role": "user", "content": body})
     folded.extend(tail)
     after = estimate_tokens(folded)
     return folded, {
@@ -208,7 +329,16 @@ def should_compact(
         return True
     if window < 1000 or used_tokens < 1:
         return False
-    return used_tokens * 100 >= window * clamp_auto_compact_percent(percent)
+    return used_tokens >= fold_threshold(window, percent)
+
+
+def fold_threshold(window: int, percent: Any, ceiling: Any = None) -> int:
+    try:
+        cap = int(ceiling) if ceiling else COMPACT_TOKEN_CEILING
+    except (TypeError, ValueError, OverflowError):
+        cap = COMPACT_TOKEN_CEILING
+    cap = max(20_000, cap)
+    return min(window * clamp_auto_compact_percent(percent) // 100, cap)
 
 
 def compact_run(
@@ -216,6 +346,7 @@ def compact_run(
     *,
     actor_id: str = "",
     force: bool = False,
+    summarize: Any = None,
 ) -> Dict[str, Any]:
     """Fold transcripts on a run. Returns a public report."""
     percent = clamp_auto_compact_percent(run.get("auto_compact_percent"))
@@ -244,14 +375,15 @@ def compact_run(
             _usage_int(run.get("last_prompt_tokens")) if len(bag) == 1 else 0
         )
         used = actor_prompt_tokens or run_prompt_tokens or estimate_tokens(rows)
-        if not should_compact(
-            used_tokens=used,
-            window=window,
-            percent=percent,
-            force=force,
-        ):
+        threshold = fold_threshold(window, percent, run.get("compact_at_tokens"))
+        if not force and used < threshold:
+            if used >= threshold * CLEAR_RESULTS_SHARE:
+                rows = [dict(r) if isinstance(r, Mapping) else r for r in rows]
+                if clear_old_tool_results(rows):
+                    bag[key] = rows
+                    prompt_tokens_by_actor[key] = estimate_tokens(rows)
             continue
-        next_rows, stats = compact_messages(rows)
+        next_rows, stats = compact_messages(rows, summarize=summarize)
         if not stats.get("folded"):
             continue
         bag[key] = next_rows

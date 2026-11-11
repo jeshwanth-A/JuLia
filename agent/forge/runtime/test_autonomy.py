@@ -79,3 +79,39 @@ def test_tool_output_keeps_tail_and_drops_base64():
     assert "chars cut from the middle" in text
     img = "see data:image/png;base64," + ("A" * 5000) + " end"
     assert "base64 data" in _tool_output_text(img) and "AAAA" * 100 not in _tool_output_text(img)
+
+
+def test_compaction_keeps_task_paths_and_newest_work():
+    from agent.forge.runtime.compact import compact_messages
+
+    rows = [{"role": "system", "content": "sys"}, {"role": "user", "content": "TASK: port the parser to Rust"}]
+    for i in range(80):
+        rows.append({"role": "assistant", "content": "", "tool_calls": [
+            {"id": f"c{i}", "name": "read_file", "arguments": {"path": f"src/file_{i}.py"}}]})
+        rows.append({"role": "tool", "name": "read_file", "tool_call_id": f"c{i}", "content": "body " * 50})
+    first, _ = compact_messages(rows)
+    text = first[1]["content"]
+    assert "TASK: port the parser to Rust" in text
+    assert "src/file_" in text  # args survive
+    # Second fold keeps the task and the earlier digest.
+    more = first + [{"role": "user", "content": "also add tests"}]
+    for i in range(80, 100):
+        more.append({"role": "assistant", "content": "", "tool_calls": [
+            {"id": f"c{i}", "name": "read_file", "arguments": {"path": f"src/file_{i}.py"}}]})
+        more.append({"role": "tool", "name": "read_file", "tool_call_id": f"c{i}", "content": "x"})
+    second, _ = compact_messages(more)
+    text2 = second[1]["content"]
+    assert "TASK: port the parser to Rust" in text2 and "also add tests" in text2
+    assert "src/file_8" in text2
+
+
+def test_old_tool_results_are_cleared_but_paired():
+    from agent.forge.runtime.compact import clear_old_tool_results
+
+    rows = []
+    for i in range(10):
+        rows.append({"role": "assistant", "content": "", "tool_calls": [{"id": f"c{i}", "name": "read_file"}]})
+        rows.append({"role": "tool", "name": "read_file", "tool_call_id": f"c{i}", "content": "y" * 5000})
+    assert clear_old_tool_results(rows, keep=6) == 4
+    assert rows[1]["content"].startswith("[cleared old result") and rows[1]["tool_call_id"] == "c0"
+    assert rows[-1]["content"] == "y" * 5000

@@ -68,6 +68,13 @@ EMPTY_REPLY_NUDGE = (
     "tool, letter your parent or U0 with what you have, or say plainly what you are "
     "waiting for."
 )
+COMPACT_SUMMARY_PROMPT = (
+    "You compress an AI agent's earlier work log so it can keep working with a short "
+    "context. Write plain notes, at most 600 words, under these headings: Goal; Done so "
+    "far (with exact file paths, commands and results); Decisions; Open problems and "
+    "failing checks (exact error lines); Next steps. Keep every path, id, URL and number "
+    "exactly. Do not invent anything that is not in the log."
+)
 # Marks a tool row Forge wrote in place of a real result ("still running",
 # "never reported back"). A real result arriving later is delivered as a late
 # result instead of being dropped as a duplicate. Stripped before the engine.
@@ -2455,6 +2462,30 @@ def run_activations(
         _enqueue_boss_if_settled(run, actor_id, queue)
         return None
 
+    def _make_summarizer(model: str, timeout_seconds: int) -> Callable[[List[Mapping[str, Any]]], str]:
+        def _summarize(rows: List[Mapping[str, Any]]) -> str:
+            from agent.forge.runtime.compact import log_for_summary
+
+            if complete_fn is None or _aborted():
+                return ""
+            sketch = log_for_summary(rows)
+            result = complete_fn(
+                engine_url=engine_url,
+                messages=[
+                    {"role": "system", "content": COMPACT_SUMMARY_PROMPT},
+                    {"role": "user", "content": sketch},
+                ],
+                model_token=model,
+                timeout_seconds=timeout_seconds,
+                tools=[],
+                thinking="",
+                should_stop=_aborted,
+            )
+            text = str((result or {}).get("text") or (result or {}).get("content") or "").strip()
+            return text[:8000]
+
+        return _summarize
+
     def _stop_looping_actor(actor_id: str, node: Mapping[str, Any]) -> None:
         boss = str((node or {}).get("boss_id") or HARNESS_CODE)
         note = (
@@ -2615,7 +2646,11 @@ def run_activations(
                     # Results that landed while the node was thinking: the
                     # full output goes in the transcript (the LNS only names it).
                     _append_tool_results(messages, train_results)
-                compact_run(run, actor_id=actor_id)
+                compact_run(
+                    run,
+                    actor_id=actor_id,
+                    summarize=_make_summarizer(node_model, timeout_seconds),
+                )
                 messages = run.setdefault("transcripts", {}).get(actor_id) or messages
                 _answer_running_calls(run, actor_id, messages)
                 messages = repair_tool_pairs(messages)
