@@ -1,6 +1,6 @@
 # Autonomy sweep 2026-11-11
 
-Branch `autonomy-fixes-2026-11-11` (from `main` `6f88ac9`). Local only: not merged, not pushed.
+Merged into `main` and pushed 2026-11-11 (was branch `autonomy-fixes-2026-11-11`).
 Goal: one agent working unattended for hours on big tasks (Don't Stop). Found by two read-only audits (Forge loop, Fora tool side), Jashu's 258 saved runs in `~/.forge/agent/runtimes`, and a scan of what current harnesses do.
 
 ## Before / after

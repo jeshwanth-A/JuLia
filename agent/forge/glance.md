@@ -12,7 +12,7 @@
 | Kind | agent |
 | Listen | `FORGE_AGENT_PORT` default **7201** |
 | Primary run | From JuLia root: `python -m agent.forge.forge_server` |
-| Working tree | Committed on branch `autonomy-fixes-2026-11-11` |
+| Working tree | Committed on `main` |
 | Latest change | Autonomy sweep (2026-11-11, branch `autonomy-fixes-2026-11-11`): Don't Stop runs until n0 sends `done:true` (or asks / ends on a question), with a verify-first nudge after unverified edits; repeat guard; compaction rebuilt (160k-token ceiling, old results cleared first, task + prior digest kept, model-written summary); engine 5xx / unreachable retried, n0 rides out ~30 min outages; context overflow compacts and retries; `plan` op; mid-run human letters reach n0; broken activation lists read op by op. See Part 4c. Previous: fix sweep 2026-11-04 (empty-reply budget, worker down after 3 failures, `{env:...}` keys). |
 
 ## Part 1: What This Actually Is

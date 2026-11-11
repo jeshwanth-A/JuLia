@@ -10,8 +10,8 @@
 | Last audited | 2026-11-11 |
 | Folder / repo | `JuLia/` |
 | GitHub | Private **`jeshwanth-A/JuLia`** — https://github.com/jeshwanth-A/JuLia (`origin`) |
-| Branch / HEAD | `autonomy-fixes-2026-11-11` (from `main` `6f88ac9`; not merged, not pushed) |
-| Working tree | committed on `autonomy-fixes-2026-11-11`; report `docs/autonomy-sweep-2026-11-11.md` |
+| Branch / HEAD | `main` only (autonomy sweep merged 2026-11-11; old Oct 1 UI nightrun kept as tag `archive/nightrun-fora-frontend-20261001`, not merged) |
+| Working tree | clean on `main`; sweep report `docs/autonomy-sweep-2026-11-11.md` |
 | Products | **Fora** (harness: web/desktop) · **Forge** (agent) · **OpenCode** (engine) |
 | Primary run command | `python harness/fora/scripts/dev.py dev` from JuLia root |
 | Latest change | **Autonomy sweep (2026-11-11)**: long unattended runs. Forge: Don't Stop continues until `done:true` (verify-first nudge), repeat guard, compaction rebuilt (160k ceiling, task kept, model summary), engine 5xx/outage retries, `plan` op, mid-run letters reach n0. Fora: runs survive a closed tab (server-owned, re-attach), parallel tools, process-group kill on timeout, 16-tool Don't Stop coding kit, paged `read_file`. Report: `docs/autonomy-sweep-2026-11-11.md`. |
