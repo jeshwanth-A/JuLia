@@ -300,3 +300,27 @@ def test_plan_op_is_kept_and_shown_every_pulse():
 def test_harness_bookkeeping_is_not_sent_to_the_model():
     text = _tool_output_text({"path": "a", "_cost": {"usd": 1}, "_truth": "x" * 900})
     assert "_cost" not in text and "_truth" not in text and '"path"' in text
+
+
+def test_done_after_unverified_edit_gets_one_verify_nudge():
+    store = RunStore()
+    run = store.create("rt_verify", mode="single")
+    run["dont_stop"] = True
+    script = [
+        {"toolCalls": [{"id": "w1", "name": "write_file", "arguments": {"path": "a.py"}}]},
+        _act([{"op": "up", "text": "Done.", "done": True}]),
+        {"toolCalls": [{"id": "r1", "name": "run_script", "arguments": {"command": "pytest"}}]},
+        _act([{"op": "done"}]),
+    ]
+
+    def complete(**_kw):
+        return script.pop(0)
+
+    out = run_activations(run, engine_url=ENGINE, complete_fn=complete, start_id="n0", user_text="fix")
+    for _ in range(4):
+        if not out["tool_calls"]:
+            break
+        run["last_tools"] = [{"call_id": c["call_id"], "name": c["name"], "ok": True, "output": "ok"}
+                             for c in out["tool_calls"]]
+        out = run_activations(run, engine_url=ENGINE, complete_fn=complete, start_id="n0", user_text="x", resume=True)
+    assert script == []  # write, done -> nudged, ran tests, done accepted

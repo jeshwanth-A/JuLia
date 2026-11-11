@@ -76,6 +76,13 @@ EMPTY_REPLY_NUDGE = (
 # Don't Stop: how many times per human turn n0 is told to keep going after it
 # went quiet without done:true.
 CONTINUE_NUDGE_LIMIT = 40
+VERIFY_NUDGE = (
+    "(Forge) You sent done, but files were changed after the last check that ran "
+    "anything (run_script / start_run / get_run_status). Verify now: run the tests, "
+    "the build or the thing the user will use, and read the result. If it passes, "
+    'reply with only ```activation\n[{"op":"done"}]\n```; if it fails, fix it. If '
+    "nothing can be run for this task, say why and send done."
+)
 # Nudges in a row with no tool call or new work from n0: it is not going to
 # move, so the turn ends (its words stand as the reply).
 IDLE_NUDGE_LIMIT = 3
@@ -677,6 +684,20 @@ def _tool_identity_key(actor: str, name: str, args: Any) -> str:
     blob = _canonical_tool_args(args).encode("utf-8", errors="replace")
     digest = hashlib.sha256(blob).hexdigest()[:16]
     return f"{actor.strip()}|{name.strip()}|{digest}"
+
+
+_WRITE_TOOLS = {"write_file", "search_replace", "apply_patch", "edit_file", "multi_edit", "create_file"}
+_CHECK_TOOLS = {"run_script", "start_run", "get_run_status", "control_run", "run_tests", "run_command"}
+
+
+def _note_write_or_check(run: Dict[str, Any], name: str) -> None:
+    """Order of edits vs. checks this turn (feeds the verify-before-done nudge)."""
+    seq = int(run.get("turn_tool_seq") or 0) + 1
+    run["turn_tool_seq"] = seq
+    if name in _WRITE_TOOLS:
+        run["turn_write_seq"] = seq
+    elif name in _CHECK_TOOLS:
+        run["turn_check_seq"] = seq
 
 
 def _repeat_limit(name: str) -> int:
@@ -2300,6 +2321,8 @@ def reset_turn_budgets(run: Dict[str, Any]) -> None:
     run["turn_limits"] = {}
     run["repeat_guard"] = {}
     run["continue_nudges"] = 0
+    run["verify_nudged"] = False
+    run["turn_tool_seq"] = run["turn_write_seq"] = run["turn_check_seq"] = 0
     run["idle_nudges"] = 0
 
 
@@ -2489,6 +2512,13 @@ def run_activations(
         """
         if actor_id != ROOT_CODE or not uncapped:
             return False
+        if any(op_done_flag(op) for op in ops) and _needs_verify_nudge():
+            run["verify_nudged"] = True
+            _append_user_turn(run, actor_id, VERIFY_NUDGE, with_audio=False)
+            _set_node(run, actor_id, status="queued", summary="verify before done")
+            if actor_id not in queue:
+                queue.append(actor_id)
+            return True
         if any(op_done_flag(op) or str(op.get("op") or "") == "ask" for op in ops):
             return False
         if run.get("asking_human"):
@@ -2516,6 +2546,11 @@ def run_activations(
         if actor_id not in queue:
             queue.append(actor_id)
         return True
+
+    def _needs_verify_nudge() -> bool:
+        if run.get("verify_nudged"):
+            return False
+        return int(run.get("turn_write_seq") or 0) > int(run.get("turn_check_seq") or 0)
 
     def _finish_actor(actor_id: str, ops: List[Dict[str, Any]], applied: Dict[str, Any]) -> None:
         if _keep_top_working(actor_id, ops, applied):
@@ -3032,6 +3067,7 @@ def run_activations(
                         continue
                     seen_tool_identities[ident] = cid
                     fresh.append(tagged)
+                    _note_write_or_check(run, str(call.get("name") or ""))
                 if not fresh and repeat_blocked and repeat_worst > REPEAT_GIVE_UP:
                     # Still repeating after being told: stop the node.
                     _stop_looping_actor(actor_id, node)
