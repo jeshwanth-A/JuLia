@@ -255,3 +255,27 @@ def test_human_letter_parked_mid_run_reaches_n0():
     run = store.live(rid)
     assert calls["n0"] >= 2
     assert not run.get("trains", {}).get("n0")
+
+
+def test_broken_activation_shows_the_up_text_and_tells_the_node():
+    from agent.forge.runtime.activate import parse_activation
+
+    broken = (
+        '```activation\n[{"op":"create","heading":"w","text":"TASK FOR CHILD"},'
+        '{"op":"up","text":"Hello "human" here","done":true}\n```'
+    )
+    ops = parse_activation(broken)
+    assert [o["op"] for o in ops] == ["create", "up"]
+    assert ops[1]["text"] == 'Hello "human" here' and ops[1].get("done")
+
+    store = RunStore()
+    run = store.create("rt_broken", mode="single")
+    step = {"n": 0}
+
+    def complete(**_kw):
+        step["n"] += 1
+        return {"text": broken} if step["n"] == 1 else _act([{"op": "up", "text": "fixed", "done": True}])
+
+    run_activations(run, engine_url=ENGINE, complete_fn=complete, start_id="n0", user_text="go")
+    notes = [r["content"] for r in run["transcripts"]["n0"] if r.get("role") == "user"]
+    assert any("not valid JSON" in str(n) for n in notes)

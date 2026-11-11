@@ -338,8 +338,13 @@ def _salvage_up(blob: str) -> List[Dict[str, Any]]:
         close = inner.rfind("```")
         if close >= 0:
             inner = inner[:close]
-    if not re.search(r'"(?:op|kind)"\s*:\s*"(?:up|report)"', inner):
+    up = re.search(r'"(?:op|kind)"\s*:\s*"(?:up|report)"', inner)
+    if not up:
         return []
+    # Read fields from the up's own object, not the first "text" in the block
+    # (that was often a create's task, shown to the human as the reply).
+    start = inner.rfind("{", 0, up.start())
+    inner = inner[start if start >= 0 else up.start() :]
     text = _lenient_string(inner, "text").strip()
     if not text:
         return []
@@ -432,6 +437,74 @@ def _activation_ops(blob: str) -> Tuple[List[Dict[str, Any]], bool]:
     return ops, True
 
 
+def _fence_body(blob: str) -> str:
+    match = _FENCE_OPEN.search(blob)
+    if not match:
+        return ""
+    inner = blob[match.end() :]
+    close = inner.find("```")
+    return (inner[:close] if close >= 0 else inner).strip()
+
+
+def _loads_lenient(candidate: str) -> Any | None:
+    for attempt in (
+        lambda c: json.loads(c),
+        lambda c: json.loads(c, strict=False),
+        lambda c: json.loads(_repair_escapes(c), strict=False),
+    ):
+        try:
+            return _tidy_strings(attempt(candidate))
+        except json.JSONDecodeError:
+            continue
+    return None
+
+
+def activation_is_broken(blob: str) -> bool:
+    """True when an ```activation list is present but is not valid JSON."""
+    body = _fence_body(str(blob or ""))
+    return bool(body) and body.startswith("[") and _loads_lenient(body) is None
+
+
+def _objects_lenient(body: str) -> List[Dict[str, Any]]:
+    """Each top-level {...} in a broken list, parsed on its own; an `up` whose
+    JSON is still bad keeps its own text (raw quotes salvaged)."""
+    out: List[Dict[str, Any]] = []
+    depth = 0
+    start = -1
+    in_str = escape = False
+    for index, char in enumerate(body):
+        if in_str:
+            if escape:
+                escape = False
+            elif char == "\\":
+                escape = True
+            elif char == '"':
+                in_str = False
+            continue
+        if char == '"':
+            in_str = True
+        elif char == "{":
+            if depth == 0:
+                start = index
+            depth += 1
+        elif char == "}" and depth:
+            depth -= 1
+            if depth == 0 and start >= 0:
+                piece = body[start : index + 1]
+                value = _loads_lenient(piece)
+                if isinstance(value, dict):
+                    out.append(value)
+                elif re.search(r'"(?:op|kind)"\s*:\s*"(?:up|report)"', piece):
+                    rec: Dict[str, Any] = {"op": "up", "text": _lenient_string(piece, "text")}
+                    speech = _lenient_string(piece, "speech")
+                    if speech:
+                        rec["speech"] = speech
+                    if re.search(r'"done"\s*:\s*true', piece):
+                        rec["done"] = True
+                    out.append(rec)
+    return out
+
+
 def parse_activation(text: str, *, fallback: bool = True) -> List[Dict[str, Any]]:
     """Ops from a model reply.
 
@@ -443,6 +516,12 @@ def parse_activation(text: str, *, fallback: bool = True) -> List[Dict[str, Any]
     blob = str(text or "").strip()
     if not blob:
         return []
+    if activation_is_broken(blob):
+        pieces = _objects_lenient(_fence_body(blob))
+        if pieces:
+            ops, _ = _activation_ops("```activation\n" + json.dumps(pieces) + "\n```")
+            if ops:
+                return [_with_split_speech(rec) for rec in ops]
     ops, parsed = _activation_ops(blob)
     if ops:
         return [_with_split_speech(rec) for rec in ops]
@@ -2851,6 +2930,9 @@ def run_activations(
                 run["overflow_retries"].pop(actor_id, None)
             calls = parse_native_tool_calls(result) or parse_tool_calls(text)
             ops = parse_activation(text, fallback=not bool(calls))
+            # Broken JSON: at most the up text was salvaged; any create /
+            # letter ops in it are lost. Say so, so the node re-sends them.
+            parse_broken = activation_is_broken(text)
             messages = item.get("messages") or []
             if calls:
                 _assign_unique_call_ids(messages, calls)
@@ -2947,7 +3029,16 @@ def run_activations(
                     if actor_id not in new_waiting:
                         new_waiting.append(actor_id)
                     pending_tools.extend(fresh)
-            _handle_refusals(actor_id, list(applied.get("refused") or []), waiting_on_tools=bool(fresh))
+            refused_now = list(applied.get("refused") or [])
+            if parse_broken:
+                refused_now.insert(
+                    0,
+                    "your ```activation block was not valid JSON. Forge read each op on its "
+                    f"own and applied: {', '.join(str(o.get('op')) for o in ops) or 'nothing'}. "
+                    "Re-send any op that is missing as a valid JSON list; escape quotes "
+                    "inside text.",
+                )
+            _handle_refusals(actor_id, refused_now, waiting_on_tools=bool(fresh))
         if fatal:
             # The top node failed and the turn ends on that error, so calls
             # asked for in this loop are never handed to the harness. Their
