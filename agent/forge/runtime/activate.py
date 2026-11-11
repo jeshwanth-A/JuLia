@@ -2785,6 +2785,11 @@ def run_activations(
         with _train_lock(run):
             if used_in:
                 run["last_prompt_tokens"] = used_in
+                by_actor = run.get("last_prompt_tokens_by_actor")
+                if not isinstance(by_actor, dict):
+                    by_actor = {}
+                    run["last_prompt_tokens_by_actor"] = by_actor
+                by_actor[item["actor_id"]] = used_in  # compaction reads per node
             apply_node_usage(
                 run,
                 item["actor_id"],

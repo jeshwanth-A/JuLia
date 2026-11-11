@@ -370,12 +370,23 @@ def compact_run(
         rows = bag.get(key)
         if not isinstance(rows, list) or not rows:
             continue
+        # Each node may run on its own model: use that model's window.
+        node_model = ""
+        for node in list(run.get("nodes") or []):
+            if isinstance(node, Mapping) and str(node.get("id") or "") == key:
+                node_model = str(node.get("model_token") or "")
+                break
+        node_window = (
+            context_window_for_token(node_model, run.get("context_window") if not node_model else None)
+            if node_model
+            else window
+        )
         actor_prompt_tokens = _usage_int(prompt_tokens_by_actor.get(key))
         run_prompt_tokens = (
             _usage_int(run.get("last_prompt_tokens")) if len(bag) == 1 else 0
         )
         used = actor_prompt_tokens or run_prompt_tokens or estimate_tokens(rows)
-        threshold = fold_threshold(window, percent, run.get("compact_at_tokens"))
+        threshold = fold_threshold(node_window, percent, run.get("compact_at_tokens"))
         if not force and used < threshold:
             if used >= threshold * CLEAR_RESULTS_SHARE:
                 rows = [dict(r) if isinstance(r, Mapping) else r for r in rows]
